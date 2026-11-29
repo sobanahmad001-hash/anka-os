@@ -32,3 +32,40 @@ published by a human cannot be changed through this endpoint.
 Hosted acceptance remains separate: install reviewed receiver, privately provision
 credential, configure routing and grant, read/save/reopen/retry identical arguments,
 compare actual WordPress and Work receipt/version counts. No publication authorized.
+
+## Draft receiver target binding (receiver 0.1.3)
+
+The legacy anka-stage inspector is not compatible with this draft-only receiver.
+Do not label a live host as staging, manufacture an integration test result, copy
+the credential into another store, or insert a fake website_staging_targets row.
+The additive migration 20261129111121_hybrid_wordpress_draft_targets.sql provides
+a private alternative target. Existing Anka staging targets and checks remain.
+
+After release review, install receiver 0.1.3 on the approved host. In the existing
+broker runtime run the operator-only inspect_wordpress_route.py with explicit
+--organization-id, --project-id, --card-kind and --card-id. The helper selects the
+configured route, refuses redirects, authenticates with its credential in place,
+and prints only the verified identity. It performs no save and is not an MCP tool.
+It rejects an account with ordinary page-editing or publishing capability.
+
+A database administrator then records that exact identity in
+private.hybrid_wordpress_draft_targets with the verified founder/client IDs and
+verified_by identifying the actual authorizing organization owner. Use a fixed
+target UUID for the reviewed installation. Read it before retrying; never renew
+verified_at or expiry while recovering the same installation. Populate the
+existing hybrid_wordpress_grants row with draft_target_id and null target_id,
+an expiry no later than verified_at plus seven days, and the exact same
+actor/client/org/project/card. No public or service-role access is granted to
+either table. OAuth project consent is a separate normal signed-in user action;
+do not synthesize it in an administrative query.
+
+The runtime requires both current project/card write access and OAuth save consent,
+the exact actor/client/card target, a nonrevoked target and grant, a nonarchived
+project, a currently active owner/admin verifier and the bounded expiry. The broker
+also compares the returned origin/site to its operator-configured route before
+using its credential. Revocation takes effect on reads and historical retries.
+
+Release gates: reviewed migration, receiver package and broker image (the image
+includes the operator helper); then actual identity inspection, target/grant install,
+normal Raahban OAuth consent and save/read/retry with independent receipt counts.
+Local tests do not establish hosted acceptance or visual implementation.

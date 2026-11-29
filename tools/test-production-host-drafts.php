@@ -22,6 +22,24 @@ update_option('home','https://staging.example.test');
 $wrong=$scope;$wrong['card_id']='97979797-9797-4797-8797-979797979797';
 try{anka_draft_scope($wrong);$denied=false;}catch(Exception $e){$denied=true;}
 verify_live_fixture($denied,'other card denied');
+$inspection=new WP_REST_Request('POST','/anka-drafts/v1/inspect');
+$inspection->set_header('Content-Type','application/json');
+$inspection->set_body(wp_json_encode(array('scope'=>$scope)));
+verify_live_fixture(is_wp_error(anka_draft_inspect($inspection)),'inspection rejects administrator credential');
+$agent=wp_create_user('synthetic_draft_inspector','synthetic-only-password');
+$agent_user=new WP_User($agent);$agent_user->set_role('subscriber');$agent_user->add_cap('anka_edit_staging_drafts');
+wp_set_current_user($agent);
+$before_inspect=(int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts}");
+$identity=anka_draft_inspect($inspection);
+verify_live_fixture(!is_wp_error($identity)&&$identity['scope']===$scope&&$identity['protocol']==='anka-drafts-v1'&&$identity['can_publish']===false,'unbound exact card inspection succeeds');
+verify_live_fixture((int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts}")===$before_inspect,'inspection creates no page or revision');
+$inspection->set_body(wp_json_encode(array('scope'=>$wrong)));
+verify_live_fixture(is_wp_error(anka_draft_inspect($inspection)),'inspection denies other card');
+$GLOBALS['wp_rest_application_password_uuid']=null;
+$inspection->set_body(wp_json_encode(array('scope'=>$scope)));
+verify_live_fixture(is_wp_error(anka_draft_inspect($inspection)),'inspection requires application password');
+$GLOBALS['wp_rest_application_password_uuid']='55555555-5555-4555-8555-555555555555';
+wp_set_current_user(1);
 $public=wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Existing public page','post_content'=>'Keep public content'));
 $cmd=array('scope'=>$scope,'request_id'=>'96969696-9696-4696-8696-969696969696','expected_version'=>null,'title'=>'Synthetic private draft','blocks'=>'<!-- wp:paragraph --><p>Fixture only</p><!-- /wp:paragraph -->','change_summary'=>'Disposable acceptance');
 function live_call($cmd){$r=new WP_REST_Request('POST','/anka-drafts/v1/save');$r->set_body(wp_json_encode($cmd));$r->set_header('Content-Type','application/json');return anka_draft_handle($r,true);}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Editable Staging Drafts (candidate)
  * Description: Explicitly scoped native-block drafts. No publication or theme changes.
- * Version: 0.1.2
+ * Version: 0.1.3
  */
 if (!defined('ABSPATH')) { exit; }
 
@@ -184,7 +184,22 @@ function anka_draft_handle($request,$save) {
   if ($lock!==null) { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
  }
 }
+// Read-only bootstrap for a new, not-yet-bound card. No staging environment
+// claim, draft creation, adoption, page content or credential in this response.
+function anka_draft_inspect($request) {
+ try {
+  $permission=anka_draft_permission();
+  if (is_wp_error($permission)) { return $permission; }
+  $x=$request->get_json_params();
+  if (strlen($request->get_body())>2000 || !is_array($x) || array_keys($x)!==array('scope')) { throw new Exception('Exact scope required'); }
+  anka_draft_scope($x['scope']);
+  if (current_user_can('publish_pages') || current_user_can('edit_pages') || current_user_can('manage_options')) { throw new Exception('Dedicated draft-only account required'); }
+  return array('protocol'=>'anka-drafts-v1','scope'=>$x['scope'],'origin'=>untrailingslashit(home_url()),
+   'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'draft_only'=>true,'can_publish'=>false,'can_edit_pages'=>false);
+ } catch (Throwable $e) { return new WP_Error('anka_draft_inspection_failed',$e->getMessage(),array('status'=>409)); }
+}
 add_action('rest_api_init',static function() {
+ register_rest_route('anka-drafts/v1','/inspect',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>'anka_draft_inspect'));
  foreach (array('read'=>false,'save'=>true) as $path=>$save) {
   register_rest_route('anka-drafts/v1','/'.$path,array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>static function($r) use ($save) { return anka_draft_handle($r,$save); }));
  }

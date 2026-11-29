@@ -20,7 +20,7 @@ until docker exec "$wp" php -r 'define("WP_INSTALLING",true); require "/var/www/
  i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1
 done
 docker exec "$wp" php -l /candidate/wordpress/anka-drafts/anka-drafts.php
-result=$(docker exec "$wp" php /candidate/tools/test-editable-wordpress.php)
+result=$(docker exec "$wp" php /candidate/tools/test-editable-wordpress.php) || { printf '%s\n' "$result"; exit 1; }
 printf '%s\n' "$result"
 printf '%s\n' "$result" | grep -q '"passed":true'
 docker exec "$wp" php /candidate/tools/test-production-host-drafts.php
