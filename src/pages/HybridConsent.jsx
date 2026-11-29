@@ -13,7 +13,7 @@ export default function HybridConsent(){
     if(!user)return
     let active=true
     async function load(){
-      const [p,g]=await Promise.all([supabase.from('projects').select('id,organization_id,name').is('archived_at',null).order('name'),supabase.rpc('list_hybrid_oauth_grants')])
+      const [p,g]=await Promise.all([supabase.from('projects').select('id,organization_id,name').is('archived_at',null).order('name'),supabase.rpc('list_hybrid_oauth_connections')])
       if(p.error||g.error)throw new Error('Connection settings are unavailable.')
       if(active){setProjects(p.data);setGrants(g.data)}
       if(authorizationId){
@@ -44,10 +44,10 @@ export default function HybridConsent(){
     setBusy(true);setError('')
     const {error}=await supabase.rpc('set_hybrid_oauth_grant',{p_client:g.client_id,p_org:g.organization_id,p_project:g.project_id,p_save:false,p_revoke:true})
     if(error)setError('Could not disconnect. Try again.')
-    else setGrants(grants.filter(x=>x.client_id!==g.client_id))
+    else setGrants(grants.map(x=>x.client_id===g.client_id?{...x,revoked_at:new Date().toISOString()}:x))
     setBusy(false)
   }
-  function edit(g){setEditing(g.client_id);setNextProject(g.project_id);setNextSave(g.can_save);setError('');setNotice('')}
+  function edit(g){setEditing(g.client_id);setNextProject(g.revoked_at?'':g.project_id);setNextSave(g.revoked_at?false:g.can_save);setError('');setNotice('')}
   async function updateConnection(g){
     setBusy(true);setError('');setNotice('')
     try{
@@ -67,14 +67,15 @@ export default function HybridConsent(){
         <div className="flex gap-4"><button className="bg-indigo-600 rounded px-4 py-2 disabled:opacity-50" disabled={busy||!project} onClick={()=>decide(true)}>Allow connection</button><button disabled={busy} onClick={()=>decide(false)}>Deny</button></div>
       </>}
       {!authorizationId&&<p>{grants.length?'Manage the project shared with your existing ChatGPT connection.':'Start from the Anka connection in ChatGPT to sign in and choose a project.'}</p>}
-      {grants.length>0&&<section className="space-y-3"><h2 className="text-lg">Your active connections</h2>{grants.map(g=><div key={g.client_id} className="border border-slate-700 p-3 rounded space-y-3">
-        <p>{g.project_name} · Read context{g.can_save?' and save drafts':''}</p>
+      {grants.length>0&&<section className="space-y-3"><h2 className="text-lg">Your connections</h2>{grants.map(g=><div key={g.client_id} className="border border-slate-700 p-3 rounded space-y-3">
+        <p>{g.client_name||'ChatGPT connection'}</p>
+        <p>{g.revoked_at?`Disconnected · Previously shared ${g.project_name}`:`${g.project_name} · Read context${g.can_save?' and save drafts':''}`}</p>
         {editing===g.client_id?<form className="space-y-3" onSubmit={e=>{e.preventDefault();updateConnection(g)}}>
           <label className="block">Shared project<select className="block w-full bg-slate-800 p-3 mt-2" value={nextProject} disabled={busy} onChange={e=>setNextProject(e.target.value)}><option value="">Choose a project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="flex gap-3"><input type="checkbox" checked={nextSave} disabled={busy} onChange={e=>setNextSave(e.target.checked)}/>Also allow saving supplied drafts to cards I can edit.</label>
-          <p className="text-sm text-slate-400">Saving replaces the connection’s current project. It does not publish work or grant WordPress access.</p>
-          <div className="flex gap-4"><button className="bg-indigo-600 rounded px-4 py-2 disabled:opacity-50" disabled={busy||!nextProject} type="submit">{busy?'Saving…':'Save connection'}</button><button type="button" disabled={busy} onClick={()=>{setEditing(null);setError('')}}>Cancel</button></div>
-        </form>:<div className="flex gap-4"><button className="underline" disabled={busy||editing!==null} onClick={()=>edit(g)}>Change project</button><button className="underline" disabled={busy||editing!==null} onClick={()=>revoke(g)}>Disconnect</button></div>}
+          <p className="text-sm text-slate-400">{g.revoked_at?'Allowing restores this connection for only the selected project and access scope.':'Saving replaces the connection’s current project.'} It does not publish work or grant WordPress access.</p>
+          <div className="flex gap-4"><button className="bg-indigo-600 rounded px-4 py-2 disabled:opacity-50" disabled={busy||!nextProject} type="submit">{busy?'Saving…':g.revoked_at?'Allow selected project':'Save connection'}</button><button type="button" disabled={busy} onClick={()=>{setEditing(null);setError('')}}>Cancel</button></div>
+        </form>:<div className="flex gap-4"><button className="underline" disabled={busy||editing!==null} onClick={()=>edit(g)}>{g.revoked_at?'Reauthorize':'Change project'}</button>{!g.revoked_at&&<button className="underline" disabled={busy||editing!==null} onClick={()=>revoke(g)}>Disconnect</button>}</div>}
       </div>)}</section>}
       {notice&&<p role="status">{notice}</p>}
       <Link className="block underline" to="/sphere/workspace">Back to Work</Link>
