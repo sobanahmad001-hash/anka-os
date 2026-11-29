@@ -6,6 +6,33 @@ with the original request before retrying the canonical Work save.
 import hashlib
 import json
 from uuid import UUID
+from urllib.parse import urlsplit
+
+
+def validate_routes(routes):
+    """Operator-configured destinations; never accept a URL from tool arguments."""
+    seen = set()
+    for route in routes:
+        if set(route) != {'organization_id', 'project_id', 'origin', 'site_id', 'user', 'password'}:
+            raise ValueError('Exact WordPress route configuration required')
+        for key in ('organization_id', 'project_id', 'site_id'):
+            UUID(route[key])
+        key = (route['organization_id'], route['project_id'])
+        url = urlsplit(route['origin'])
+        if key in seen or url.scheme != 'https' or not url.hostname or url.path or url.query or url.fragment or url.username or url.password:
+            raise ValueError('Unique project and exact HTTPS origin required')
+        if not route['user'] or not route['password']:
+            raise ValueError('Dedicated route credential required')
+        seen.add(key)
+    return routes
+
+
+def select_route(routes, scope):
+    validate_scope(scope)
+    for route in routes:
+        if all(route[k] == scope[k] for k in ('organization_id', 'project_id')):
+            return route
+    return None
 
 
 def digest(value):
