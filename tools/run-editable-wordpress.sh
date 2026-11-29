@@ -23,3 +23,4 @@ docker exec "$wp" php -l /candidate/wordpress/anka-drafts/anka-drafts.php
 result=$(docker exec "$wp" php /candidate/tools/test-editable-wordpress.php)
 printf '%s\n' "$result"
 printf '%s\n' "$result" | grep -q '"passed":true'
+docker exec "$wp" php /candidate/tools/test-production-host-drafts.php

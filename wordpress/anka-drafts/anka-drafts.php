@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Editable Staging Drafts (candidate)
  * Description: Explicitly scoped native-block drafts. No publication or theme changes.
- * Version: 0.1.1
+ * Version: 0.1.2
  */
 if (!defined('ABSPATH')) { exit; }
 
@@ -17,7 +17,15 @@ function anka_draft_canonical($v) {
 }
 function anka_draft_hash($v) { return hash('sha256', json_encode(anka_draft_canonical($v), JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_LINE_TERMINATORS|JSON_THROW_ON_ERROR)); }
 function anka_draft_permission() {
- if (wp_get_environment_type()!=='staging' || !defined('ANKA_DRAFT_SCOPE') || !defined('ANKA_DRAFT_ADOPTIONS') || !current_user_can('anka_edit_staging_drafts')) { return new WP_Error('denied','Explicit staging grant required',array('status'=>403)); }
+ $isolated=wp_get_environment_type()==='staging';
+ // A live host can opt into draft-only authoring on an explicit card allowlist.
+ // Never change the site's environment or grant publication capabilities.
+ if (!$isolated && defined('ANKA_DRAFT_ONLY_ORIGIN') && defined('ANKA_DRAFT_ALLOWED_CARDS')) {
+  $isolated=ANKA_DRAFT_ONLY_ORIGIN===untrailingslashit(home_url())
+   && preg_match('~^https://[a-z0-9.-]+$~D',ANKA_DRAFT_ONLY_ORIGIN)
+   && is_array(ANKA_DRAFT_ALLOWED_CARDS) && count(ANKA_DRAFT_ALLOWED_CARDS)>0;
+ }
+ if (!$isolated || !defined('ANKA_DRAFT_SCOPE') || !defined('ANKA_DRAFT_ADOPTIONS') || !current_user_can('anka_edit_staging_drafts')) { return new WP_Error('denied','Explicit draft grant required',array('status'=>403)); }
  // This endpoint uses WP application-password authentication, never an unverified bearer.
  if (!rest_get_authenticated_app_password()) { return new WP_Error('denied','Dedicated application password required',array('status'=>403)); }
  return true;
@@ -27,7 +35,9 @@ function anka_draft_scope($s) {
  if ($keys!==array('card_id','card_kind','organization_id','project_id') || !in_array($s['card_kind'],array('project_task','engagement_work_item'),true)) { throw new Exception('Exact card scope required'); }
  foreach (array('organization_id','project_id','card_id') as $k) { if (!anka_draft_uuid($s[$k])) { throw new Exception('UUID scope required'); } }
  if ($s['organization_id']!==ANKA_DRAFT_SCOPE['organization_id'] || $s['project_id']!==ANKA_DRAFT_SCOPE['project_id']) { throw new Exception('Other project denied'); }
- return $s['organization_id'].':'.$s['project_id'].':'.$s['card_kind'].':'.$s['card_id'];
+ $key=$s['organization_id'].':'.$s['project_id'].':'.$s['card_kind'].':'.$s['card_id'];
+ if (wp_get_environment_type()!=='staging' && (!defined('ANKA_DRAFT_ALLOWED_CARDS') || !in_array($key,ANKA_DRAFT_ALLOWED_CARDS,true))) { throw new Exception('Card not enabled for draft-only authoring'); }
+ return $key;
 }
 function anka_draft_install() {
  global $wpdb;
