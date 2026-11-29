@@ -11,6 +11,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
  const requested=searchParams.get('workView')
  const view=views.includes(requested)?requested:views[0]
  const pipeline=view==='pipeline'
+ const [revision,refresh]=useState(0)
  const [rows,setRows]=useState(null),[error,setError]=useState('')
  useEffect(()=>{
    const controller=new AbortController()
@@ -18,7 +19,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    readSharedWork(workspace,controller.signal,{includePageAssets:pipeline,includePipelineEvidence:pipeline}).then(items=>{if(!controller.signal.aborted)setRows(items)})
      .catch(e=>{if(!controller.signal.aborted)setError(e.message)})
    return ()=>controller.abort()
- },[workspace,pipeline])
+ },[workspace,pipeline,revision])
  const group=searchParams.get('serviceGroup')||''
  const month=searchParams.get('workMonth')||new Date().toISOString().slice(0,7)
  function change(key,value){const next=new URLSearchParams(searchParams);next.set(key,value);if(key!=='workOffset')next.delete('workOffset');setSearchParams(next,{replace:true})}
@@ -34,7 +35,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    buckets.get(key).push(c)
  }
  const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}</nav>
- if(pipeline)return <section aria-label="Shared project work" className="space-y-4">{navigation}<ProjectPipelineWork workspace={workspace} rows={rows} error={error}/></section>
+ if(pipeline)return <section aria-label="Shared project work" className="space-y-4">{navigation}<ProjectPipelineWork workspace={workspace} rows={rows} error={error} onRefresh={()=>refresh(n=>n+1)}/></section>
  return <section aria-label="Shared project work" className="space-y-4">{navigation}
  <details><summary>Manage service cards</summary>{[['branding-work','Branding & Design'],['website-work','Website'],['marketing-work','Marketing']].map(([id,name])=><button type="button" className="workspace-button" key={id} onClick={()=>onOpenService(id)}>{name}</button>)}</details>
  <label>Service <select value={group} onChange={e=>change('serviceGroup',e.target.value)}><option value="">All services</option>{[...new Set((rows||[]).map(c=>c.group))].sort().map(g=><option key={g}>{g}</option>)}</select></label>

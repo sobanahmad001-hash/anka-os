@@ -1,4 +1,4 @@
-import { projectWorkCommandArgs, normalizeWorkItemInput, marketingCalendarScheduleArgs, projectTaskProposalDecisionArgs, requireGenerateContentScope, selectedOrganizationId, staleWrite } from './index.ts'
+import { projectWorkCommandArgs, normalizeWorkItemInput, marketingCalendarScheduleArgs, projectTaskProposalDecisionArgs, requireGenerateContentScope, selectedOrganizationId, staleWrite, pipelineEvidenceArgs } from './index.ts'
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${String(expected)}, received ${String(actual)}`)
@@ -11,6 +11,17 @@ function throws(run: () => unknown, pattern: RegExp) {
   }
   throw new Error(`Expected error matching ${pattern}`)
 }
+
+Deno.test('evidence mapping requires an explicit decision and uses only the verified actor', () => {
+  const body = {projectId:'p', engagementId:'e', workItemId:'i', expectedRowVersion:4, actorId:'other'}
+  const args = pipelineEvidenceArgs({...body, phaseKey:'website.build'}, 'o', 'verified')
+  equal(args.p_actor, 'verified')
+  equal(args.p_expected_version, 4)
+  equal(args.p_phase_key, 'website.build')
+  equal(pipelineEvidenceArgs({...body, phaseKey:null}, 'o', 'verified').p_phase_key, null)
+  throws(() => pipelineEvidenceArgs(body, 'o', 'verified'), /explicit evidence phase/)
+  throws(() => pipelineEvidenceArgs({...body, phaseKey:null, expectedRowVersion:0}, 'o', 'verified'), /Expected row version/)
+})
 
 Deno.test('normalizes the fixed W1 work item fields', () => {
   const input = normalizeWorkItemInput({
