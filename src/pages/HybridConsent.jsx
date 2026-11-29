@@ -2,11 +2,13 @@ import {useEffect,useState} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
+import {changeConnectionProject} from '../data/hybridConnection'
 
 export default function HybridConsent(){
   const {user,loading}=useAuth(),location=useLocation()
   const authorizationId=new URLSearchParams(location.search).get('authorization_id')
   const [details,setDetails]=useState(null),[projects,setProjects]=useState([]),[project,setProject]=useState(''),[save,setSave]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[grants,setGrants]=useState([])
+  const [editing,setEditing]=useState(null),[nextProject,setNextProject]=useState(''),[nextSave,setNextSave]=useState(false),[notice,setNotice]=useState('')
   useEffect(()=>{
     if(!user)return
     let active=true
@@ -45,6 +47,14 @@ export default function HybridConsent(){
     else setGrants(grants.filter(x=>x.client_id!==g.client_id))
     setBusy(false)
   }
+  function edit(g){setEditing(g.client_id);setNextProject(g.project_id);setNextSave(g.can_save);setError('');setNotice('')}
+  async function updateConnection(g){
+    setBusy(true);setError('');setNotice('')
+    try{
+      const current=await changeConnectionProject(supabase,g,projects,nextProject,nextSave)
+      setGrants(current);setEditing(null);setNotice('Connection updated. ChatGPT now uses the selected project; no reconnect is needed.')
+    }catch(e){setError(e.message)}finally{setBusy(false)}
+  }
   return <main className="min-h-screen bg-slate-950 text-slate-100 p-6"><section className="max-w-xl mx-auto space-y-5 py-12">
     <h1 className="text-2xl font-semibold">Connect ChatGPT to Anka</h1>
     {loading?<p>Loading…</p>:!user?<><p>Sign in to Anka to choose the project you want to share.</p><Link className="underline" to={`/login?returnTo=${encodeURIComponent(location.pathname+location.search)}`}>Sign in to Anka</Link></>:<>
@@ -56,8 +66,17 @@ export default function HybridConsent(){
         <p className="text-sm text-slate-400">This does not approve or publish work, run paid services, or grant access to another project. You can disconnect below.</p>
         <div className="flex gap-4"><button className="bg-indigo-600 rounded px-4 py-2 disabled:opacity-50" disabled={busy||!project} onClick={()=>decide(true)}>Allow connection</button><button disabled={busy} onClick={()=>decide(false)}>Deny</button></div>
       </>}
-      {!authorizationId&&<p>Start from the Anka connection in ChatGPT to sign in and choose a project.</p>}
-      {grants.length>0&&<section className="space-y-3"><h2 className="text-lg">Your active connections</h2>{grants.map(g=><div key={g.client_id} className="border border-slate-700 p-3 rounded"><p>{g.project_name} · Read context{g.can_save?' and save drafts':''}</p><button className="underline" disabled={busy} onClick={()=>revoke(g)}>Disconnect</button></div>)}</section>}
+      {!authorizationId&&<p>{grants.length?'Manage the project shared with your existing ChatGPT connection.':'Start from the Anka connection in ChatGPT to sign in and choose a project.'}</p>}
+      {grants.length>0&&<section className="space-y-3"><h2 className="text-lg">Your active connections</h2>{grants.map(g=><div key={g.client_id} className="border border-slate-700 p-3 rounded space-y-3">
+        <p>{g.project_name} · Read context{g.can_save?' and save drafts':''}</p>
+        {editing===g.client_id?<form className="space-y-3" onSubmit={e=>{e.preventDefault();updateConnection(g)}}>
+          <label className="block">Shared project<select className="block w-full bg-slate-800 p-3 mt-2" value={nextProject} disabled={busy} onChange={e=>setNextProject(e.target.value)}><option value="">Choose a project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="flex gap-3"><input type="checkbox" checked={nextSave} disabled={busy} onChange={e=>setNextSave(e.target.checked)}/>Also allow saving supplied drafts to cards I can edit.</label>
+          <p className="text-sm text-slate-400">Saving replaces the connection’s current project. It does not publish work or grant WordPress access.</p>
+          <div className="flex gap-4"><button className="bg-indigo-600 rounded px-4 py-2 disabled:opacity-50" disabled={busy||!nextProject} type="submit">{busy?'Saving…':'Save connection'}</button><button type="button" disabled={busy} onClick={()=>{setEditing(null);setError('')}}>Cancel</button></div>
+        </form>:<div className="flex gap-4"><button className="underline" disabled={busy||editing!==null} onClick={()=>edit(g)}>Change project</button><button className="underline" disabled={busy||editing!==null} onClick={()=>revoke(g)}>Disconnect</button></div>}
+      </div>)}</section>}
+      {notice&&<p role="status">{notice}</p>}
       <Link className="block underline" to="/sphere/workspace">Back to Work</Link>
     </>}
     {error&&<p role="alert" className="text-red-300">{error}</p>}
