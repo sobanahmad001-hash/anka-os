@@ -1,18 +1,25 @@
+import ProjectPipelineWork from './ProjectPipelineWork.jsx'
+import {pipelineProjectId} from '../data/projectWorkPipeline.js'
 import WorkCardAssets from './WorkCardAssets.jsx'
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {readSharedWork} from '../data/sharedProjectWork.js'
 
 export default function SharedProjectWork({workspace,searchParams,setSearchParams,onOpenService}){
+ const pilot=workspace.project.id===pipelineProjectId
+ const views=pilot?['pipeline','board','list','calendar']:['board','list','calendar']
+ const requested=searchParams.get('workView')
+ const view=views.includes(requested)?requested:views[0]
+ const pipeline=view==='pipeline'
  const [rows,setRows]=useState(null),[error,setError]=useState('')
  useEffect(()=>{
    const controller=new AbortController()
    setRows(null);setError('')
-   readSharedWork(workspace,controller.signal,{includePageAssets:false}).then(items=>{if(!controller.signal.aborted)setRows(items)})
+   readSharedWork(workspace,controller.signal,{includePageAssets:pipeline,includePipelineEvidence:pipeline}).then(items=>{if(!controller.signal.aborted)setRows(items)})
      .catch(e=>{if(!controller.signal.aborted)setError(e.message)})
    return ()=>controller.abort()
- },[workspace])
- const view=searchParams.get('workView')||'board',group=searchParams.get('serviceGroup')||''
+ },[workspace,pipeline])
+ const group=searchParams.get('serviceGroup')||''
  const month=searchParams.get('workMonth')||new Date().toISOString().slice(0,7)
  function change(key,value){const next=new URLSearchParams(searchParams);next.set(key,value);if(key!=='workOffset')next.delete('workOffset');setSearchParams(next,{replace:true})}
  const matching=(rows||[]).filter(c=>(!group||c.group===group)&&(view!=='calendar'||c.day?.startsWith(month+'-')))
@@ -26,7 +33,9 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    if(!buckets.has(key))buckets.set(key,[])
    buckets.get(key).push(c)
  }
- return <section aria-label="Shared project work" className="space-y-4"><nav aria-label="Work views">{['board','list','calendar'].map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}</nav>
+ const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}</nav>
+ if(pipeline)return <section aria-label="Shared project work" className="space-y-4">{navigation}<ProjectPipelineWork workspace={workspace} rows={rows} error={error}/></section>
+ return <section aria-label="Shared project work" className="space-y-4">{navigation}
  <details><summary>Manage service cards</summary>{[['branding-work','Branding & Design'],['website-work','Website'],['marketing-work','Marketing']].map(([id,name])=><button type="button" className="workspace-button" key={id} onClick={()=>onOpenService(id)}>{name}</button>)}</details>
  <label>Service <select value={group} onChange={e=>change('serviceGroup',e.target.value)}><option value="">All services</option>{[...new Set((rows||[]).map(c=>c.group))].sort().map(g=><option key={g}>{g}</option>)}</select></label>
  {view==='calendar'&&<label>Month <input type="month" value={month} onChange={e=>change('workMonth',e.target.value)}/></label>}
