@@ -200,7 +200,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = execution ? TABS : [['dashboard','Overview'],['work','Work'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
+  const tabs = execution ? TABS : [['dashboard','Dashboard'],['work','Work'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = !execution && tab==='website-work' ? 'website-work' : primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS.filter(([id])=>id!=='marketing-work'||deliveryServices(workspace).length>0||organicServices(workspace).length>0||seoServices(workspace).length>0||(workspace.pipelineGroups||[]).some(group=>group.kind==='marketing')), ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
@@ -217,7 +217,7 @@ export default function ProjectEngagementWorkspace() {
   }
   return (
     <main className={`workspace-page project-workspace studio-project ${tab === 'discussion' ? 'studio-chat-page' : ''}`}>
-      <div className="workspace-container">
+      <div className={(!execution && (tab === 'dashboard' || tab === 'website-work')) ? 'workspace-container review-layout' : 'workspace-container'}>
         <Navigation {...(tab === 'discussion' ? {className: 'project-workspace-navigation'} : {})}>
         <button type="button" onClick={() => {if(allowLeavingCurrentView())navigate('/sphere/portfolio')}} className="text-sm font-medium text-[var(--anka-muted)] hover:text-[var(--anka-ink)]">← Portfolio Workspace</button>
         <header className="studio-project-header mt-3 flex flex-wrap items-start justify-between gap-3">

@@ -33,7 +33,7 @@ export default function WebsiteTables({workspace,refresh,onOpen}){
  const expand=p=><button type="button" className="workspace-button" aria-expanded={expanded===p.id} onClick={()=>setExpanded(expanded===p.id?null:p.id)}>Keywords for {p.title}</button>
  const group=p=><KeywordGroup key={p.id+':'+refresh} project={project} page={p} onOpen={onOpen} onUpdated={()=>updateTable(n=>n+1)}/>
  return <section aria-label="Website tables" className="min-w-0 space-y-3">
- <div className="flex gap-2">{['groups','pages','keywords'].map(v=><button type="button" className="workspace-button" key={v} aria-pressed={view===v} onClick={()=>{setView(v);setExpanded(null)}}>{v==='groups'?'URL groups':v==='pages'?'All pages':'Keywords'}</button>)}</div>
+ <div className="flex gap-2">{['groups','pages','keywords'].map(v=><button type="button" className="workspace-button" key={v} aria-pressed={view===v} onClick={()=>{setView(v);setExpanded(null)}}>{v==='groups'?'Parent groups':v==='pages'?'All pages':'Keywords'}</button>)}</div>
  {view==='groups'&&<WebsiteUrlGroups workspace={workspace} refresh={refresh} onOpen={onOpen}/>}<div hidden={view==='groups'}><div className="flex flex-wrap gap-3">
  <label>Search pages or keywords <input value={search} maxLength={240} onChange={e=>change(setSearch,e.target.value)}/></label>
  <Filter label="Sort pages" value={sort} options={Object.entries({title:'Title A–Z',url:'URL A–Z',clicks:'Clicks, highest first',impressions:'Impressions, highest first',keywords:'Selected keywords'})} onChange={v=>change(setSort,v)}/>
