@@ -6,9 +6,9 @@ const projects=[{id:'anka',organization_id:'org'},{id:'raahban',organization_id:
 test('atomic project replacement is confirmed by persisted read',async()=>{
   const calls=[]
   const saved={...old,project_id:'raahban',can_save:false}
-  const client={rpc:async(name,args)=>{calls.push([name,args]);return name==='list_hybrid_oauth_grants'?{data:[saved]}:{error:null}}}
+  const client={rpc:async(name,args)=>{calls.push([name,args]);return name==='list_hybrid_oauth_connections'?{data:[saved]}:{error:null}}}
   assert.deepEqual(await changeConnectionProject(client,old,projects,'raahban',false),[saved])
-  assert.deepEqual(calls,[['set_hybrid_oauth_grant',{p_client:'client',p_org:'org',p_project:'raahban',p_save:false,p_revoke:false}],['list_hybrid_oauth_grants',undefined]])
+  assert.deepEqual(calls,[['set_hybrid_oauth_grant',{p_client:'client',p_org:'org',p_project:'raahban',p_save:false,p_revoke:false}],['list_hybrid_oauth_connections',undefined]])
   assert.equal(old.project_id,'anka')
 })
 test('unavailable project never invokes RPC',async()=>{
@@ -23,9 +23,19 @@ test('failed save does not revoke or optimistically change the old grant',async(
 })
 test('response loss during confirmation does not report success or undo a committed change',async()=>{
   const calls=[]
-  await assert.rejects(changeConnectionProject({rpc:async name=>{calls.push(name);return name==='list_hybrid_oauth_grants'?{error:{message:'offline'}}:{error:null}}},old,projects,'raahban',true),/saved, but confirmation/)
-  assert.deepEqual(calls,['set_hybrid_oauth_grant','list_hybrid_oauth_grants'])
+  await assert.rejects(changeConnectionProject({rpc:async name=>{calls.push(name);return name==='list_hybrid_oauth_connections'?{error:{message:'offline'}}:{error:null}}},old,projects,'raahban',true),/saved, but confirmation/)
+  assert.deepEqual(calls,['set_hybrid_oauth_grant','list_hybrid_oauth_connections'])
 })
 test('concurrent persisted selection does not produce a false success',async()=>{
-  await assert.rejects(changeConnectionProject({rpc:async name=>name==='list_hybrid_oauth_grants'?{data:[old]}:{error:null}},old,projects,'raahban',true),/saved connection changed/)
+  await assert.rejects(changeConnectionProject({rpc:async name=>name==='list_hybrid_oauth_connections'?{data:[old]}:{error:null}},old,projects,'raahban',true),/saved connection changed/)
+})
+test('revoked connection uses explicit reauthorization and requires active persisted result',async()=>{
+  const calls=[]
+  const revoked={...old,revoked_at:'2026-11-29T11:16:36Z'}
+  const client={rpc:async(name,args)=>{calls.push([name,args]);return name==='list_hybrid_oauth_connections'?{data:[{...old,project_id:'raahban',revoked_at:null}]}:{error:null}}}
+  await changeConnectionProject(client,revoked,projects,'raahban',true)
+  assert.equal(calls[0][0],'reauthorize_hybrid_oauth_grant')
+  assert.equal('p_revoke' in calls[0][1],false)
+  assert.equal(revoked.revoked_at,'2026-11-29T11:16:36Z')
+  await assert.rejects(changeConnectionProject({rpc:async name=>name==='list_hybrid_oauth_connections'?{data:[{...revoked,project_id:'raahban'}]}:{error:null}},revoked,projects,'raahban',true),/saved connection changed/)
 })
