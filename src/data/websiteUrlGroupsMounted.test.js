@@ -15,13 +15,13 @@ test('URL folders request scoped slices, reset pagination and discard old projec
  const code=transformSync(readFileSync(new URL('../components/WebsiteUrlGroups.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  new Function('require','module','exports','React',code)(require,module,module.exports,React)
  const root=createRoot(env.container),show=id=>root.render(React.createElement(module.exports.default,{workspace:{project:{id,organization_id:'org'}},onOpen:()=>{}}))
- const click=async text=>act(async()=>props(nodes(env.container).find(n=>n.textContent===text&&props(n).onClick)).onClick())
+ const click=async text=>act(async()=>props(nodes(env.container).find(n=>(n.textContent===text||props(n)['aria-label']===text)&&props(n).onClick)).onClick())
  try{
  await act(async()=>show('a'))
  await act(async()=>requests[0].resolve({data:{projectPages:1061,total:40,items:[{kind:'folder',id:'/blogs/',title:'blogs',count:409}]}}))
  await click('Next entries');assert.equal(requests[1].args.p_offset,25)
  await act(async()=>requests[1].resolve({data:{projectPages:1061,total:40,items:[{kind:'folder',id:'/blogs/',title:'blogs',count:409}]}}))
- await click('▸ blogs');assert.equal(requests[2].args.p_folder,'/blogs/');assert.equal(requests[2].args.p_offset,0)
+ await click('Expand blogs');assert.equal(requests[2].args.p_folder,'/blogs/');assert.equal(requests[2].args.p_offset,0)
  await act(async()=>show('b'));assert.equal(requests[3].args.p_folder,'/');assert.equal(requests[3].args.p_project,'b')
  await act(async()=>requests[2].resolve({data:{projectPages:9,total:1,items:[{kind:'folder',id:'/private/',title:'Old project private',count:9}]}}))
  assert.doesNotMatch(env.container.textContent,/Old project private/)

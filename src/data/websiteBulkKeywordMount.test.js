@@ -38,7 +38,7 @@ test('table startup and visible selection exclude existing and dismissed targets
   await act(settle)
   assert.equal(keywordReads,0)
   const find=text=>nodes(env.container).find(node=>node.textContent===text&&typeof props(node).onClick==='function')
-  assert.equal(props(find('URL groups'))['aria-pressed'],true)
+  assert.equal(props(find('Parent groups'))['aria-pressed'],true)
   await act(async()=>{props(find('All pages')).onClick();await settle()})
   await act(settle)
   await act(async()=>{props(find('Keywords for Home')).onClick();await settle()})

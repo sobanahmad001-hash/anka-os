@@ -3,8 +3,8 @@ import {supabase} from '../lib/supabase.js'
 import {compareDailyTracking} from '../../supabase/functions/_shared/websiteTrackingDays.js'
 import {pageSnapshotDiff} from '../../supabase/functions/_shared/websiteObservedChanges.js'
 
-export function WebsiteTrackingOverview({project}){return <TrackingOverview key={project.organization_id+':'+project.id} project={project}/>}
-function TrackingOverview({project}){
+export function WebsiteTrackingOverview({project,onOpen,children}){return <TrackingOverview key={project.organization_id+':'+project.id} project={project} onOpen={onOpen}>{children}</TrackingOverview>}
+function TrackingOverview({project,onOpen,children}){
  const [data,setData]=useState(null),[error,setError]=useState('')
  useEffect(()=>{
   let active=true
@@ -14,14 +14,16 @@ function TrackingOverview({project}){
   }).catch(()=>{if(active)setError('Website tracking summary unavailable.')})
   return()=>{active=false}
  },[project.id,project.organization_id])
- return <section className="workspace-card p-4 space-y-2" aria-label="Website tracking summary"><h3>Website tracking</h3>
+ return <section className="review-health" aria-label="Website tracking summary"><h3>Website health</h3>
  {error?<p role="alert">{error}</p>:!data?<p role="status">Loading tracking evidence…</p>:<>
- <p>Daily Search Console: {data.search?.enabled?'Enabled':'Paused or not configured'} · {data.search?.state||data.search?.job?.state||'No daily refresh recorded'}</p>
+ <strong>{data.pages.failed ? data.pages.failed+' page checks need review' : data.pages.changedLast7Days ? data.pages.changedLast7Days+' pages changed this week' : data.pages.total+' pages in inventory'}</strong>
+ {children}<button type="button" onClick={onOpen} className="workspace-button">Review website pages →</button>
+ <details className="mt-3"><summary>Tracking evidence</summary><p>Daily Search Console: {data.search?.enabled?'Enabled':'Paused or not configured'} · {data.search?.state||data.search?.job?.state||'No daily refresh recorded'}</p>
  <p>Last successful refresh: {data.search?.lastSuccess||'Unknown'} · Data through: {data.search?.dataThrough||'Unknown'}</p>
  <p>Page checks: {data.pageChecksEnabled?'Enabled':'Paused or not configured'} · {data.pages.fresh} of {data.pages.total} pages successfully observed in the last two days.</p>
  <p>{data.pages.failed} pages with an unavailable or excluded latest check · {data.pages.changedLast7Days} pages with changes detected in the last seven days.</p>
  <p>Latest page observation: {data.pages.lastObserved||'Unknown'} · Next scheduled page check: {data.pages.nextCheck||'Not scheduled'}</p>
- <p>Observed page content does not certify indexing or complete SEO review. Missing evidence remains unknown.</p>
+ <p>Observed page content does not certify indexing or complete SEO review. Missing evidence remains unknown.</p></details>
  </>}</section>
 }
 
