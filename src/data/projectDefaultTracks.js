@@ -76,7 +76,8 @@ export function draftProjectDefaultTracks({scope, items, foundation = {}, approv
     add('website', 'website.build', 'development', ['website.design'], 'Native private page package')
     add('website', 'website.qa', 'development', ['website.build'], 'Current package QA evidence', 'approval_gate')
     add('website', 'website.staging', 'development', ['website.qa'], 'Authorized private staging preview', 'delivery_gate')
-    add('website', 'website.publication', 'development', ['website.staging'], 'Separate exact-target publication authorization and receipt', 'publication_gate')
+    add('website', 'website.seo_review', 'development', ['website.staging'], 'Page-specific on-page and technical findings, evidence and next action', 'approval_gate')
+    add('website', 'website.publication', 'development', ['website.seo_review'], 'Separate exact-target publication authorization and receipt', 'publication_gate')
     add('website', 'website.traffic', 'development', ['website.publication'], 'Verified destination traffic-readiness evidence', 'evidence_gate')
   }
   if (selected.includes('marketing')) {

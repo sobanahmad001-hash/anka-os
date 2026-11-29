@@ -71,64 +71,70 @@ export const PROJECT_STAGE_PHASES=Object.freeze([
     "position": 11
   },
   {
+    "key": "website.seo_review",
+    "track": "website",
+    "label": "On-page and technical SEO",
+    "position": 12
+  },
+  {
     "key": "website.publish",
     "track": "website",
     "label": "Publish",
-    "position": 12
+    "position": 13
   },
   {
     "key": "website.marketing_ready",
     "track": "website",
     "label": "Ready for marketing",
-    "position": 13
+    "position": 14
   },
   {
     "key": "marketing.goals",
     "track": "marketing",
     "label": "Goals and baseline",
-    "position": 14
+    "position": 15
   },
   {
     "key": "marketing.opportunities",
     "track": "marketing",
     "label": "Audience and keyword opportunities",
-    "position": 15
+    "position": 16
   },
   {
     "key": "marketing.plan",
     "track": "marketing",
     "label": "Campaign and content plan",
-    "position": 16
+    "position": 17
   },
   {
     "key": "marketing.assets",
     "track": "marketing",
     "label": "Create assets",
-    "position": 17
+    "position": 18
   },
   {
     "key": "marketing.review",
     "track": "marketing",
     "label": "Review",
-    "position": 18
+    "position": 19
   },
   {
     "key": "marketing.launch",
     "track": "marketing",
     "label": "Launch",
-    "position": 19
+    "position": 20
   },
   {
     "key": "marketing.measure",
     "track": "marketing",
     "label": "Measure",
-    "position": 20
+    "position": 21
   },
   {
     "key": "marketing.improve",
     "track": "marketing",
     "label": "Improve and next cycle",
-    "position": 21
+    "position": 22
   }
 ])
 const validId=v=>typeof v==='string'&&UUID.test(v)

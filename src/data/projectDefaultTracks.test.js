@@ -41,6 +41,14 @@ test('Branding written and visual work can be independently mapped and converge 
  assert.deepEqual(v.tracks,['branding']);assert.deepEqual(v.stages.find(s=>s.key==='branding.reconcile').depends_on,['branding.written','branding.visual'])
  assert.equal(v.stages.find(s=>s.key==='branding.review').kind,'approval_gate');assert.equal(v.stages.find(s=>s.key==='branding.release').kind,'release_gate');assert.equal(v.authorizes_publication,false)
 })
+test('website publication requires a page SEO review after staging and package QA',()=>{
+ const plan=draftProjectDefaultTracks({scope,items:[item('site','website')],stageAssignments:[{service_id:'site',stage_keys:['website.publication']}]})
+ const stages=new Map(plan.stages.map(stage=>[stage.key,stage]))
+ assert.deepEqual(stages.get('website.publication').depends_on,['website.seo_review'])
+ assert.deepEqual(stages.get('website.seo_review').depends_on,['website.staging'])
+ assert.deepEqual(stages.get('website.staging').depends_on,['website.qa'])
+ assert.equal(stages.get('website.seo_review').kind,'approval_gate')
+})
 test('unknown, duplicate, foreign-track and foreign-service mappings fail closed',()=>{
  const base={scope,items:[item('copy','marketing')]}
  for(const mapping of [[{service_id:'copy',stage_keys:['unknown']}],[{service_id:'copy',stage_keys:['website.build']}],[{service_id:'foreign',stage_keys:['marketing.content']}],[{service_id:'copy',stage_keys:['marketing.content','marketing.content']}],[{service_id:'copy',stage_keys:[]}]])assert.throws(()=>draftProjectDefaultTracks({...base,stageAssignments:mapping}))
