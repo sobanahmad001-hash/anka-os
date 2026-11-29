@@ -2,10 +2,10 @@ import {useId, useRef, useState} from 'react'
 import './projectStagePlan.css'
 
 const STATUS = {not_started:'Not started',in_progress:'In progress',in_review:'In review',done:'Done',blocked:'Blocked'}
-const phaseKeys={branding:['brief','positioning','services','identity'],website:['goals','keywords','sitemap','content','design','build','qa','publish','marketing_ready'],marketing:['goals','opportunities','plan','assets','review','launch','measure','improve']}
+const phaseKeys={branding:['brief','positioning','services','identity'],website:['goals','keywords','sitemap','content','design','build','qa','seo_review','publish','marketing_ready'],marketing:['goals','opportunities','plan','assets','review','launch','measure','improve']}
 const suggestedTracks = [
  {id:'branding',title:'Branding foundation',description:'Shared direction for Website and Marketing.',stages:['Business brief','Brand positioning & statement','Product & service structure','Messaging & visual identity']},
- {id:'website',title:'Website',description:'Each page can move forward independently.',stages:['Goals & audience','Keyword research & search intent','Sitemap & keyword-to-page mapping','Page content','Design','Build','QA','Publish','Ready for marketing']},
+ {id:'website',title:'Website',description:'Each page can move forward independently.',stages:['Goals & audience','Keyword research & search intent','Sitemap & keyword-to-page mapping','Page content','Design','Build','QA','On-page and technical SEO','Publish','Ready for marketing']},
  {id:'marketing',title:'Marketing cycles',description:'Plan, deliver and learn in recurring cycles.',stages:['Goals & baseline','Audience & keyword opportunities','Campaign & content plan','Create assets','Review','Launch','Measure','Improve & next cycle']},
 ].map(track=>({...track,configuration:'unconfigured',stages:track.stages.map((title,index)=>({id:`${track.id}.${phaseKeys[track.id][index]}`,title,configured:false}))}))
 const safePath = path => typeof path==='string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : null
@@ -44,6 +44,7 @@ export default function ProjectStagePlan({plan,websiteGoals,serviceStructureOutp
     {stage.id==='branding.brief'&&<div className="stage-plan-actions">{onOpenBrief&&<button type="button" className="workspace-button" disabled={busy} onClick={onOpenBrief}>Open business brief</button>}{track.stages.some(s=>s.id==='branding.positioning')&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>selectStage('branding.positioning')}>Go to Brand positioning &amp; statement</button>}</div>}
     {stage.id==='website.goals'&&websiteGoals?.(()=>selectStage('website.keywords'))}
     {foundationAction?.(stage)}{stage.id==='website.keywords'&&structure}{stage.id==='branding.services'&&positioning}
+    {stage.id==='website.seo_review'&&<p>Review search intent, headings, metadata, links, crawl access, canonical and sitemap coverage. Save the findings and next action on the matching website page card.</p>}
     {stage.description&&<p>{stage.description}</p>}<Progress value={stage.configured===false?null:stage.progress}/>{stage.scopeLabel&&<p className="stage-plan-scope">{stage.scopeLabel}</p>}
     {stage.configured===false&&<p>{stage.configurationUnavailable?'Review the pipeline configuration in project setup before using this stage.':'A saved pipeline step is required for mapped stage work.'}</p>}
     {stage.blockedReason&&<p className="stage-plan-notice">{stage.blockedReason}</p>}

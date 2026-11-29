@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {PROJECT_STAGE_PHASES,projectStagePlan,summarizeProjectStageSteps} from './projectStagePlan.js'
 const id=n=>'dd000000-0000-4000-8000-'+String(n).padStart(12,'0')
@@ -9,9 +10,15 @@ const step=(extra={})=>({key:'copy',label:'Page copy',phase:'website.content',ac
 const unit=(extra={})=>({...scope,plan_id:id(4),group_id:id(5),partition:{kind:'website_page',id:id(11),architecture_version_id:id(12)},state:'current',context_sha256:'b'.repeat(64),page:{initial_path:'home'},steps:[step()],...extra})
 const content=p=>p.tracks.find(t=>t.id==='website').stages.find(s=>s.id==='website.content')
 test('approved taxonomy keeps all requested phases distinct and unconfigured without a saved plan',()=>{
- assert.equal(PROJECT_STAGE_PHASES.length,21)
+ assert.equal(PROJECT_STAGE_PHASES.length,22)
+ assert.deepEqual(PROJECT_STAGE_PHASES.slice(10,13).map(phase=>phase.key),['website.qa','website.seo_review','website.publish'])
  const h={...header(),state:'unconfigured',plan_id:null,groups:[],bindings:[]}
  assert.ok(projectStagePlan(h).tracks.flatMap(t=>t.stages).every(s=>!s.configured&&s.status===null&&s.progress===null))
+})
+test('the binding database and the stage picker have the same ordered phase catalog',()=>{
+ const sql=readFileSync(new URL('../../supabase/migrations/20261129184500_website_prepublish_seo.sql',import.meta.url),'utf8')
+ const catalog=JSON.parse(sql.split("select '")[1].split("'::jsonb")[0])
+ assert.deepEqual(catalog,PROJECT_STAGE_PHASES)
 })
 test('exact required Work and output approval produce current completion for one page',()=>{
  const s=content(projectStagePlan(header(),[unit()]))
