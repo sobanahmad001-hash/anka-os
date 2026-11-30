@@ -1,7 +1,7 @@
 import WorkCardAssets from '../components/WorkCardAssets.jsx'
 import WorkChatPreview from '../components/WorkChatPreview.jsx'
 import {workChatPreviewEnabled} from '../data/workChatPreview.js'
-import {projectChatCardPath} from '../data/projectChatChannels.js'
+import WorkCardChatLink from '../components/WorkCardChatLink.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -79,7 +79,7 @@ export default function WorkItemDetail() {
     </header>
 
     <main className="workspace-container workspace-page space-y-5">
-      {state==='ready'&&<Link className="workspace-button" to={projectChatCardPath(detail)}>Open owning project chat</Link>}
+      {state==='ready'&&<WorkCardChatLink key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} signal={requestSignal}/>}
       {state==='ready'&&workChatPreviewEnabled({hostname:globalThis.location?.hostname,search:globalThis.location?.search,projectId:record.project_id,cardId:record.id})&&<WorkChatPreview key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} organizationId={activeOrganizationId}/>}
       {state==='ready'&&<WorkCardAssets project={{id:record.project_id,organization_id:activeOrganizationId}} cardKey={detail.kind+':'+record.id}/>}
       {state === 'stale' && <Notice tone="amber" title="Stale record" message={`This ${typeLabel} is archived or removed. Its available history remains visible, but action links are disabled.`} />}
