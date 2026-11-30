@@ -40,6 +40,8 @@ import ProjectLifecyclePanel from './ProjectLifecyclePanel.jsx'
 import ProjectManagerAssignment from './ProjectManagerAssignment.jsx'
 import ProjectDiscussionPanel from './ProjectDiscussionPanel.jsx'
 import ContextConversationPanel from '../components/ContextConversationPanel.jsx'
+import ProjectSharedChat from '../components/ProjectSharedChat.jsx'
+import {PROJECT_CHAT_CHANNELS} from '../data/projectChatChannels.js'
 import './projectConversationLayout.css'
 import ProjectDeliverySetup from '../components/ProjectDeliverySetup.jsx'
 import { projectWorkCard } from '../data/projectWorkCard.js'
@@ -48,7 +50,7 @@ import { architectureReviewLink } from '../data/projectArchitectureEditor.js'
 import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/workshopNavigation.js'
 
 const TABS = [
-  ['discussion', 'Chat'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
+  ['project-chat', 'Project chats'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
 ]
 const WORK_TABS = [['work', 'Project plan'], ['branding-work','Branding & Design'], ['reviews','Reviews & delivery'], ['website-work','Website'], ['marketing-work','Marketing'], ['project-tasks', 'Project Tasks'], ['engagement-work', 'Engagement Work Items'], ['planning', 'Schedule & Planning']]
 const SERVICES_TABS = [['services', 'Scope & Services'], ['journey', 'Journey']]
@@ -72,7 +74,7 @@ export default function ProjectEngagementWorkspace() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [execution,toggleExecution]=useExecutionNavigation(user?.id)
-  const requestedTab = searchParams.get('tab') ?? (execution ? 'work' : 'dashboard')
+  const requestedTab = searchParams.get('tab') ?? 'work'
   const focus=Object.fromEntries(searchParams)
   const tab = [...TABS, ...MORE_TABS, ...WORK_TABS, ...SERVICES_TABS, ['retainer-planning'], ['resources'], ['dashboard']].some(([id]) => id === requestedTab) ? requestedTab : 'overview'
   useEffect(()=>{if(tab!=='discussion')setProductEntry(null)},[tab])
@@ -200,7 +202,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = execution ? TABS : [['dashboard','Dashboard'],['work','Work'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
+  const tabs = execution ? TABS : [['work','Work'],['project-chat','Project chats'],['dashboard','Dashboard'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = !execution && tab==='website-work' ? 'website-work' : primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS.filter(([id])=>id!=='marketing-work'||deliveryServices(workspace).length>0||organicServices(workspace).length>0||seoServices(workspace).length>0||(workspace.pipelineGroups||[]).some(group=>group.kind==='marketing')), ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
@@ -255,6 +257,7 @@ export default function ProjectEngagementWorkspace() {
         </section></details>}
         </Navigation>
         <div id="project-workspace-panel" role="tabpanel" aria-labelledby={`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
+          {tab==='project-chat'&&<ProjectSharedChat key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('channel',channel);setSearchParams(next)}}/>}
           {tab === 'overview' && <><ProjectOverviewSummary workspace={workspace} onOpen={selectTab} busy={isNavigationBusy||Boolean(error)}/><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
