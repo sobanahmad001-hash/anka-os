@@ -13,6 +13,7 @@ export default function MoodboardImageWorkspace({project, engagement, card, acto
   const {activeOrganizationId, activeMembership, requestSignal}=useOrganization()
   const [workspace,setWorkspace]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState('')
   const [dirty,setDirty]=useState(false),[generationBusy,setGenerationBusy]=useState(false),[output,setOutput]=useState(null)
+  const [receiptsReady,setReceiptsReady]=useState(false)
   const alive=useRef(true),flight=useRef(false)
   const studio=useMemo(()=>designWorkshop.forOrganization(project.organization_id,{signal:requestSignal}),[project.organization_id,requestSignal])
   const workRecord=useMemo(()=>({kind:'engagement_work_item',id:card.work_item_id}),[card.work_item_id])
@@ -42,11 +43,12 @@ export default function MoodboardImageWorkspace({project, engagement, card, acto
     {error&&<p role="alert">{error}</p>}
     <DesignCreativeBriefWorkspace workspace={workspace} activeServiceId={card.engagement_service_id} workRecord={workRecord}
       busy={busy} canSave={canCreate&&!generationBusy} onSave={input=>save('save-brief',input)} onFreeze={input=>save('freeze-brief',input)} onDirtyChange={setDirty} useBriefLabel="Confirm image brief"/>
-    {canCreate&&!dirty&&brief?.frozen_version_id&&brief.frozen_version_id===latest?.id&&<DesignUnifiedMediaComposer
+    {canCreate&&!receiptsReady&&<p role="status">Generation is waiting for this card’s receipt storage to be verified.</p>}
+    {canCreate&&receiptsReady&&!dirty&&brief?.frozen_version_id&&brief.frozen_version_id===latest?.id&&<DesignUnifiedMediaComposer
       key={brief.frozen_version_id} studio={scopedStudio} mode="image" outputKind="image" organizationId={project.organization_id} userId={actorId}
       context={{kind:'engagement',id:engagement.id,service_id:card.engagement_service_id}} brief={brief} signal={requestSignal}
       officialImages={officialDesignImageSources(workspace,project.organization_id,engagement.id)} onBusyChange={setGenerationBusy}
       onOutput={setOutput} onViewOutput={setOutput} canManagePricing={['system_owner','operations_admin'].includes(activeMembership?.role)}/ >}
-    <MoodboardImageReceipts project={project} cardId={card.work_item_id} actorId={actorId} cards={cards} output={output} signal={requestSignal}/>
+    <MoodboardImageReceipts project={project} cardId={card.work_item_id} actorId={actorId} cards={cards} output={output} signal={requestSignal} onReadyChange={setReceiptsReady}/>
   </section>
 }

@@ -15,7 +15,7 @@ export function MoodboardCardImages({project,cardId}) {
 export default function MoodboardImageReceipts(props) {
   return <ScopedImageReceipts key={[props.project.organization_id,props.project.id,props.cardId,props.actorId].join(':')} {...props}/>
 }
-function ScopedImageReceipts({project,cardId,actorId,cards=[],output=null,signal}) {
+function ScopedImageReceipts({project,cardId,actorId,cards=[],output=null,signal,onReadyChange}) {
   const [rows,setRows]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[target,setTarget]=useState('')
   const alive=useRef(true),flight=useRef(false)
   const studio=useMemo(()=>designWorkshop.forOrganization(project.organization_id,{signal}),[project.organization_id,signal])
@@ -27,7 +27,7 @@ function ScopedImageReceipts({project,cardId,actorId,cards=[],output=null,signal
     if(result.error)throw result.error
     return result.data
   }
-  useEffect(()=>{alive.current=true;command('read').then(data=>{if(current())setRows(data)}).catch(e=>{if(current())setError(e.message)});return()=>{alive.current=false}},[project.organization_id,project.id,cardId,actorId,signal]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{alive.current=true;onReadyChange?.(false);command('read').then(data=>{if(current()){setRows(data);onReadyChange?.(true)}}).catch(e=>{if(current()){setError(e.message);onReadyChange?.(false)}});return()=>{alive.current=false;onReadyChange?.(false)}},[project.organization_id,project.id,cardId,actorId,signal,onReadyChange]) // eslint-disable-line react-hooks/exhaustive-deps
   async function act(action,row,destination){
     if(flight.current||!current())return
     flight.current=true;setBusy(true);setError('')
