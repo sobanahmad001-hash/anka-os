@@ -1,0 +1,87 @@
+import {useEffect,useRef,useState} from 'react'
+import {Link} from 'react-router-dom'
+import {supabase} from '../lib/supabase.js'
+import {createProjectStagePlanRepository} from '../data/projectStagePlanRepository.js'
+import {PROJECT_STAGE_PHASES} from '../data/projectStagePlan.js'
+import {groupPipelineCards,recordedNextAction} from '../data/projectWorkPipeline.js'
+import PipelineEvidenceEditor from './PipelineEvidenceEditor.jsx'
+import './projectPipelinePilot.css'
+
+const services={branding:'Branding & Design',website:'Website',marketing:'Marketing'}
+const repository=createProjectStagePlanRepository(supabase)
+const status=value=>({done:'Done',in_progress:'In progress',not_started:'Not started',blocked:'Blocked',in_review:'In review'}[value]||value||'Status unavailable')
+const selectedServices=params=>{
+ const chosen=(params.get('pipelineServices')||Object.keys(services).join(',')).split(',')
+ const valid=Object.keys(services).filter(key=>chosen.includes(key))
+ return valid.length?valid:Object.keys(services)
+}
+
+// This pilot arranges existing records only. Applying the preview changes the URL,
+// never service activation, stage mappings, cards, approvals or plan versions.
+export default function ProjectPipelinePilot({workspace,rows,error,searchParams,setSearchParams,onRefresh,onOpenSetup,stageRepository=repository}){
+ const [result,setResult]=useState(null),[refresh,setRefresh]=useState(0),[screen,setScreen]=useState('pipeline'),[choices,setChoices]=useState(()=>selectedServices(searchParams))
+ const heading=useRef(null)
+ const {project,engagement}=workspace
+ useEffect(()=>{
+  const controller=new AbortController();setResult(null)
+  if(engagement?.id)stageRepository.read({organizationId:project.organization_id,projectId:project.id,engagementId:engagement.id},{signal:controller.signal}).then(header=>{if(!controller.signal.aborted)setResult({header})}).catch(cause=>{if(!controller.signal.aborted)setResult({error:cause.message})})
+  return()=>controller.abort()
+ },[stageRepository,project.organization_id,project.id,engagement?.id,refresh])
+ const selected=selectedServices(searchParams)
+ const track=selected.includes(searchParams.get('pipelineService'))?searchParams.get('pipelineService'):selected.includes('website')?'website':selected[0]
+ const unique=[...new Map((rows||[]).map(row=>[row.key,row])).values()]
+ const {byPhase,byService}=groupPipelineCards(unique)
+ const pages=unique.filter(row=>row.key.startsWith('page:'))
+ const passed=pages.filter(row=>row.manualSeoReview?.passed).length
+ const card=unique.find(row=>row.key===searchParams.get('pipelineCard'))
+ const records=new Map((workspace.engagementWorkItems||[]).map(row=>['engagement_work_item:'+row.id,row]))
+ const reviewRows=unique.filter(row=>choices.some(key=>row.evidencePhase?.startsWith(key+'.')||row.group===services[key])&&!row.key.startsWith('page:'))
+ const ready=Boolean(rows)&&!error&&!result?.error&&Boolean(result?.header)
+ function navigate(values){const next=new URLSearchParams(searchParams);for(const [key,value] of Object.entries(values)){if(value===null)next.delete(key);else next.set(key,value)}setSearchParams(next);}
+ function show(next){setScreen(next);requestAnimationFrame(()=>heading.current?.focus())}
+ function openCard(row){navigate({pipelineCard:row.key});requestAnimationFrame(()=>heading.current?.focus())}
+ function back(){navigate({pipelineCard:null});requestAnimationFrame(()=>heading.current?.focus())}
+ function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
+ const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
+ const record=card&&records.get(card.key)
+ return <section className="pipeline-pilot" aria-label="Work and Pipeline pilot">
+  <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Raahbaan pilot</span></div>
+  <div className="pipeline-pilot-content">
+   <p className="pipeline-pilot-crumb">{card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
+   <header><h2 tabIndex={-1} ref={heading}>{card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Set up pipeline</button>}</header>
+   {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
+   {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
+   {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
+   {card?<article className="pipeline-pilot-detail">
+    <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
+    <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
+    {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
+    {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}
+    <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
+    <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
+    <button type="button" className="pipeline-pilot-primary" onClick={back}>Back to pipeline</button>
+   </article>:screen==='services'?<>
+    <p className="pipeline-pilot-subtitle">Each service includes its standard stages.</p><p>Choose services to show in this preview. Saved project scope stays unchanged.</p>
+    <fieldset className="pipeline-pilot-choices"><legend className="sr-only">Services in the preview</legend>{Object.entries(services).map(([key,name])=><label key={key}><input type="checkbox" checked={choices.includes(key)} onChange={event=>setChoices(old=>event.target.checked?[...old,key]:old.filter(x=>x!==key))}/><strong>{name}</strong></label>)}</fieldset>
+    <footer><button onClick={()=>show('pipeline')}>Cancel</button><button className="pipeline-pilot-primary" disabled={!choices.length||!ready} onClick={()=>show('review')}>Review plan</button></footer>
+   </>:screen==='review'?<>
+    <p className="pipeline-pilot-subtitle">Reuse these existing cards in the selected stages.</p>
+    <ul className="pipeline-pilot-review">{reviewRows.map(row=><li key={row.key}><strong>{row.title}</strong><span>{PROJECT_STAGE_PHASES.find(p=>p.key===row.evidencePhase)?.label||row.group}</span><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{status(row.workStatus||row.status)}</span></li>)}</ul>
+    {!reviewRows.length&&<p>No existing cards in these services.</p>}<p>Applies this preview only. Existing card IDs, approvals and history are retained.</p>
+    <footer><button onClick={()=>show('services')}>Back</button><button className="pipeline-pilot-primary" disabled={!ready} onClick={()=>{navigate({pipelineServices:choices.join(','),pipelineService:choices.includes(track)?track:choices[0],pipelineCard:null});show('pipeline')}}>Apply preview</button></footer>
+   </>:<>
+    <div className="pipeline-pilot-layout"><nav aria-label="Pipeline services">{selected.map(key=><button key={key} aria-pressed={track===key} onClick={()=>navigate({pipelineService:key,pipelineCard:null})}>{services[key]}</button>)}</nav>
+     <div className="pipeline-pilot-stages"><h3>{services[track]}</h3><p className="pipeline-pilot-subtitle">Build progress and page reviews</p>
+      {PROJECT_STAGE_PHASES.filter(p=>p.track===track).map(p=>{
+       const cards=byPhase.get(p.key)||[]
+       if(!cards.length&&!(p.key==='website.seo_review'&&pages.length))return null
+       return <section className="pipeline-pilot-stage" key={p.key}><h4>{p.label}</h4>{cards.length>0&&<ul>{cards.map(rowView)}</ul>}{p.key==='website.seo_review'&&<details><summary><strong>Page SEO reviews</strong><span className={passed===pages.length?'pipeline-pilot-done':''}>{passed}/{pages.length} passed</span></summary><p>Recorded manual sign-offs, not automated verification or execution approval.</p><ul>{pages.map(row=><li key={row.key}><button className="pipeline-pilot-row" onClick={()=>openCard(row)}>{row.title}<span>{row.manualSeoReview?.passed?'Passed · '+row.manualSeoReview.date:'Review required'}</span></button></li>)}</ul></details>}</section>
+      })}
+      {(byService.get(services[track])||[]).filter(row=>!row.key.startsWith('page:')).length>0&&<section className="pipeline-pilot-stage"><h4>Other service cards</h4><ul>{byService.get(services[track]).filter(row=>!row.key.startsWith('page:')).map(rowView)}</ul></section>}
+      {!unique.some(row=>row.evidencePhase?.startsWith(track+'.')||row.group===services[track])&&rows&&<p>No recorded cards.</p>}
+     </div></div>
+    <details className="pipeline-pilot-advanced"><summary>Saved plan and evidence settings</summary><p>{result?.header?.plan_version?'Saved plan v'+result.header.plan_version:'No saved plan yet'}. Work status and execution mapping remain separate.</p><button onClick={()=>{setRefresh(n=>n+1);onRefresh?.()}}>Refresh saved records</button>{result?.header?.can_manage&&<><button onClick={onOpenSetup}>Manage saved project scope</button><PipelineEvidenceEditor workspace={workspace} rows={rows} onRefresh={onRefresh}/></>}{result?.header&&!result.header.can_manage&&<p>Read-only project access. Preview controls do not change saved records.</p>}</details>
+   </>}
+  </div>
+ </section>
+}
