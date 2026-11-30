@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorkChatPreview,workChatPreviewEnabled,WORK_CHAT_PROJECT,WORK_CHAT_CARD} from './workChatPreview.js'
 const scope={organization_id:'org',project_id:WORK_CHAT_PROJECT,card_kind:'engagement_work_item',card_id:WORK_CHAT_CARD}
-function fixture(){
+function fixture(recovery){
  let allowed=true,canSave=true,environment='disposable',loss=false,revision=1,saves=0
  let draft={scope,status:'draft',post_id:7,title:'Synthetic Homepage',blocks:'Original',version:'v1'}
  const receipts=new Map(),commands=[]
@@ -16,7 +16,7 @@ function fixture(){
   if(loss){loss=false;throw Error('Response lost')}
   return receipt
  }}
- const flow=createWorkChatPreview({scope,adapter,requestId:()=> 'same-request'})
+ const flow=createWorkChatPreview({scope,adapter,recovery,requestId:()=> 'same-request'})
  return {flow,adapter,commands,get saves(){return saves},set allowed(v){allowed=v},set canSave(v){canSave=v},set environment(v){environment=v},set loss(v){loss=v},change(){draft={...draft,version:'later'}}}
 }
 async function prepare(f){await f.flow.read();return f.flow.prepare({title:'Synthetic Homepage',blocks:'Edited native blocks',summary:'Owner supplied edit'})}
@@ -58,4 +58,16 @@ test('reopen detects a later edit rather than claiming the old version is curren
 test('duplicate clicks cannot execute concurrently',async()=>{
  const f=fixture(),p=await prepare(f);f.flow.approve(p.request_id)
  const one=f.flow.save();await assert.rejects(f.flow.save(),/already running/);await one;assert.equal(f.saves,1)
+})
+
+test('reload after response loss recovers the approved command without allocating another request',async()=>{
+ let stored=null
+ const recovery={read:()=>structuredClone(stored),write:value=>{stored=structuredClone(value)}}
+ const f=fixture(recovery),p=await prepare(f);f.flow.approve(p.request_id);f.loss=true
+ await assert.rejects(f.flow.save(),/Response lost/)
+ const reopened=createWorkChatPreview({scope,adapter:f.adapter,recovery,requestId:()=>{throw Error('Must not allocate another request')}})
+ assert.equal(reopened.snapshot().approved.request_id,p.request_id)
+ await reopened.save();await reopened.reopen();assert.equal(f.saves,1)
+ assert.throws(()=>createWorkChatPreview({scope:{...scope,project_id:'different'},adapter:f.adapter,recovery}),/does not match/)
+ assert.throws(()=>{reopened.snapshot().receipt.wordpress.version='corrupt'},TypeError)
 })

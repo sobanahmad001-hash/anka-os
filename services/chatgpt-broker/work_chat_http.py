@@ -7,14 +7,17 @@ from wordpress_drafts import select_route
 from work_chat_drafts import WorkChatDrafts
 
 
-def register_work_chat_http(server, settings, receiver, transport=None):
+def register_work_chat_http(server, settings, receiver, transport=None, *, local_fixture=False):
     origins = tuple(settings.work_chat_origins)
     if not origins:
         return
     for origin in origins:
         parsed = urlsplit(origin)
-        if parsed.scheme != 'https' or not parsed.hostname or parsed.netloc != parsed.hostname or parsed.path or parsed.query or parsed.fragment:
+        loopback = local_fixture and parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1','localhost') and not parsed.username and not parsed.password
+        if not loopback and (parsed.scheme != 'https' or not parsed.hostname or parsed.netloc != parsed.hostname or parsed.path or parsed.query or parsed.fragment):
             raise ValueError('Exact HTTPS browser origins required')
+        if parsed.path or parsed.query or parsed.fragment:
+            raise ValueError('Exact browser origin required')
 
     @server.custom_route('/work-chat/draft', methods=['POST', 'OPTIONS'])
     async def work_chat_draft(request):

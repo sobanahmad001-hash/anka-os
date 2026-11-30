@@ -3,9 +3,10 @@ export const canonicalDraftCommand=value=>value&&typeof value==='object'&&!Array
  ?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonicalDraftCommand(value[key])).join(',')+'}'
  :JSON.stringify(value)
 
-export function createWorkChatDraftTransport({origin,auth,fetcher=fetch,signal}){
+export function createWorkChatDraftTransport({origin,auth,fetcher=fetch,signal,localFixture=false}){
  const url=new URL(origin)
- if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error('Configured HTTPS broker origin required')
+ const loopback=localFixture&&url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)
+ if((url.protocol!=='https:'&&!loopback)||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error('Configured HTTPS broker origin required')
  async function invoke(action,scope,extra={}){
   signal?.throwIfAborted()
   const {data,error}=await auth.getSession()

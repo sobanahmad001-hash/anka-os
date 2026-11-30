@@ -92,7 +92,13 @@ begin
    raise exception 'Request already used' using errcode='23505'; end if;
   return to_jsonb(prior);
  end if;
- select coalesce(jsonb_agg(to_jsonb(r) order by r.kind,r.id),'[]'::jsonb),count(*),count(*) filter(where r.status='done')
+ select coalesce(jsonb_agg(to_jsonb(r)||jsonb_build_object('content_versions',coalesce((
+  select jsonb_agg(to_jsonb(v) order by v.created_at,v.id) from (
+   select c.id,c.document_id,c.version,c.title,c.created_at
+   from private.work_asset_pins pin join private.work_content_versions c on c.id=pin.asset_id and c.project_id=pin.project_id
+   where pin.project_id=p_project and pin.card_kind=r.kind and pin.card_id=r.id and pin.asset_kind='content'
+   order by c.created_at desc,c.id desc limit 10
+  )v),'[]'::jsonb)) order by r.kind,r.id),'[]'::jsonb),count(*),count(*) filter(where r.status='done')
  into records,total_count,complete_count from (
   select 'project_task'::text kind,t.id,t.title,t.status::text,t.updated_at, null::uuid linked_version_id
   from public.tasks t where t.organization_id=p_org and t.project_id=p_project and t.archived_at is null

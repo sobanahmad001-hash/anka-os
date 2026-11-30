@@ -23,9 +23,17 @@ const frozen = value => {
   return freeze(structuredClone(value))
 }
 
-export function createWorkChatPreview({scope,adapter,requestId=()=>crypto.randomUUID()}) {
+export function createWorkChatPreview({scope,adapter,recovery,requestId=()=>crypto.randomUUID()}) {
   const selected = frozen(scope)
   let context=null, proposal=null, approved=null, receipt=null, busy=false
+  const restored=recovery?.read()
+  if(restored){
+    if(!sameScope(restored.context?.scope,selected)||(restored.proposal&&!sameScope(restored.proposal,selected))||
+      (restored.approved&&(!restored.proposal||JSON.stringify(restored.approved)!==JSON.stringify(restored.proposal))))throw Error('Saved edit recovery does not match this card')
+    context=frozen(restored.context);proposal=restored.proposal?frozen(restored.proposal):null
+    approved=restored.approved?frozen(restored.approved):null;receipt=restored.receipt?frozen(restored.receipt):null
+  }
+  const persist=()=>recovery?.write({context,proposal,approved,receipt})
   async function exclusive(action) {
     if(busy) throw new Error('A card action is already running.')
     busy=true
@@ -42,10 +50,13 @@ export function createWorkChatPreview({scope,adapter,requestId=()=>crypto.random
     return access
   }
   return {
+    snapshot:()=>frozen({context,proposal,approved,receipt}),
     read:()=>exclusive(async()=>{
+      if(approved)throw Error('Recover the approved request before reading another draft')
       await currentAccess()
       const next=await adapter.read(selected);verifyDraft(next)
       context=frozen(next)
+      persist()
       return context
     }),
     prepare:({title,blocks,summary})=>{
@@ -53,14 +64,17 @@ export function createWorkChatPreview({scope,adapter,requestId=()=>crypto.random
       if(!context)throw new Error('Read the bound draft first.')
       if(!title?.trim()||!blocks?.trim()||!summary?.trim()||title.length>240||summary.length>1000||blocks.length>80000)throw new Error('Supply a bounded edit and change summary.')
       proposal=frozen({...selected,title,blocks,change_summary:summary,expected_version:context.version,request_id:requestId()})
+      persist()
       return proposal
     },
     approve:expected=>{
       if(busy||!proposal||approved||expected!==proposal.request_id)throw new Error('Review this exact proposal before approving.')
       approved=proposal
+      persist()
     },
     save:()=>exclusive(async()=>{
       if(!approved)throw new Error('Explicit approval is required before saving.')
+      persist()
       const access=await currentAccess()
       if(!access.can_save||access.target_environment!=='disposable')throw new Error('An authorized disposable target is required for this preview.')
       // Retain the immutable command after any failure, including response loss.
@@ -71,7 +85,7 @@ export function createWorkChatPreview({scope,adapter,requestId=()=>crypto.random
         !sameScope(next.work,selected)||next.work.request_id!==approved.request_id||
         !next.work.version_id||!Number.isInteger(next.wordpress.revision_id))throw new Error('Unverified save receipt; retry the original request.')
       if(receipt&&JSON.stringify(next)!==JSON.stringify(receipt))throw new Error('Retry returned a different receipt.')
-      receipt=frozen(next);return receipt
+      receipt=frozen(next);persist();return receipt
     }),
     reopen:()=>exclusive(async()=>{
       if(!receipt)throw new Error('Save a reviewed edit before reopening.')

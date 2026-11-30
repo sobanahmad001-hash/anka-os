@@ -1,11 +1,12 @@
 import {useMemo,useState} from 'react'
 import {createWorkChatPreview,unavailableWorkChatAdapter} from '../data/workChatPreview.js'
 
-export default function WorkChatPreview({detail,organizationId,adapter=unavailableWorkChatAdapter}) {
- const [open,setOpen]=useState(false),[draft,setDraft]=useState(null),[blocks,setBlocks]=useState(''),[summary,setSummary]=useState('')
- const [proposal,setProposal]=useState(null),[approved,setApproved]=useState(false),[receipt,setReceipt]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
+export default function WorkChatPreview({detail,organizationId,adapter=unavailableWorkChatAdapter,recovery}) {
  const scope=useMemo(()=>({organization_id:organizationId,project_id:detail.record.project_id,card_kind:detail.kind,card_id:detail.record.id}),[organizationId,detail.record.project_id,detail.kind,detail.record.id])
- const flow=useMemo(()=>createWorkChatPreview({scope,adapter}),[scope,adapter])
+ const flow=useMemo(()=>createWorkChatPreview({scope,adapter,recovery}),[scope,adapter,recovery])
+ const saved=useMemo(()=>flow.snapshot(),[flow])
+ const [open,setOpen]=useState(Boolean(saved.approved)),[draft,setDraft]=useState(saved.context),[blocks,setBlocks]=useState(saved.proposal?.blocks||saved.context?.blocks||''),[summary,setSummary]=useState(saved.proposal?.change_summary||'')
+ const [proposal,setProposal]=useState(saved.proposal),[approved,setApproved]=useState(Boolean(saved.approved)),[receipt,setReceipt]=useState(saved.receipt),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
  async function run(action){if(busy)return;setBusy(true);setMessage('');try{await action()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
  return <section className="workspace-card p-5 space-y-3" aria-label="Work Chat preview">
   <button className="workspace-button" onClick={()=>setOpen(!open)} aria-expanded={open}>Work Chat preview</button>
@@ -23,7 +24,7 @@ export default function WorkChatPreview({detail,organizationId,adapter=unavailab
     <button className="workspace-button" disabled={busy||approved} onClick={()=>run(async()=>setProposal(flow.prepare({title:draft.title,blocks,summary})))}>Prepare edit for review</button>
    </>}
    {proposal&&<div className="border p-3 space-y-2"><h3>Review exact edit</h3><p>{proposal.change_summary}</p><p>Request {proposal.request_id}</p><details><summary>Before and after</summary><pre className="whitespace-pre-wrap break-all">{draft.blocks}</pre><hr/><pre className="whitespace-pre-wrap break-all">{proposal.blocks}</pre></details>
-    {!approved&&<button className="workspace-button" disabled={busy} onClick={()=>{flow.approve(proposal.request_id);setApproved(true)}}>Approve this draft edit</button>}
+    {!approved&&<button className="workspace-button" disabled={busy} onClick={()=>run(async()=>{flow.approve(proposal.request_id);setApproved(true)})}>Approve this draft edit</button>}
     {approved&&<button className="workspace-button" disabled={busy} onClick={()=>run(async()=>{const saved=await flow.save();setReceipt(saved);setMessage('Verified draft saved. No publication requested.')})}>{receipt?'Retry identical save':'Save approved edit'}</button>}
    </div>}
    {receipt&&<><p>Saved WordPress revision {receipt.wordpress.revision_id} · Work version {receipt.work.version_id}</p><button className="workspace-button" disabled={busy} onClick={()=>run(async()=>{await flow.reopen();setMessage('Reopened the exact saved version.')})}>Reopen saved version</button></>}

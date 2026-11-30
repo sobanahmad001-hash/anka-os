@@ -45,7 +45,7 @@ begin
  exception when insufficient_privilege then null; end;
 end; $$;
 do $$
-declare p uuid; o uuid; actor uuid; card uuid; target uuid; result jsonb;
+declare p uuid; o uuid; actor uuid; card uuid; target uuid; result jsonb; version_id uuid:=gen_random_uuid(); before_status jsonb; after_status jsonb; cross_status jsonb;
 begin
  select w.project_id,w.organization_id,m.user_id,w.id into p,o,actor,card
  from public.work_items w join public.projects p on p.id=w.project_id and p.archived_at is null
@@ -61,6 +61,15 @@ begin
  values(o,p,'engagement_work_item',card,actor,gen_random_uuid(),'https://disposable.example.test',actor,now()+interval '1 day') returning id into target;
  result:=public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card);
  if result->>'target_environment'<>'disposable' or result->>'target_id'<>target::text then raise exception 'Wrong disposable target'; end if;
+ before_status:=public.answer_project_shared_chat_status(o,p,'website',gen_random_uuid());
+ perform public.save_hybrid_work_draft(o,p,'engagement_work_item',card,version_id,null,'Disposable status fixture','Verified local fixture only');
+ perform public.save_hybrid_work_draft(o,p,'engagement_work_item',card,version_id,null,'Disposable status fixture','Verified local fixture only');
+ if (select count(*) from private.work_content_versions where id=version_id)<>1 then raise exception 'Duplicate Work version'; end if;
+ after_status:=public.answer_project_shared_chat_status(o,p,'website',gen_random_uuid());
+ cross_status:=public.answer_project_shared_chat_status(o,p,'marketing',gen_random_uuid());
+ if before_status->'evidence'->>'snapshot_sha256'=after_status->'evidence'->>'snapshot_sha256' then raise exception 'Saved revision invisible'; end if;
+ if after_status->'evidence'->>'snapshot_sha256'<>cross_status->'evidence'->>'snapshot_sha256' then raise exception 'Cross-chat revision mismatch'; end if;
+ if not (after_status->'evidence'->'records' @> jsonb_build_array(jsonb_build_object('id',card,'content_versions',jsonb_build_array(jsonb_build_object('id',version_id))))) then raise exception 'Exact saved Work version missing'; end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','client_id',gen_random_uuid())::text,true);
  begin perform public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card); raise exception 'OAuth token accepted at browser scope';
  exception when insufficient_privilege then null; end;
