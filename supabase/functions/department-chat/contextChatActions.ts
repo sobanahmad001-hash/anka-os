@@ -31,11 +31,12 @@ async function requireScopeAccess(admin: Client, organizationId: string, members
 async function accessibleConversation(admin: Client, organizationId: string, actorId: string, conversationId: string) {
   if (!isContextChatUuid(conversationId)) throw fail('Conversation ID is required')
   const { data, error } = await admin.from('department_chat_conversations')
-    .select('id, organization_id, context_kind, project_id, engagement_id, department_id, owner_id, title, state, next_sequence, last_activity_at, created_at')
+    .select('id, organization_id, context_kind, project_id, engagement_id, department_id, owner_id, title, state, next_sequence, last_activity_at, created_at, shared_execution_only')
     .eq('id', conversationId).eq('organization_id', organizationId)
     .in('context_kind', CONTEXT_KINDS).maybeSingle()
   if (error) throw error
   if (!data) throw fail('Conversation unavailable', 404)
+  if (data.shared_execution_only) throw fail('Use the originating shared project channel for this execution', 403)
   if (data.owner_id !== actorId) {
     if (data.context_kind !== 'project_team') throw fail('Conversation unavailable', 404)
     const { data: share, error: shareError } = await admin.from('project_context_chat_shares')

@@ -1,7 +1,9 @@
 import {useMemo,useState} from 'react'
+import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
+import {parseSharedDraftProposal} from '../data/projectSharedAi.js'
 import {createWorkChatPreview,unavailableWorkChatAdapter} from '../data/workChatPreview.js'
 
-export default function WorkChatPreview({detail,organizationId,adapter=unavailableWorkChatAdapter,recovery}) {
+export default function WorkChatPreview({detail,organizationId,adapter=unavailableWorkChatAdapter,recovery,actorId,signal}) {
  const scope=useMemo(()=>({organization_id:organizationId,project_id:detail.record.project_id,card_kind:detail.kind,card_id:detail.record.id}),[organizationId,detail.record.project_id,detail.kind,detail.record.id])
  const flow=useMemo(()=>createWorkChatPreview({scope,adapter,recovery}),[scope,adapter,recovery])
  const saved=useMemo(()=>flow.snapshot(),[flow])
@@ -20,7 +22,9 @@ export default function WorkChatPreview({detail,organizationId,adapter=unavailab
    {draft&&<><p>Draft {draft.post_id} · version {draft.version}</p>
     <label className="block">Proposed native blocks<textarea className="block w-full min-h-48" value={blocks} disabled={busy||approved} onChange={e=>{setBlocks(e.target.value);setProposal(null)}}/></label>
     <label className="block">Change summary<input className="block w-full" value={summary} disabled={busy||approved} onChange={e=>{setSummary(e.target.value);setProposal(null)}}/></label>
-    <p>This candidate reviews supplied edits. AI proposal generation is not connected.</p>
+    {!approved&&actorId&&<ProjectSharedAiAction key={draft.version} scope={{organizationId,projectId:scope.project_id,channel:'website'}} actorId={actorId} signal={signal}
+      input={{card_kind:scope.card_kind,card_id:scope.card_id,title:draft.title,blocks:draft.blocks,expected_version:draft.version}}
+      onAnswer={(answer,input)=>{const proposed=parseSharedDraftProposal(answer,input);setBlocks(proposed.blocks);setSummary(proposed.summary);setProposal(flow.prepare({title:draft.title,blocks:proposed.blocks,summary:proposed.summary}));setApproved(false)}}/>}
     <button className="workspace-button" disabled={busy||approved} onClick={()=>run(async()=>setProposal(flow.prepare({title:draft.title,blocks,summary})))}>Prepare edit for review</button>
    </>}
    {proposal&&<div className="border p-3 space-y-2"><h3>Review exact edit</h3><p>{proposal.change_summary}</p><p>Request {proposal.request_id}</p><details><summary>Before and after</summary><pre className="whitespace-pre-wrap break-all">{draft.blocks}</pre><hr/><pre className="whitespace-pre-wrap break-all">{proposal.blocks}</pre></details>

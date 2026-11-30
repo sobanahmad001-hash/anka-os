@@ -165,10 +165,16 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       throw fail('Completed owner message is required', 403)
     }
     const conversation = await one(admin.from('department_chat_conversations')
-      .select('id,organization_id,owner_id,context_kind,project_id,department_id,state')
+      .select('id,organization_id,owner_id,context_kind,project_id,department_id,state,shared_execution_only')
       .eq('id', source.conversation_id).eq('organization_id', organizationId)
       .eq('owner_id', user.id).maybeSingle(), 'Private conversation')
     await requirePrivateConversationAccess(admin, conversation, membership, organizationId, user.id)
+    const sharedExecution = conversation.shared_execution_only
+      ? object(await rpc(userClient, 'read_project_shared_ai_execution', {p_org:organizationId,p_message:messageId})) : null
+    if (sharedExecution && body.recover_only !== true &&
+      (body.model_configuration_id !== sharedExecution.model_configuration_id || body.dispatch_request_id !== sharedExecution.dispatch_request_id)) {
+      throw fail('Original shared request and approved model required', 409)
+    }
     const recoverBrief = async () => {
       if (conversation.context_kind !== 'department_private' || conversation.department_id !== 'design') return null
       const {data:run,error}=await admin!.from('ai_runs').select('context_manifest')
@@ -277,7 +283,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     })
     let canonicalContext = null
     let workManifest = null
-    if (includeCanonicalContext) {
+    if (includeCanonicalContext && !sharedExecution) {
       const organization = await one(userClient.from('organizations')
         .select('name').eq('id', organizationId).eq('status', 'active')
         .maybeSingle(), 'Accessible organization')
@@ -295,7 +301,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     }
     const designSources = conversation.context_kind === 'department_private' && conversation.department_id === 'design'
       ? await privateDesignMessageSources(admin, organizationId, user.id, conversation.id, messageId) : { manifest: [], text: '' }
-    const projectSources = conversation.context_kind === 'project_team'
+    const projectSources = conversation.context_kind === 'project_team' && !sharedExecution
       ? await projectDocumentMessageSources(admin, organizationId, user.id, conversation.id, messageId) : { manifest: [], text: '' }
     // Read the original server-pinned selection through the verified user client.
     // Recovery above stays check-only; client-supplied stage flags never reach the prompt.
@@ -308,10 +314,10 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       briefTurn=await prepareDesignBrief(admin,userClient,{organization_id:organizationId,actor_id:user.id,conversation_id:conversation.id,message_id:messageId,request_id:dispatchRequestId},body.design_brief,
         {visibility:'private',engagement_id:null},{kind:'private_design_chat',message_ids:orderedHistory.map(row=>row.id),source_message_id:messageId,attachment_sources:designSources.manifest})
     }
-    const bootstrap = source.project_stage_context == null
+    const bootstrap = source.project_stage_context == null && !sharedExecution
       ? await readProjectChatBootstrap(userClient, organizationId, conversation)
       : { promptSuffix: '', manifest: {} }
-    const prompt = buildPrivateConversationPrompt(orderedHistory, messageId, conversation, canonicalContext) + bootstrap.promptSuffix + designSources.text + projectSources.text
+    const prompt = (sharedExecution ? String(sharedExecution.prompt) : buildPrivateConversationPrompt(orderedHistory, messageId, conversation, canonicalContext)) + bootstrap.promptSuffix + designSources.text + projectSources.text
       + stageContext.promptSuffix
       + (briefTurn ? '\nCURRENT UNAPPROVED DESIGN DRAFT JSON:\n'+briefTurn.snapshot : '')
     const turnInstruction=briefTurn?.instruction || instruction
@@ -387,8 +393,9 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...bootstrap.manifest,
       ...stageContext.manifest,
       ...briefAudit.manifest,
-      source_kind: 'private_context_conversation', context_kind: conversation.context_kind,
-      canonical_context_included: includeCanonicalContext,
+      source_kind: sharedExecution ? 'shared_project_channel' : 'private_context_conversation', context_kind: conversation.context_kind,
+      ...(sharedExecution ? {shared_request_id:sharedExecution.request_id,shared_channel:sharedExecution.channel} : {}),
+      canonical_context_included: includeCanonicalContext && !sharedExecution,
       ...(workManifest ? { work_snapshot: workManifest } : {}),
       project_id: conversation.project_id, department_id: conversation.department_id,
       source_message_id: messageId, attachment_sources: designSources.manifest, project_document_sources: projectSources.manifest,

@@ -23,6 +23,7 @@ revoke all on private.project_shared_chat_messages from public,anon,authenticate
 create function private.project_shared_chat_access(p_org uuid,p_project uuid,p_channel text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
+ if auth.jwt()->>'client_id' is not null then raise insufficient_privilege; end if;
  if p_channel is null or p_channel not in ('project','branding','website','marketing') then
   raise exception 'Valid project channel required' using errcode='22023';
  end if;

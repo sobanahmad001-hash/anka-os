@@ -16,6 +16,7 @@ test('mounted channels preserve unsent drafts and keep an in-flight send on its 
  const module={exports:{}},calls=[];let release,project='first',channel='website'
  const repository={read:async scope=>({...scope,messages:[],has_older:false}),send:(scope,request)=>{calls.push({scope,request});return new Promise(resolve=>{release=resolve})}}
  const modules={react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../data/projectChatChannels.js':channels,'../data/projectChatRecovery.js':recovery,'../data/projectSharedChatRepository.js':{projectSharedChat:repository},'../data/projectDeliveryContext.js':{projectDeliveryContext:()=>({records:[],counts:{complete:0,total:0}})}}
+ modules['./ProjectSharedAiAction.jsx']={__esModule:true,default:()=>null}
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const root=createRoot(env.container)
  const render=()=>root.render(React.createElement(module.exports.default,{key:project+channel,workspace:{project:{id:project,organization_id:'org'}},actorId:'actor',channel,repository,onChannel:value=>{channel=value;render()}}))
