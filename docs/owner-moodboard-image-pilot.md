@@ -22,4 +22,4 @@ Unit and mounted tests exercise exact card scope, one-card response-loss recover
 
 Production migration, actual paid execution, visual inspection of the real result and owner approval are separate acceptance gates from CI.
 
-Signed-in preview inspection and a read-only database check on 30 November found Raahban has no engagement services or workstreams; its project and engagement are in planning. Service setup is an actual live prerequisite, not a tested generation result. Select the Moodboard service through normal Scope & Services, then use Add Design workstream and Add Mood board card. The migration extends the existing owner-only, security-invoker workstream function to accept the Moodboard leaf; it preserves the same membership/RLS checks and reuses the existing Design workstream. Authenticated-role rollback tests cover workstream creation/retry and original image registration/retry.
+Signed-in preview inspection on 30 November found the Raahban Branding empty state reports no planned/active eligible service. Service setup is an actual live prerequisite, not a tested generation result.

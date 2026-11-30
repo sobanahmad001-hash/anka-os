@@ -1,6 +1,7 @@
 import {LINEUP_CONTRACTS,LINEUP_LABELS,buildLineupInput,mediaKind,modelOrder} from '../_shared/designModelLineup.js'
 import {requireSupportedMediaSelection,requireSelectedSourceConsent} from '../_shared/designMediaSelection.js'
 import {mediaRequestIdentity,requireMediaQuote} from '../_shared/designMediaCost.js'
+import {moodboardPilotEnabled} from './moodboardPilot.ts'
 type Admin={organizationId:string;rpc:(name:string,args:Record<string,unknown>)=>PromiseLike<{data:any;error:any}>}
 export async function prepareMediaRequest(admin:Admin,body:Record<string,any>,actor:string){
  const input=body.selection;if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Exact media selection required');
@@ -48,7 +49,7 @@ export async function listMediaChoices(admin:any,body:Record<string,any>,actor:s
     if(!['estimated','verified'].includes(entry.price_basis)||!Number.isSafeInteger(entry.total_microusd)||entry.total_microusd<=0||!Number.isFinite(Date.parse(entry.valid_until))||Date.parse(entry.valid_until)<=Date.now())continue;
     configurations.push(entry);
    }
-   const executionDisabled=c.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true';
+   const executionDisabled=c.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,data.request);
    choices.push({id:c.id+':'+model,label:(c.display_name||c.provider)+' · '+(LINEUP_LABELS[model]||model),kind:mediaKind(model),selection:data.request,configurations:executionDisabled?[]:configurations,unavailable_reason:executionDisabled?'execution_disabled':configurations.length?null:readiness.reason||'input_contract'});
   }
  }

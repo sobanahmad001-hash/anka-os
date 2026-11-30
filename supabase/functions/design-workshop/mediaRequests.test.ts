@@ -40,6 +40,7 @@ Deno.test('all exposed models intersect exact priced combinations and reject unr
    const admin:any={organizationId:org,from:()=>chain,rpc:async(name:string,args:any)=>{
     const request=args.p_request;
     if(name==='prepare_design_media_request')return {data:{creative_brief_id:'brief',request,prompt},error:null};
+    if(name==='read_moodboard_image_pilot')return {data:{enabled:false},error:null};
     if(name!=='read_design_media_readiness')throw Error('Unexpected RPC');
     if(missing)return {data:null,error:{code:'NETWORK'}};
     const settings={...request.settings,...(request.model_id.startsWith('kling-')?{duration:3}:{}),...(request.model_id.startsWith('xai/')?{quality:'low'}:{})};

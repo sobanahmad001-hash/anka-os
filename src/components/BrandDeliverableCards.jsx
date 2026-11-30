@@ -87,8 +87,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
   setDownload({id:version.id,url:signed.data.signedUrl})
  }
  const visualIdentityService=engagement && services.find(row=>row.service_catalog.department_id==='design' && ['setup_design_visual_identity','brand_visual_identity'].includes(row.service_catalog.slug))
- const moodboardService=project.id===MOODBOARD_PILOT_PROJECT&&engagement&&services.find(row=>row.service_catalog.slug==='setup_design_moodboard')
- const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} moodboardService={moodboardService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
+ const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
  if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
  return <>{library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>Branding work cards</h2>
  {error&&<p role="alert">{error}</p>}
