@@ -2,6 +2,7 @@ import {useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {delivery} from '../data/delivery.js'
 import {figmaSourceUrl} from '../data/manualBranding.js'
+import {ensureMoodboardCard} from '../data/ensureMoodboardCard.js'
 
 export default function VisualIdentityCard({kind,workspace,service,deliverable,actorId,onRefresh}) {
   const {project}=workspace
@@ -46,6 +47,8 @@ export default function VisualIdentityCard({kind,workspace,service,deliverable,a
         await delivery.createDeliverableVersion({organizationId:project.organization_id,projectId:project.id,
           deliverableId:deliverable.id,title:deliverable.title,previewUrl,changeSummary:'Updated Figma source',clientApprovalRequired:false},actorId)
         setLink('')
+      }else if(kind.key==='mood_board'){
+        await ensureMoodboardCard({client:supabase,project,service,workstream})
       }else{
         const {error:failure}=await supabase.functions.invoke('work-items',{body:{
           action:'save_brand_deliverable_card',organizationId:project.organization_id,projectId:project.id,
