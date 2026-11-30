@@ -1,4 +1,6 @@
 import ProjectFigma from './ProjectFigma.jsx'
+import {MoodboardCardImages} from './MoodboardImageReceipts.jsx'
+import {MOODBOARD_PILOT_PROJECT} from '../data/moodboardImageScope.js'
 import ProjectDrive, {driveFileId} from './ProjectDrive.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {uploadIdentity,duplicateUpload} from '../data/workCardAssetUpload.js'
@@ -19,7 +21,9 @@ export default function WorkCardAssets({project,cardKey}){
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
- {open&&<AssetPicker busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}</section>
+ {open&&<AssetPicker busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
+ {open&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
+ </section>
 }
 
 function AssetPicker({project,cardKey,mode,setMode,busy,setBusy}){

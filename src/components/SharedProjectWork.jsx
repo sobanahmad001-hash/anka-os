@@ -35,7 +35,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    if(!buckets.has(key))buckets.set(key,[])
    buckets.get(key).push(c)
  }
- const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}</nav>
+ const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}{pilot&&<button type="button" className="workspace-button" onClick={()=>onOpenService('branding-work')}>Mood board images</button>}</nav>
  if(pipeline)return <section aria-label="Shared project work" className="space-y-4">{navigation}{pilot?<ProjectPipelinePilot key={workspace.project.organization_id+':'+workspace.project.id} workspace={workspace} rows={rows} error={error} searchParams={searchParams} setSearchParams={setSearchParams} onRefresh={()=>refresh(n=>n+1)} onOpenSetup={()=>onOpenService('services')}/>:<ProjectPipelineWork workspace={workspace} rows={rows} error={error} onRefresh={()=>refresh(n=>n+1)}/>}</section>
  return <section aria-label="Shared project work" className="space-y-4">{navigation}
  <details><summary>Manage service cards</summary>{[['branding-work','Branding & Design'],['website-work','Website'],['marketing-work','Marketing']].map(([id,name])=><button type="button" className="workspace-button" key={id} onClick={()=>onOpenService(id)}>{name}</button>)}</details>

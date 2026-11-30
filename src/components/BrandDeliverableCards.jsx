@@ -1,4 +1,6 @@
 import WorkCardAssets from './WorkCardAssets.jsx'
+import MoodboardImageWorkspace from './MoodboardImageWorkspace.jsx'
+import {MOODBOARD_PILOT_PROJECT} from '../data/moodboardImageScope.js'
 import './brandCards.css'
 import {useEffect,useRef,useState} from 'react'
 import BrandingLibrary from './BrandingLibrary.jsx'
@@ -85,8 +87,9 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
   setDownload({id:version.id,url:signed.data.signedUrl})
  }
  const visualIdentityService=engagement && services.find(row=>row.service_catalog.department_id==='design' && ['setup_design_visual_identity','brand_visual_identity'].includes(row.service_catalog.slug))
- const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
- if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p></>
+ const moodboardService=project.id===MOODBOARD_PILOT_PROJECT&&engagement&&services.find(row=>row.service_catalog.slug==='setup_design_moodboard')
+ const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} moodboardService={moodboardService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
+ if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
  return <>{library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>Branding work cards</h2>
  {error&&<p role="alert">{error}</p>}
  {cards&&<fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option><option value="new">Create a deliverable</option>{workspace.deliverables.filter(d=>workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
@@ -114,6 +117,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  {download?.id===selectedSource.version.id&&<a href={download.url}>Open source file</a>}</p>}
  <button className="workspace-button" onClick={()=>run(save)}>Save card</button>
  {card?.work_item_id&&<WorkCardAssets project={project} cardKey={'engagement_work_item:'+card.work_item_id}/>}
+ {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id&&<MoodboardImageWorkspace key={project.id+':'+card.work_item_id+':'+actorId} project={project} engagement={engagement} card={card} actorId={actorId} cards={workspace.engagementWorkItems}/>}
  {card&&item&&<><h3>Versions and feedback</h3>{item.versions.map(v=><div key={v.id}><Link to={'?tab=reviews#deliverable-version-'+v.id}>v{v.version_number} · {v.review_status.replaceAll('_',' ')}</Link><p>{v.change_summary}</p>{v.approvals.map(a=><p key={a.id}>{a.decision} · {a.rationale}</p>)}<BrandVersionReview organizationId={project.organization_id} version={v} members={members} run={run} refresh={onRefresh}/></div>)}<Link to="/sphere/my-work?tab=review">Open governed review queue</Link>
  <label>Figma source<input type="url" value={source} onChange={e=>setSource(e.target.value)}/></label><label>Or attach file<input type="file" ref={uploadInput} onChange={e=>setFile(e.target.files[0]||null)}/></label>
  <label>Version notes<textarea value={change} onChange={e=>setChange(e.target.value)}/></label>
