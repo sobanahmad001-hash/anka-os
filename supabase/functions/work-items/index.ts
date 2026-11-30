@@ -8,6 +8,7 @@ const ACTIONS = new Set([
   'save', 'delete', 'add_dependency', 'remove_dependency',
   'acknowledge_automation_flag', 'generate_content_tasks', 'project_work_command', 'save_brand_deliverable_card', 'save_social_work_card', 'save_manual_seo_work', 'save_marketing_delivery_card', 'move',
   'update_project_task', 'transition_task', 'decide_project_task_change_proposal', 'set_timezone', 'schedule_marketing_calendar',
+  'set_pipeline_evidence_phase',
 ])
 const WORK_ITEM_TYPES = new Set(['task', 'bug', 'request'])
 const PRIORITIES = new Set(['low', 'medium', 'high', 'urgent'])
@@ -40,6 +41,15 @@ export function projectWorkCommandArgs(body: Json, organizationId: string, actor
   if (!projectId || !engagementId || !serviceId || !requestId || body.expectedActorId !== actorId) return null
   return {p_organization_id: organizationId, p_project_id: projectId, p_engagement_id: engagementId,
     p_active_service_id: serviceId, p_request_id: requestId, p_command: body.command, p_actor_id: actorId}
+}
+
+export function pipelineEvidenceArgs(body: Json, organizationId: string, actorId: string) {
+  const project = optionalId(body.projectId), engagement = optionalId(body.engagementId), item = optionalId(body.workItemId)
+  if (!project || !engagement || !item || (body.phaseKey !== null && (typeof body.phaseKey !== 'string' || !body.phaseKey.trim()))) {
+    throw new Error('Project, engagement, work card and an explicit evidence phase or null are required')
+  }
+  return {p_org:organizationId, p_actor:actorId, p_project:project, p_engagement:engagement, p_item:item,
+    p_expected_version:expectedVersion(body.expectedRowVersion), p_phase_key:body.phaseKey}
 }
 
 export function projectTaskProposalDecisionArgs(body: Json, organizationId: string, actorId: string) {
@@ -193,6 +203,11 @@ export async function handleRequest(request: Request) {
     const { admin, user, userClient } = await requireContext(request)
     const organizationId = selectedOrganizationId(body)
     if (!organizationId) return response({ error: 'Active organization is required' }, 400)
+    if (action === 'set_pipeline_evidence_phase') {
+      const {data,error} = await admin.rpc('set_work_item_pipeline_evidence_phase', pipelineEvidenceArgs(body, organizationId, user.id))
+      if (error) return response({error:error.message}, error.code==='42501'?403:error.code==='40001'?409:400)
+      return response({data})
+    }
     if (action === 'save_social_work_card' || action === 'save_manual_seo_work' || action === 'save_marketing_delivery_card') {
       const {data,error} = await admin.rpc(action,{
         p_org:organizationId, p_actor:user.id, p_project:body.projectId, p_service:body.serviceId,

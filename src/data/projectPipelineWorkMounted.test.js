@@ -27,7 +27,7 @@ test('saved plan without execution groups shows linked card evidence and page ac
   new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
   const rows=[
     {key:'engagement_work_item:one',title:'Approved guide',href:'/guide',status:'done',group:'Project',evidencePhase:'branding.identity'},
-    {key:'page:two',title:'Services inventory',href:'/page-two',status:'existing',group:'Website',nextAction:'Review the updated sitemap.'},
+    {key:'page:two',title:'Services inventory',href:'/page-two',status:'existing',group:'Website',nextAction:'Review the updated sitemap.',manualSeoReview:{passed:true,date:'29 November 2026'}},
   ]
   const root=createRoot(env.container)
   try{
@@ -40,6 +40,8 @@ test('saved plan without execution groups shows linked card evidence and page ac
     assert.match(text,/Card status · done/)
     assert.match(text,/No execution mapping/)
     assert.match(text,/Next action: Review the updated sitemap\./)
+    assert.match(text,/Manual SEO sign-off · 1\/1 pages passed/)
+    assert.match(text,/Inventory type · existing/)
     assert.match(text,/Marketing/)
   }finally{await act(async()=>root.unmount());Object.assign(globalThis,previous)}
 })

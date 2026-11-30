@@ -1,3 +1,4 @@
+import PipelineEvidenceEditor from './PipelineEvidenceEditor.jsx'
 import {useEffect, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
@@ -15,14 +16,14 @@ function Cards({rows, records, journey}) {
     const next=row.nextAction || recordedNextAction(record?.description)
     return <li key={row.key} className="py-2">
       <Link className="font-semibold underline" to={row.href}>{row.title}</Link>
-      <span className="ml-2 text-sm">Card status · {row.status}</span>
+      <span className="ml-2 text-sm">{row.key.startsWith('page:')?'Inventory type':'Card status'} · {row.status}</span>
       {stage&&<p className="text-sm">{stage.name} · {stage.status}</p>}
       {next&&<p className="text-sm">Next action: {next}</p>}
     </li>
   })}</ul>
 }
 
-export default function ProjectPipelineWork({workspace,rows,error}) {
+export default function ProjectPipelineWork({workspace,rows,error,onRefresh}) {
   const [result,setResult]=useState(null)
   const [refresh,setRefresh]=useState(0)
   const organizationId=workspace.project.organization_id, projectId=workspace.project.id, engagementId=workspace.engagement?.id
@@ -37,6 +38,8 @@ export default function ProjectPipelineWork({workspace,rows,error}) {
   const records=new Map((workspace.engagementWorkItems||[]).map(item=>['engagement_work_item:'+item.id,item]))
   const journey=new Map((workspace.journey||[]).map(stage=>[stage.id,stage]))
   const {byPhase,byService}=groupPipelineCards(rows||[])
+  const pages=(rows||[]).filter(row=>row.key.startsWith('page:'))
+  const seoPassed=pages.filter(page=>page.manualSeoReview?.passed).length
   const other=[...byService].filter(([name])=>!Object.values(serviceNames).includes(name)).flatMap(([,items])=>items)
   if(!result?.plan)other.push(...[...byPhase.values()].flat())
   return <section aria-label="Project pipeline" className="space-y-3">
@@ -44,6 +47,7 @@ export default function ProjectPipelineWork({workspace,rows,error}) {
       <button type="button" className="workspace-button" onClick={()=>setRefresh(n=>n+1)}>Refresh stages</button></div>
     {result?.error&&<p role="alert">{result.error}</p>}
     {!engagementId?<p>No linked engagement.</p>:!result?<p role="status">Loading saved plan…</p>:result.plan&&<p>{result.header.plan_version?'Saved plan v'+result.header.plan_version:'No saved plan yet'}</p>}
+    {result?.header?.can_manage&&<PipelineEvidenceEditor workspace={workspace} rows={rows} onRefresh={onRefresh}/>}
     {error&&<p role="alert">{error}</p>}{!error&&!rows&&<p role="status">Loading project cards…</p>}
     <div className="grid gap-3 xl:grid-cols-3">{Object.entries(serviceNames).map(([track,name])=>{
       const stages=result?.plan?.tracks.find(t=>t.id===track)?.stages||[]
@@ -58,6 +62,10 @@ export default function ProjectPipelineWork({workspace,rows,error}) {
           <ol className="list-decimal space-y-2 pl-5">{stages.map(stage=>{
             const links=byPhase.get(stage.id)||[]
             return <li key={stage.id}><span>{stage.title}</span> <small>{stage.configured?'Mapped':stage.configurationUnavailable?'Needs remapping':'No execution mapping'}</small>
+              {stage.id==='website.seo_review'&&pages.length>0&&<details><summary>Manual SEO sign-off · {seoPassed}/{pages.length} pages passed</summary>
+                <p>Reviewed title, description, image alternatives and technical checks.</p>
+                <ul>{pages.map(page=><li key={page.key}><Link to={page.href} className="underline">{page.title}</Link> · {page.manualSeoReview?.passed?'Passed · '+page.manualSeoReview.date:'Review required'}</li>)}</ul>
+              </details>}
               {links.length>0&&<Cards rows={links} records={records} journey={journey}/>}</li>
           })}</ol>
         </div>}
