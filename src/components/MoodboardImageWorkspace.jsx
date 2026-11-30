@@ -39,6 +39,7 @@ export default function MoodboardImageWorkspace({project, engagement, card, acto
   if(!workspace)return <p role="status">{error||'Loading this Mood board’s brief and project references…'}</p>
   return <section aria-label="Mood board image generation">
     <h3>Generate image</h3>
+    <p>This owner-authorized pilot permits one image on the saved brief. Usage is recorded immediately; final provider cost may remain unknown until billing is reconciled. Earlier cost records remain unchanged.</p>
     <p>Set the brief, confirm its exact version, then choose an image model and review the price. A team assignment is not needed to prepare this image.</p>
     {error&&<p role="alert">{error}</p>}
     <DesignCreativeBriefWorkspace workspace={workspace} activeServiceId={card.engagement_service_id} workRecord={workRecord}

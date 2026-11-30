@@ -1,6 +1,7 @@
 import {LINEUP_CONTRACTS,mediaKind,requiresImage} from '../_shared/designModelLineup.js'
 import {resolvePrivateAnimationSource} from './privateAnimationSources.ts'
 import {prepareMediaRequest} from './mediaRequests.ts'
+import {moodboardPilotEnabled} from './moodboardPilot.ts'
 import {createDesignMediaAdapter} from '../_shared/designMediaAdapter.ts'
 import {SOUL_MODEL,SOUL_GUIDED_MODEL,SEEDANCE_INPUT_MODEL,SEEDANCE_TEXT_MODEL} from '../_shared/designMediaSelection.js'
 import {imageOutput,fetchDesignImageOutput} from '../_shared/designImageOutput.ts'
@@ -45,7 +46,7 @@ export async function originalInputUrl(admin:any,request:Json,actor:string){
 export async function generateMedia(admin:any,body:Json,actor:string,deps:Json={}){
  const operation=uuid(body.operation_key),quote=uuid(body.quote_id);if(body.acceptance?.generate!==true)throw Error('Explicit Generate is required');
  const prepared=await prepareMediaRequest(admin,body,actor),request=prepared.request;
- if(request.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true')throw Error('Media execution is not enabled');
+ if(request.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,request))throw Error('Media execution is not enabled');
  const credential=deps.credential?await deps.credential(request):await connection(admin,request),reader=deps.fetch||fetch;
  const media=request.provider==='higgsfield'?(deps.adapter||await adapter(credential,reader)):null;
  const source=requiresImage(request.model_id)?(deps.inputUrl?await deps.inputUrl(request):await originalInputUrl(admin,request,actor)):null;
