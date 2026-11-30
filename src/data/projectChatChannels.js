@@ -16,7 +16,27 @@ export function owningProjectChat(detail) {
   if(!record?.id||!record.project_id||record.organization_id!==detail?.project?.organization_id||record.project_id!==detail?.project?.id)throw Error('Card project scope mismatch')
   // Use canonical ownership, not title inference or user-provided prompt text.
   const department=record.department_id||detail.workstream?.department_id||detail.stage?.accountable_department_id
-  return ({design:'branding',branding:'branding',development:'website',marketing:'marketing'})[department]||'project'
+  return ({design:'branding',branding:'branding',development:'website',website:'website',web:'website',marketing:'marketing'})[department]||'project'
+}
+
+export async function resolveProjectChatCardPath(client,detail,{signal}={}) {
+  const fallback=projectChatCardPath(detail)
+  if(owningProjectChat(detail)!=='project')return fallback
+  // Use the same canonical page-to-Work relation as the shared Work list.
+  // Never infer Website ownership from a title or description.
+  for(let offset=0;offset<10000;){
+    signal?.throwIfAborted()
+    const result=await client.rpc('website_page_index',{p_org:detail.project.organization_id,p_project:detail.project.id,p_offset:offset}).abortSignal(signal)
+    signal?.throwIfAborted()
+    if(result.error)throw Error(result.error.message)
+    if(!Array.isArray(result.data?.items))throw Error('Website ownership unavailable')
+    if(result.data.items.some(page=>(page.work||[]).some(card=>card.kind===detail.kind&&card.id===detail.record.id))){
+      const [path,query]=fallback.split('?');const params=new URLSearchParams(query);params.set('channel','website');return path+'?'+params
+    }
+    offset+=result.data.items.length
+    if(!result.data.items.length||offset>=result.data.total)return fallback
+  }
+  return fallback
 }
 
 export function projectChatCardPath(detail) {
