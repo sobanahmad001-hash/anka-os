@@ -4,7 +4,7 @@ import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
 import {brandingGroups,approvedBrandVersion} from '../data/manualBranding.js'
 
-export default function BrandingLibrary({workspace,onCreate,onOpen,refresh=0,visualIdentityService,actorId,onIdentityChange}) {
+export default function BrandingLibrary({workspace,onCreate,onOpen,refresh=0,visualIdentityService,moodboardService,actorId,onIdentityChange}) {
   const {project,deliverables}=workspace
   const [inventory,setInventory]=useState(null),[error,setError]=useState('')
   const [selection,setSelection]=useState(''),[file,setFile]=useState(''),[busy,setBusy]=useState(false)
@@ -51,9 +51,10 @@ export default function BrandingLibrary({workspace,onCreate,onOpen,refresh=0,vis
     <div className="brand-library-groups">{brandingGroups.map(group=><section key={group.title}><h3>{group.title}</h3>
       {group.items.map(kind=>{
         const assets=(inventory?.uses||[]).filter(u=>u.brand_kind===kind.key).map(u=>inventory.assets.find(a=>a.file_id===u.file_id)).filter(Boolean)
-        const quickCard=inventory && visualIdentityService && group.title==='Visual identity'
+        const cardService=kind.key==='mood_board'?(moodboardService||visualIdentityService):visualIdentityService
+        const quickCard=inventory && cardService && group.title==='Visual identity'
         const matchingCards=inventory?.cards.filter(c=>c.brand_kind===kind.key)||[]
-        const designCard=deliverable=><VisualIdentityCard key={deliverable?.id||kind.key} kind={kind} workspace={workspace} service={visualIdentityService} deliverable={deliverable} actorId={actorId} onRefresh={onIdentityChange}/>
+        const designCard=deliverable=><VisualIdentityCard key={deliverable?.id||kind.key} kind={kind} workspace={workspace} service={cardService} deliverable={deliverable} actorId={actorId} onRefresh={onIdentityChange}/>
         return <article key={kind.key}><h4>{kind.label}</h4>{kind.example&&<p>{kind.example} and logo variants</p>}
           {assets.map(a=><div key={a.file_id}><strong>{a.files.file_name}</strong><p>Owner-reported history · {a.owner_statement}</p>{fileAction(a.file_id,'supplied-brand')}</div>)}
           {matchingCards.map(c=>{
