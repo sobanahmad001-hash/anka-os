@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import React,{act} from 'react'
+import {createRoot} from 'react-dom/client'
+import {transformSync} from 'esbuild'
+import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
+import * as pipeline from './projectWorkPipeline.js'
+import * as stages from './projectStagePlan.js'
+
+const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]||{}
+const nodes=node=>[node,...node.childNodes.flatMap(nodes)]
+async function mount(t,{canManage=false,deferred=false}={}){
+ const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
+ Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
+ const module={exports:{}},calls=[]
+ const modules={react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./projectPipelinePilot.css':{}}
+ new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
+ const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
+ const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
+ let params=new URLSearchParams('tab=work&workView=pipeline'),resolve
+ const stageRepository={read:(scope,options)=>{calls.push({scope,options});return deferred?new Promise(r=>{resolve=r}):Promise.resolve({plan_version:2,can_manage:canManage})}}
+ const root=createRoot(env.container)
+ const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
+ await act(async()=>render())
+ t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+ const find=label=>nodes(env.container).find(node=>node.tagName==='BUTTON'&&node.textContent===label)
+ const click=async label=>{const node=find(label);assert.ok(node,label);assert.ok(!props(node).disabled,label+' enabled');await act(async()=>props(node).onClick())}
+ return {env,rows,calls,click,find,params:()=>params,render,resolve:value=>resolve(value)}
+}
+test('pilot reuses three Done cards, applies and retries only URL state, and reopens original mobile card',async t=>{
+ const ui=await mount(t)
+ assert.match(ui.env.container.textContent,/8\/8 passed/)
+ await ui.click('Choose services to show');await ui.click('Review plan')
+ assert.match(ui.env.container.textContent,/Brand foundation/);assert.match(ui.env.container.textContent,/Visual identity guide/)
+ const original=JSON.stringify(ui.rows)
+ await ui.click('Apply preview');await ui.click('Choose services to show');await ui.click('Review plan');await ui.click('Apply preview')
+ assert.equal(JSON.stringify(ui.rows),original);assert.equal(ui.calls.length,1)
+ await ui.click('HomepageDone')
+ assert.equal(ui.params().get('pipelineCard'),'engagement_work_item:home')
+ assert.match(ui.env.container.textContent,/Monitor the live URL/)
+ await act(async()=>ui.render())
+ assert.match(ui.env.container.textContent,/Approval and evidence/)
+ await ui.click('Back to pipeline');assert.equal(ui.params().get('pipelineCard'),null);assert.match(ui.env.container.textContent,/8\/8 passed/)
+})
+test('read-only pilot never renders mutation controls and retains all records when filtering services',async t=>{
+ const ui=await mount(t)
+ assert.doesNotMatch(ui.env.container.textContent,/Evidence editor|Manage saved project scope/)
+ await ui.click('Choose services to show')
+ const checks=nodes(ui.env.container).filter(node=>node.tagName==='INPUT')
+ await act(async()=>props(checks[0]).onChange({target:{checked:false}}))
+ await ui.click('Review plan');assert.doesNotMatch(ui.env.container.textContent,/Brand foundation/)
+ await ui.click('Apply preview');assert.equal(ui.rows.length,11);assert.equal(ui.params().get('pipelineServices'),'website,marketing')
+})
+test('preview review cannot proceed while saved access has not been checked',async t=>{
+ const ui=await mount(t,{deferred:true})
+ assert.equal(props(ui.find('Choose services to show')).disabled,true)
+ await act(async()=>ui.resolve({can_manage:false,plan_version:2}))
+ assert.equal(props(ui.find('Choose services to show')).disabled,false)
+})
