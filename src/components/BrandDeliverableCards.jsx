@@ -88,7 +88,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  }
  const visualIdentityService=engagement && services.find(row=>row.service_catalog.department_id==='design' && ['setup_design_visual_identity','brand_visual_identity'].includes(row.service_catalog.slug))
  const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
- if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p></>
+ if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
  return <>{library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>Branding work cards</h2>
  {error&&<p role="alert">{error}</p>}
  {cards&&<fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option><option value="new">Create a deliverable</option>{workspace.deliverables.filter(d=>workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>

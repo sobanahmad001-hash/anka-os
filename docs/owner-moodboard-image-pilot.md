@@ -1,6 +1,6 @@
 # Owner Mood board image pilot
 
-The entry point is enabled for Raahban Properties only. In Project Branding, open Mood board, add its first card if needed, and open that card. Card creation checks existing records before and after the request, so a lost response can be recovered without another card.
+The entry point is enabled for Raahban Properties only. In Work, choose Mood board images to open Branding (`?tab=branding-work`), add its first card if needed, and open that card. If no Branding service is selected, use the explicit Scope & Services link and the normal owner service setup; the pilot does not silently activate scope. Card creation checks existing records before and after the request, so a lost response can be recovered without another card.
 
 The owner saves a card-bound creative brief, confirms its exact version, chooses a Higgsfield image configuration and reviews the existing price/allowance controls. This pilot allows one output per submission. An optional exact project image requires the existing explicit provider-transfer consent. The provider's original operation key, reservation, recovery and unknown-outcome handling are unchanged.
 
@@ -21,3 +21,5 @@ Use the signed-in owner workflow to save the brief, inspect the quote and genera
 Unit and mounted tests exercise exact card scope, one-card response-loss recovery, explicit approval/reuse, read-only controls and aborted-scope rejection. The SQL fixture runs against the existing disposable current-schema database inside a transaction rolled back at the end. It supplies a synthetic completed provider receipt; it is not proof of provider execution. The fixture uses the existing Synthetic positioning review project identified in the fixture file and must never run against hosted data.
 
 Production migration, actual paid execution, visual inspection of the real result and owner approval are separate acceptance gates from CI.
+
+Signed-in preview inspection on 30 November found the Raahban Branding empty state reports no planned/active eligible service. Service setup is an actual live prerequisite, not a tested generation result.
