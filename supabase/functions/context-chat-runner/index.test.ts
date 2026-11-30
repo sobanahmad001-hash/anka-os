@@ -25,7 +25,12 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     if(!url.searchParams.has('id'))assertEquals(url.searchParams.get('conversation_id'),'eq.'+chat)
     data=url.searchParams.has('id')?row:[row]
    }
-   else if(path.endsWith('/department_chat_conversations'))data={id:chat,organization_id:id,owner_id:id,context_kind:'project_team',project_id:id,department_id:null,state:'active'}
+   else if(path.endsWith('/department_chat_conversations'))data={id:chat,organization_id:id,owner_id:id,context_kind:'project_team',project_id:id,department_id:null,state:'active',shared_execution_only:scenario.startsWith('shared')}
+   else if(path.endsWith('/read_project_shared_ai_execution')){
+    assertEquals(authorization,'Bearer offline');assertEquals(args.p_message,id)
+    if(scenario==='shared_revoked')return new Response(JSON.stringify({message:'Access revoked'}),{status:403,headers:{'content-type':'application/json'}})
+    data={request_id:id,project_id:id,channel:'website',prompt:'Only the expressly shared draft snapshot',model_configuration_id:id,dispatch_request_id:id}
+   }
    else if(path.endsWith('/projects')){
     const bootstrap=(url.searchParams.get('select')||'').includes('name')
     if(bootstrap){assertEquals(authorization,'Bearer offline');if(scenario==='denied')return new Response(JSON.stringify({message:'private-diagnostic'}),{status:403,headers:{'content-type':'application/json'}})}
@@ -46,7 +51,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    else if(path.endsWith('/read_project_chat_spend_policy'))data={mode:'usage_only'}
    else if(path.endsWith('/reserve_context_chat_budget')){reservations++;data={status:'reserved',reservation_id:id}}
    else if(path.endsWith('/claim_context_chat_dispatch'))data={status:'claimed',claim_id:id,model_configuration_id:id}
-   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
+   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);if(scenario==='shared'){assertEquals(args.context_manifest.source_kind,'shared_project_channel');assertEquals(args.context_manifest.shared_request_id,id);assertEquals(args.context_manifest.project_setup_bootstrap,undefined)}else assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
    else if(path.endsWith('/reconcile_context_chat_budget')){assertEquals(args.p_outcome,'settled');settled=true;data={status:'settled'}}
    else throw Error('Unexpected '+path)
    return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}})
@@ -70,6 +75,15 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   assertEquals(prompts[5].includes('stage_read_unavailable'),true)
   for(const prompt of prompts.slice(6)){assertEquals(prompt.includes('configuration_not_current'),true);assertEquals(prompt.includes('configured_completion_not_verified'),false)}
   assertEquals(reads.some(r=>/organizations|tasks|work_items|deliverable_versions/.test(r.path)),false)
+  scenario='shared';settled=false;const beforeShared=providers
+  const sharedRequest=()=>new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer offline'},body:JSON.stringify({organization_id:id,message_id:id,model_configuration_id:id,dispatch_request_id:id,include_canonical_context:false})})
+  assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status,200)
+  assertEquals(prompts.at(-1),'Only the expressly shared draft snapshot')
+  assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status,200)
+  assertEquals(providers,beforeShared+1)
+  scenario='shared_revoked'
+  assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status>=400,true)
+  assertEquals(providers,beforeShared+1)
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })
 

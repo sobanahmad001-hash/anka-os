@@ -4,4 +4,6 @@
 !broker.py
 !start.py
 !wordpress_drafts.py
+!work_chat_drafts.py
+!work_chat_http.py
 !inspect_wordpress_route.py

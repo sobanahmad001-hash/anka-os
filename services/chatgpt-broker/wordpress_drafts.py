@@ -49,8 +49,11 @@ def validate_scope(scope):
 
 
 class DraftPipeline:
-    def __init__(self, rpc, receiver, origin, site_id):
+    def __init__(self, rpc, receiver, origin, site_id, *, execution_surface='connector'):
         self.rpc, self.receiver, self.origin, self.site_id = rpc, receiver, origin, site_id
+        if execution_surface not in ('connector', 'work_chat'):
+            raise ValueError('Known execution surface required')
+        self.execution_surface = execution_surface
 
     async def authorize(self, scope):
         validate_scope(scope)
@@ -106,7 +109,9 @@ class DraftPipeline:
                 f"Editor: {receipt['editor_url']}\n"
                 'Preview: open Preview in the signed-in WordPress editor.\n'
                 f"Request: {request_id}\nCommand SHA256: {receipt['command_sha256']}\n"
-                'Draft only. Founder visual approval pending. Executed through the scoped GPT staging tool.')
+                'Draft only. Founder visual approval pending. ' +
+                ('Executed through signed-in Work Chat.' if self.execution_surface == 'work_chat'
+                 else 'Executed through the scoped GPT staging tool.'))
         work = await self.rpc('save_hybrid_work_draft', dict(
             p_org=scope['organization_id'], p_project=scope['project_id'],
             p_card_kind=scope['card_kind'], p_card_id=scope['card_id'], p_request=request_id,

@@ -1,0 +1,37 @@
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {supabase} from '../lib/supabase.js'
+import {integrations} from '../data/integrationRepository.js'
+import {createProjectSharedAi} from '../data/projectSharedAi.js'
+const execute=createProjectSharedAi(supabase)
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer}){
+ const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,input.card_id||'answer'].join(':')
+ const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
+ const [text,setText]=useState(stored?.body||''),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const pending=useRef(stored?.id?stored:null),alive=useRef(true),lock=useRef(false)
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
+ useEffect(()=>{let active=true;integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
+  if(!active)return
+  const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
+  setModels(list);setModel(current=>current|| (list.length===1?list[0].id:''))
+ }).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[scope.organizationId,signal])
+ async function send(){
+  if(lock.current)return;lock.current=true;setBusy(true);setError('')
+  const request=pending.current||{id:crypto.randomUUID(),body:text.trim(),modelId:model,input:structuredClone(input)}
+  try{
+   if(!request.body||!request.modelId)throw Error('Choose an approved model and enter your request')
+   if(request.input.card_id&&request.input.expected_version!==input.expected_version)throw Error('The draft changed. Recover the original response in shared chat before requesting another edit.')
+   sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
+   const answer=await execute(scope,request,{signal})
+   if(!alive.current||signal?.aborted)return
+   await onAnswer(answer,request.input);sessionStorage.removeItem(key);pending.current=null;setText('')
+  }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
+ return <section className="workspace-card p-4 space-y-3" aria-label="Shared AI request">
+  <p>{input.card_id?'Ask AI to propose a draft edit. You review and approve before saving.':'Ask AI using shared project Work status. Existing private chat history is excluded.'}</p>
+  <label className="block">Approved AI model<select className="block w-full" value={model} disabled={busy||Boolean(pending.current)} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+  <label className="block">Request<textarea className="block w-full min-h-24" value={text} maxLength={1500} disabled={busy||Boolean(pending.current)} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Browser recovery storage is unavailable')}}}/></label>
+  <p>This request and its AI response are shared with authorized project members. Existing AI usage controls apply.</p>
+  <button className="workspace-button" disabled={busy||(!pending.current&&(!model||!text.trim()))} onClick={send}>{busy?'Preparing response…':pending.current?'Recover original AI request':input.card_id?'Generate edit proposal':'Ask AI'}</button>
+  {error&&<p role="alert">{error}</p>}
+ </section>
+}

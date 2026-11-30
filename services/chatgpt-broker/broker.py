@@ -18,6 +18,7 @@ from key_value.aio.stores.filetree import FileTreeStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from pydantic import Field
 from wordpress_drafts import DraftPipeline, validate_routes, select_route
+from work_chat_http import register_work_chat_http
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Settings:
     wordpress_user: str = ''
     wordpress_password: str = ''
     wordpress_routes: tuple = ()
+    work_chat_origins: tuple = ()
 
     def validate(self):
         validate_routes(self.wordpress_routes)
@@ -79,6 +81,7 @@ class Settings:
             wordpress_user=os.environ.get('BROKER_WORDPRESS_USER', ''),
             wordpress_password=os.environ.get('BROKER_WORDPRESS_PASSWORD', ''),
             wordpress_routes=tuple(json.loads(os.environ.get('BROKER_WORDPRESS_ROUTES', '[]'))),
+            work_chat_origins=tuple(json.loads(os.environ.get('WORK_CHAT_ORIGINS', '[]'))),
         )
 
 
@@ -224,6 +227,7 @@ def create_broker(settings: Settings, *, verifier=None, http_transport=None):
             return await pipeline_for(scope).save(scope,
                 str(request_id), expected_version, title, blocks, change_summary)
 
+        register_work_chat_http(server, settings, receiver, http_transport)
     return server, auth
 
 
