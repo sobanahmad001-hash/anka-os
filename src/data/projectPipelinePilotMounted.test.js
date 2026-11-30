@@ -32,10 +32,10 @@ async function mount(t,{canManage=false,deferred=false}={}){
 test('pilot reuses three Done cards, applies and retries only URL state, and reopens original mobile card',async t=>{
  const ui=await mount(t)
  assert.match(ui.env.container.textContent,/8\/8 passed/)
- await ui.click('Set up pipeline');await ui.click('Review plan')
+ await ui.click('Choose services to show');await ui.click('Review plan')
  assert.match(ui.env.container.textContent,/Brand foundation/);assert.match(ui.env.container.textContent,/Visual identity guide/)
  const original=JSON.stringify(ui.rows)
- await ui.click('Apply preview');await ui.click('Set up pipeline');await ui.click('Review plan');await ui.click('Apply preview')
+ await ui.click('Apply preview');await ui.click('Choose services to show');await ui.click('Review plan');await ui.click('Apply preview')
  assert.equal(JSON.stringify(ui.rows),original);assert.equal(ui.calls.length,1)
  await ui.click('HomepageDone')
  assert.equal(ui.params().get('pipelineCard'),'engagement_work_item:home')
@@ -47,7 +47,7 @@ test('pilot reuses three Done cards, applies and retries only URL state, and reo
 test('read-only pilot never renders mutation controls and retains all records when filtering services',async t=>{
  const ui=await mount(t)
  assert.doesNotMatch(ui.env.container.textContent,/Evidence editor|Manage saved project scope/)
- await ui.click('Set up pipeline')
+ await ui.click('Choose services to show')
  const checks=nodes(ui.env.container).filter(node=>node.tagName==='INPUT')
  await act(async()=>props(checks[0]).onChange({target:{checked:false}}))
  await ui.click('Review plan');assert.doesNotMatch(ui.env.container.textContent,/Brand foundation/)
@@ -55,7 +55,7 @@ test('read-only pilot never renders mutation controls and retains all records wh
 })
 test('preview review cannot proceed while saved access has not been checked',async t=>{
  const ui=await mount(t,{deferred:true})
- assert.equal(props(ui.find('Set up pipeline')).disabled,true)
+ assert.equal(props(ui.find('Choose services to show')).disabled,true)
  await act(async()=>ui.resolve({can_manage:false,plan_version:2}))
- assert.equal(props(ui.find('Set up pipeline')).disabled,false)
+ assert.equal(props(ui.find('Choose services to show')).disabled,false)
 })

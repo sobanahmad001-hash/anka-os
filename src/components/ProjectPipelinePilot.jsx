@@ -48,7 +48,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Raahbaan pilot</span></div>
   <div className="pipeline-pilot-content">
    <p className="pipeline-pilot-crumb">{card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Set up pipeline</button>}</header>
+   <header><h2 tabIndex={-1} ref={heading}>{card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
