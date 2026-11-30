@@ -18,7 +18,7 @@ const workspace = (org, id) => buildProjectEngagementWorkspace(Object.fromEntrie
     'artifactVersions', 'artifactApprovals', 'engagementActivity'].map(key => [key, []]),
 ]))
 
-test('manual project defaults to Dashboard, preserves explicit tabs and execution Work, and rejects late cross-scope reads', async t => {
+test('project defaults to Work, preserves explicit tabs and rejects late cross-scope reads', async t => {
   const env = mountedEnvironment()
   const previous = { document: globalThis.document, window: globalThis.window, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT }
   Object.assign(globalThis, { document: env.document, window: env.window, IS_REACT_ACT_ENVIRONMENT: true })
@@ -52,9 +52,9 @@ test('manual project defaults to Dashboard, preserves explicit tabs and executio
   const render = () => act(async () => { root.render(React.createElement(Component)); await new Promise(resolve => setTimeout(resolve, 0)) })
   const selected = () => propsOf(nodes(env.container).find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby']
   await render()
-  assert.equal(selected(), 'project-tab-dashboard')
-  assert.deepEqual(nodes(env.container).filter(node=>propsOf(node)?.role==='tab').map(node=>node.textContent),['Dashboard','Work','Website','Assets','Settings'])
-  assert.match(env.container.textContent, /ProjectOverview.jsx/)
+  assert.equal(selected(), 'project-tab-work')
+  assert.deepEqual(nodes(env.container).filter(node=>propsOf(node)?.role==='tab').map(node=>node.textContent),['Work','Project chats','Dashboard','Website','Assets','Settings'])
+  assert.match(env.container.textContent, /SharedProjectWork.jsx/)
   assert.doesNotMatch(env.container.textContent, /ContextConversationPanel.jsx/)
   for (const [tab, primary] of [['overview', 'overview'], ['discussion', 'discussion'], ['work', 'work'],
     ['project-tasks', 'work'], ['engagement-work', 'work'], ['planning', 'work'], ['retainer-planning', 'work'],

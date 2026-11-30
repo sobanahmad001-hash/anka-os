@@ -4,6 +4,7 @@ import {PROJECT_CHAT_CHANNELS} from '../data/projectChatChannels.js'
 import {projectSharedChat} from '../data/projectSharedChatRepository.js'
 import {projectDeliveryContext} from '../data/projectDeliveryContext.js'
 import {projectChatRecovery} from '../data/projectChatRecovery.js'
+import WorkChatCardAction from './WorkChatCardAction.jsx'
 
 export default function ProjectSharedChat({workspace,actorId,channel='project',signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
  const scope=useMemo(()=>({organizationId:workspace.project.organization_id,projectId:workspace.project.id,channel}),[workspace.project.organization_id,workspace.project.id,channel])
@@ -16,6 +17,7 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
  useEffect(()=>{onDirty?.(Boolean(text.trim()||request.current));return()=>onDirty?.(false)},[text,busy,onDirty])
  const context=projectDeliveryContext(workspace)
  const selected=selection?.cardId?context.records.find(row=>row.id===selection.cardId&&row.kind===selection.cardKind):null
+ const selectedRow=selected?(selected.kind==='project_task'?workspace.projectTasks:workspace.engagementWorkItems)?.find(row=>row.id===selected.id&&row.organization_id===scope.organizationId&&row.project_id===scope.projectId):null
  useEffect(()=>{
   let active=true
   setPage(null);setError('')
@@ -41,11 +43,12 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
   <p>Shared with authorized project members. Existing private conversations remain private.</p>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
   {selected&&<div className="workspace-card p-4"><strong>Selected Work: {selected.title}</strong><p>{selected.status} · {selected.linkedVersionId||'No linked approved version recorded'}</p><Link to={selected.recordPath}>Open original Work card</Link></div>}
+  {channel==='website'&&selectedRow&&<WorkChatCardAction key={scope.organizationId+scope.projectId+selected.kind+selected.id} detail={{kind:selected.kind,record:selectedRow,outputs:selected.artifact?[selected.artifact]:[]}} organizationId={scope.organizationId} signal={signal}/>}
   <details className="workspace-card p-4"><summary>Shared project work · {context.counts.complete}/{context.counts.total} complete</summary><button className="workspace-button" disabled={busy} onClick={onRefresh}>Refresh project records</button>{context.records.map(row=><p key={row.kind+row.id}><Link to={row.recordPath}>{row.title}</Link> · {row.status} · {row.department||'Project'} · {row.linkedVersionId||'No linked version'}</p>)}</details>
   {error&&<p role="alert">{error}</p>}
   {!page&&!error&&<p>Loading shared chat…</p>}
   {page&&<><button className="workspace-button" disabled={busy||Boolean(text.trim())||Boolean(request.current)} onClick={()=>send(null,'status')}>Ask for project status</button><div className="space-y-3">{page.messages.map(row=><article className="workspace-card p-4" key={row.id}><strong>{row.role==='assistant'?'Project assistant · recorded status':'Project member'}</strong><p className="whitespace-pre-wrap break-words">{row.body}</p>{row.evidence?.records&&<details><summary>Source records · {row.evidence.observed_at}</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.linked_version_id||'No linked version'} · {record.updated_at}</p>)}</details>}<small>{row.author_id} · {row.created_at}</small></article>)}{!page.messages.length&&<p>No shared messages yet.</p>}{page.has_older&&<p>Earlier messages exist. Full history navigation is pending in this candidate.</p>}</div>
   <form onSubmit={send}><label className="block">Message this project channel<textarea className="block w-full min-h-28" maxLength={8000} value={text} disabled={busy||Boolean(request.current)} onChange={event=>{try{recovery.write({text:event.target.value,request:null});setText(event.target.value)}catch{setError('Browser recovery storage is unavailable. No message was sent.')}}}/></label><button className="workspace-button" disabled={busy||(!text.trim()&&!request.current)}>{busy?'Saving…':request.current?'Retry same request':'Send message'}</button></form></>}
-  <p>Status answers use current Work records without a provider call. Messages do not execute edits. Generative proposals and the approved WordPress draft adapter are not connected in this candidate.</p>
+  <p>Status answers use current Work records without a provider call. Messages do not execute edits. Website edits require reviewing the selected card's draft action; generative proposals are not connected in this candidate.</p>
  </section>
 }

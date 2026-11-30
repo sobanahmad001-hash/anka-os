@@ -6,6 +6,7 @@ const run=(args,input)=>execFileSync('wsl.exe',['-d','Anka-Ubuntu','--','docker'
 assert.equal(run(['inspect','-f','{{index .Config.Labels "com.supabase.cli.project"}}',database]),'anka-hybrid-20261126')
 assert.match(run(['port',database]),/127\.0\.0\.1:55622/)
 const migration=readFileSync(new URL('../supabase/migrations/20261130150000_project_shared_chat_channels.sql',import.meta.url),'utf8').replace(/commit;\s*$/,'')
+const draftMigration=readFileSync(new URL('../supabase/migrations/20261130160000_work_chat_disposable_draft_scope.sql',import.meta.url),'utf8').replace(/^begin;\s*/,'').replace(/commit;\s*$/,'')
 const checks=`
 do $$
 declare p uuid; o uuid; actor uuid; request uuid:=gen_random_uuid(); first jsonb; second jsonb; page jsonb;
@@ -43,7 +44,32 @@ begin
  begin perform public.read_project_shared_chat(o,p,'website'); raise exception 'Revoked membership accepted';
  exception when insufficient_privilege then null; end;
 end; $$;
+do $$
+declare p uuid; o uuid; actor uuid; card uuid; target uuid; result jsonb;
+begin
+ select w.project_id,w.organization_id,m.user_id,w.id into p,o,actor,card
+ from public.work_items w join public.projects p on p.id=w.project_id and p.archived_at is null
+ join public.organization_memberships m on m.organization_id=w.organization_id
+ where w.deleted_at is null and m.member_kind='team' and m.status='active' and m.role in ('system_owner','operations_admin') limit 1;
+ if actor is null then raise exception 'Disposable local Work/admin fixture required'; end if;
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ perform set_config('request.jwt.claim.role','authenticated',true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+ begin perform public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card); raise exception 'Missing grant accepted';
+ exception when insufficient_privilege then null; end;
+ insert into private.work_chat_disposable_targets(organization_id,project_id,card_kind,card_id,user_id,site_id,base_url,verified_by,expires_at)
+ values(o,p,'engagement_work_item',card,actor,gen_random_uuid(),'https://disposable.example.test',actor,now()+interval '1 day') returning id into target;
+ result:=public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card);
+ if result->>'target_environment'<>'disposable' or result->>'target_id'<>target::text then raise exception 'Wrong disposable target'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','client_id',gen_random_uuid())::text,true);
+ begin perform public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card); raise exception 'OAuth token accepted at browser scope';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+ update private.work_chat_disposable_targets set revoked_at=now() where id=target;
+ begin perform public.work_chat_wordpress_draft_scope(o,p,'engagement_work_item',card); raise exception 'Revoked draft target accepted';
+ exception when insufficient_privilege then null; end;
+end; $$;
 rollback;
 `
-run(['exec','-i',database,'psql','-Xq','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],migration+checks)
+run(['exec','-i',database,'psql','-Xq','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],migration+draftMigration+checks)
 console.log('PASS: local SQL migration, same-request uniqueness, channel/organization/project isolation, nonmember and revoked access; all changes rolled back.')
