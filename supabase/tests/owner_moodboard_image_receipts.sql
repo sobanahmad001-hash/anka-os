@@ -3,13 +3,15 @@
 do $$
 declare p public.projects; e public.engagements; actor uuid; card uuid:=gen_random_uuid(); other_card uuid:=gen_random_uuid();
  service uuid:=gen_random_uuid(); brief uuid:=gen_random_uuid(); version uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); op uuid:=gen_random_uuid();
- output text; checksum text:=repeat('a',64); result jsonb; denied boolean; count_before int;
+ output text; checksum text:=repeat('a',64); result jsonb; denied boolean; count_before int; stream uuid;
 begin
  select * into strict p from public.projects where id='0524ae9f-409e-4189-b1ed-1be33f638649';
  select * into strict e from public.engagements where project_id=p.id;
  actor:=p.owner_id;output:=job::text||':0';
  perform set_config('request.jwt.claim.sub',actor::text,true);
  perform set_config('session_replication_role','replica',true);
+ insert into public.engagement_services(id,organization_id,engagement_id,service_id,activated_by,status)
+ values(service,p.organization_id,e.id,'0222e932-1066-53c8-9aeb-589b0e1facc6',actor,'active');
  insert into public.work_items(id,organization_id,engagement_id,brand_id,project_id,title,created_by)
  values(card,p.organization_id,e.id,e.brand_id,p.id,'Synthetic Mood board',actor),(other_card,p.organization_id,e.id,e.brand_id,p.id,'Synthetic reuse card',actor);
  insert into public.brand_deliverable_cards(work_item_id,organization_id,project_id,engagement_service_id,deliverable_id,stage,next_action,intake_evidence,brand_kind)
@@ -22,9 +24,13 @@ begin
  values(job,p.organization_id,actor,op,gen_random_uuid(),jsonb_build_object('organization_id',p.organization_id,'provider','higgsfield','context',jsonb_build_object('kind','engagement','id',e.id,'service_id',service),'creative_brief_version_id',version,'output_count',1),
  'Synthetic fixture only','ready',jsonb_build_array(jsonb_build_object('id',output,'checksum',checksum,'mime_type','image/png','byte_length',12,'extension','png')));
  perform set_config('session_replication_role','origin',true);
+ perform set_config('role','authenticated',true);
+ stream:=public.ensure_brand_design_workstream(p.id,service);
+ if public.ensure_brand_design_workstream(p.id,service)<>stream then raise exception 'Workstream retry created a duplicate';end if;
  result:=public.moodboard_image_command(p.organization_id,p.id,card,'record',op,output,checksum);
  if jsonb_array_length(result)<>1 or result->0->>'approved_at' is not null then raise exception 'Saved image must reopen unapproved';end if;
  perform public.moodboard_image_command(p.organization_id,p.id,card,'record',op,output,checksum);
+ reset role;
  select count(*) into count_before from private.moodboard_image_outputs where job_id=job;
  if count_before<>1 then raise exception 'Record retry duplicated original';end if;
  denied:=false;begin perform public.moodboard_image_command(p.organization_id,p.id,other_card,'reuse',op,output,checksum);exception when others then denied:=true;end;
