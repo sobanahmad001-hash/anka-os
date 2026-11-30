@@ -59,3 +59,7 @@
 .pipeline-pilot-badge.pipeline-pilot-done{background-image:url('/figma/work-pipeline/1b27f.svg');background-size:100% 100%}
 .pipeline-pilot-detail>.pipeline-pilot-primary{background-image:url('/figma/work-pipeline/cbb61.svg');background-size:100% 100%}
 @media(max-width:640px){.pipeline-pilot{background-image:url('/figma/work-pipeline/5eed6.svg')}.pipeline-pilot-top{background-image:url('/figma/work-pipeline/7a00b.svg')}}
+/* Keep the pilot typography independent of legacy editorial card styles. */
+.pipeline-pilot{max-width:980px;width:100%;margin-inline:auto;font-family:Inter,Arial,sans-serif}
+.pipeline-pilot :is(button,input,strong,h2,h3,h4){font-family:inherit}
+.pipeline-pilot-layout,.pipeline-pilot-stage,.pipeline-pilot-choices label,.pipeline-pilot-review li{border-color:transparent}
