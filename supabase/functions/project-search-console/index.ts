@@ -2,6 +2,7 @@ import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {googleAccessToken} from '../_shared/googleOAuthTokens.ts'
 import {dateWindow,fetchBatch} from './provider.ts'
+import {inspectUrl} from './inspection.ts'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers})
 Deno.serve(async req=>{
@@ -15,6 +16,19 @@ Deno.serve(async req=>{
   const url=Deno.env.get('SUPABASE_URL')!, db=createClient(url,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:auth}}})
   const body=await req.json(),{org,project,binding}=body
   const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  if(body.action==='inspect'){
+   const args={p_org:org,p_project:project,p_page:body.page}
+   const {data:scope,error}=await db.rpc('website_index_inspection_scope',args)
+   if(error||!scope)return reply({error:'Project management and an active exact Search Console binding are required.'},403)
+   let result
+   try{const token=await googleAccessToken(admin,scope.connection,'google_search_console');result=await inspectUrl(scope.site,scope.url,token)}
+   catch{result={state:'failed',error:'Google authorization or URL Inspection is unavailable. Retry after checking access.'}}
+   const check=await db.rpc('website_index_inspection_scope',args)
+   if(check.error||JSON.stringify(check.data)!==JSON.stringify(scope))return reply({error:'Page, permission or property changed. Reopen the page.'},409)
+   const saved=await admin.rpc('commit_website_index_inspection',{...args,p_scope:scope,p_result:result})
+   if(saved.error)return reply({error:'Inspection was not saved because the page or binding changed.'},409)
+   return reply({state:result.state})
+  }
   if(body.action==='bind'){
    const {data:settings}=await db.rpc('gsc_settings',{p_org:org,p_project:project})
    if(settings?.revision!==body.revision||!settings?.choices.some((c:{connection:string,site:string})=>c.connection===body.connection&&c.site===body.site))return reply({error:'Property unavailable'},403)

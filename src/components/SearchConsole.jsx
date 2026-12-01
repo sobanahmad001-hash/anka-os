@@ -55,12 +55,14 @@ export function SearchConsolePage({project,page}){
   setReport(undefined);setError('')
   supabase.rpc('gsc_page_performance',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_offset:offset})
    .then(({data,error})=>{if(current){setReport(data);setError(error?.message||'')}})
+   .catch(()=>{if(current)setError('Search Console evidence is unavailable.')})
   return()=>{current=false}
  },[project.organization_id,project.id,page.id,offset])
- const cells=row=><><td>{row.clicks}</td><td>{row.impressions}</td><td>{(row.ctr*100).toFixed(2)}%</td><td>{row.position.toFixed(1)}</td></>
+ const cells=row=><><td>{row.clicks??'Unknown'}</td><td>{row.impressions??'Unknown'}</td><td>{row.ctr==null?'Unknown':(row.ctr*100).toFixed(2)+'%'}</td><td>{row.position==null?'Unmeasured':row.position.toFixed(1)}</td></>
  return <section className="workspace-card p-3"><h4>Google organic search</h4>
  {error?<p role="alert">{error}</p>:report===undefined?<p>Loading performance…</p>:!report?<p>No completed Search Console import for this project.</p>:<>
- <p>{report.site} · {report.start} to {report.end} · Last sync {new Date(report.synced).toLocaleString()}</p>
+ <p>{report.site} · {report.start} to {report.end} · Last sync {report.synced?new Date(report.synced).toLocaleString():'Unknown'}</p>
+ <p>Observed URL: {page.url} · {report.synced&&Date.now()-Date.parse(report.synced)<=2*86400000&&report.end&&Date.now()-Date.parse(report.end)<=5*86400000?'Recent stored report':'Stored report needs a freshness check'}</p>
  <p>Google omits some queries for privacy. Page totals include traffic from those queries.</p><div className="overflow-x-auto"><table><thead><tr>{['Page or query','Clicks','Impressions','CTR','Average position'].map(label=><th key={label}>{label}</th>)}</tr></thead>
  <tbody>{report.totals&&<tr><th>Page total</th>{cells(report.totals)}</tr>}{report.queries.slice(0,50).map(row=><tr key={row.query}><th>{row.query}</th>{cells(row)}</tr>)}</tbody></table></div>
  {!report.totals&&<p>Google returned no page total for this URL.</p>}{!report.queries.length&&<p>No reported queries for this URL.</p>}

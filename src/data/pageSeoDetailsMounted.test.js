@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import React,{act} from 'react'
+import {createRoot} from 'react-dom/client'
+import {transformSync} from 'esbuild'
+import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
+import {summarizePageHealth} from './websitePageHealth.js'
+import {recordedNextAction} from './projectWorkPipeline.js'
+
+test('page SEO shows scoped evidence, keeps missing and obsolete indexation unknown, and rejects a late prior project read',async()=>{
+ const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
+ Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true})
+ let health=[],resolve
+ const page={id:'page',url:'https://example.com/',mode:'targets',targets:[{query:'Planned term',role:'primary'}],brief:'Historical review\nNext action: Recheck title.'}
+ const modules={react:React,'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
+ const module={exports:{}},code=transformSync(readFileSync(new URL('../components/PageSeoDetails.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+ new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
+ const root=createRoot(env.container),render=(project,provided)=>root.render(React.createElement(module.exports.default,{project:{id:project,organization_id:'org'},pageId:'page',page:provided}))
+ try{
+  await act(async()=>render('first'))
+  assert.match(env.container.textContent,/Loading page evidence/)
+  const oldResolve=resolve
+  await act(async()=>render('second',page))
+  assert.match(env.container.textContent,/Planned term/)
+  assert.match(env.container.textContent,/Manual index status unknown/)
+  assert.match(env.container.textContent,/Recheck title/)
+  health=[{id:'page',url:page.url,source:{url:'https://wrong.example/',meta:{title:'Wrong URL title'}},manual:{recheck_required:true,check:{checked_at:'2026-10-01',evidence:{indexed:true}}}}]
+  await act(async()=>render('second',{...page}))
+  assert.match(env.container.textContent,/Historical result: Indexed · recheck required/)
+  assert.doesNotMatch(env.container.textContent,/Wrong URL title/)
+  await act(async()=>oldResolve({data:{items:[{...page,targets:[{query:'Prior project leak'}]}]}}))
+  assert.doesNotMatch(env.container.textContent,/Prior project leak/)
+  health=[{id:'page',url:page.url,manual:{check:{checked_at:'2026-12-01',evidence:{indexed:false}}}}]
+  await act(async()=>render('second',{...page}))
+  assert.match(env.container.textContent,/Not indexed · recorded manual inspection/)
+ }finally{await act(async()=>root.unmount());Object.assign(globalThis,previous)}
+})
