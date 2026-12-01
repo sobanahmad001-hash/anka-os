@@ -4,6 +4,7 @@ import {supabase} from '../lib/supabase.js'
 import {createProjectStagePlanRepository} from '../data/projectStagePlanRepository.js'
 import {PROJECT_STAGE_PHASES} from '../data/projectStagePlan.js'
 import {groupPipelineCards,recordedNextAction} from '../data/projectWorkPipeline.js'
+import PageSeoDetails from './PageSeoDetails.jsx'
 import PipelineEvidenceEditor from './PipelineEvidenceEditor.jsx'
 import './projectPipelinePilot.css'
 
@@ -57,6 +58,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
     {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
+    {card.key.startsWith('page:')&&<PageSeoDetails project={project} pageId={card.key.slice(5)}/>}
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
     <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
     <button type="button" className="pipeline-pilot-primary" onClick={back}>Back to pipeline</button>
