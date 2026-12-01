@@ -6,8 +6,8 @@ export function evaluateSchemaReview(page, evidence) {
   const pending = message => ({status:'pending',message})
   if (!evidence || evidence.url !== page.url) return pending('Schema and breadcrumb checks have not been verified for this URL.')
   if (evidence.pageRevision!==undefined&&evidence.pageRevision!==page.revision) return pending('Page changed after this schema review; recheck required.');
-  if (!evidence.checkedAt || !Number.isFinite(Date.parse(evidence.checkedAt)) || !String(evidence.evidenceUrl||'').startsWith('https://')) return pending('Record the observation date and validation evidence.')
   if (evidence.result === 'failed') return {status:'failed',message:'Validation failed. Review the recorded findings.'}
+  if (!evidence.checkedAt || !Number.isFinite(Date.parse(evidence.checkedAt)) || !String(evidence.evidenceUrl||'').startsWith('https://')) return pending('Record the observation date and validation evidence.')
   if (evidence.result !== 'passed') return pending('Validation is pending.')
   if (isHomePage(page)) {
     if (evidence.organization !== true) return pending('Verify homepage Organization markup against approved business details.')
