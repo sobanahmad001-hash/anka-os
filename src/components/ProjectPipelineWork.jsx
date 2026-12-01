@@ -39,7 +39,7 @@ export default function ProjectPipelineWork({workspace,rows,error,onRefresh}) {
   const journey=new Map((workspace.journey||[]).map(stage=>[stage.id,stage]))
   const {byPhase,byService}=groupPipelineCards(rows||[])
   const pages=(rows||[]).filter(row=>row.key.startsWith('page:'))
-  const seoPassed=pages.filter(page=>page.manualSeoReview?.passed).length
+  const seoPassed=pages.filter(page=>page.manualSeoReview?.passed&&page.schemaReview?.status==='passed').length
   const other=[...byService].filter(([name])=>!Object.values(serviceNames).includes(name)).flatMap(([,items])=>items)
   if(!result?.plan)other.push(...[...byPhase.values()].flat())
   return <section aria-label="Project pipeline" className="space-y-3">
@@ -64,7 +64,7 @@ export default function ProjectPipelineWork({workspace,rows,error,onRefresh}) {
             return <li key={stage.id}><span>{stage.title}</span> <small>{stage.configured?'Mapped':stage.configurationUnavailable?'Needs remapping':'No execution mapping'}</small>
               {stage.id==='website.seo_review'&&pages.length>0&&<details><summary>Manual SEO sign-off · {seoPassed}/{pages.length} pages passed</summary>
                 <p>Reviewed title, description, image alternatives and technical checks.</p>
-                <ul>{pages.map(page=><li key={page.key}><Link to={page.href} className="underline">{page.title}</Link> · {page.manualSeoReview?.passed?'Passed · '+page.manualSeoReview.date:'Review required'}</li>)}</ul>
+                <ul>{pages.map(page=><li key={page.key}><Link to={page.href} className="underline">{page.title}</Link> · {page.manualSeoReview?.passed&&page.schemaReview?.status==='passed'?'Passed · '+page.manualSeoReview.date:'Schema/breadcrumb '+(page.schemaReview?.status||'pending')}</li>)}</ul>
               </details>}
               {links.length>0&&<Cards rows={links} records={records} journey={journey}/>}</li>
           })}</ol>
