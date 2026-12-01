@@ -40,7 +40,7 @@ test('saved plan without execution groups shows linked card evidence and page ac
     assert.match(text,/Card status · done/)
     assert.match(text,/No execution mapping/)
     assert.match(text,/Next action: Review the updated sitemap\./)
-    assert.match(text,/Manual SEO sign-off · 1\/1 pages passed/)
+    assert.match(text,/Manual SEO sign-off · 0\/1 pages passed/)
     assert.match(text,/Inventory type · existing/)
     assert.match(text,/Marketing/)
   }finally{await act(async()=>root.unmount());Object.assign(globalThis,previous)}

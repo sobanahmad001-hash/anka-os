@@ -31,7 +31,7 @@ async function mount(t,{canManage=false,deferred=false}={}){
 }
 test('pilot reuses three Done cards, applies and retries only URL state, and reopens original mobile card',async t=>{
  const ui=await mount(t)
- assert.match(ui.env.container.textContent,/8\/8 passed/)
+ assert.match(ui.env.container.textContent,/0\/8 passed/)
  await ui.click('Choose services to show');await ui.click('Review plan')
  assert.match(ui.env.container.textContent,/Brand foundation/);assert.match(ui.env.container.textContent,/Visual identity guide/)
  const original=JSON.stringify(ui.rows)
@@ -42,7 +42,7 @@ test('pilot reuses three Done cards, applies and retries only URL state, and reo
  assert.match(ui.env.container.textContent,/Monitor the live URL/)
  await act(async()=>ui.render())
  assert.match(ui.env.container.textContent,/Approval and evidence/)
- await ui.click('Back to pipeline');assert.equal(ui.params().get('pipelineCard'),null);assert.match(ui.env.container.textContent,/8\/8 passed/)
+ await ui.click('Back to pipeline');assert.equal(ui.params().get('pipelineCard'),null);assert.match(ui.env.container.textContent,/0\/8 passed/)
 })
 test('read-only pilot never renders mutation controls and retains all records when filtering services',async t=>{
  const ui=await mount(t)

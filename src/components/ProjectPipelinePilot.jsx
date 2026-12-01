@@ -32,7 +32,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  const unique=[...new Map((rows||[]).map(row=>[row.key,row])).values()]
  const {byPhase,byService}=groupPipelineCards(unique)
  const pages=unique.filter(row=>row.key.startsWith('page:'))
- const passed=pages.filter(row=>row.manualSeoReview?.passed).length
+ const passed=pages.filter(row=>row.manualSeoReview?.passed&&row.schemaReview?.status==='passed').length
  const card=unique.find(row=>row.key===searchParams.get('pipelineCard'))
  const records=new Map((workspace.engagementWorkItems||[]).map(row=>['engagement_work_item:'+row.id,row]))
  const reviewRows=unique.filter(row=>choices.some(key=>row.evidencePhase?.startsWith(key+'.')||row.group===services[key])&&!row.key.startsWith('page:'))
@@ -56,7 +56,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
-    {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}
+    {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
     <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
     <button type="button" className="pipeline-pilot-primary" onClick={back}>Back to pipeline</button>
@@ -75,7 +75,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
       {PROJECT_STAGE_PHASES.filter(p=>p.track===track).map(p=>{
        const cards=byPhase.get(p.key)||[]
        if(!cards.length&&!(p.key==='website.seo_review'&&pages.length))return null
-       return <section className="pipeline-pilot-stage" key={p.key}><h4>{p.label}</h4>{cards.length>0&&<ul>{cards.map(rowView)}</ul>}{p.key==='website.seo_review'&&<details><summary><strong>Page SEO reviews</strong><span className={passed===pages.length?'pipeline-pilot-done':''}>{passed}/{pages.length} passed</span></summary><p>Recorded manual sign-offs, not automated verification or execution approval.</p><ul>{pages.map(row=><li key={row.key}><button className="pipeline-pilot-row" onClick={()=>openCard(row)}>{row.title}<span>{row.manualSeoReview?.passed?'Passed · '+row.manualSeoReview.date:'Review required'}</span></button></li>)}</ul></details>}</section>
+       return <section className="pipeline-pilot-stage" key={p.key}><h4>{p.label}</h4>{cards.length>0&&<ul>{cards.map(rowView)}</ul>}{p.key==='website.seo_review'&&<details><summary><strong>Page SEO reviews</strong><span className={passed===pages.length?'pipeline-pilot-done':''}>{passed}/{pages.length} passed</span></summary><p>Recorded manual sign-offs, not automated verification or execution approval.</p><ul>{pages.map(row=><li key={row.key}><button className="pipeline-pilot-row" onClick={()=>openCard(row)}>{row.title}<span>{row.manualSeoReview?.passed&&row.schemaReview?.status==='passed'?'Passed · '+row.manualSeoReview.date:'Schema/breadcrumb '+(row.schemaReview?.status||'pending')}</span></button></li>)}</ul></details>}</section>
       })}
       {(byService.get(services[track])||[]).filter(row=>!row.key.startsWith('page:')).length>0&&<section className="pipeline-pilot-stage"><h4>Other service cards</h4><ul>{byService.get(services[track]).filter(row=>!row.key.startsWith('page:')).map(rowView)}</ul></section>}
       {!unique.some(row=>row.evidencePhase?.startsWith(track+'.')||row.group===services[track])&&rows&&<p>No recorded cards.</p>}
