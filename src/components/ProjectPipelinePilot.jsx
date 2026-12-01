@@ -1,3 +1,4 @@
+import {PipelineBrandPreviews} from './BrandAssetPreview.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
@@ -55,6 +56,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
    {card?<article className="pipeline-pilot-detail">
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
+    {card.group==='Branding & Design' && record && <PipelineBrandPreviews key={project.organization_id+':'+project.id+':'+record.id} project={project} workItemId={record.id}/>}
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
     {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
