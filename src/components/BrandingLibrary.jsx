@@ -1,3 +1,4 @@
+import BrandAssetPreview from './BrandAssetPreview.jsx'
 import {useEffect,useState} from 'react'
 import VisualIdentityCard from './VisualIdentityCard.jsx'
 import {Link} from 'react-router-dom'
@@ -56,7 +57,7 @@ export default function BrandingLibrary({workspace,onCreate,onOpen,refresh=0,vis
         const matchingCards=inventory?.cards.filter(c=>c.brand_kind===kind.key)||[]
         const designCard=deliverable=><VisualIdentityCard key={deliverable?.id||kind.key} kind={kind} workspace={workspace} service={cardService} deliverable={deliverable} actorId={actorId} onRefresh={onIdentityChange}/>
         return <article key={kind.key}><h4>{kind.label}</h4>{kind.example&&<p>{kind.example} and logo variants</p>}
-          {assets.map(a=><div key={a.file_id}><strong>{a.files.file_name}</strong><p>Owner-reported history · {a.owner_statement}</p>{fileAction(a.file_id,'supplied-brand')}</div>)}
+          {assets.map(a=><div key={a.file_id}><BrandAssetPreview project={project} file={a.files}/><strong>{a.files.file_name}</strong><p>Owner-reported history · {a.owner_statement}</p>{fileAction(a.file_id,'supplied-brand')}</div>)}
           {matchingCards.map(c=>{
             const d=deliverables.find(row=>row.id===c.deliverable_id)
             if(!d)return null
