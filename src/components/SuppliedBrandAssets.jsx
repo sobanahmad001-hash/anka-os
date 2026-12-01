@@ -1,3 +1,4 @@
+import BrandAssetPreview from './BrandAssetPreview.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 
@@ -20,7 +21,7 @@ export default function SuppliedBrandAssets({ project }) {
   useEffect(() => {
     let active = true
     supabase.from('brand_supplied_assets')
-      .select('file_id,owner_statement,files!inner(file_name,storage_path,checksum,archived_at)')
+      .select('file_id,owner_statement,files!inner(file_name,storage_bucket,storage_path,checksum,archived_at)')
       .eq('project_id', project.id).eq('organization_id', project.organization_id)
       .is('files.archived_at', null).order('recorded_at', { ascending: false })
       .then(({ data, error: readError }) => {
@@ -82,7 +83,7 @@ export default function SuppliedBrandAssets({ project }) {
     </form>
     {error && <p role="alert">{error}</p>}
     {assets.map(asset => <article key={asset.file_id}>
-      <h3>{asset.files.file_name}</h3><p>Owner-reported history · {asset.owner_statement}</p>
+      <BrandAssetPreview project={project} file={asset.files}/><h3>{asset.files.file_name}</h3><p>Owner-reported history · {asset.owner_statement}</p>
       <button type="button" onClick={() => open(asset)}>Retrieve supplied file</button>
       {opened?.id === asset.file_id && <a href={opened.url}>Open supplied file</a>}
     </article>)}
