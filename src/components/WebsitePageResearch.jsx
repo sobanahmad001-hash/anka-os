@@ -16,7 +16,7 @@ export default function WebsitePageResearch({project,page}){
   return()=>{active=false}
  },[scope,page.id,refresh])
  const input={kind:'page_research',page_id:page.id,expected_revision:page.revision,locale:locale.trim()}
- return <section aria-label="Website page chat" className="workspace-card p-3 space-y-3">
+ return <section aria-label="Website page chat" className="website-page-research workspace-card p-3 space-y-3">
   <h4>Website chat · Research and page brief</h4>
   <p>Ask for competitor research, search intent or a conversion-aware brief for this page. Anka searches the web and compares the saved page targets and Search Console report. The proposal stays here for review.</p>
   <label className="block">Research market and language<input className="block w-full" maxLength={100} value={locale} onChange={e=>setLocale(e.target.value)} placeholder="For example: Pakistan, English"/></label>

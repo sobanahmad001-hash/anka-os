@@ -63,3 +63,10 @@
 .pipeline-pilot{max-width:980px;width:100%;margin-inline:auto;font-family:Inter,Arial,sans-serif}
 .pipeline-pilot :is(button,input,strong,h2,h3,h4){font-family:inherit}
 .pipeline-pilot-layout,.pipeline-pilot-stage,.pipeline-pilot-choices label,.pipeline-pilot-review li{border-color:transparent}
+/* The page card is a light surface even when the workspace uses dark mode. */
+.pipeline-pilot .website-page-research,.pipeline-pilot .website-page-research .workspace-card{background:#fff;color:#292735;border:1px solid #ded9e8}
+.pipeline-pilot .website-page-research :is(input,textarea,select){background:#fff;color:#292735;border:1px solid #81778f;border-radius:6px;padding:8px;max-width:100%}
+.pipeline-pilot .website-page-research :is(h2,h3,h4,h5,p,label,li,summary){color:#292735}
+.pipeline-pilot .website-page-research :is(h2,h3){font-size:22px;line-height:1.35;margin-block:12px}
+.pipeline-pilot .website-page-research :is(ul,ol){padding-left:22px;list-style:revert}
+.pipeline-pilot .website-page-research a{color:#57349f;text-decoration:underline;overflow-wrap:anywhere}
