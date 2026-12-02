@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabase.js'
 import {usePageHealth} from './WebsitePageHealth.jsx'
 import {SearchConsolePage} from './SearchConsole.jsx'
 import GoogleIndexInspection from './GoogleIndexInspection.jsx'
+import WebsitePageResearch from './WebsitePageResearch.jsx'
 import {summarizePageHealth} from '../data/websitePageHealth.js'
 import {recordedNextAction} from '../data/projectWorkPipeline.js'
 
@@ -41,6 +42,7 @@ function ScopedPageSeo({project,pageId,provided,refresh}){
    </section>
    <SearchConsolePage key={page.id+':'+refresh} project={project} page={page}/>
    <GoogleIndexInspection project={project} page={page}/>
+   <WebsitePageResearch project={project} page={page}/>
    <details><summary>Manual indexing evidence</summary>
     <p>{current?(indexed?'Indexed · recorded manual inspection':'Not indexed · recorded manual inspection'):'Manual index status unknown · no current dated manual inspection available.'}</p>
     <p>Inspection date: {check?.checked_at||'Not recorded'} · Source: {check?'Manual page check':'No saved inspection'}</p>

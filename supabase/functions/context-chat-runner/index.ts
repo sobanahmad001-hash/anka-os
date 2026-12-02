@@ -1,4 +1,5 @@
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
+import {researchRequest,researchResult,researchCeiling,RESEARCH_INSTRUCTION} from '../_shared/websitePageResearch.ts'
 import { projectDocumentMessageSources } from '../department-chat/projectDocumentAttachments.ts'
 import { privateDesignMessageSources } from '../department-chat/designPrivateAttachments.ts'
 import { prepareDesignBrief, designBriefAudit, settleDesignBrief, recoverAuditedDesignBrief } from '../_shared/designChatBriefIntegration.ts'
@@ -320,13 +321,23 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     const prompt = (sharedExecution ? String(sharedExecution.prompt) : buildPrivateConversationPrompt(orderedHistory, messageId, conversation, canonicalContext)) + bootstrap.promptSuffix + designSources.text + projectSources.text
       + stageContext.promptSuffix
       + (briefTurn ? '\nCURRENT UNAPPROVED DESIGN DRAFT JSON:\n'+briefTurn.snapshot : '')
-    const turnInstruction=briefTurn?.instruction || instruction
+    const research=sharedExecution?.input?.kind==='page_research'
+    if(research&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website research.',409)
+    const turnInstruction=research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
     buildN7TextRequest({provider,model_id:configuration.model_id},'preflight',prompt,dispatchRequestId,await sha256(user.id),turnInstruction)
 
     const price = selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
       new Date(), provider, env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
-    const maxCost = await contextChatSpendReservationCeiling(admin, organizationId, user.id, conversation,
+    let maxCost = await contextChatSpendReservationCeiling(admin, organizationId, user.id, conversation,
       configuration.id, prompt, price)
+    if(research){
+      maxCost=Math.max(maxCost,researchCeiling(price))
+      const policy=object(await rpc(admin,'read_project_chat_spend_policy',{p_org:organizationId,p_actor:user.id,p_model:configuration.id,p_conversation:conversation.id,p_project:null}))
+      if(policy.mode!=='usage_only'){
+        const allowance=object(await rpc(admin,'read_project_chat_allowance',{p_org:organizationId,p_actor:user.id,p_conversation:conversation.id,p_model:configuration.id,p_cost:maxCost}))
+        if(allowance.status!=='available'||allowance.remaining_microusd<maxCost)throw fail('Website research needs an allowance covering its search and token reservation.',409)
+      }
+    }
     const credential = env.get(connection.secret_name)
     if (!credential) throw fail('Verified connection credential is unavailable', 503)
     const reservation = object(await rpc(admin, 'reserve_context_chat_budget', {
@@ -355,9 +366,10 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       throw fail('Claimed model differs from the verified selection')
     }
     const startedAt = Date.now()
-    const providerRequest = buildN7TextRequest({ provider, model_id: configuration.model_id },
+    let providerRequest = buildN7TextRequest({ provider, model_id: configuration.model_id },
       credential, prompt, claimId, await sha256(user.id), turnInstruction,
       conversation.context_kind === 'department_private' ? 'substantive' : 'routine')
+    if(research)providerRequest=researchRequest(providerRequest,configuration.model_id)
     const response = await fetcher(providerRequest.url, {
       ...providerRequest.init, signal: AbortSignal.timeout(120000),
     })
@@ -370,16 +382,19 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     }
     let normalized
     let measuredCost
+    let researchEvidence:Json|undefined
+    let searchCost=0
     // Internal fixed phase only: never retain provider payloads or exception text.
     let validationPhase: 'json_decode' | 'normalize' | 'model_match' | 'token_cost' | 'reservation_ceiling' = 'json_decode'
     try {
       const rawResult = await response.json()
       validationPhase = 'normalize'
-      normalized = normalizeN7TextResult(provider, rawResult)
+      if(research){const result=researchResult(rawResult);normalized=result.normalized;researchEvidence=result.evidence;searchCost=result.searchCost}
+      else normalized = normalizeN7TextResult(provider, rawResult)
       validationPhase = 'model_match'
       if (normalized.actual_model_id !== configuration.model_id) throw new Error('Provider model changed')
       validationPhase = 'token_cost'
-      measuredCost = measuredPipelineTokenCost(normalized.usage, price)
+      measuredCost = measuredPipelineTokenCost(normalized.usage, price)+searchCost
       validationPhase = 'reservation_ceiling'
       if (measuredCost > maxCost) throw new Error('Measured cost exceeds reservation')
     } catch {
@@ -393,6 +408,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...bootstrap.manifest,
       ...stageContext.manifest,
       ...briefAudit.manifest,
+      ...(researchEvidence?{website_research:researchEvidence,search_cost_microusd:searchCost,search_pricing_source:'https://developers.openai.com/api/docs/pricing',search_pricing_verified_at:'2026-12-02'}:{}),
       source_kind: sharedExecution ? 'shared_project_channel' : 'private_context_conversation', context_kind: conversation.context_kind,
       ...(sharedExecution ? {shared_request_id:sharedExecution.request_id,shared_channel:sharedExecution.channel} : {}),
       canonical_context_included: includeCanonicalContext && !sharedExecution,
