@@ -1,3 +1,5 @@
+import BrandingMoodStudy from './BrandingMoodStudy.jsx'
+import {moodCard} from '../data/brandingMoodStudy.js'
 import WorkCardAssets from './WorkCardAssets.jsx'
 import MoodboardImageWorkspace from './MoodboardImageWorkspace.jsx'
 import {MOODBOARD_PILOT_PROJECT} from '../data/moodboardImageScope.js'
@@ -116,6 +118,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  : <a href={figma(selectedSource.version.preview_metadata?.preview_url)} target="_blank" rel="noreferrer">Open source in Figma</a>}
  {download?.id===selectedSource.version.id&&<a href={download.url}>Open source file</a>}</p>}
  <button className="workspace-button" onClick={()=>run(save)}>Save card</button>
+ {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id===moodCard&&<BrandingMoodStudy project={project}/>}
  {card?.work_item_id&&<WorkCardAssets project={project} cardKey={'engagement_work_item:'+card.work_item_id}/>}
  {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id&&<MoodboardImageWorkspace key={project.id+':'+card.work_item_id+':'+actorId} project={project} engagement={engagement} card={card} actorId={actorId} cards={workspace.engagementWorkItems}/>}
  {card&&item&&<><h3>Versions and feedback</h3>{item.versions.map(v=><div key={v.id}><Link to={'?tab=reviews#deliverable-version-'+v.id}>v{v.version_number} · {v.review_status.replaceAll('_',' ')}</Link><p>{v.change_summary}</p>{v.approvals.map(a=><p key={a.id}>{a.decision} · {a.rationale}</p>)}<BrandVersionReview organizationId={project.organization_id} version={v} members={members} run={run} refresh={onRefresh}/></div>)}<Link to="/sphere/my-work?tab=review">Open governed review queue</Link>

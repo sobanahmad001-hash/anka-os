@@ -1,3 +1,5 @@
+import BrandingMoodStudy from './BrandingMoodStudy.jsx'
+import {pilotProject,moodCard} from '../data/brandingMoodStudy.js'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {PROJECT_CHAT_CHANNELS} from '../data/projectChatChannels.js'
@@ -53,6 +55,7 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
   {selected&&<div className="workspace-card p-4"><strong>Selected Work: {selected.title}</strong><p>{selected.status} · {selected.linkedVersionId||'No linked approved version recorded'}</p><Link to={selected.recordPath}>Open original Work card</Link></div>}
   {channel==='website'&&selectedRow&&<WorkChatCardAction key={scope.organizationId+scope.projectId+selected.kind+selected.id} detail={{kind:selected.kind,record:selectedRow,outputs:selected.artifact?[selected.artifact]:[]}} organizationId={scope.organizationId} actorId={actorId} signal={signal}/>}
+  {channel==='branding'&&workspace.project.id===pilotProject&&selected?.id===moodCard&&<BrandingMoodStudy key={scope.projectId} project={workspace.project} actorId={actorId} records={workspace.engagementWorkItems} signal={signal} editor/>}
   <ProjectSharedAiAction key={scope.organizationId+scope.projectId+channel} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
   <details className="workspace-card p-4"><summary>Shared project work · {context.counts.complete}/{context.counts.total} complete</summary><button className="workspace-button" disabled={busy} onClick={onRefresh}>Refresh project records</button>{context.records.map(row=><p key={row.kind+row.id}><Link to={row.recordPath}>{row.title}</Link> · {row.status} · {row.department||'Project'} · {row.linkedVersionId||'No linked version'}</p>)}</details>
   {error&&<p role="alert">{error}</p>}
