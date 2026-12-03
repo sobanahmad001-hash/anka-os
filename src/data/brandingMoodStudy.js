@@ -13,7 +13,7 @@ export const initialStudy = {
 }
 export function encodeStudy(study, parent, version) {
   return prefix + JSON.stringify({card:moodCard, foundation:foundationCard, positioning:approvedPositioning,
-    vision:visionId, version, parent, title:study.title.trim(), panels:study.panels.map(x=>x.trim()), colors:study.colors, direction:study.direction.trim()})
+    ...(study.aiSource?{aiSource:study.aiSource}:{}), vision:visionId, version, parent, title:study.title.trim(), panels:study.panels.map(x=>x.trim()), colors:study.colors, direction:study.direction.trim()})
 }
 export function readStudy(row, project) {
   if(project.id!==pilotProject || row.project_id!==project.id || row.organization_id!==project.organization_id ||
@@ -27,4 +27,27 @@ export function readStudy(row, project) {
        !Array.isArray(s.colors)||s.colors.length!==3||!s.colors.every(x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x))) return null
     return {...s,id:row.id}
   } catch { return null }
+}
+
+export function moodStudyPrompt(parent) {
+  return [
+    'Propose a distinct visual revision for the Raahbaan Mood board. Reply only with JSON.',
+    'Founder-approved vision: '+approvedVision+'. Positioning: '+approvedPositioning,
+    'Return type "mood_board", card "'+moodCard+'", vision "'+visionId+'", parent "'+parent.id+'", title (100 chars max), direction (600 max), panels (three short caption strings, each 100 max), colors (three distinct #RRGGBB strings).',
+    'Current draft: '+parent.title+'. Current palette: '+parent.colors.join(', ')+'. Choose a different palette and concrete local material studies. The owner reviews before saving.'
+  ].join('\n')
+}
+
+export function aiStudy(answer,project,parent) {
+  if(!parent || answer.role!=='assistant'||answer.channel!=='branding'||answer.project_id!==project.id||
+    answer.organization_id!==project.organization_id||answer.author_id!==project.owner_id||
+    answer.evidence?.action!=='ai_reply'||!answer.evidence.ai_run_id||!answer.evidence.request_id)return null
+  try {
+    const data=JSON.parse(answer.body.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))
+    if(data.type!=='mood_board'||data.card!==moodCard||data.parent!==parent.id||data.vision!==visionId||
+      !Array.isArray(data.colors)||new Set(data.colors.map(c=>c.toLowerCase())).size!==3||
+      data.colors.every((c,i)=>c.toLowerCase()===parent.colors[i].toLowerCase()))return null
+    const aiSource={reply:answer.id,run:answer.evidence.ai_run_id,request:answer.evidence.request_id}
+    return readStudy({...answer,role:'user',body:encodeStudy({...data,aiSource},parent.id,parent.version+1)},project)
+  }catch{return null}
 }
