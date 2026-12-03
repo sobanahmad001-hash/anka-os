@@ -1,3 +1,4 @@
+import {approvedBoardId,boardApproval,downloadBoardPlugin} from '../data/approvedBoardHandoff.js'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {projectSharedChat} from '../data/projectSharedChatRepository.js'
@@ -17,6 +18,7 @@ function Preview({study}) {
 export default function BrandingMoodStudy({project,actorId,records,editor=false,signal}) {
  const [history,setHistory]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0)
  const [replies,setReplies]=useState([])
+ const [approved,setApproved]=useState(false)
  const [vision,setVision]=useState(null)
  const recoveryKey=['anka-mood-board',project.organization_id,project.id,actorId].join(':')
  const pending=useRef(null),lock=useRef(false)
@@ -27,19 +29,21 @@ export default function BrandingMoodStudy({project,actorId,records,editor=false,
    const {data:source,error:failure}=await supabase.rpc('work_content_version',{p_org:project.organization_id,p_project:project.id,p_id:visionId})
    if(failure)throw failure
    if(active)setVision(source?.id===visionId&&source.version===1&&source.body===approvedVision?source:null)
-   const studies=[],answers=[];let cursor
+   const studies=[],answers=[];let cursor,foundApproval=false
    do{
     const page=await projectSharedChat.read(scope,{signal,cursor})
     if(!active)return
+    foundApproval ||= page.messages.some(r=>r.project_id===project.id && r.organization_id===project.organization_id && r.channel==='branding' && r.role==='user' && r.author_id===project.owner_id && r.body===boardApproval)
     answers.push(...page.messages.filter(row=>row.evidence?.action==='ai_reply'));studies.push(...page.messages.map(row=>readStudy(row,project)).filter(Boolean))
     cursor=page.has_older?page.cursor:null
    }while(cursor)
-   setReplies(answers);setHistory(studies.sort((a,b)=>b.version-a.version));setError('')
+   setApproved(foundApproval);setReplies(answers);setHistory(studies.sort((a,b)=>b.version-a.version));setError('')
   }
   load().catch(e=>{if(active)setError(e.message)})
   return()=>{active=false}
  },[project.id,project.organization_id,project.owner_id,refresh,signal])
  const latest=history?.[0]
+ const handoff=approved&&history?.find(s=>s.id===approvedBoardId&&s.version===4&&s.title==='The measured threshold'&&s.colors.join('/')==='#F2F3EF/#20364C/#90999B')
  const candidate=replies.map(answer=>aiStudy(answer,project,latest)).find(Boolean)
  const source=records?.find(r=>r.id===foundationCard&&r.project_id===project.id&&r.organization_id===project.organization_id)
  const current=vision&&source?.description?.trim()===approvedPositioning
@@ -61,6 +65,7 @@ export default function BrandingMoodStudy({project,actorId,records,editor=false,
  if(project.id!==pilotProject)return null
  return <section className="workspace-card p-4" aria-label="Mood board proposal"><h3>Mood board proposal</h3>
  {error&&<p role="alert">{error}</p>}
+ {editor&&current&&handoff&&actorId===project.owner_id&&<details><summary>Approved v4 · Editable Figma handoff</summary><p>Download the plugin code. In Figma Desktop open the <a href="https://www.figma.com/design/uiZQzLFrbzCC4CLIAWFUKz/?node-id=32-2">Private Atlas design</a>. Under Plugins → Development → New plugin, create a Run once plugin. Replace its code.js with the download and run it in that file. Copy link to selection and attach it to this Mood board card.</p><button onClick={()=>downloadBoardPlugin(handoff)}>Download approved v4 plugin code</button></details>}
  {latest&&<Preview study={latest}/>}
  {history?.length>1&&<details><summary>Earlier proposals</summary>{history.slice(1).map(s=><Preview key={s.id} study={s}/>)}</details>}
  {editor&&<><p>Positioning · {current?approvedPositioning:'Exact foundation wording unavailable.'}</p><p>Founder-approved vision v1 · {vision?.body||'Exact vision version unavailable.'}</p>
