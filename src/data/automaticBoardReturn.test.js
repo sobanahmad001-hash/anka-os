@@ -30,16 +30,16 @@ test('wrong receipt never calls attach; RPC failure can be retried',async()=>{
 })
 test('concurrent plugin deliveries select the original frame, reject other origins and never create a replacement',async()=>{
   const version='a471f60e-25ed-4c99-be5b-6ead037e092a'
-  const messages=[]
+  const pages=[],errors=[]
   const frame={id:nodeId,type:'FRAME',getPluginData:()=>version,parent:{}}
-  const figma={ui:{postMessage:m=>messages.push(m)},root:{getPluginData:()=>nodeId},getNodeByIdAsync:async()=>frame,showUI(){},setCurrentPageAsync:async()=>{},currentPage:{},viewport:{scrollAndZoomIntoView(){}}}
+  const figma={ui:{close(){}},root:{getPluginData:()=>nodeId},getNodeByIdAsync:async()=>frame,showUI:html=>pages.push(html),closePlugin:message=>errors.push(message),setCurrentPageAsync:async()=>{},currentPage:{},viewport:{scrollAndZoomIntoView(){}}}
   vm.runInNewContext(readFileSync(new URL('./automaticBoardPlugin.js',import.meta.url),'utf8'),{figma})
-  const run=(origin)=>figma.ui.onmessage({action:'resolve',request:'queue',version,file:fileKey},{origin})
+  const run=(origin)=>figma.ui.onmessage({action:'resolve',request:'queue',proof:'00000000-0000-4000-8000-000000000001',version,file:fileKey},{origin})
   await run('https://other.example')
-  assert.equal(messages.length,0)
+  assert.equal(pages.length,1)
   await Promise.all([run('https://anka-os.vercel.app'),run('https://anka-os.vercel.app')])
-  assert.deepEqual(messages.map(m=>m.node),[nodeId,nodeId])
+  assert.ok(pages.slice(1).length===1 && pages.slice(1).every(p=>p.includes('node=223%3A4&proof=')))
   figma.root.getPluginData=()=>''
-  await run('https://anka-os.vercel.app')
-  assert.ok(messages[2].error)
+  await figma.ui.onmessage({action:'resolve',request:'retry',proof:'00000000-0000-4000-8000-000000000001',version,file:fileKey},{origin:'https://anka-os.vercel.app'})
+  assert.match(errors[0],/original Raahbaan file/)
 })
