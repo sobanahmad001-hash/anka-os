@@ -1,3 +1,4 @@
+import AutomaticBoardReturn from './AutomaticBoardReturn.jsx'
 import {approvedBoardId,boardApproval,downloadBoardPlugin} from '../data/approvedBoardHandoff.js'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
@@ -66,6 +67,7 @@ export default function BrandingMoodStudy({project,actorId,records,editor=false,
  return <section className="workspace-card p-4" aria-label="Mood board proposal"><h3>Mood board proposal</h3>
  {error&&<p role="alert">{error}</p>}
  {editor&&current&&handoff&&actorId===project.owner_id&&<details><summary>Approved v4 · Editable Figma handoff</summary><p>Download the plugin code. In Figma Desktop open the <a href="https://www.figma.com/design/uiZQzLFrbzCC4CLIAWFUKz/?node-id=32-2">Private Atlas design</a>. Under Plugins → Development → New plugin, create a Run once plugin. Replace its code.js with the download and run it in that file. Copy link to selection and attach it to this Mood board card.</p><button onClick={()=>downloadBoardPlugin(handoff)}>Download approved v4 plugin code</button></details>}
+ {editor&&current&&handoff&&actorId===project.owner_id&&<AutomaticBoardReturn project={project} study={handoff}/>}
  {latest&&<Preview study={latest}/>}
  {history?.length>1&&<details><summary>Earlier proposals</summary>{history.slice(1).map(s=><Preview key={s.id} study={s}/>)}</details>}
  {editor&&<><p>Positioning · {current?approvedPositioning:'Exact foundation wording unavailable.'}</p><p>Founder-approved vision v1 · {vision?.body||'Exact vision version unavailable.'}</p>

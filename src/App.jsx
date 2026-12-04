@@ -1,3 +1,4 @@
+import {bridgePath} from './data/automaticBoardReturn.js'
 import LivingProjectReference from './apps/LivingProjectReference.jsx'
 import PlanningWorkspace from './apps/PlanningWorkspace.jsx'
 import { lazy, Suspense } from 'react'
@@ -51,7 +52,8 @@ function ProtectedRoute({ children }) {
     return <div className="flex items-center justify-center h-screen">Loading...</div>
   }
   
-  return user ? children : <Navigate to="/login" replace />
+  const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath
+  return user ? children : <Navigate to={pluginLogin?'/login?returnTo='+encodeURIComponent(bridgePath):'/login'} replace />
 }
 
 export default function App() {
