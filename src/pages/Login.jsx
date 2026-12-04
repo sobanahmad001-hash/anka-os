@@ -1,3 +1,4 @@
+import {bridgePath} from '../data/automaticBoardReturn.js'
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -32,7 +33,7 @@ export default function Login() {
     try {
       await signIn(email, password);
       const target = new URLSearchParams(location.search).get('returnTo');
-      navigate(target?.startsWith('/oauth/consent?') ? target : '/', { replace: true });
+      navigate((target===bridgePath || target?.startsWith('/oauth/consent?')) ? target : '/', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
