@@ -1,3 +1,4 @@
+import HomepageFigmaPreviews from './HomepageFigmaPreviews.jsx'
 import ProjectFigma from './ProjectFigma.jsx'
 import {MoodboardCardImages} from './MoodboardImageReceipts.jsx'
 import {MOODBOARD_PILOT_PROJECT} from '../data/moodboardImageScope.js'
@@ -17,7 +18,7 @@ export default function WorkCardAssets({project,cardKey}){
  const [busy,setBusy]=useState(false)
  const [open,setOpen]=useState(false),[mode,setMode]=useState(cardKey?'attached':'choose')
  const start=next=>{setMode(next);setOpen(true)}
- return <section><button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
+ return <section><HomepageFigmaPreviews project={project} cardKey={cardKey}/><button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
