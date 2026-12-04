@@ -1,3 +1,4 @@
+import WebsitePageDesign from './WebsitePageDesign.jsx'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {usePageHealth} from './WebsitePageHealth.jsx'
@@ -43,6 +44,7 @@ function ScopedPageSeo({project,pageId,provided,refresh}){
    <SearchConsolePage key={page.id+':'+refresh} project={project} page={page}/>
    <GoogleIndexInspection project={project} page={page}/>
    <WebsitePageResearch project={project} page={page}/>
+   <WebsitePageDesign project={project} page={page}/>
    <details><summary>Manual indexing evidence</summary>
     <p>{current?(indexed?'Indexed · recorded manual inspection':'Not indexed · recorded manual inspection'):'Manual index status unknown · no current dated manual inspection available.'}</p>
     <p>Inspection date: {check?.checked_at||'Not recorded'} · Source: {check?'Manual page check':'No saved inspection'}</p>

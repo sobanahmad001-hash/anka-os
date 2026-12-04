@@ -11,7 +11,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
  useEffect(()=>{let active=true;integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
   if(!active)return
-  const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at&&(input.kind!=='page_research'||c.provider==='openai'&&m.model_id==='gpt-6.1-sol')).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
+  const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at&&(!['page_research','page_design'].includes(input.kind)||c.provider==='openai'&&m.model_id==='gpt-6.1-sol')).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
   setModels(list);setModel(current=>current|| (list.length===1?list[0].id:''))
  }).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[scope.organizationId,signal])
  async function send(){
