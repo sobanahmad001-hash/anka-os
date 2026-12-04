@@ -18,7 +18,7 @@ export default function WorkCardAssets({project,cardKey}){
  const [busy,setBusy]=useState(false)
  const [open,setOpen]=useState(false),[mode,setMode]=useState(cardKey?'attached':'choose')
  const start=next=>{setMode(next);setOpen(true)}
- return <section><HomepageFigmaPreviews project={project} cardKey={cardKey}/><button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
+ return <section>{cardKey === "engagement_work_item:ad8fc168-3938-4490-91cd-bdda60892305" && <HomepageFigmaPreviews project={project} cardKey={cardKey}/>}<button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
