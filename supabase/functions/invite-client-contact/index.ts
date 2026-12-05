@@ -1,6 +1,6 @@
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { invitationRedirect } from '../_shared/invitationRedirect.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.99.1'
+import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 
 const ORGANIZATION_ID = '8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const PORTAL_ROLES = new Set(['admin', 'approver', 'collaborator', 'viewer'])
@@ -86,3 +86,4 @@ return async (request: Request) => {
 }
 }
 if (import.meta.main) Deno.serve(rejectOAuthClients(createClientInvitationHandler()))
+

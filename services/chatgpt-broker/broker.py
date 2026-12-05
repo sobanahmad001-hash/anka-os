@@ -19,6 +19,7 @@ from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from pydantic import Field
 from wordpress_drafts import DraftPipeline, validate_routes, select_route
 from work_chat_http import register_work_chat_http
+from website_design_http import register_website_design_http
 
 
 @dataclass(frozen=True)
@@ -228,6 +229,7 @@ def create_broker(settings: Settings, *, verifier=None, http_transport=None):
                 str(request_id), expected_version, title, blocks, change_summary)
 
         register_work_chat_http(server, settings, receiver, http_transport)
+        register_website_design_http(server, settings, receiver, http_transport)
     return server, auth
 
 
