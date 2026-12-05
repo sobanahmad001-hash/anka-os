@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
+import WebsiteDesignDraft from './WebsiteDesignDraft.jsx'
 
 export default function WebsitePageDesign({project,page}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
@@ -34,6 +35,7 @@ export default function WebsitePageDesign({project,page}){
     <h6>{r.evidence.design.proposal.content.title}</h6><p>{r.evidence.design.proposal.brief.rationale}</p>
     <ol>{r.evidence.design.proposal.content.sections.map(s=><li key={s.key}><strong>{s.heading}</strong>{s.paragraphs.map((p,i)=><p key={i}>{p}</p>)}</li>)}</ol>
     <details><summary>Exact saved design and source receipt</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
+    <WebsiteDesignDraft project={project} page={page} row={r}/>
    </>}
   </article>)}
  </section>
