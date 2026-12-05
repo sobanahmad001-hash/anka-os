@@ -85,3 +85,9 @@
 .project-workspace .project-primary-tabs{gap:4px;max-width:100%;overflow-x:auto}
 .project-workspace .project-primary-tabs>[role=tab]{flex:none;border-radius:8px 8px 0 0}
 .project-workspace .project-primary-tabs>[aria-selected=true]{background:var(--anka-violet-soft)}
+
+.pipeline-tree-project{display:grid;gap:2px;border-bottom:1px solid #d5d0df;padding-bottom:8px;margin-bottom:6px}
+.pipeline-tree-project button[aria-current=page]{background:white;color:#6140b2}
+.pipeline-project-panel{min-width:0;padding:clamp(12px,2vw,24px);background:var(--anka-surface,#fff);color:var(--anka-ink,#292735);overflow-wrap:anywhere}
+.pipeline-project-panel :is(input,textarea,select){max-width:100%}
+.pipeline-project-panel button{color:var(--anka-ink);background:var(--anka-surface-raised)}
