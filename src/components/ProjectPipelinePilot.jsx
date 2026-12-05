@@ -5,6 +5,7 @@ import {supabase} from '../lib/supabase.js'
 import {createProjectStagePlanRepository} from '../data/projectStagePlanRepository.js'
 import {PROJECT_STAGE_PHASES} from '../data/projectStagePlan.js'
 import {groupPipelineCards,recordedNextAction} from '../data/projectWorkPipeline.js'
+import WorkCardAssets from './WorkCardAssets.jsx'
 import PageSeoDetails from './PageSeoDetails.jsx'
 import PipelineEvidenceEditor from './PipelineEvidenceEditor.jsx'
 import './projectPipelinePilot.css'
@@ -46,25 +47,40 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
  const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
  const record=card&&records.get(card.key)
+ const serviceTree=<nav aria-label="Project work tree">{selected.map(key=>{
+  const active=track===key
+  const stages=PROJECT_STAGE_PHASES.filter(p=>p.track===key)
+  const other=(byService.get(services[key])||[]).filter(row=>!row.key.startsWith('page:'))
+  function branch(label,items){if(!items.length)return null
+   return <details key={label} className="pipeline-tree-branch"><summary>{label} <small>{items.length}</small></summary>
+    <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>openCard(row)}>{row.title}</button></li>)}</ul></details>
+  }
+  return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={active} onClick={()=>navigate({pipelineService:key,pipelineCard:null})}>{services[key]}</button>
+   {active&&<div className="pipeline-tree-children">{stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
+    {key==='website'&&branch('Pages',pages)}{branch('Other service cards',other)}
+    {!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
+  </div>
+ })}</nav>
  return <section className="pipeline-pilot" aria-label="Work and Pipeline pilot">
-  <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Raahbaan pilot</span></div>
+  <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
    <p className="pipeline-pilot-crumb">{card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
    <header><h2 tabIndex={-1} ref={heading}>{card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
-   {card?<article className="pipeline-pilot-detail">
+   {card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
     {card.group==='Branding & Design' && record && <PipelineBrandPreviews key={project.organization_id+':'+project.id+':'+record.id} project={project} workItemId={record.id}/>}
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
     {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
     {card.key.startsWith('page:')&&<PageSeoDetails project={project} pageId={card.key.slice(5)}/>}
+    <WorkCardAssets key={card.key} project={project} cardKey={card.key}/>
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
     <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
     <button type="button" className="pipeline-pilot-primary" onClick={back}>Back to pipeline</button>
-   </article>:screen==='services'?<>
+   </article></div>:screen==='services'?<>
     <p className="pipeline-pilot-subtitle">Each service includes its standard stages.</p><p>Choose services to show in this preview. Saved project scope stays unchanged.</p>
     <fieldset className="pipeline-pilot-choices"><legend className="sr-only">Services in the preview</legend>{Object.entries(services).map(([key,name])=><label key={key}><input type="checkbox" checked={choices.includes(key)} onChange={event=>setChoices(old=>event.target.checked?[...old,key]:old.filter(x=>x!==key))}/><strong>{name}</strong></label>)}</fieldset>
     <footer><button onClick={()=>show('pipeline')}>Cancel</button><button className="pipeline-pilot-primary" disabled={!choices.length||!ready} onClick={()=>show('review')}>Review plan</button></footer>
@@ -74,8 +90,8 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     {!reviewRows.length&&<p>No existing cards in these services.</p>}<p>Applies this preview only. Existing card IDs, approvals and history are retained.</p>
     <footer><button onClick={()=>show('services')}>Back</button><button className="pipeline-pilot-primary" disabled={!ready} onClick={()=>{navigate({pipelineServices:choices.join(','),pipelineService:choices.includes(track)?track:choices[0],pipelineCard:null});show('pipeline')}}>Apply preview</button></footer>
    </>:<>
-    <div className="pipeline-pilot-layout"><nav aria-label="Pipeline services">{selected.map(key=><button key={key} aria-pressed={track===key} onClick={()=>navigate({pipelineService:key,pipelineCard:null})}>{services[key]}</button>)}</nav>
-     <div className="pipeline-pilot-stages"><h3>{services[track]}</h3><p className="pipeline-pilot-subtitle">Build progress and page reviews</p>
+    <div className="pipeline-pilot-layout">{serviceTree}
+     <div className="pipeline-pilot-stages"><h3>{services[track]}</h3>
       {PROJECT_STAGE_PHASES.filter(p=>p.track===track).map(p=>{
        const cards=byPhase.get(p.key)||[]
        if(!cards.length&&!(p.key==='website.seo_review'&&pages.length))return null

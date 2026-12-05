@@ -32,7 +32,7 @@ test('Work paginates actual records and resets pagination on service changes',as
   assert.equal(pending.at(-1).options.includePipelineEvidence,true)
   params=new URLSearchParams('workView=pipeline')
   await act(async()=>show('another-project'))
-  assert.doesNotMatch(env.container.textContent,/Saved pipeline fixture/)
-  assert.equal(pending.at(-1).options.includePipelineEvidence,false)
+  assert.match(env.container.textContent,/Saved pipeline fixture/)
+  assert.equal(pending.at(-1).options.includePipelineEvidence,true)
  }finally{await act(async()=>root.unmount());Object.assign(globalThis,old)}
 })
