@@ -14,9 +14,9 @@
 .pipeline-pilot .pipeline-pilot-primary{background:#6140b2;border-color:#6140b2;color:white}
 .pipeline-pilot-subtitle{color:#6c657e;margin:8px 0 24px;font-size:16px}
 .pipeline-pilot-layout{display:grid;grid-template-columns:198px minmax(0,1fr);background:white;border:1px solid #e4dfed;border-radius:12px;overflow:hidden;min-height:378px}
-.pipeline-pilot-layout nav{background:#f4f1f9;padding:20px 12px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
-.pipeline-pilot-layout nav button{background:transparent;border-color:transparent;text-align:left}
-.pipeline-pilot-layout nav button[aria-pressed=true]{background:white;color:#6140b2}
+.pipeline-pilot-layout>nav{background:#f4f1f9;padding:20px 12px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pipeline-pilot-layout>nav button{background:transparent;border-color:transparent;text-align:left}
+.pipeline-pilot-layout>nav button[aria-pressed=true]{background:white;color:#6140b2}
 .pipeline-pilot-stages{padding:22px 26px;min-width:0}
 .pipeline-pilot-stage{border:1px solid #e4dfed;border-radius:10px;padding:14px 18px;margin:18px 0}
 .pipeline-pilot ul{list-style:none;margin:0;padding:0}
@@ -38,14 +38,14 @@
 .pipeline-pilot-detail a{color:#6140b2;text-decoration:underline}.pipeline-pilot-detail>button{margin-top:22px}
 .pipeline-pilot-evidence{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .pipeline-pilot-advanced{margin-top:20px;font-size:14px}.pipeline-pilot-advanced>button{margin:8px 8px 8px 0}
-@media(max-width:640px){.pipeline-pilot-content{padding:20px 20px 32px}.pipeline-pilot h2{font-size:32px}.pipeline-pilot header{align-items:flex-start;flex-wrap:wrap}.pipeline-pilot-layout{grid-template-columns:1fr}.pipeline-pilot-layout nav{flex-direction:row;flex-wrap:wrap;padding:10px}.pipeline-pilot-stages{padding:18px 14px}.pipeline-pilot-stage{padding:12px}.pipeline-pilot .pipeline-pilot-row{align-items:flex-start;flex-wrap:wrap;gap:4px}.pipeline-pilot-review li{grid-template-columns:1fr auto}.pipeline-pilot-review li>span:first-of-type{grid-row:2;grid-column:1/-1}.pipeline-pilot-detail h3{margin-top:24px}.pipeline-pilot-stage summary{flex-wrap:wrap}.pipeline-pilot-top{padding:0 20px}}
+@media(max-width:640px){.pipeline-pilot-content{padding:20px 20px 32px}.pipeline-pilot h2{font-size:32px}.pipeline-pilot header{align-items:flex-start;flex-wrap:wrap}.pipeline-pilot-layout{grid-template-columns:1fr}.pipeline-pilot-layout>nav{flex-direction:row;flex-wrap:wrap;padding:10px}.pipeline-pilot-stages{padding:18px 14px}.pipeline-pilot-stage{padding:12px}.pipeline-pilot .pipeline-pilot-row{align-items:flex-start;flex-wrap:wrap;gap:4px}.pipeline-pilot-review li{grid-template-columns:1fr auto}.pipeline-pilot-review li>span:first-of-type{grid-row:2;grid-column:1/-1}.pipeline-pilot-detail h3{margin-top:24px}.pipeline-pilot-stage summary{flex-wrap:wrap}.pipeline-pilot-top{padding:0 20px}}
 /* Original Figma vector surfaces; intrinsic SVG dimensions stay unchanged. */
 .pipeline-pilot{background-image:url('/figma/work-pipeline/5cedf.svg');background-size:100% 100%}
 .pipeline-pilot-top{background-image:url('/figma/work-pipeline/c82c5.svg');background-size:100% 48px}
 .pipeline-pilot header>button{background-image:url('/figma/work-pipeline/f79cd.svg');background-size:100% 100%}
 .pipeline-pilot-layout{background-image:url('/figma/work-pipeline/efbca.svg');background-size:100% 100%}
-.pipeline-pilot-layout nav{background-image:url('/figma/work-pipeline/f53f7.svg');background-size:100% 100%}
-.pipeline-pilot-layout nav button[aria-pressed=true]{background-image:url('/figma/work-pipeline/8d4c5.svg');background-size:100% 100%}
+.pipeline-pilot-layout>nav{background-image:url('/figma/work-pipeline/f53f7.svg');background-size:100% 100%}
+.pipeline-pilot-layout>nav button[aria-pressed=true]{background-image:url('/figma/work-pipeline/8d4c5.svg');background-size:100% 100%}
 .pipeline-pilot-stage{background-image:url('/figma/work-pipeline/2d8cf.svg');background-size:100% 100%}
 .pipeline-pilot .pipeline-pilot-row{background-image:url('/figma/work-pipeline/2de7e.svg');background-size:100% 100%}
 .pipeline-pilot-stage summary{background-image:url('/figma/work-pipeline/2e83a.svg');background-size:100% 100%}
@@ -70,3 +70,18 @@
 .pipeline-pilot .website-page-research :is(h2,h3){font-size:22px;line-height:1.35;margin-block:12px}
 .pipeline-pilot .website-page-research :is(ul,ol){padding-left:22px;list-style:revert}
 .pipeline-pilot .website-page-research a{color:#57349f;text-decoration:underline;overflow-wrap:anywhere}
+
+.pipeline-tree-service{width:100%;font-weight:650}
+.pipeline-tree-children{margin:4px 0 10px 12px;padding-left:10px;border-left:1px solid #d5d0df}
+.pipeline-tree-branch summary{padding:6px 0;cursor:pointer;color:#443e51}
+.pipeline-tree-branch summary small{color:#645b75}
+.pipeline-tree-branch ul{list-style:none;padding:0;margin:0}
+.pipeline-tree-branch button{width:100%;overflow-wrap:anywhere;font-size:13px}
+.pipeline-tree-branch button[aria-current=page]{background:#fff;color:#56339c;font-weight:650}
+.pipeline-pilot-layout>.pipeline-pilot-detail{min-width:0;margin:0}
+@media(max-width:640px){.pipeline-pilot-layout>nav[aria-label="Project work tree"]{display:block}.pipeline-tree-branch ul{max-height:12rem;overflow:auto}}
+
+.project-workspace .studio-project-header{padding:clamp(14px,2vw,26px);border:1px solid var(--anka-line);border-radius:12px;background:var(--anka-surface)}
+.project-workspace .project-primary-tabs{gap:4px;max-width:100%;overflow-x:auto}
+.project-workspace .project-primary-tabs>[role=tab]{flex:none;border-radius:8px 8px 0 0}
+.project-workspace .project-primary-tabs>[aria-selected=true]{background:var(--anka-violet-soft)}
