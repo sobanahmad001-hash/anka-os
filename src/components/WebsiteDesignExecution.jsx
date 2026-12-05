@@ -17,28 +17,28 @@ export default function WebsiteDesignExecution({project,page,row,approval,actorI
  }
  function persist(p,c,r){sessionStorage.setItem(key,JSON.stringify({prepared:p,command:c,receipt:r}))}
  async function run(fn){if(busy)return;setBusy(true);setMessage('');try{await fn()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
- return <div className="space-y-2">
-  <button className="workspace-button" disabled={busy||Boolean(command)} onClick={()=>run(async()=>{
-   const p=await call('prepare');setPrepared(p);persist(p,null,null)
-  })}>Prepare approved design on bound draft</button>
-  {prepared&&<>
-   <p>Bound draft {prepared.draft.post_id} · template {prepared.render_contract.template}</p>
-   <details><summary>Exact editable blocks</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{prepared.blocks}</pre></details>
-   <button className="workspace-button" disabled={busy} onClick={()=>run(async()=>{
-    const c=command||{request_id:crypto.randomUUID(),expected_version:prepared.draft.version}
-    persist(prepared,c,receipt);setCommand(c)
+ async function save(){
+    const p=prepared||await call('prepare')
+    setPrepared(p)
+    const c=command||{request_id:crypto.randomUUID(),expected_version:p.draft.version}
+    persist(p,c,receipt);setCommand(c)
     const r=await call('save',c)
-    if(r.published!==false||r.wordpress?.status!=='draft'||r.wordpress.blocks!==prepared.blocks||r.render_contract?.payload_checksum!==approval.payload_checksum)throw Error('Draft receipt mismatch. Retain the original request.')
-    setReceipt(r);persist(prepared,c,r);setMessage('Approved design saved as an editable draft. Public homepage unchanged.')
-   })}>{command?'Retry identical approved save':'Save approved design as draft'}</button>
-  </>}
+    if(r.published!==false||r.wordpress?.status!=='draft'||r.wordpress.post_id!==p.draft.post_id||r.wordpress.blocks!==p.blocks||r.render_contract?.payload_checksum!==approval.payload_checksum)throw Error('Draft receipt mismatch. Retain the original request.')
+    setReceipt(r);persist(p,c,r);setMessage('Approved design saved as an editable draft. Public homepage unchanged.')
+ }
+ return <div className="space-y-2">
+  {!receipt&&<button className="workspace-button" disabled={busy} onClick={()=>run(save)}>{busy?'Saving…':command?'Retry identical approved save':'Save approved design as draft'}</button>}
   {receipt&&<>
-   <p>WordPress revision {receipt.wordpress.revision_id} · Work receipt {receipt.work.version_id}</p>
+   <p>Draft {receipt.wordpress.post_id} · Revision {receipt.wordpress.revision_id}</p>
    <button className="workspace-button" disabled={busy} onClick={()=>run(async()=>{
     const current=await call('read');if(current.version!==receipt.wordpress.version||current.blocks!==receipt.wordpress.blocks||current.post_id!==receipt.wordpress.post_id)throw Error('Draft changed after the saved receipt. Review the current version.')
     setMessage('Reopened the exact saved WordPress draft version.')
    })}>Reopen saved design draft</button>
   </>}
+  {prepared&&<details><summary>Draft details</summary>
+   {receipt&&<><p>Work receipt {receipt.work.version_id}</p><button className="workspace-button" disabled={busy} onClick={()=>run(save)}>Retry identical approved save</button></>}
+   <details><summary>Exact editable blocks</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{prepared.blocks}</pre></details>
+  </details>}
   {message&&<p role="status">{message}</p>}
  </div>
 }

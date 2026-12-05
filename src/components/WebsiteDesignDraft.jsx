@@ -23,14 +23,12 @@ export default function WebsiteDesignDraft({project,page,row}) {
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
  return <section aria-label="WordPress draft approval" className="border p-3 space-y-2">
-  <h6>WordPress draft handoff</h6>
-  <p>Approve this exact saved proposal and its attached desktop/mobile frames for an editable WordPress draft.</p>
+  <h6>{data?.approvals?.length?'WordPress draft':'Review design'}</h6>
   {error&&<p role="alert">{error}</p>}
   {data?.approvals?.map(a=><article key={a.id}>
-   <strong>Approved for draft execution</strong><p>{a.approved_at}</p>
+   <strong>Approved for draft execution</strong>
    <p><a href={a.desktop_url} target="_blank" rel="noreferrer">Approved desktop</a> · <a href={a.mobile_url} target="_blank" rel="noreferrer">Approved mobile</a></p>
-   <p>Approval {a.id} · Saved design {a.reply_id}</p>
-   <p>Draft execution and rendered verification are separate. This receipt does not mean WordPress has been updated.</p>
+   <details><summary>Approval details</summary><p>{a.approved_at}</p><p>Approval {a.id} · Saved design {a.reply_id}</p></details>
    {user?.id===project.owner_id&&<WebsiteDesignExecution key={a.id} project={project} page={page} row={row} approval={a} actorId={user.id}/>}
   </article>)}
   {data&&!data.approvals.length&&user?.id===project.owner_id&&<>
@@ -38,7 +36,6 @@ export default function WebsiteDesignDraft({project,page,row}) {
    <label className="block">Mobile frame<select aria-label="Mobile frame" className="block w-full" value={mobile} onChange={e=>setMobile(e.target.value)} disabled={busy}><option value="">Choose attached mobile frame</option>{data.frames.map(url=><option key={url} value={url}>{url}</option>)}</select></label>
    <button className="workspace-button" disabled={busy||!desktop||!mobile||desktop===mobile} onClick={approve}>Approve saved design for WordPress draft</button>
   </>}
-  <p>The public homepage stays unchanged. Earlier designs and reviews are preserved.</p>
  </section>
 }
 

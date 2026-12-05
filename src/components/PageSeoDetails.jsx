@@ -38,13 +38,13 @@ function ScopedPageSeo({project,pageId,provided,refresh}){
   {error&&<p role="alert">{error}</p>}
   {!page?<p>{loading?'Loading page evidence…':'Page evidence unavailable.'}</p>:<>
    <p>Intended URL: {page.url||'Not recorded'}</p>
+   <WebsitePageDesign project={project} page={page}/>
    <section aria-label="Assigned page targets"><h4>Assigned page targets</h4><p>Planned keywords are separate from measured Google queries.</p>
     {targets.length?<ul>{targets.map((t,i)=><li key={i}><strong>{t.query}</strong> · {t.role} · {t.intent||'Intent unspecified'} · {t.locale||'Locale unspecified'}</li>)}</ul>:<p>{page.mode==='none'?'No organic target selected.':'No keyword targets assigned.'}</p>}
    </section>
    <SearchConsolePage key={page.id+':'+refresh} project={project} page={page}/>
    <GoogleIndexInspection project={project} page={page}/>
    <WebsitePageResearch project={project} page={page}/>
-   <WebsitePageDesign project={project} page={page}/>
    <details><summary>Manual indexing evidence</summary>
     <p>{current?(indexed?'Indexed · recorded manual inspection':'Not indexed · recorded manual inspection'):'Manual index status unknown · no current dated manual inspection available.'}</p>
     <p>Inspection date: {check?.checked_at||'Not recorded'} · Source: {check?'Manual page check':'No saved inspection'}</p>
