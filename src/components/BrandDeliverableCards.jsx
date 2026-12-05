@@ -15,7 +15,7 @@ import {delivery} from '../data/delivery.js'
 const stages={brief:'Brief',in_progress:'In progress',in_review:'In review',handoff:'Handoff',done:'Done'}
 
 function newForm(){return {brandKind:'',stage:'brief',next:'',brief:'',owner:'',evidence:'',title:'',workstream:'',version:'',sourceVersion:'',sourceFile:''}}
-export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId}){
+export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId,moodBoardOnly=false}){
  const {project,engagement}=workspace
  const members=workspace.teamMembers.map(member=>({
   ...member,
@@ -52,12 +52,14 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
   if(uploadInput.current)uploadInput.current.value=''
   freshId.current=crypto.randomUUID();setSource('');setFile(null);setChange('');setDownload('');setError('')
  }
+ const moodBoards=cards?.filter(row=>row.brand_kind==='mood_board')||[]
+ const selectedId=initialId||(moodBoardOnly&&moodBoards.length===1?moodBoards[0].deliverable_id:null)
  const opened=useRef(null)
  useEffect(()=>{
-   if(initialId && cards?.some(c=>c.deliverable_id===initialId) && opened.current!==initialId){
-     opened.current=initialId;open(initialId)
+   if(selectedId && cards?.some(c=>c.deliverable_id===selectedId&&(!moodBoardOnly||c.brand_kind==='mood_board')) && opened.current!==selectedId){
+     opened.current=selectedId;open(selectedId)
    }
- },[initialId,cards])
+ },[selectedId,cards,moodBoardOnly])
  function field(key,value){setForm(old=>({...old,[key]:value}));setDownload('')}
  async function run(fn){if(flight.current)return;flight.current=true;setBusy(true);setError('')
   try{await fn()}catch(e){setError(e.message)}finally{flight.current=false;setBusy(false)}}
@@ -92,9 +94,9 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  const moodboardService=project.id===MOODBOARD_PILOT_PROJECT&&engagement&&services.find(row=>row.service_catalog.slug==='setup_design_moodboard')
  const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} moodboardService={moodboardService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
  if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
- return <>{library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>Branding work cards</h2>
+ return <>{(!moodBoardOnly||!moodBoards.length)&&library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>{moodBoardOnly?'Mood board cards':'Branding work cards'}</h2>
  {error&&<p role="alert">{error}</p>}
- {cards&&<fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option><option value="new">Create a deliverable</option>{workspace.deliverables.filter(d=>workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
+ {cards&&<fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option>{!moodBoardOnly&&<option value="new">Create a deliverable</option>}{workspace.deliverables.filter(d=>moodBoardOnly?moodBoards.some(c=>c.deliverable_id===d.id):workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
  {identity&&<><label>Service<select aria-label="Service" value={service} disabled={!!card} onChange={e=>{setService(e.target.value);field('workstream','')}}>{services.map(s=><option key={s.id} value={s.id}>{s.service_catalog.name}</option>)}</select></label>
  <label>Branding asset type<select value={form.brandKind} onChange={e=>field('brandKind',e.target.value)}><option value="">Unclassified</option>{brandKinds.map(k=><option key={k.key} value={k.key}>{k.label}</option>)}</select></label>
  {!item&&<><label>Deliverable name<input maxLength={200} value={form.title} onChange={e=>field('title',e.target.value)}/></label><label>Workstream<select aria-label="Workstream" value={form.workstream} onChange={e=>field('workstream',e.target.value)}><option value="">Choose workstream</option>{workspace.workstreams.filter(w=>w.department_id===department).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label></>}

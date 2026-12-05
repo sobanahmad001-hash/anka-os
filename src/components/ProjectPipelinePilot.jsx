@@ -55,7 +55,20 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   navigate({...values,tab:'work',workView:'pipeline'})
   show('pipeline')
  }
- const serviceTree=<nav aria-label="Project work tree">{onSection&&<div className="pipeline-tree-project">{destinations.map(([id,title])=><button type="button" key={id} aria-current={destination===id?'page':undefined} onClick={()=>onSection(id)}>{title}</button>)}{external&&<button type="button" onClick={()=>returnToWork({})}>Return to work</button>}</div>}{selected.map(key=>{
+ const moodBoards=unique.filter(row=>row.brandKind==='mood_board')
+ const moodBoard=moodBoards.find(row=>row.deliverableId===searchParams.get('deliverable'))||(moodBoards.length===1?moodBoards[0]:null)
+ const brandingChat=section==='project-chat'&&searchParams.get('channel')==='branding'
+ const moodView=section==='branding-work'
+ function openBranding(view){
+  if(allowLeaving&&!allowLeaving())return
+  const board=view==='project' ? null : moodBoard
+  navigate({tab:view==='mood'?'branding-work':'project-chat',workView:'pipeline',
+   pipelineService:view==='project'?track:'branding',brandView:view==='mood'?'mood-board':null,
+   deliverable:view==='mood'?board?.deliverableId||null:null,channel:view==='mood'?null:view==='project'?'project':'branding',
+   cardKind:view==='chat'&&board?'engagement_work_item':null,cardId:view==='chat'&&board?board.key.slice('engagement_work_item:'.length):null})
+  show('pipeline')
+ }
+ const serviceTree=<nav aria-label="Project work tree">{onSection&&<div className="pipeline-tree-project">{destinations.map(([id,title])=><button type="button" key={id} aria-current={destination===id&&!brandingChat?'page':undefined} onClick={()=>id==='project-chat'?openBranding('project'):onSection(id)}>{title}</button>)}{external&&<button type="button" onClick={()=>returnToWork({})}>Return to work</button>}</div>}{selected.map(key=>{
   const active=track===key
   const stages=PROJECT_STAGE_PHASES.filter(p=>p.track===key)
   const other=(byService.get(services[key])||[]).filter(row=>!row.key.startsWith('page:'))
@@ -64,7 +77,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button></li>)}</ul></details>
   }
   return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={!external&&active} onClick={()=>returnToWork({pipelineService:key,pipelineCard:null})}>{services[key]}</button>
-   {active&&<div className="pipeline-tree-children">{stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
+   {active&&<div className="pipeline-tree-children">{key==='branding'&&<><button type="button" aria-current={moodView?'page':undefined} onClick={()=>openBranding('mood')}>Mood board</button><button type="button" aria-current={brandingChat?'page':undefined} onClick={()=>openBranding('chat')}>Branding chat</button></>}{stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
     {key==='website'&&branch('Pages',pages)}{branch('Other service cards',other)}
     {!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
   </div>
@@ -73,7 +86,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
    <p className="pipeline-pilot-crumb">{external?project.name:card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{external?destinations.find(([id])=>id===destination)?.[1]:card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
+   <header><h2 tabIndex={-1} ref={heading}>{moodView?'Mood board':brandingChat?'Branding chat':external?destinations.find(([id])=>id===destination)?.[1]:card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
