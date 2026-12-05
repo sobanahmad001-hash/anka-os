@@ -11,7 +11,7 @@ import * as stages from './projectStagePlan.js'
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
 const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]||{}
 const nodes=node=>[node,...node.childNodes.flatMap(nodes)]
-async function mount(t,{canManage=false,deferred=false}={}){
+async function mount(t,{canManage=false,deferred=false,extraRows=[]}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
@@ -19,6 +19,7 @@ async function mount(t,{canManage=false,deferred=false}={}){
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
+ rows.push(...extraRows)
  let params=new URLSearchParams('tab=work&workView=pipeline'),resolve
  const stageRepository={read:(scope,options)=>{calls.push({scope,options});return deferred?new Promise(r=>{resolve=r}):Promise.resolve({plan_version:2,can_manage:canManage})}}
  const root=createRoot(env.container)
@@ -58,4 +59,16 @@ test('preview review cannot proceed while saved access has not been checked',asy
  assert.equal(props(ui.find('Choose services to show')).disabled,true)
  await act(async()=>ui.resolve({can_manage:false,plan_version:2}))
  assert.equal(props(ui.find('Choose services to show')).disabled,false)
+})
+
+test('Branding opens its mood board and department chat on the same project',async t=>{
+ const ui=await mount(t,{extraRows:[{key:'engagement_work_item:board',brandKind:'mood_board',deliverableId:'visual',group:'Branding & Design',title:'Approved board'}]})
+ await ui.click('Branding & Design')
+ await ui.click('Mood board')
+ assert.equal(ui.params().get('tab'),'branding-work')
+ assert.equal(ui.params().get('deliverable'),'visual')
+ await ui.click('Branding chat')
+ assert.equal(ui.params().get('tab'),'project-chat')
+ assert.equal(ui.params().get('channel'),'branding')
+ assert.equal(ui.params().get('cardId'),'board')
 })

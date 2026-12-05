@@ -1,12 +1,10 @@
 import ProjectPipelinePilot from './ProjectPipelinePilot.jsx'
-import {pipelineProjectId} from '../data/projectWorkPipeline.js'
 import WorkCardAssets from './WorkCardAssets.jsx'
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {readSharedWork} from '../data/sharedProjectWork.js'
 
 export default function SharedProjectWork({workspace,searchParams,setSearchParams,onOpenService,allowLeaving,section="work",children}){
- const pilot=workspace.project.id===pipelineProjectId
  const views=['pipeline','board','list','calendar']
  const requested=searchParams.get('workView')
  const view=views.includes(requested)?requested:views[0]
@@ -34,7 +32,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    if(!buckets.has(key))buckets.set(key,[])
    buckets.get(key).push(c)
  }
- const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}{pilot&&<button type="button" className="workspace-button" onClick={()=>onOpenService('branding-work')}>Mood board images</button>}</nav>
+ const navigation=<nav aria-label="Work views">{views.map(v=><button key={v} className="workspace-button capitalize" aria-pressed={view===v} onClick={()=>change('workView',v)}>{v}</button>)}</nav>
  if(pipeline)return <section aria-label="Shared project work" className="space-y-4">{section==='work'&&navigation}{<ProjectPipelinePilot key={workspace.project.organization_id+':'+workspace.project.id} workspace={workspace} section={section} sectionContent={children} onSection={onOpenService} allowLeaving={allowLeaving} rows={rows} error={error} searchParams={searchParams} setSearchParams={setSearchParams} onRefresh={()=>refresh(n=>n+1)} onOpenSetup={()=>onOpenService('services')}/>}</section>
  return <section aria-label="Shared project work" className="space-y-4">{navigation}
  <details><summary>Manage service cards</summary>{[['branding-work','Branding & Design'],['website-work','Website'],['marketing-work','Marketing']].map(([id,name])=><button type="button" className="workspace-button" key={id} onClick={()=>onOpenService(id)}>{name}</button>)}</details>

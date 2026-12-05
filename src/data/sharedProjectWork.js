@@ -39,7 +39,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   const [work,tasks,brand,social,seo,delivery,website]=await Promise.all([
     engagement?pages(()=>base('work_items',includePipelineEvidence?'id,title,department_id,status,assignee_id,due_date,row_version,pipeline_evidence_phase_key':'id,title,department_id,status,assignee_id,due_date').eq('engagement_id',engagement.id).is('deleted_at',null)):[],
     pages(()=>base('tasks','id,title,status,assigned_to,due_date,department_id').is('archived_at',null)),
-    pages(()=>base('brand_deliverable_cards','work_item_id,deliverable_id,engagement_service_id,stage'),'work_item_id'),
+    pages(()=>base('brand_deliverable_cards','work_item_id,deliverable_id,engagement_service_id,stage,brand_kind'),'work_item_id'),
     pages(()=>scoped('social_work_cards','id,work_item_id,engagement_service_id,stage,original_month,planned_date,scheduled_date,published_date')),
     pages(()=>scoped('seo_work_cards','id,work_item_id,service_id,state,month_start')),
     pages(()=>scoped('marketing_delivery_cards','id,work_item_id,service_id,period_id,stage,planned_date,scheduled_on,delivered_on')),
@@ -47,7 +47,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   ])
   const overlays=new Map()
   function attach(c,group,serviceId,params,status,day){
-    if(services.has(serviceId))overlays.set(c.work_item_id,{group,status,day,href:ownerPath(params)})
+    if(services.has(serviceId))overlays.set(c.work_item_id,{group,status,day,href:ownerPath(params),...(c.brand_kind?{brandKind:c.brand_kind,deliverableId:c.deliverable_id}:{})})
   }
   for(const c of brand)attach(c,'Branding & Design',c.engagement_service_id,{tab:'branding-work',deliverable:c.deliverable_id},c.stage)
   for(const c of social)attach(c,'Marketing',c.engagement_service_id,{tab:'marketing-work',source:'social',card:c.id,service:c.engagement_service_id,month:c.original_month.slice(0,7)},c.stage,c.published_date||c.scheduled_date||c.planned_date)
@@ -58,7 +58,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   function canonical(item,kind){
     const key=kind+':'+item.id
     const overlay=kind==='engagement_work_item'?overlays.get(item.id):null
-    return {key,title:item.title,rowVersion:item.row_version,evidencePhase:item.pipeline_evidence_phase_key,group:overlay?.group||(websiteWork.has(key)?'Website':groups[item.department_id]||item.department_id||'Project'),
+    return {...(overlay?.brandKind?{brandKind:overlay.brandKind,deliverableId:overlay.deliverableId}:{}),key,title:item.title,rowVersion:item.row_version,evidencePhase:item.pipeline_evidence_phase_key,group:overlay?.group||(websiteWork.has(key)?'Website':groups[item.department_id]||item.department_id||'Project'),
       status:overlay?.status||item.status,workStatus:item.status,dueDate:item.due_date,day:overlay?.day||item.due_date,owner:owners.get(item.assignee_id||item.assigned_to),
       href:overlay?.href||'/sphere/workspace/items/'+kind+'/'+item.id}
   }
