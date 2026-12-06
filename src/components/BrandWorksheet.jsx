@@ -4,7 +4,7 @@ import {supabase} from '../lib/supabase.js'
 import {pilotProject,foundationCard,approvedVision,visionId} from '../data/brandingMoodStudy.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import {groupFor,parseAssetDraft} from '../data/brandAssetGroups.js'
-import {logoSvg,svgUrl,validConcept} from '../data/logoSuite.js'
+import BrandWorksheetPreview from './BrandWorksheetPreview.jsx'
 import {brandSections,readBrandInputs} from '../data/brandWorkspace.js'
 
 export default function BrandWorksheet({project,cardKey,kind,positioning,actorId,signal,sourceIds=[]}) {
@@ -66,11 +66,9 @@ export default function BrandWorksheet({project,cardKey,kind,positioning,actorId
   while(excerpts.length&&(prompt+JSON.stringify(excerpts)).length>7800)excerpts.pop()
   return prompt+JSON.stringify(excerpts)
  }
- const icon={title:'Example icon',reason:'Graphic system sample',color:'#252525',type:'sans',path:fields['Example icon path']}
  return <section aria-label={title} className="brand-worksheet"><h3>{title}</h3>
  {kind==='mood'&&<><DirectionPreview title={fields['Visual direction']?.split(' — ')[0]} colors={(fields.Palette||'').match(/#[\da-f]{6}\b/gi)||[]} type={fields.Typography||''}/><Palette text={fields.Palette}/></>}
- {kind==='color_type'&&<Palette text={fields.Palette}/>}
- {kind==='brand_graphics'&&validConcept(icon)&&<figure><img width="64" height="64" alt="Example icon" src={svgUrl(logoSvg('Example icon',icon,'Mark'))}/><figcaption><a download="brand-icon.svg" href={svgUrl(logoSvg('Example icon',icon,'Mark'))}>Download example SVG</a></figcaption></figure>}
+ {group&&<BrandWorksheetPreview kind={kind} fields={fields} name={project.name}/>}
  {group&&ready&&!pending.current&&<details><summary>Draft with Branding chat</summary>
  <ProjectSharedAiAction key={cardKey+kind} actorId={actorId} scope={aiScope} signal={signal} requestKey={kind+':'+cardId} initialPrompt={'Draft '+group.label.toLowerCase()+' from our saved brand direction.'} prepareBody={prepare} requestLabel="Review the proposal before applying it to the fields below." onAnswer={answer=>{try{setProposal(parseAssetDraft(group,answer.body));setError('')}catch(e){setError(e.message)}}}/>
  {proposal&&<section aria-label="Proposed worksheet"><dl>{sections.map(([key])=><div key={key}><dt>{key}</dt><dd>{proposal[key]||'Undecided'}</dd></div>)}</dl><button type="button" onClick={()=>{setFields(proposal);setProposal(null);setSaved(false)}}>Use proposed fields</button></section>}</details>}
