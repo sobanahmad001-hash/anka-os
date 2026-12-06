@@ -1,3 +1,5 @@
+import BrandDirections from './BrandDirections.jsx'
+import {readDirections} from '../data/brandDirections.js'
 import AssistantReplyMarkdown from './AssistantReplyMarkdown.jsx'
 import {brandingQuestion} from '../data/brandWorkspace.js'
 import './sharedConversation.css'
@@ -69,9 +71,11 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
   {page&&!page.messages.length&&<h3>{branding?'What should this brand stand for?':'What would you like to work on?'}</h3>}
   {page?.messages.map(row=>{
    const body=brandingQuestion(row.body)
+   const directions=branding&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&readDirections(body)
    const structured=branding&&(/^(Raahbaan mood board proposal|Propose a distinct visual revision)/.test(body)||(body.trim().startsWith('{')||body.trim().startsWith('```json')))
    return <article key={row.id} className={row.role==='assistant'?'shared-answer':'shared-question'}><small>{row.role==='assistant'?'Anka':'Project member'}</small>
-    {structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<AssistantReplyMarkdown text={body}/>:<p>{body}</p>}
+    {directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<AssistantReplyMarkdown text={body}/>:<p>{body}</p>}
+    {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>
