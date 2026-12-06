@@ -2,11 +2,12 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
+import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel=''}){
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
- const [text,setText]=useState(stored?.body||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const pending=useRef(stored?.id?stored:null),alive=useRef(true),lock=useRef(false)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
  useEffect(()=>{let active=true;integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
@@ -20,12 +21,20 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
   try{
    if(!request.body||!request.modelId)throw Error('Choose an approved model and enter your request')
    if(request.input.card_id&&request.input.expected_version!==input.expected_version)throw Error('The draft changed. Recover the original response in shared chat before requesting another edit.')
+   if(composer&&scope.channel==='branding'&&!pending.current){
+    const sources=await readBrandInputs(supabase,scope,brandContext?.cardIds||[],signal)
+    request.body=brandingRequestPrefix+JSON.stringify({question:text.trim(),projectContext:brandContext,sources})
+   }
    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
    const answer=await execute(scope,request,{signal})
    if(!alive.current||signal?.aborted)return
    await onAnswer(answer,request.input);sessionStorage.removeItem(key);pending.current=null;setText('')
   }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
+ if(composer)return <form className="shared-ai-composer" aria-label="Ask Anka" onSubmit={e=>{e.preventDefault();send()}}>
+  <textarea aria-label="Message Anka" placeholder={scope.channel==='branding'?'Ask about your brand foundation or mood board…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
+  <div><select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>
+  <button type="submit" disabled={busy||(!pending.current&&(!model||!text.trim()))}>{busy?'Sending…':pending.current?'Retry request':'Send'}</button></div>{error&&<p role="alert">{error}</p>}</form>
  return <section className="workspace-card p-4 space-y-3" aria-label="Shared AI request">
   <p>{requestLabel|| (input.kind==='page_research'?'Ask Anka to research this page and save a cited proposal for review.':input.card_id?'Ask AI to propose a draft edit. You review and approve before saving.':'Ask AI using shared project Work status. Existing private chat history is excluded.')}</p>
   <label className="block">Approved AI model<select className="block w-full" value={model} disabled={busy||Boolean(pending.current)} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>

@@ -1,3 +1,4 @@
+import BrandWorksheet from './BrandWorksheet.jsx'
 import BrandingMoodStudy from './BrandingMoodStudy.jsx'
 import {moodCard} from '../data/brandingMoodStudy.js'
 import WorkCardAssets from './WorkCardAssets.jsx'
@@ -15,7 +16,7 @@ import {delivery} from '../data/delivery.js'
 const stages={brief:'Brief',in_progress:'In progress',in_review:'In review',handoff:'Handoff',done:'Done'}
 
 function newForm(){return {brandKind:'',stage:'brief',next:'',brief:'',owner:'',evidence:'',title:'',workstream:'',version:'',sourceVersion:'',sourceFile:''}}
-export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId,moodBoardOnly=false}){
+export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId,signal,moodBoardOnly=false}){
  const {project,engagement}=workspace
  const members=workspace.teamMembers.map(member=>({
   ...member,
@@ -96,7 +97,10 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
  return <>{(!moodBoardOnly||!moodBoards.length)&&library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>{moodBoardOnly?'Mood board cards':'Branding work cards'}</h2>
  {error&&<p role="alert">{error}</p>}
- {cards&&<fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option>{!moodBoardOnly&&<option value="new">Create a deliverable</option>}{workspace.deliverables.filter(d=>moodBoardOnly?moodBoards.some(c=>c.deliverable_id===d.id):workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
+ {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id===moodCard&&<BrandingMoodStudy project={project} actorId={actorId} signal={signal} records={workspace.engagementWorkItems} editor={moodBoardOnly}/>}
+ {moodBoardOnly&&card?.work_item_id&&<BrandWorksheet key={card.work_item_id} project={project} kind="mood" cardKey={'engagement_work_item:'+card.work_item_id}/>}
+ {cards&&<details open={!moodBoardOnly||!identity}><summary>{moodBoardOnly?'Card details and linked assets':'Deliverable details'}</summary><fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option>{!moodBoardOnly&&<option value="new">Create a deliverable</option>}{workspace.deliverables.filter(d=>moodBoardOnly?moodBoards.some(c=>c.deliverable_id===d.id):workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
+
  {identity&&<><label>Service<select aria-label="Service" value={service} disabled={!!card} onChange={e=>{setService(e.target.value);field('workstream','')}}>{services.map(s=><option key={s.id} value={s.id}>{s.service_catalog.name}</option>)}</select></label>
  <label>Branding asset type<select value={form.brandKind} onChange={e=>field('brandKind',e.target.value)}><option value="">Unclassified</option>{brandKinds.map(k=><option key={k.key} value={k.key}>{k.label}</option>)}</select></label>
  {!item&&<><label>Deliverable name<input maxLength={200} value={form.title} onChange={e=>field('title',e.target.value)}/></label><label>Workstream<select aria-label="Workstream" value={form.workstream} onChange={e=>field('workstream',e.target.value)}><option value="">Choose workstream</option>{workspace.workstreams.filter(w=>w.department_id===department).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label></>}
@@ -120,7 +124,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  : <a href={figma(selectedSource.version.preview_metadata?.preview_url)} target="_blank" rel="noreferrer">Open source in Figma</a>}
  {download?.id===selectedSource.version.id&&<a href={download.url}>Open source file</a>}</p>}
  <button className="workspace-button" onClick={()=>run(save)}>Save card</button>
- {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id===moodCard&&<BrandingMoodStudy project={project}/>}
+
  {card?.work_item_id&&<WorkCardAssets project={project} cardKey={'engagement_work_item:'+card.work_item_id}/>}
  {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id&&<MoodboardImageWorkspace key={project.id+':'+card.work_item_id+':'+actorId} project={project} engagement={engagement} card={card} actorId={actorId} cards={workspace.engagementWorkItems}/>}
  {card&&item&&<><h3>Versions and feedback</h3>{item.versions.map(v=><div key={v.id}><Link to={'?tab=reviews#deliverable-version-'+v.id}>v{v.version_number} · {v.review_status.replaceAll('_',' ')}</Link><p>{v.change_summary}</p>{v.approvals.map(a=><p key={a.id}>{a.decision} · {a.rationale}</p>)}<BrandVersionReview organizationId={project.organization_id} version={v} members={members} run={run} refresh={onRefresh}/></div>)}<Link to="/sphere/my-work?tab=review">Open governed review queue</Link>
@@ -128,7 +132,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  <label>Version notes<textarea value={change} onChange={e=>setChange(e.target.value)}/></label>
  <button className="workspace-button" disabled={!file&&!figma(source)} onClick={()=>run(addVersion)}>Save new version</button>
  {pinned&&<p>Final asset · v{pinned.version_number} {figma(pinned.preview_metadata?.preview_url)?<a href={figma(pinned.preview_metadata.preview_url)} target="_blank" rel="noreferrer">Open Figma source</a>:pinned.file_id&&<button onClick={()=>run(()=>getFile(pinned,item.id))}>Retrieve approved file</button>}{download?.id===pinned.id&&<a href={download.url} rel="noreferrer">Open file</a>}</p>}</>}
- </>}</fieldset>}
+ </>}</fieldset></details>}
  </section></>
 }
 const sixtySeconds=60
