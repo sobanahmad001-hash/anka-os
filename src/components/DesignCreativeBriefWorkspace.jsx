@@ -20,7 +20,7 @@ function hasEdits(draft) {
 
 const DesignCreativeBriefWorkspace = forwardRef(function DesignCreativeBriefWorkspace({
   workspace, activeServiceId, workRecord, busy, canSave, onSave, onFreeze, onDirtyChange, onSummaryChange,
-  outputTypeLabel = 'Output type', visibility = 'official', selectedPrivateBriefId = '', useBriefLabel = 'Use exact saved version for generation later',
+  chatSource, outputTypeLabel = 'Output type', visibility = 'official', selectedPrivateBriefId = '', useBriefLabel = 'Use exact saved version for generation later',
 }, ref) {
   const brief = visibility === 'private'
     ? (workspace.creativeBriefs || []).find(item => item.visibility === 'private'
@@ -33,6 +33,8 @@ const DesignCreativeBriefWorkspace = forwardRef(function DesignCreativeBriefWork
   const scopeKey = [workspace.engagement.organization_id, visibility, selectedPrivateBriefId, workspace.engagement.id, activeServiceId,
     workRecord?.kind || '', workRecord?.id || ''].join(':')
   const [storedDraft, setDraft] = useState(() => snapshot(brief, latest, workspace.creativeBriefSources, scopeKey))
+  const suggestions = chatSource?.body?.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*]|\d+[.)])\s+/,'').trim()).filter(line=>line.length>35&&/image|photo|courtyard|residential/i.test(line)) || []
+  const [imageInstructions,setImageInstructions]=useState(suggestions[0]||'')
   const operation = useRef(null)
   const localRevision = useRef(0)
   const appliedReceipts = useRef(new Set())
@@ -136,6 +138,12 @@ const DesignCreativeBriefWorkspace = forwardRef(function DesignCreativeBriefWork
   function save(event) { event.preventDefault(); void saveDraft() }
   return <section aria-labelledby="creative-brief-title" className="rounded-2xl border border-[var(--anka-line)] bg-[var(--anka-surface)] p-5">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--anka-violet)]">Creative brief</p><h2 id="creative-brief-title" className="mt-2 text-xl font-semibold">Shape your brief</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--anka-muted)]">Save your progress at any time. Choose a complete saved brief when you are ready to create. Saving a brief does not generate media or approve the work.</p></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${validation.valid ? 'bg-[var(--anka-success-soft)] text-[var(--anka-success)]' : 'bg-[var(--anka-warning-soft)] text-[var(--anka-warning)]'}`}>{validation.valid ? 'Ready to use' : `${validation.missing.length} details to complete`}</span></div>
+    {chatSource&&canSave&&<section aria-label="Image instructions from Branding chat">
+      <h3>Image instructions from Branding chat</h3>
+      {suggestions.length>1&&<label>Choose a passage<select defaultValue="" onChange={e=>setImageInstructions(e.target.value)}><option value="" disabled>Choose from the reply</option>{suggestions.map((line,index)=><option key={index} value={line}>{line.slice(0,110)}</option>)}</select></label>}
+      <label>Review image instructions<textarea rows="4" className={INPUT} value={imageInstructions} onChange={e=>setImageInstructions(e.target.value)}/></label>
+      <button type="button" disabled={busy||conflict||!imageInstructions.trim()} onClick={()=>set('instructions',imageInstructions.trim())}>Use these instructions in the brief</button>
+    </section>}
     <form onSubmit={save} className="mt-5 grid gap-4 lg:grid-cols-2">
       <fieldset className="lg:col-span-2"><legend className="text-xs font-semibold text-[var(--anka-info)]">Saved image and video references</legend>
         <p className="mt-2 text-sm text-[var(--anka-muted)]">Choose saved versions to include. Later edits to those files will not change this brief.</p>
