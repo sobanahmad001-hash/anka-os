@@ -1,3 +1,4 @@
+import {SavedLogoSuite} from './LogoSuite.jsx'
 import BrandWorksheet from './BrandWorksheet.jsx'
 import BrandingMoodStudy from './BrandingMoodStudy.jsx'
 import {moodCard} from '../data/brandingMoodStudy.js'
@@ -16,7 +17,7 @@ import {delivery} from '../data/delivery.js'
 const stages={brief:'Brief',in_progress:'In progress',in_review:'In review',handoff:'Handoff',done:'Done'}
 
 function newForm(){return {brandKind:'',stage:'brief',next:'',brief:'',owner:'',evidence:'',title:'',workstream:'',version:'',sourceVersion:'',sourceFile:''}}
-export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId,signal,moodBoardOnly=false}){
+export default function BrandDeliverableCards({workspace,actorId,onRefresh,initialId,signal,moodBoardOnly=false,logoOnly=false}){
  const {project,engagement}=workspace
  const members=workspace.teamMembers.map(member=>({
   ...member,
@@ -54,13 +55,14 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
   freshId.current=crypto.randomUUID();setSource('');setFile(null);setChange('');setDownload('');setError('')
  }
  const moodBoards=cards?.filter(row=>row.brand_kind==='mood_board')||[]
- const selectedId=initialId||(moodBoardOnly&&moodBoards.length===1?moodBoards[0].deliverable_id:null)
+ const logos=cards?.filter(row=>row.brand_kind==='logo_suite')||[]
+ const selectedId=initialId||(logoOnly&&logos.length===1?logos[0].deliverable_id:null)||(moodBoardOnly&&moodBoards.length===1?moodBoards[0].deliverable_id:null)
  const opened=useRef(null)
  useEffect(()=>{
-   if(selectedId && cards?.some(c=>c.deliverable_id===selectedId&&(!moodBoardOnly||c.brand_kind==='mood_board')) && opened.current!==selectedId){
+   if(selectedId && cards?.some(c=>c.deliverable_id===selectedId&&(!moodBoardOnly||c.brand_kind==='mood_board')&&(!logoOnly||c.brand_kind==='logo_suite')) && opened.current!==selectedId){
      opened.current=selectedId;open(selectedId)
    }
- },[selectedId,cards,moodBoardOnly])
+ },[selectedId,cards,moodBoardOnly,logoOnly])
  function field(key,value){setForm(old=>({...old,[key]:value}));setDownload('')}
  async function run(fn){if(flight.current)return;flight.current=true;setBusy(true);setError('')
   try{await fn()}catch(e){setError(e.message)}finally{flight.current=false;setBusy(false)}}
@@ -95,11 +97,12 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  const moodboardService=project.id===MOODBOARD_PILOT_PROJECT&&engagement&&services.find(row=>row.service_catalog.slug==='setup_design_moodboard')
  const library=<BrandingLibrary actorId={actorId} visualIdentityService={visualIdentityService} moodboardService={moodboardService} onIdentityChange={async()=>{await onRefresh();setRefresh(n=>n+1)}} workspace={workspace} refresh={refresh} onOpen={open} onCreate={engagement&&services.length?kind=>open('new',kind):null}/>
  if(!engagement||!services.length)return <>{library}<p>Select a Branding service in Scope &amp; Services to create work.</p>{project.id===MOODBOARD_PILOT_PROJECT&&<Link className="workspace-button" to="?tab=services">Open Scope &amp; Services for Mood board setup</Link>}</>
- return <>{(!moodBoardOnly||!moodBoards.length)&&library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>{moodBoardOnly?'Mood board cards':'Branding work cards'}</h2>
+ return <>{(!moodBoardOnly||!moodBoards.length)&&(!logoOnly||!logos.length)&&library}<section className="workspace-card brand-card p-4" aria-label="Branding and Design cards"><h2>{logoOnly?'Logo suite':moodBoardOnly?'Mood board cards':'Branding work cards'}</h2>
  {error&&<p role="alert">{error}</p>}
  {project.id===MOODBOARD_PILOT_PROJECT&&card?.brand_kind==='mood_board'&&card.work_item_id===moodCard&&<BrandingMoodStudy project={project} actorId={actorId} signal={signal} records={workspace.engagementWorkItems} editor={moodBoardOnly}/>}
+ {card?.brand_kind==='logo_suite'&&<SavedLogoSuite key={card.work_item_id} project={project} cardId={card.work_item_id}/>}
  {moodBoardOnly&&card?.work_item_id&&<BrandWorksheet key={card.work_item_id} project={project} kind="mood" cardKey={'engagement_work_item:'+card.work_item_id}/>}
- {cards&&<details open={!moodBoardOnly||!identity}><summary>{moodBoardOnly?'Card details and linked assets':'Deliverable details'}</summary><fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option>{!moodBoardOnly&&<option value="new">Create a deliverable</option>}{workspace.deliverables.filter(d=>moodBoardOnly?moodBoards.some(c=>c.deliverable_id===d.id):workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
+ {cards&&<details open={!moodBoardOnly||!identity}><summary>{moodBoardOnly?'Card details and linked assets':'Deliverable details'}</summary><fieldset disabled={busy}><label>Deliverable card<select aria-label="Deliverable card" value={identity} onChange={e=>open(e.target.value)}><option value="">Choose a card</option>{!moodBoardOnly&&<option value="new">Create a deliverable</option>}{workspace.deliverables.filter(d=>logoOnly?logos.some(c=>c.deliverable_id===d.id):moodBoardOnly?moodBoards.some(c=>c.deliverable_id===d.id):workspace.workstreams.some(w=>w.id===d.workstream_id&&['design','content'].includes(w.department_id))).map(d=><option key={d.id} value={d.id}>{d.title}{cards.some(c=>c.deliverable_id===d.id)?'':' · existing deliverable'}</option>)}</select></label>
 
  {identity&&<><label>Service<select aria-label="Service" value={service} disabled={!!card} onChange={e=>{setService(e.target.value);field('workstream','')}}>{services.map(s=><option key={s.id} value={s.id}>{s.service_catalog.name}</option>)}</select></label>
  <label>Branding asset type<select value={form.brandKind} onChange={e=>field('brandKind',e.target.value)}><option value="">Unclassified</option>{brandKinds.map(k=><option key={k.key} value={k.key}>{k.label}</option>)}</select></label>

@@ -221,7 +221,7 @@ export default function ProjectEngagementWorkspace() {
 
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
-  const treeWorkspace = !execution && (['work','project-chat','dashboard','overview','services','resources'].includes(tab)||(tab==='branding-work'&&focus.brandView==='mood-board'))
+  const treeWorkspace = !execution && (['work','project-chat','dashboard','overview','services','resources'].includes(tab)||(tab==='branding-work'&&['mood-board','logo-suite'].includes(focus.brandView)))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
           {tab==='project-chat'&&<ProjectSharedChat key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('channel',channel);setSearchParams(next)}}/>}
@@ -234,7 +234,7 @@ export default function ProjectEngagementWorkspace() {
           {tab==='marketing-work' && <OrganicSocialWork focus={focus.source==='social'?focus:undefined} key={navigationOwner+'-social'} workspace={workspace}/>}
           {(execution||tab==='resources')&&['website-work','marketing-work','resources'].includes(tab)&&<_ProjectScopedPipelineView key={[navigationOwner,tab,searchParams.get('resourceGroupId')||''].join(':')} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind={tab==='website-work'?'website':tab==='marketing-work'?'marketing':undefined} resources={tab==='resources'} initialGroupId={tab==='resources'?searchParams.get('resourceGroupId')||'':''} onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/>}
           {execution && ['website-work','marketing-work'].includes(tab) && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
-          {tab === 'branding-work' && <BrandDeliverableCards key={navigationOwner} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
+          {tab === 'branding-work' && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
           {tab==='overview'&&<SearchConsoleSettings key={navigationOwner+'-gsc'} workspace={workspace} membership={activeMembership} signal={requestSignal} onNavigationBusyChange={reportNavigationBusy}/>}
           {tab==='overview'&&<ProjectFigma key={navigationOwner+'-figma'} project={workspace.project}/>}
           {tab==='overview'&&<WebsiteTrackingSettings project={workspace.project}/>}
