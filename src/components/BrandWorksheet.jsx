@@ -2,11 +2,16 @@ import {useEffect,useRef,useState} from 'react'
 import {DirectionPreview,Palette} from './BrandDirections.jsx'
 import {supabase} from '../lib/supabase.js'
 import {pilotProject,foundationCard,approvedVision,visionId} from '../data/brandingMoodStudy.js'
-import {brandSections} from '../data/brandWorkspace.js'
+import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
+import {groupFor,parseAssetDraft} from '../data/brandAssetGroups.js'
+import {logoSvg,svgUrl,validConcept} from '../data/logoSuite.js'
+import {brandSections,readBrandInputs} from '../data/brandWorkspace.js'
 
-export default function BrandWorksheet({project,cardKey,kind,positioning}) {
- const title=kind==='foundation'?'Brand foundation worksheet':'Mood board worksheet'
- const sections=brandSections[kind]
+export default function BrandWorksheet({project,cardKey,kind,positioning,actorId,signal,sourceIds=[]}) {
+ const group=groupFor(kind)
+ const title=group?group.label+' worksheet':kind==='foundation'?'Brand foundation worksheet':'Mood board worksheet'
+ const sections=group?.fields||brandSections[kind]
+ const [proposal,setProposal]=useState(null)
  const [fields,setFields]=useState({}),[version,setVersion]=useState(null),[ready,setReady]=useState(false)
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false)
  const pending=useRef(null),lock=useRef(false)
@@ -53,8 +58,22 @@ export default function BrandWorksheet({project,cardKey,kind,positioning}) {
    setVersion(data.version_id);pending.current=null;setSaved(true)
   }catch(e){setError(e.message);if(e.code==='40001')pending.current=null}finally{lock.current=false;setBusy(false)}
  }
+ const aiScope={organizationId:project.organization_id,projectId:project.id,channel:'branding'}
+ async function prepare(question){
+  const sources=await readBrandInputs(supabase,aiScope,sourceIds,signal)
+  const excerpts=sources.map(({title,version,id,excerpt})=>({title,version,id,excerpt:excerpt.slice(0,400)}))
+  const prompt='Draft '+group.label+' for '+project.name+'. Use sources as evidence. Distinguish proposals from existing decisions. Never invent approvals, filenames, image rights or licenses. Return only one compact JSON object with each of these exact keys as a string. Use blank when unknown. '+JSON.stringify(sections)+'\nOwner: '+question+'\nSource versions: '
+  while(excerpts.length&&(prompt+JSON.stringify(excerpts)).length>7800)excerpts.pop()
+  return prompt+JSON.stringify(excerpts)
+ }
+ const icon={title:'Example icon',reason:'Graphic system sample',color:'#252525',type:'sans',path:fields['Example icon path']}
  return <section aria-label={title} className="brand-worksheet"><h3>{title}</h3>
  {kind==='mood'&&<><DirectionPreview title={fields['Visual direction']?.split(' — ')[0]} colors={(fields.Palette||'').match(/#[\da-f]{6}\b/gi)||[]} type={fields.Typography||''}/><Palette text={fields.Palette}/></>}
+ {kind==='color_type'&&<Palette text={fields.Palette}/>}
+ {kind==='brand_graphics'&&validConcept(icon)&&<figure><img width="64" height="64" alt="Example icon" src={svgUrl(logoSvg('Example icon',icon,'Mark'))}/><figcaption><a download="brand-icon.svg" href={svgUrl(logoSvg('Example icon',icon,'Mark'))}>Download example SVG</a></figcaption></figure>}
+ {group&&ready&&!pending.current&&<details><summary>Draft with Branding chat</summary>
+ <ProjectSharedAiAction key={cardKey+kind} actorId={actorId} scope={aiScope} signal={signal} requestKey={kind+':'+cardId} initialPrompt={'Draft '+group.label.toLowerCase()+' from our saved brand direction.'} prepareBody={prepare} requestLabel="Review the proposal before applying it to the fields below." onAnswer={answer=>{try{setProposal(parseAssetDraft(group,answer.body));setError('')}catch(e){setError(e.message)}}}/>
+ {proposal&&<section aria-label="Proposed worksheet"><dl>{sections.map(([key])=><div key={key}><dt>{key}</dt><dd>{proposal[key]||'Undecided'}</dd></div>)}</dl><button type="button" onClick={()=>{setFields(proposal);setProposal(null);setSaved(false)}}>Use proposed fields</button></section>}</details>}
  {sections.map(([key,hint])=><label key={key}>{key}<textarea aria-label={key} placeholder={hint} value={fields[key]||''} maxLength={3200} disabled={!ready||busy||Boolean(pending.current)} onChange={e=>{setFields({...fields,[key]:e.target.value});setSaved(false)}}/></label>)}
  <button type="button" disabled={!ready||busy||saved||!Object.values(fields).some(v=>v.trim())} onClick={save}>{pending.current?'Retry save':'Save worksheet'}</button>
  {saved&&<p role="status">Saved and reopened.</p>}{error&&<p role="alert">{error}</p>}</section>

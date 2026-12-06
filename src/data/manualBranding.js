@@ -1,3 +1,4 @@
+import {assetGroups} from './brandAssetGroups.js'
 export const brandingGroups = [
   {title:'Brand strategy & messaging', items:[
     {key:'brand_statement',label:'Brand statement'},
@@ -7,7 +8,7 @@ export const brandingGroups = [
   {title:'Visual identity', items:[
     {key:'mood_board',label:'Mood board'},
     {key:'logo_suite',label:'Logo suite',example:'Primary logo'},
-    {key:'visual_identity_guide',label:'Visual identity guide'},
+    ...assetGroups,
   ]},
 ]
 export const brandKinds = brandingGroups.flatMap(group=>group.items)

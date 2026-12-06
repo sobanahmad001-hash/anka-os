@@ -6,7 +6,7 @@ import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
 import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext}){
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -47,6 +47,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
     }else request.body=brandingRequestPrefix+JSON.stringify({question:request.body,...(mode==='directions'?{task:directionPrompt}:{}),projectContext:brandContext,sources})
     }
    }
+   if(prepareBody&&!pending.current)request.body=await prepareBody(request.body)
    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
    const answer=await execute(scope,request,{signal})
    if(!alive.current||signal?.aborted)return

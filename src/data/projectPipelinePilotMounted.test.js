@@ -6,6 +6,7 @@ import {createRoot} from 'react-dom/client'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import * as pipeline from './projectWorkPipeline.js'
+import * as brandAssetGroups from './brandAssetGroups.js'
 import * as stages from './projectStagePlan.js'
 
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
@@ -15,7 +16,7 @@ async function mount(t,{canManage=false,deferred=false,extraRows=[]}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
- const modules={react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ const modules={'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
