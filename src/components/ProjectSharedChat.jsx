@@ -1,3 +1,5 @@
+import {LogoChoices} from './LogoSuite.jsx'
+import {logoOptions} from '../data/logoSuite.js'
 import BrandDirections from './BrandDirections.jsx'
 import {readDirections} from '../data/brandDirections.js'
 import AssistantReplyMarkdown from './AssistantReplyMarkdown.jsx'
@@ -72,9 +74,12 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
   {page?.messages.map(row=>{
    const body=brandingQuestion(row.body)
    const directions=branding&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&readDirections(body)
+   const ownerRequest=branding&&row.role==='assistant'&&page.messages.find(m=>m.id===row.evidence?.request_id&&m.role==='user')?.body
+   const logoName=typeof ownerRequest==='string'&&ownerRequest.match(/^Logo options for ([^\r\n]{1,80})\n/)?.[1]
+   const logos=logoName&&row.evidence.action==='ai_reply'&&logoOptions(body)
    const structured=branding&&(/^(Raahbaan mood board proposal|Propose a distinct visual revision)/.test(body)||(body.trim().startsWith('{')||body.trim().startsWith('```json')))
    return <article key={row.id} className={row.role==='assistant'?'shared-answer':'shared-question'}><small>{row.role==='assistant'?'Anka':'Project member'}</small>
-    {directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<AssistantReplyMarkdown text={body}/>:<p>{body}</p>}
+    {logos?<LogoChoices project={workspace.project} concepts={logos} name={logoName} replyId={row.id}/>:logoName?<p>The reply did not contain three usable vector concepts. Request new logo options in Branding chat.</p>:directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<AssistantReplyMarkdown text={body}/>:<p>{body.startsWith('Logo options for ')?body.split('\n')[0]:body}</p>}
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}

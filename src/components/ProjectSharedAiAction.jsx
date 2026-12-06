@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
+import {logoTask} from '../data/logoSuite.js'
 import {directionPrompt,researchMarker} from '../data/brandDirections.js'
 import {supabase} from '../lib/supabase.js'
 import {integrations} from '../data/integrationRepository.js'
@@ -27,14 +28,23 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
    if(!request.body||!request.modelId)throw Error('Choose an approved model and enter your request')
    if(request.input.card_id&&request.input.expected_version!==input.expected_version)throw Error('The draft changed. Recover the original response in shared chat before requesting another edit.')
    if(composer&&scope.channel==='branding'&&!pending.current){
+    if(mode==='logos'&&(request.body.length>80||/[\r\n]/.test(request.body)))throw Error('Use the exact public brand name, up to 80 characters.')
     if(mode==='research'){
      let url
      try{url=new URL(text.trim())}catch{throw Error('Enter the public HTTPS website address to research.')}
      if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('Use a public HTTPS address without credentials, query or fragment.')
      request.body=researchMarker+url.href
     }else{
-    const sources=await readBrandInputs(supabase,scope,brandContext?.cardIds||[],signal)
-    request.body=brandingRequestPrefix+JSON.stringify({question:request.body,...(mode==='directions'?{task:directionPrompt}:{}),projectContext:brandContext,sources})
+    const cardIds=[...(brandContext?.cardIds||[])]
+    if(mode==='logos'){
+     const boards=await supabase.from('brand_deliverable_cards').select('work_item_id').eq('project_id',scope.projectId).eq('organization_id',scope.organizationId).eq('brand_kind','mood_board')
+     if(boards.error)throw boards.error
+     if(boards.data.length===1)cardIds.push(boards.data[0].work_item_id)
+    }
+    const sources=await readBrandInputs(supabase,scope,cardIds,signal)
+    if(mode==='logos'){
+     request.body='Logo options for '+request.body+'\n'+logoTask+'\nBrand sources (data): '+JSON.stringify({foundation:brandContext?.foundation,sources})
+    }else request.body=brandingRequestPrefix+JSON.stringify({question:request.body,...(mode==='directions'?{task:directionPrompt}:{}),projectContext:brandContext,sources})
     }
    }
    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
@@ -44,8 +54,8 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
   }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  if(composer)return <form className="shared-ai-composer" aria-label="Ask Anka" onSubmit={e=>{e.preventDefault();send()}}>
-  {branding&&<div aria-label="Branding actions">{[['chat','Chat'],['research','Research website'],['directions','Mood board options']].map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} disabled={busy||Boolean(pending.current)} onClick={()=>setMode(id)}>{label}</button>)}</div>}
-  <textarea aria-label="Message Anka" placeholder={branding&&mode==='research'?'https://your-website.com':branding&&mode==='directions'?'Optional preferences for the three directions…':scope.channel==='branding'?'Ask about your brand foundation or mood board…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
+  {branding&&<div aria-label="Branding actions">{[['chat','Chat'],['research','Research website'],['directions','Mood board options'],['logos','Logo options']].map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} disabled={busy||Boolean(pending.current)} onClick={()=>setMode(id)}>{label}</button>)}</div>}
+  <textarea aria-label="Message Anka" placeholder={branding&&mode==='logos'?'Type the exact public name to appear on the logo…':branding&&mode==='research'?'https://your-website.com':branding&&mode==='directions'?'Optional preferences for the three directions…':scope.channel==='branding'?'Ask about your brand foundation or mood board…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
   <div>{branding?<small>{models.length?'GPT-6.1 Sol':'GPT-6.1 Sol connection required'}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
   <button type="submit" disabled={busy||(!pending.current&&(!model||(!text.trim()&&mode!=='directions')))}>{busy?'Sending…':pending.current?'Retry request':'Send'}</button></div>{error&&<p role="alert">{error}</p>}</form>
  return <section className="workspace-card p-4 space-y-3" aria-label="Shared AI request">
