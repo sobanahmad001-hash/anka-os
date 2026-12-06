@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {brandingGroups,brandKinds,approvedBrandVersion} from './manualBranding.js'
 
-test('Branding has six asset types, with Primary logo in the Logo suite',()=>{
+test('Branding includes all website asset groups, with Primary logo in the Logo suite',()=>{
   assert.deepEqual(brandingGroups.map(g=>g.title),['Brand strategy & messaging','Visual identity'])
-  assert.deepEqual(brandKinds.map(k=>k.label),['Brand statement','Messaging guide','Tone of voice','Mood board','Logo suite','Visual identity guide'])
+  assert.deepEqual(brandKinds.map(k=>k.label),['Brand statement','Messaging guide','Tone of voice','Mood board','Logo suite','Colors & typography','Photography & imagery','Icons & graphics','Brand guidelines'])
   assert.equal(brandKinds.find(k=>k.key==='logo_suite').example,'Primary logo')
 })
 

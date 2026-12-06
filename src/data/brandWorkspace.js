@@ -36,7 +36,7 @@ export async function readBrandInputs(client,scope,cardIds,signal){
   for(const asset of list.data.attached){
    if(asset.kind!=='content')continue
    const [title,number]=asset.label.split(' · draft v')
-   if(!number||!/(worksheet|vision|positioning|mood board)/i.test(title))continue
+   if(!number||!/(worksheet|vision|positioning|mood board|Logo suite artwork)/i.test(title))continue
    if(!latest.has(title)||Number(number)>latest.get(title).version)latest.set(title,{asset,version:Number(number)})
   }
   for(const [title,{asset,version}] of [...latest].sort(([a],[b])=>Number(b.includes('worksheet'))-Number(a.includes('worksheet'))).slice(0,3)){
