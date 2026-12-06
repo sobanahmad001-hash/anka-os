@@ -9,7 +9,7 @@ import DesignCreativeBriefWorkspace from './DesignCreativeBriefWorkspace.jsx'
 import DesignUnifiedMediaComposer from './DesignUnifiedMediaComposer.jsx'
 import MoodboardImageReceipts from './MoodboardImageReceipts.jsx'
 
-export default function MoodboardImageWorkspace({project, engagement, card, actorId, cards}) {
+export default function MoodboardImageWorkspace({project, engagement, card, actorId, cards, chatSource}) {
   const {activeOrganizationId, activeMembership, requestSignal}=useOrganization()
   const [workspace,setWorkspace]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState('')
   const [dirty,setDirty]=useState(false),[generationBusy,setGenerationBusy]=useState(false),[output,setOutput]=useState(null)
@@ -42,7 +42,7 @@ export default function MoodboardImageWorkspace({project, engagement, card, acto
     <p>This owner-authorized pilot permits one image on the saved brief. Usage is recorded immediately; final provider cost may remain unknown until billing is reconciled. Earlier cost records remain unchanged.</p>
     <p>Set the brief, confirm its exact version, then choose an image model and review the price. A team assignment is not needed to prepare this image.</p>
     {error&&<p role="alert">{error}</p>}
-    <DesignCreativeBriefWorkspace workspace={workspace} activeServiceId={card.engagement_service_id} workRecord={workRecord}
+    <DesignCreativeBriefWorkspace chatSource={chatSource} workspace={workspace} activeServiceId={card.engagement_service_id} workRecord={workRecord}
       busy={busy} canSave={canCreate&&!generationBusy} onSave={input=>save('save-brief',input)} onFreeze={input=>save('freeze-brief',input)} onDirtyChange={setDirty} useBriefLabel="Confirm image brief"/>
     {canCreate&&!receiptsReady&&<p role="status">Generation is waiting for this card’s receipt storage to be verified.</p>}
     {canCreate&&receiptsReady&&!dirty&&brief?.frozen_version_id&&brief.frozen_version_id===latest?.id&&<DesignUnifiedMediaComposer

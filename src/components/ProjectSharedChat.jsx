@@ -1,3 +1,5 @@
+import BrandingChatImage from './BrandingChatImage.jsx'
+import {MOODBOARD_PILOT_PROJECT} from '../data/moodboardImageScope.js'
 import BrandWorksheetPreview,{replyIconPath} from './BrandWorksheetPreview.jsx'
 import {LogoChoices} from './LogoSuite.jsx'
 import {assetGroups,parseAssetDraft} from '../data/brandAssetGroups.js'
@@ -19,6 +21,7 @@ import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 export default function ProjectSharedChat({workspace,actorId,channel='project',signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
  const scope=useMemo(()=>({organizationId:workspace.project.organization_id,projectId:workspace.project.id,channel}),[workspace.project.organization_id,workspace.project.id,channel])
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
+ const [imageReply,setImageReply]=useState(null)
  const initial=useRef(recovery.read()).current
  const [page,setPage]=useState(null),[text,setText]=useState(initial.text),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const request=useRef(initial.request),lock=useRef(false),alive=useRef(true)
@@ -85,10 +88,12 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
    const structured=branding&&(/^(Raahbaan mood board proposal|Propose a distinct visual revision)/.test(body)||(body.trim().startsWith('{')||body.trim().startsWith('```json')))
    return <article key={row.id} className={row.role==='assistant'?'shared-answer':'shared-question'}><small>{row.role==='assistant'?'Anka':'Project member'}</small>
     {assetDraft?<section><h3>{assetGroup.label}</h3><BrandWorksheetPreview kind={assetGroup.key} fields={assetDraft} name={workspace.project.name}/><dl>{assetGroup.fields.map(([key])=><div key={key}><dt>{key}</dt><dd>{assetDraft[key]||'Undecided'}</dd></div>)}</dl><Link to={'?tab=branding-work&workView=pipeline&pipelineService=branding&brandView='+assetGroup.key}>Open {assetGroup.label}</Link></section>:logos?<LogoChoices project={workspace.project} concepts={logos} name={logoName} replyId={row.id}/>:logoName?<p>The reply did not contain three usable vector concepts. Request new logo options in Branding chat.</p>:directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<><AssistantReplyMarkdown text={body}/>{branding&&<BrandWorksheetPreview kind="brand_graphics" fields={{'Example icon path':replyIconPath(body)}}/>}</>:<p>{body.startsWith('Logo options for ')?body.split('\n')[0]:body}</p>}
+    {branding&&workspace.project.id===MOODBOARD_PILOT_PROJECT&&actorId===workspace.project.owner_id&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&/\b(image|imagery|photograph|photography)\b/i.test(body)&&<button type="button" className="workspace-button" disabled={Boolean(imageReply)} onClick={()=>setImageReply({id:row.id,body})}>Create image from this reply</button>}
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>
+  {branding&&workspace.project.id===MOODBOARD_PILOT_PROJECT&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
   <ProjectSharedAiAction composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
