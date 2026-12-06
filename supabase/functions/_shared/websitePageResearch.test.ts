@@ -1,5 +1,5 @@
 import {assertEquals,assertThrows} from 'jsr:@std/assert@1.0.14'
-import {researchRequest,researchResult,researchCeiling} from './websitePageResearch.ts'
+import {brandResearchTarget,researchRequest,researchResult,researchCeiling} from './websitePageResearch.ts'
 const response=()=>({id:'resp_test',status:'completed',model:'gpt-6.1-sol',service_tier:'default',usage:{input_tokens:100,output_tokens:50,input_tokens_details:{cached_tokens:0,cache_write_tokens:0}},output:[{type:'message',content:[{type:'output_text',text:'Proposed brief only',annotations:[{type:'url_citation',url:'https://one.example/',title:'One'},{type:'url_citation',url:'https://two.example/',title:'Two'}]}]}]})
 const call=(action:unknown)=>({type:'web_search_call',status:'completed',action})
 Deno.test('research request uses live bounded tools on exact approved model',()=>{
@@ -24,4 +24,19 @@ Deno.test('tool prices expire and cannot be treated as zero',()=>{
  const price={model_id:'gpt-6.1-sol',verified_at:'2026-12-02',source_url:'x',input_usd_per_million:4,cached_input_usd_per_million:.4,cache_write_usd_per_million:4,output_usd_per_million:20}
  assertEquals(researchCeiling(price,Date.parse('2026-12-02')),25307744)
  assertThrows(()=>researchCeiling(price,Date.parse('2027-01-02')))
+})
+Deno.test('brand research sends only the public website to domain-restricted search',()=>{
+ const prompt='Shared project channel: branding\nRequest: Research brand website: https://one.example/about\nCanonical Work status: private'
+ const site=brandResearchTarget({channel:'branding',prompt})!
+ assertEquals(site.href,'https://one.example/about')
+ assertEquals(brandResearchTarget({channel:'website',prompt}),null)
+ const request=researchRequest({url:'https://api.openai.com/v1/responses',init:{body:JSON.stringify({input:prompt})}},'gpt-6.1-sol',site)
+ const body=JSON.parse(String(request.init.body))
+ assertEquals(body.input,site.href)
+ assertEquals(body.tools[0].filters.allowed_domains,['one.example'])
+ const r=response()
+ r.output.unshift(call({type:'search',query:'brand'}) as any)
+ assertEquals(researchResult(r,undefined,site).evidence.status,'incomplete')
+ r.output.unshift(call({type:'open_page',url:site.href}) as any)
+ assertEquals(researchResult(r,undefined,site).evidence.status,'pending_review')
 })

@@ -1,6 +1,6 @@
 import {pageDesignRequest,pageDesignAudit,pageDesignCeiling,PAGE_DESIGN_INSTRUCTION} from '../_shared/websitePageDesign.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
-import {researchRequest,researchResult,researchCeiling,RESEARCH_INSTRUCTION} from '../_shared/websitePageResearch.ts'
+import {brandResearchTarget,BRAND_RESEARCH_INSTRUCTION,researchRequest,researchResult,researchCeiling,RESEARCH_INSTRUCTION} from '../_shared/websitePageResearch.ts'
 import { projectDocumentMessageSources } from '../department-chat/projectDocumentAttachments.ts'
 import { privateDesignMessageSources } from '../department-chat/designPrivateAttachments.ts'
 import { prepareDesignBrief, designBriefAudit, settleDesignBrief, recoverAuditedDesignBrief } from '../_shared/designChatBriefIntegration.ts'
@@ -322,11 +322,13 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     const prompt = (sharedExecution ? String(sharedExecution.prompt) : buildPrivateConversationPrompt(orderedHistory, messageId, conversation, canonicalContext)) + bootstrap.promptSuffix + designSources.text + projectSources.text
       + stageContext.promptSuffix
       + (briefTurn ? '\nCURRENT UNAPPROVED DESIGN DRAFT JSON:\n'+briefTurn.snapshot : '')
-    const research=sharedExecution?.input?.kind==='page_research'
+    const brandSite=brandResearchTarget(sharedExecution)
+    if(sharedExecution?.channel==='branding'&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Branding requires the verified GPT-6.1 Sol connection.',409)
+    const research=!!brandSite||sharedExecution?.input?.kind==='page_research'
     const pageDesign=sharedExecution?.input?.kind==='page_design'
     if(pageDesign&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website design.',409)
     if(research&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website research.',409)
-    const turnInstruction=pageDesign?PAGE_DESIGN_INSTRUCTION:research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
+    const turnInstruction=pageDesign?PAGE_DESIGN_INSTRUCTION:brandSite?BRAND_RESEARCH_INSTRUCTION:research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
     buildN7TextRequest({provider,model_id:configuration.model_id},'preflight',prompt,dispatchRequestId,await sha256(user.id),turnInstruction)
 
     const price = selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
@@ -372,7 +374,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     let providerRequest = buildN7TextRequest({ provider, model_id: configuration.model_id },
       credential, prompt, claimId, await sha256(user.id), turnInstruction,
       conversation.context_kind === 'department_private' ? 'substantive' : 'routine')
-    if(research)providerRequest=researchRequest(providerRequest,configuration.model_id)
+    if(research)providerRequest=researchRequest(providerRequest,configuration.model_id,brandSite)
     if(pageDesign)providerRequest=pageDesignRequest(providerRequest)
     const response = await fetcher(providerRequest.url, {
       ...providerRequest.init, signal: AbortSignal.timeout(120000),
@@ -393,7 +395,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     try {
       const rawResult = await response.json()
       validationPhase = 'normalize'
-      if(research){const result=researchResult(rawResult);normalized=result.normalized;researchEvidence=result.evidence;searchCost=result.searchCost}
+      if(research){const result=researchResult(rawResult,undefined,brandSite);normalized=result.normalized;researchEvidence=result.evidence;searchCost=result.searchCost}
       else normalized = normalizeN7TextResult(provider, rawResult)
       validationPhase = 'model_match'
       if (normalized.actual_model_id !== configuration.model_id) throw new Error('Provider model changed')

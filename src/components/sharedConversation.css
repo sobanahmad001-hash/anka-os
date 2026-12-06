@@ -16,3 +16,8 @@
 .brand-worksheet label{display:grid;gap:.35rem;font-weight:600}
 .brand-worksheet textarea{font:inherit;font-weight:400;min-height:4.5rem;background:var(--anka-surface);color:var(--anka-ink);padding:.7rem;border:1px solid var(--anka-line);border-radius:.5rem;width:100%}
 @media(max-width:640px){.shared-thread{padding:.5rem;height:45dvh}.shared-ai-composer{padding:.5rem}.shared-conversation{gap:.6rem}}
+.brand-direction-preview{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.3rem;min-height:7rem;border:1px solid;border-radius:.65rem;margin:.8rem 0 .35rem;overflow:hidden}
+.brand-direction-preview strong{font-size:clamp(1.3rem,4vw,2rem);line-height:1.1;max-width:75%}
+.brand-direction-preview span{width:3rem;height:3rem;border:5px solid;border-radius:50%;flex-shrink:0}
+.shared-ai-composer div[aria-label="Branding actions"]{justify-content:flex-start;flex-wrap:wrap}
+.shared-ai-composer button[aria-pressed=true]{text-decoration:underline;text-underline-offset:.25em}

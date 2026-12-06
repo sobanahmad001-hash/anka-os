@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {DirectionPreview,Palette} from './BrandDirections.jsx'
 import {supabase} from '../lib/supabase.js'
 import {pilotProject,foundationCard,approvedVision,visionId} from '../data/brandingMoodStudy.js'
 import {brandSections} from '../data/brandWorkspace.js'
@@ -53,6 +54,7 @@ export default function BrandWorksheet({project,cardKey,kind,positioning}) {
   }catch(e){setError(e.message);if(e.code==='40001')pending.current=null}finally{lock.current=false;setBusy(false)}
  }
  return <section aria-label={title} className="brand-worksheet"><h3>{title}</h3>
+ {kind==='mood'&&<><DirectionPreview title={fields['Visual direction']?.split(' — ')[0]} colors={(fields.Palette||'').match(/#[\da-f]{6}\b/gi)||[]} type={fields.Typography||''}/><Palette text={fields.Palette}/></>}
  {sections.map(([key,hint])=><label key={key}>{key}<textarea aria-label={key} placeholder={hint} value={fields[key]||''} maxLength={3200} disabled={!ready||busy||Boolean(pending.current)} onChange={e=>{setFields({...fields,[key]:e.target.value});setSaved(false)}}/></label>)}
  <button type="button" disabled={!ready||busy||saved||!Object.values(fields).some(v=>v.trim())} onClick={save}>{pending.current?'Retry save':'Save worksheet'}</button>
  {saved&&<p role="status">Saved and reopened.</p>}{error&&<p role="alert">{error}</p>}</section>
