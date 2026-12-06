@@ -12,6 +12,7 @@ import { organicServices, seoServices } from '../data/manualMarketingWork.js'
 import ManualSeoWork from '../components/ManualSeoWork.jsx'
 import OrganicSocialWork from '../components/OrganicSocialWork.jsx'
 import WebsiteManagement from '../components/WebsiteManagement.jsx'
+import ProjectWordPressSetup from '../components/ProjectWordPressSetup.jsx'
 import SuppliedBrandAssets from '../components/SuppliedBrandAssets.jsx'
 import BrandingLibrary from '../components/BrandingLibrary.jsx'
 import {groupFor} from '../data/brandAssetGroups.js'
@@ -229,6 +230,7 @@ export default function ProjectEngagementWorkspace() {
           {tab === 'overview' && <><ProjectOverviewSummary workspace={workspace} onOpen={selectTab} busy={isNavigationBusy||Boolean(error)}/><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
+          {tab==='website-work'&&<ProjectWordPressSetup key={navigationOwner+':wordpress:'+String(searchParams.get('websiteSetup')==='wordpress')} project={project} engagementId={workspace.engagement?.id} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpen={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
           {tab==='website-work'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
           {tab==='marketing-work' && <MarketingServiceDelivery focus={focus.source==='delivery'?focus:undefined} key={navigationOwner+'-delivery'} workspace={workspace}/>}
           {tab==='marketing-work' && <ManualSeoWork focus={focus.source==='seo'?focus:undefined} key={navigationOwner+'-seo'} workspace={workspace}/>}

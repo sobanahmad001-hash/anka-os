@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import React,{act} from 'react'
 import {createRoot} from 'react-dom/client'
+import {renderToStaticMarkup} from 'react-dom/server'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import * as pipeline from './projectWorkPipeline.js'
@@ -75,4 +76,36 @@ test('Branding opens its mood board and department chat on the same project',asy
  assert.equal(ui.params().get('tab'),'project-chat')
  assert.equal(ui.params().get('channel'),'branding')
  assert.equal(ui.params().get('cardId'),'board')
+})
+
+test('Website setup opens the project WordPress section without selecting or editing a page', async t => {
+ const ui = await mount(t)
+ await ui.click('WordPress setup')
+ assert.equal(ui.params().get('tab'), 'website-work')
+ assert.equal(ui.params().get('websiteSetup'), 'wordpress')
+ assert.equal(ui.params().get('pipelineService'), 'website')
+ assert.equal(ui.params().get('pipelineCard'), null)
+ assert.equal(ui.params().get('page'), null)
+ assert.equal(ui.calls.length, 1)
+})
+
+test('WordPress setup scopes staging linking to an active project administrator and keeps live drafts separate', () => {
+ const source = readFileSync(new URL('../components/ProjectWordPressSetup.jsx', import.meta.url),'utf8')
+ const transformed = transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+ const module = {exports:{}}
+ const imports = {
+  react:React,
+  'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
+  '../data/websiteStagingClient.js':{websiteStaging:{}},
+  './WebsiteStagingConnectionLink.jsx':{__esModule:true,default:({scope})=>React.createElement('span',null,'staging picker for '+scope.projectId)}
+ }
+ new Function('require','module','exports','React',transformed)(name=>imports[name],module,module.exports,React)
+ const props = {project:{id:'project-one',organization_id:'org',name:'Example'},actorId:'actor',organizationId:'org',engagementId:'engagement',membership:{role:'system_owner',status:'active'},initiallyOpen:true}
+ const render = overrides => renderToStaticMarkup(React.createElement(module.exports.default,{...props,...overrides}))
+ assert.match(render({}),/staging picker for project-one/)
+ assert.match(render({}),/Drafts on a live site/)
+ assert.match(render({}),/projects\/project-one\?tab=project-chat&amp;channel=website/)
+ assert.doesNotMatch(render({organizationId:'another-org'}),/staging picker/)
+ assert.doesNotMatch(render({membership:{role:'system_owner',status:'inactive'}}),/staging picker/)
+ assert.doesNotMatch(render({initiallyOpen:false}),/staging picker/)
 })
