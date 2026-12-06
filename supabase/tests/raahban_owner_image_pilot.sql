@@ -1,13 +1,15 @@
 -- Disposable current-schema fixture only. Caller wraps migration and this test in ROLLBACK.
 do $$
-declare p public.projects;e public.engagements;actor uuid;card uuid:=gen_random_uuid();service uuid:=gen_random_uuid();
+declare p public.projects;e public.engagements;actor uuid;card uuid:='797f0863-82fb-43e9-b01a-6dd9113d054f';service uuid:=gen_random_uuid();
  brief uuid:=gen_random_uuid();version uuid:=gen_random_uuid();connection uuid:=gen_random_uuid();pilot_grant uuid;request jsonb;prepared jsonb;quote jsonb;acceptance jsonb;job jsonb;again jsonb;op uuid:=gen_random_uuid();old_job uuid:=gen_random_uuid();prior_count int;
 begin
  select * into strict p from public.projects where id='0524ae9f-409e-4189-b1ed-1be33f638649';
  select * into strict e from public.engagements where project_id=p.id;actor:=p.owner_id;
  perform set_config('request.jwt.claim.sub',actor::text,true);
  perform set_config('session_replication_role','replica',true);
- update public.projects set status='active' where id=p.id;
+ update public.projects set id='a4556902-376b-4c5f-b1ca-f1b5a9fadb90',status='active' where id=p.id;
+ update public.engagements set legacy_project_id='a4556902-376b-4c5f-b1ca-f1b5a9fadb90',project_id='a4556902-376b-4c5f-b1ca-f1b5a9fadb90' where id=e.id;
+ p.id:='a4556902-376b-4c5f-b1ca-f1b5a9fadb90';
  update public.engagements set status='active' where id=e.id;
  insert into public.engagement_services(id,organization_id,engagement_id,service_id,activated_by,status)
  values(service,p.organization_id,e.id,'0222e932-1066-53c8-9aeb-589b0e1facc6',actor,'active');
@@ -43,6 +45,8 @@ begin
  update public.projects set owner_id=null where id=p.id;
  if private.moodboard_image_pilot_id(p.organization_id,actor,request) is not null then raise exception 'Former owner retained exception';end if;
  update public.projects set owner_id=actor where id=p.id;
+ perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',31000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+ if jsonb_array_length(public.read_design_media_readiness(p.organization_id,actor,request)->'configurations')<>1 then raise exception 'First grant price rules changed'; end if;
  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',30000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
  if jsonb_array_length(public.read_design_media_readiness(p.organization_id,actor,request)->'configurations')<>1 then raise exception 'Historical cost blocked scoped readiness';end if;
  if public.read_design_media_readiness(p.organization_id,actor,request||'{"settings":{"aspect_ratio":"1:1","rendering_speed":"DEFAULT"}}'::jsonb)->>'reason'<>'reconciliation' then raise exception 'Unrelated configuration bypassed history';end if;
@@ -64,6 +68,39 @@ begin
  perform public.reconcile_design_media_budget(p.organization_id,(job->>'id')::uuid,actor,(job->>'claim_id')::uuid,31000,'Synthetic provider billing evidence for rollback test only');
  again:=public.reconcile_design_media_budget(p.organization_id,(job->>'id')::uuid,actor,(job->>'claim_id')::uuid,31000,'Synthetic provider billing evidence for rollback test only');
  if again->>'idempotent_replay'<>'true' then raise exception 'Later measured usage reconciliation replay failed';end if;
+
+ -- Exercise the owner RPC with a second frozen version on the actual pilot identifiers
+ -- in this rollback-only fixture. The initial grant and its use must be conserved.
+ declare
+  warm_id constant uuid := 'b7a97c49-f3b7-41b5-9094-51423946950e';
+  deadline timestamptz := clock_timestamp()+interval '30 minutes';
+  warm_grant uuid; warm_request jsonb; warm_quote jsonb; warm_job jsonb;
+ begin
+  perform set_config('session_replication_role','replica',true);
+  insert into public.design_creative_brief_versions(id,organization_id,creative_brief_id,version_number,content,content_checksum,validation_snapshot,operation_key,created_by)
+   select warm_id,organization_id,creative_brief_id,2,content||'{"title":"Synthetic courtyard"}'::jsonb,repeat('b',64),validation_snapshot,gen_random_uuid(),created_by
+    from public.design_creative_brief_versions where id=version;
+  update public.design_creative_briefs set current_version_id=warm_id,frozen_version_id=warm_id where id=brief;
+  perform set_config('session_replication_role','origin',true);
+  warm_grant:=public.authorize_moodboard_image_pilot(p.organization_id,p.id,actor,card,warm_id,connection,deadline,'Synthetic warm courtyard owner authorization');
+  if warm_grant=pilot_grant or warm_grant is distinct from public.authorize_moodboard_image_pilot(p.organization_id,p.id,actor,card,warm_id,connection,deadline,'Synthetic warm courtyard owner authorization') then raise exception 'Repeat authorization did not reopen'; end if;
+  warm_request:=request||jsonb_build_object('creative_brief_version_id',warm_id);
+  if private.moodboard_image_pilot_id(p.organization_id,actor,warm_request) is not null then raise exception 'Warm landscape request accepted'; end if;
+  warm_request:=jsonb_set(warm_request,'{settings,aspect_ratio}','"1:1"');
+  prepared:=public.prepare_design_media_request(p.organization_id,actor,warm_request); warm_request:=prepared->'request';
+  if private.moodboard_image_pilot_id(p.organization_id,actor,warm_request) is distinct from warm_grant or private.moodboard_image_pilot_id(p.organization_id,actor,request) is not null then raise exception 'Cross-version authorization'; end if;
+  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',warm_request->'settings',31000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+  if public.read_design_media_readiness(p.organization_id,actor,warm_request)->>'reason' is distinct from 'pricing' then raise exception 'Over-cap rate visible'; end if;
+  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',warm_request->'settings',30000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+  warm_quote:=public.quote_design_media_request(p.organization_id,actor,warm_request);
+  acceptance:=jsonb_build_object('generate',true,'quote_id',warm_quote->>'id','request_checksum',warm_quote->>'request_checksum','total_max_charge_microusd',30000,'accept_estimated_price_risk',true);
+  op:=gen_random_uuid();
+  warm_job:=public.claim_design_media_generation(p.organization_id,actor,op,(warm_quote->>'id')::uuid,warm_request,prepared->>'prompt',acceptance);
+  again:=public.claim_design_media_generation(p.organization_id,actor,op,(warm_quote->>'id')::uuid,warm_request,prepared->>'prompt',acceptance);
+  if warm_job->>'must_not_submit'<>'false' or again->>'must_not_submit'<>'true' or warm_job->>'id'<>again->>'id' then raise exception 'Duplicate warm dispatch'; end if;
+  if (select count(*) from private.moodboard_image_pilot_uses where grant_id in (pilot_grant,warm_grant))<>2 then raise exception 'Historical usage lost'; end if;
+  if public.read_design_media_readiness(p.organization_id,actor,warm_request)->>'reason' is distinct from 'pilot_consumed' then raise exception 'Second warm dispatch offered'; end if;
+ end;
  raise notice 'PASS scoped prior-cost exception, exact actor/version/image, single use, replay, preserved history and unknown usage';
 end;$$;
 

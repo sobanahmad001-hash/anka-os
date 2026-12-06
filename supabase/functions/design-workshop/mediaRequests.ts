@@ -32,6 +32,8 @@ export async function listMediaChoices(admin:any,body:Record<string,any>,actor:s
   if(c.provider==='higgsfield')models.push(...Object.keys(LINEUP_CONTRACTS).filter(model=>LINEUP_CONTRACTS[model].input===Boolean(inputs.length)));
   for(const model of models){
    const settings=LINEUP_CONTRACTS[model]?{...LINEUP_CONTRACTS[model].defaults}:c.provider==='openai'?{size:'1024x1024',quality:'medium',background:'opaque',output_format:'png'}:[SOUL_MODEL,SOUL_GUIDED_MODEL].includes(model)?{resolution:'720p',aspect_ratio:'16:9',enhance_prompt:model===SOUL_GUIDED_MODEL}:{duration_seconds:5,resolution:'720p',aspect_ratio:'16:9',output_format:'mp4',generate_audio:false};
+   // Probe the aspect ratio recorded in this exact owner-approved pilot brief.
+   if(model==='ideogram/v4.0'&&body.creative_brief_version_id==='b7a97c49-f3b7-41b5-9094-51423946950e')settings.aspect_ratio='1:1';
    if(model===SEEDANCE_INPUT_MODEL)delete (settings as Record<string,any>).aspect_ratio;
    const selection={organization_id:admin.organizationId,context:body.context,creative_brief_version_id:body.creative_brief_version_id,connector_connection_id:c.id,provider:c.provider,model_id:model,settings,output_count:1,input_versions:inputs,prompt_checksum:'0'.repeat(64)};
    const {data,error:denied}=await admin.rpc('prepare_design_media_request',{p_org:admin.organizationId,p_actor:actor,p_request:selection});
