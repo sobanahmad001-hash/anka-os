@@ -14,7 +14,7 @@ async function checked(query){
  return data
 }
 
-export default function WorkCardAssets({project,cardKey}){
+export default function WorkCardAssets({project,cardKey,onAttached}){
  const [busy,setBusy]=useState(false)
  const [open,setOpen]=useState(false),[mode,setMode]=useState(cardKey?'attached':'choose')
  const start=next=>{setMode(next);setOpen(true)}
@@ -22,12 +22,12 @@ export default function WorkCardAssets({project,cardKey}){
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
- {open&&<AssetPicker busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
+ {open&&<AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
  {open&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
  </section>
 }
 
-function AssetPicker({project,cardKey,mode,setMode,busy,setBusy}){
+function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached}){
  const [cardKind,cardId]=cardKey?.split(':')||[]
  const [search,setSearch]=useState(''),[offset,setOffset]=useState(0),[revision,refresh]=useState(0)
  const [data,setData]=useState(null),[error,setError]=useState('')
@@ -77,7 +77,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy}){
  }
  async function attach(params){
   await checked(supabase.rpc('attach_work_card_asset',{...scope,p_card_kind:cardKind,p_card_id:cardId,...params}))
-  setMode('attached');refresh(n=>n+1);setUrl('');setFile(null)
+  setMode('attached');refresh(n=>n+1);setUrl('');setFile(null);onAttached?.()
  }
  async function uploadFile(){
   const {data,error:authError}=await supabase.auth.getUser()
