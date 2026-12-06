@@ -3,10 +3,11 @@ import {supabase} from '../lib/supabase.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import WebsiteDesignDraft from './WebsiteDesignDraft.jsx'
+import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 
 export default function WebsitePageDesign({project,page}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
- const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState('')
+ const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
  const scope=useMemo(()=>({organizationId:project.organization_id,projectId:project.id,channel:'website'}),[project.organization_id,project.id])
  useEffect(()=>{let active=true;setSources(null);setRows([]);setError('')
   const args={p_org:project.organization_id,p_project:project.id,p_page:page.id}
@@ -22,7 +23,7 @@ export default function WebsitePageDesign({project,page}){
  },[project.organization_id,project.id,page.id,refresh])
  const board=sources?.boards.find(b=>b.version_id===boardId),research=sources?.research.find(r=>r.id===researchId)
  let file='',node='';try{const u=new URL(figma);if(u.hostname==='www.figma.com'&&u.protocol==='https:'){file=u.pathname.split('/')[2];node=(u.searchParams.get('node-id')||'').replace('-',':')}}catch{}
- const input={kind:'page_design',page_id:page.id,expected_revision:page.revision,work_item_id:cardId,board_version_id:boardId,approval_id:board?.approval_id,research_reply_id:researchId,figma_file_key:file,figma_node_id:node}
+ const input={kind:'page_design',page_id:page.id,expected_revision:page.revision,work_item_id:cardId,board_version_id:boardId,approval_id:board?.approval_id,research_reply_id:researchId,...(useFigma?{figma_file_key:file,figma_node_id:node}:{})}
  const current=rows.find(r=>r.evidence?.design?.proposal)
  const history=rows.filter(r=>r.id!==current?.id)
  function design(r){return <article key={r.id} className="space-y-2">
@@ -31,7 +32,8 @@ export default function WebsitePageDesign({project,page}){
     <p>{r.evidence.design.proposal.brief.rationale}</p>
     <ol>{r.evidence.design.proposal.content.sections.map(s=><li key={s.key}><strong>{s.heading}</strong>{s.paragraphs.map((p,i)=><p key={i}>{p}</p>)}</li>)}</ol>
     </details>
-    <WebsiteDesignDraft project={project} page={page} row={r}/>
+    <WebsiteNativeDesignPreview proposal={r.evidence.design.proposal}/>
+    {r.evidence.design.sources?.moodboard?.source_mode==='native'?<p>Native design proposal · Awaiting owner review</p>:<WebsiteDesignDraft project={project} page={page} row={r}/>}
    </>:<p>{r.body}</p>}
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}
@@ -43,8 +45,9 @@ export default function WebsitePageDesign({project,page}){
    <label className="block">Saved research<select aria-label="Saved research" className="block w-full" value={researchId} onChange={e=>setResearchId(e.target.value)}><option value="">Choose research</option>{sources.research.filter(r=>r.evidence?.research?.status==='pending_review').map(r=><option key={r.id} value={r.id}>{r.created_at} · Pending review</option>)}</select></label>
    <label className="block">Approved mood board<select aria-label="Approved mood board" className="block w-full" value={boardId} onChange={e=>setBoardId(e.target.value)}><option value="">Choose approved version</option>{sources.boards.map(b=><option key={b.version_id} value={b.version_id}>{b.title} · v{b.version}</option>)}</select></label>
    {board&&<p>{board.approval}</p>}
-   <label className="block">Approved Figma frame link<input className="block w-full" value={figma} onChange={e=>setFigma(e.target.value)} placeholder="Paste the saved board frame link"/></label>
-   {board&&research&&cardId&&file&&node&&user?.id&&<ProjectSharedAiAction key={[page.id,boardId,researchId,figma].join(':')} scope={scope} actorId={user.id} input={input} requestKey={'page-design:'+page.id} requestLabel="Ask Anka to design this page using the selected saved sources. No new searches will run." onAnswer={()=>setRefresh(n=>n+1)}/>}
+   <label className="block"><input type="checkbox" checked={useFigma} onChange={e=>setUseFigma(e.target.checked)}/> Include a verified Figma frame</label>
+   {useFigma&&<label className="block">Approved Figma frame link<input className="block w-full" value={figma} onChange={e=>setFigma(e.target.value)} placeholder="Paste the saved board frame link"/></label>}
+   {board&&research&&cardId&&(!useFigma||(/^[A-Za-z0-9]{10,80}$/.test(file)&&/^\d+:\d+$/.test(node)))&&user?.id&&<ProjectSharedAiAction key={JSON.stringify(input)} scope={scope} actorId={user.id} input={input} requestKey={'page-design:'+JSON.stringify(input)} initialPrompt="Prepare a homepage or page design for this page using the approved mood board and saved research. Match the approved colors and typography. Include desktop and mobile layouts and identify any photography awaiting approval." requestLabel="Prepare a design for review using this page’s approved mood board and saved research." onAnswer={()=>setRefresh(n=>n+1)}/>}
   </>
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
   <h4>Page design &amp; WordPress draft</h4>
