@@ -40,12 +40,12 @@ $grants$;
  definition:=pg_get_functiondef('private.reserve_design_media_test_budget()'::regprocedure);
  old_fragment:='new.max_cost_microusd>2000000';
  if strpos(definition,old_fragment)=0 then raise exception 'Original grant reservation cap changed'; end if;
- execute replace(definition,old_fragment,'new.max_cost_microusd>30000');
+ execute replace(definition,old_fragment,$cap$new.max_cost_microusd>2000000 or (job.request->>'creative_brief_version_id'='b7a97c49-f3b7-41b5-9094-51423946950e' and new.max_cost_microusd>30000)$cap$);
 
  definition:=pg_get_functiondef('public.read_design_media_readiness(uuid,uuid,jsonb)'::regprocedure);
  old_fragment:='row.unit_max_charge_microusd>2000000';
  if strpos(definition,old_fragment)=0 then raise exception 'Original grant readiness cap changed'; end if;
- execute replace(definition,old_fragment,'row.unit_max_charge_microusd>30000');
+ execute replace(definition,old_fragment,$cap$row.unit_max_charge_microusd>2000000 or (p_request->>'creative_brief_version_id'='b7a97c49-f3b7-41b5-9094-51423946950e' and row.unit_max_charge_microusd>30000)$cap$);
 end;
 $migration$;
 notify pgrst,'reload schema';

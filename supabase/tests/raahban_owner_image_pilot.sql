@@ -45,6 +45,8 @@ begin
  update public.projects set owner_id=null where id=p.id;
  if private.moodboard_image_pilot_id(p.organization_id,actor,request) is not null then raise exception 'Former owner retained exception';end if;
  update public.projects set owner_id=actor where id=p.id;
+ perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',31000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+ if jsonb_array_length(public.read_design_media_readiness(p.organization_id,actor,request)->'configurations')<>1 then raise exception 'First grant price rules changed'; end if;
  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',30000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
  if jsonb_array_length(public.read_design_media_readiness(p.organization_id,actor,request)->'configurations')<>1 then raise exception 'Historical cost blocked scoped readiness';end if;
  if public.read_design_media_readiness(p.organization_id,actor,request||'{"settings":{"aspect_ratio":"1:1","rendering_speed":"DEFAULT"}}'::jsonb)->>'reason'<>'reconciliation' then raise exception 'Unrelated configuration bypassed history';end if;
