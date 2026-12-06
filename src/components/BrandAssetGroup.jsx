@@ -1,3 +1,4 @@
+import {PipelineBrandPreviews} from './BrandAssetPreview.jsx'
 import {useState} from 'react'
 import {Link} from 'react-router-dom'
 import BrandWorksheet from './BrandWorksheet.jsx'
@@ -21,6 +22,7 @@ export default function BrandAssetGroup({group,workspace,services,cards,actorId,
  ])]
  return <section>{matches.length>1&&<label>Work card <select value={chosen} onChange={e=>setChosen(e.target.value)}><option value="">Choose card</option>{matches.map(c=><option key={c.work_item_id} value={c.work_item_id}>{workspace.deliverables.find(d=>d.id===c.deliverable_id)?.title||c.deliverable_id}</option>)}</select></label>}
  {card&&<><BrandWorksheet key={card.work_item_id} project={workspace.project} cardKey={'engagement_work_item:'+card.work_item_id} kind={group.key} actorId={actorId} signal={signal} sourceIds={sourceIds}/>
+ {group.key==='brand_imagery'&&<PipelineBrandPreviews key={card.work_item_id} project={workspace.project} workItemId={card.work_item_id}/>}
  <WorkCardAssets project={workspace.project} cardKey={'engagement_work_item:'+card.work_item_id}/>
  <Link to={'?tab=branding-work&deliverable='+encodeURIComponent(card.deliverable_id)}>Open card versions and review</Link></>}</section>
 }
