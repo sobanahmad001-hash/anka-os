@@ -1,5 +1,7 @@
 import {validateWebsiteNavigationDestination} from './websiteNativeDesign.js'
 
+import {websiteDesignFonts} from './websitePageDesignSchema.js'
+
 const exact=(v,keys)=>{if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join()!==keys.split(' ').sort().join())throw Error('Exact design fields required')}
 const text=(v,max=1000)=>{if(typeof v!=='string'||!v.trim()||v.length>max||/[<>\u0000-\u0008]/.test(v))throw Error('Bounded plain design text required')}
 const list=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)throw Error('Bounded design list required')}
@@ -19,7 +21,7 @@ export function validateWebsitePageDesign(value,allowedPaths){
  exact(value.tokens,'palette typography spacing_unit radius')
  exact(value.tokens.palette,'background surface ink muted accent border');Object.values(value.tokens.palette).forEach(color)
  exact(value.tokens.typography,'heading_family body_family heading_weight body_weight')
- for(const k of ['heading_family','body_family'])if(!['Inter','Georgia','Arial'].includes(value.tokens.typography[k]))throw Error('Available font family required')
+ for(const k of ['heading_family','body_family'])if(!websiteDesignFonts.includes(value.tokens.typography[k]))throw Error('Available font family required')
  for(const k of ['heading_weight','body_weight'])if(![400,500,600,700].includes(value.tokens.typography[k]))throw Error('Supported font weight required')
  number(value.tokens.spacing_unit,4,12);number(value.tokens.radius,0,24)
  exact(value.content,'title summary sections');text(value.content.title,240);text(value.content.summary,800)
@@ -35,7 +37,13 @@ export function validateWebsitePageDesign(value,allowedPaths){
   if(s.action!==null)action(s.action);if(s.secondary_action!==null)action(s.secondary_action)
  }
  list(value.media,0,4);const media=new Set()
- value.media.forEach(m=>{exact(m,'key kind description foreground background stroke_width');key(m.key);if(media.has(m.key)||m.kind!=='threshold_vector')throw Error('Unique authorized vector required');media.add(m.key);text(m.description,500);color(m.foreground);color(m.background);number(m.stroke_width,1,4)})
+ value.media.forEach(m=>{
+  if(m?.kind==='photo_placement'){
+   exact(m,'key kind description');key(m.key);text(m.description,500)
+   if(media.has(m.key))throw Error('Duplicate media key')
+   media.add(m.key);return
+  }
+  exact(m,'key kind description foreground background stroke_width');key(m.key);if(media.has(m.key)||m.kind!=='threshold_vector')throw Error('Unique authorized vector required');media.add(m.key);text(m.description,500);color(m.foreground);color(m.background);number(m.stroke_width,1,4)})
  exact(value.layout,'desktop mobile sections');exact(value.layout.desktop,'width max_content_width gutter');exact(value.layout.mobile,'width gutter')
  if(value.layout.desktop.width!==1440||value.layout.mobile.width!==390)throw Error('1440/390 review viewports required')
  number(value.layout.desktop.max_content_width,1000,1320);number(value.layout.desktop.gutter,24,120);number(value.layout.mobile.gutter,16,32)
