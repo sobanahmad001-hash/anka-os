@@ -85,11 +85,13 @@ begin
   warm_grant:=public.authorize_moodboard_image_pilot(p.organization_id,p.id,actor,card,warm_id,connection,deadline,'Synthetic warm courtyard owner authorization');
   if warm_grant=pilot_grant or warm_grant is distinct from public.authorize_moodboard_image_pilot(p.organization_id,p.id,actor,card,warm_id,connection,deadline,'Synthetic warm courtyard owner authorization') then raise exception 'Repeat authorization did not reopen'; end if;
   warm_request:=request||jsonb_build_object('creative_brief_version_id',warm_id);
+  if private.moodboard_image_pilot_id(p.organization_id,actor,warm_request) is not null then raise exception 'Warm landscape request accepted'; end if;
+  warm_request:=jsonb_set(warm_request,'{settings,aspect_ratio}','"1:1"');
   prepared:=public.prepare_design_media_request(p.organization_id,actor,warm_request); warm_request:=prepared->'request';
   if private.moodboard_image_pilot_id(p.organization_id,actor,warm_request) is distinct from warm_grant or private.moodboard_image_pilot_id(p.organization_id,actor,request) is not null then raise exception 'Cross-version authorization'; end if;
-  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',31000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',warm_request->'settings',31000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
   if public.read_design_media_readiness(p.organization_id,actor,warm_request)->>'reason' is distinct from 'pricing' then raise exception 'Over-cap rate visible'; end if;
-  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',request->'settings',30000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
+  perform public.configure_design_media_reference_rate(p.organization_id,actor,'higgsfield','ideogram/v4.0',warm_request->'settings',30000,'https://open.higgsfield.ai/models/ideogram/v4.0/playground',clock_timestamp(),clock_timestamp()+interval '1 hour');
   warm_quote:=public.quote_design_media_request(p.organization_id,actor,warm_request);
   acceptance:=jsonb_build_object('generate',true,'quote_id',warm_quote->>'id','request_checksum',warm_quote->>'request_checksum','total_max_charge_microusd',30000,'accept_estimated_price_risk',true);
   op:=gen_random_uuid();

@@ -12,7 +12,18 @@ declare
  old_fragment text;
  new_fragment text;
 begin
+ definition:=pg_get_functiondef('private.moodboard_image_pilot_id(uuid,uuid,jsonb)'::regprocedure);
+ old_fragment:=$settings$p_request->'settings' is distinct from '{"aspect_ratio":"16:9","rendering_speed":"DEFAULT"}'::jsonb$settings$;
+ new_fragment:=$settings$p_request->'settings' is distinct from
+  (case when p_request->>'creative_brief_version_id'='b7a97c49-f3b7-41b5-9094-51423946950e' then '{"aspect_ratio":"1:1","rendering_speed":"DEFAULT"}'::jsonb else '{"aspect_ratio":"16:9","rendering_speed":"DEFAULT"}'::jsonb end)$settings$;
+ if strpos(definition,old_fragment)=0 then raise exception 'Original grant settings changed'; end if;
+ execute replace(definition,old_fragment,new_fragment);
+
  definition:=pg_get_functiondef('public.authorize_moodboard_image_pilot(uuid,uuid,uuid,uuid,uuid,uuid,timestamptz,text)'::regprocedure);
+ old_fragment:=$settings$'settings','{"aspect_ratio":"16:9","rendering_speed":"DEFAULT"}'::jsonb$settings$;
+ new_fragment:=$settings$'settings',case when p_version='b7a97c49-f3b7-41b5-9094-51423946950e'::uuid then '{"aspect_ratio":"1:1","rendering_speed":"DEFAULT"}'::jsonb else '{"aspect_ratio":"16:9","rendering_speed":"DEFAULT"}'::jsonb end$settings$;
+ if strpos(definition,old_fragment)=0 then raise exception 'Original authorization settings changed'; end if;
+ definition:=replace(definition,old_fragment,new_fragment);
  old_fragment:='select * into existing from private.moodboard_image_pilot_grants where project_id=p_project;';
  if strpos(definition, old_fragment)=0 then raise exception 'Original grant lookup changed'; end if;
  definition:=replace(definition,old_fragment,

@@ -49,6 +49,12 @@ Deno.test('all exposed models intersect exact priced combinations and reject unr
    const source={kind:'media_output',id:'old:0',checksum:'a'.repeat(64),provider_consent:{provider:'higgsfield',source_id:'old:0',checksum:'a'.repeat(64),allow_transfer:true}};
    const body={creative_brief_id:'brief',creative_brief_version_id:'v2',context:{kind:'private',id:'chat'},input_versions:input?[source]:[]};
    const response=await listMediaChoices(admin,body,actor);
+   if(!input){
+    const model='ideogram/v4.0';
+    const warm=await listMediaChoices(admin,{...body,creative_brief_version_id:'b7a97c49-f3b7-41b5-9094-51423946950e'},actor);
+    if(warm.choices.find(c=>c.selection.model_id===model)?.selection.settings.aspect_ratio!=='1:1')throw Error('Warm image must be square');
+    if(response.choices.find(c=>c.selection.model_id===model)?.selection.settings.aspect_ratio!=='16:9')throw Error('Default image shape changed');
+   }
    if(response.choices.length!==Object.keys(LINEUP_CONTRACTS).filter(m=>requiresImage(m)===input).length+2)throw Error('Model coverage missing');
    for(const choice of response.choices){if(choice.configurations.length!==1)throw Error('Unsupported combination exposed');if(choice.selection.model_id.startsWith('kling-')&&choice.configurations[0].request.settings.duration!==3)throw Error('Priced duration replaced');if(choice.selection.model_id.startsWith('xai/')&&choice.configurations[0].request.settings.quality!=='low')throw Error('Priced quality replaced')}
    changed=true;let denied=false;try{await listMediaChoices(admin,body,actor)}catch{denied=true}if(!denied)throw Error('Cross-scope readiness accepted');changed=false;missing=true;denied=false;try{await listMediaChoices(admin,body,actor)}catch{denied=true}if(!denied)throw Error('Transient failure presented as ready');missing=false;
