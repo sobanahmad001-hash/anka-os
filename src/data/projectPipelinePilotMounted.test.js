@@ -64,6 +64,9 @@ test('preview review cannot proceed while saved access has not been checked',asy
 test('Branding opens its mood board and department chat on the same project',async t=>{
  const ui=await mount(t,{extraRows:[{key:'engagement_work_item:board',brandKind:'mood_board',deliverableId:'visual',group:'Branding & Design',title:'Approved board'}]})
  await ui.click('Branding & Design')
+ assert.equal(ui.params().get('tab'),'project-chat')
+ assert.equal(ui.params().get('channel'),'branding')
+ assert.ok(ui.find('Brand foundation'))
  await ui.click('Mood board')
  assert.equal(ui.params().get('tab'),'branding-work')
  assert.equal(ui.params().get('deliverable'),'visual')
