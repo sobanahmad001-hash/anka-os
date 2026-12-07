@@ -47,12 +47,12 @@ begin
    if jsonb_typeof(value)<>'string' then raise exception 'Section treatment required'; end if;
    proposal:=jsonb_set(proposal,array['layout','sections',layout_index::text,field],value);
   elsif field='effects' then
-   if jsonb_typeof(value)<>'object' or (select array_agg(key order by key) from jsonb_object_keys(value) key) is distinct from array['hero','hover','reveal','sticky'] or value->>'hero' not in ('split','centered','immersive') or value->>'hover' not in ('none','lift') or jsonb_typeof(value->'sticky')<>'boolean' or jsonb_typeof(value->'reveal')<>'boolean' then raise exception 'Supported section interactions required'; end if;
+   if jsonb_typeof(value)<>'object' or (select array_agg(key order by key) from jsonb_object_keys(value) key) is distinct from array['hero','hover','reveal','sticky'] or coalesce(value->>'hero','') not in ('split','centered','immersive') or coalesce(value->>'hover','') not in ('none','lift') or jsonb_typeof(value->'sticky')<>'boolean' or jsonb_typeof(value->'reveal')<>'boolean' then raise exception 'Supported section interactions required'; end if;
    proposal:=jsonb_set(proposal,array['layout','sections',layout_index::text,'effects'],value);
   elsif field in ('desktop','mobile') then
    viewport:=field;
    if jsonb_typeof(value)<>'object' or (select array_agg(key order by key) from jsonb_object_keys(value) key) is distinct from array['alignment','body_size','columns','heading_size','padding_bottom','padding_top'] then raise exception 'Exact responsive controls required'; end if;
-   if value->>'alignment' not in ('left','center') then raise exception 'Supported alignment required'; end if;
+   if coalesce(value->>'alignment','') not in ('left','center') then raise exception 'Supported alignment required'; end if;
    foreach dimension in array array['body_size','columns','heading_size','padding_bottom','padding_top'] loop
     if jsonb_typeof(value->dimension)<>'number' then raise exception 'Numeric layout control required'; end if;
     numeric_value:=(value->>dimension)::numeric;
