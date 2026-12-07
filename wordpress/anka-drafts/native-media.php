@@ -80,6 +80,27 @@ function anka_media_read($request) {
  }catch(Throwable $e){return new WP_Error('anka_media_read_failed',$e->getMessage(),array('status'=>409));}
 }
 
+function anka_media_original($request) {
+ try {
+  $args=$request->get_json_params();
+  if(!is_array($args)||strlen($request->get_body())>4000)throw new Exception('Bounded media reference required');
+  $keys=array_keys($args);sort($keys);
+  if($keys!==array('attachment_id','checksum','scope')||!is_int($args['attachment_id'])||$args['attachment_id']<1
+    ||!is_string($args['checksum'])||!preg_match('/^[a-f0-9]{64}$/D',$args['checksum']))throw new Exception('Exact original reference required');
+  $scope=anka_media_binding($args['scope']);
+  $candidate=anka_media_candidate($args['attachment_id'],$scope['post_id']);
+  if(!$candidate)throw new Exception('Original is unavailable for this draft');
+  $bytes=file_get_contents($candidate['file'],false,null,0,ANKA_NATIVE_IMAGE_MAX+1);
+  if(!is_string($bytes)||strlen($bytes)!==$candidate['byte_length']||!hash_equals($args['checksum'],hash('sha256',$bytes)))throw new Exception('Original image changed');
+  unset($candidate['file']);
+  $candidate['checksum']=$args['checksum'];
+  $response=new WP_REST_Response($scope+array('item'=>$candidate,'bytes_base64'=>base64_encode($bytes)));
+  $response->header('Cache-Control','private, no-store');
+  return $response;
+ }catch(Throwable $e){return new WP_Error('anka_media_original_failed',$e->getMessage(),array('status'=>409));}
+}
+
+
 function anka_media_import($request) {
  global $wpdb;
  $lock=null;$created=null;$id=0;$committed=false;
@@ -135,6 +156,7 @@ function anka_native_media_validate_block($block,$scope,$post_id) {
 }
 
 add_action('rest_api_init',static function(){
+ register_rest_route('anka-drafts/v1','/read_media_original',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>'anka_media_original'));
  register_rest_route('anka-drafts/v1','/read_media',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>'anka_media_read'));
  register_rest_route('anka-drafts/v1','/import_media',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>'anka_media_import'));
 });
