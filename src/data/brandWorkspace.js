@@ -1,6 +1,7 @@
 export const brandSections = {
   foundation: [
     ['Vision', 'What future should improve, and for whom?'],
+    ['Mission', 'What does the brand do today to advance its vision?'],
     ['Priority audience', 'Who chooses you first, and what decision are they making?'],
     ['Location and market', 'Where is the customer, and where do you deliver?'],
     ['Offer and positioning', 'What outcome do you offer, and why would this audience choose you?'],

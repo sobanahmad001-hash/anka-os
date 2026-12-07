@@ -29,6 +29,7 @@ export default function BrandWorksheet({project,cardKey,kind,positioning,actorId
     const result=await supabase.rpc('work_content_version',{...scope,p_id:versions[0].id})
     if(result.error)throw result.error
     const body=JSON.parse(result.data.body)
+    if(kind==='foundation'&&body&&typeof body==='object'&&!Object.hasOwn(body,'Mission'))body.Mission=''
     if(!body||!sections.every(([key])=>typeof body[key]==='string'))throw Error('This worksheet has a different format. Open the saved version in Card assets.')
     if(active){setFields(body);setVersion(result.data.id)}
    }
