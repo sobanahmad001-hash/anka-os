@@ -19,7 +19,7 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
   const choice=pending&&data.revision===pending.revision&&data.choices.find(c=>c.connection===pending.connection&&c.site===pending.site)
   const sameAccount=!choice||pending.mode!=='reconnect'||(pending.email&&choice.email?.toLowerCase()===pending.email.toLowerCase())
   if(choice&&sameAccount){setSelection(choice.connection);setNotice('Google authorized '+(choice.email||'the selected account')+'. Verify and bind the exact property to finish.')}
-  else{setSelection(data.account?.connection||data.choices.find(c=>c.site===data.site)?.connection||data.choices[0]?.connection||'')
+  else{const exact=data.choices.find(c=>c.site===data.site&&(!data.account||c.connection===data.account.connection));setSelection(exact?.connection||'')
    if(choice&&!sameAccount)setNotice('Google returned a different account. Choose Switch Google account to use it.')}
  },[storageKey])
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
@@ -43,7 +43,7 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
   const site=settings?.site||property.trim()
   if(!site)return
   // Authorize a separate candidate. A failed or cancelled login cannot replace another project's credential.
-  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',public_config:{site_url:site},display_name:project.name+' Search Console',department_ids:['development'],return_path:returnPath||(window.location.pathname+'?tab=overview')}})
+  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',public_config:{site_url:site},display_name:project.name.slice(0,57)+' Search Console '+crypto.randomUUID(),department_ids:['development'],return_path:returnPath||(window.location.pathname+'?tab=overview')}})
   if(error||!data?.authorize_url||!data?.connection_id)throw Error('Google OAuth could not start. Check administrator access and server OAuth configuration.')
   if(alive.current){sessionStorage.setItem(storageKey,JSON.stringify({connection:data.connection_id,site,revision:settings?.revision||0,mode,email:settings?.account?.email}));window.location.assign(data.authorize_url)}
  }
@@ -80,8 +80,8 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
  {settings?.binding&&canConnect&&<fieldset disabled={busy}><button type="button" disabled={!settings.account?.email} onClick={()=>act(()=>connect('reconnect'))}>Reconnect Google</button> <button type="button" onClick={()=>act(()=>connect('switch'))}>Switch Google account</button></fieldset>}
  {settings?.binding&&canChange&&<button type="button" disabled={busy} onClick={()=>act(check)}>Check live Google access</button>}
  <fieldset disabled={busy}><button type="button" onClick={()=>act(load)}>Load authorized properties</button>
- {choices.length>0&&<><select aria-label="Authorized property" value={selection} onChange={e=>setSelection(e.target.value)}>{choices.map(x=><option key={x.connection} value={x.connection}>{x.email||x.label} · {x.site}</option>)}</select>
- <button type="button" disabled={!canChange} onClick={()=>act(bind)}>Verify and bind property</button></>}
+ {choices.length>0&&<><select aria-label="Authorized property" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Choose an authorized property</option>{choices.map(x=><option key={x.connection} value={x.connection}>{x.email||x.label} · {x.site}</option>)}</select>
+ <button type="button" disabled={!canChange||!selection} onClick={()=>act(bind)}>Verify and bind property</button></>}
  {settings?.binding&&<><p>Bound property · {settings.site}</p><button type="button" disabled={!canChange} onClick={()=>act(sync)}>Import or resume 90 days</button></>}</fieldset> {notice&&<p role="status">{notice}</p>}{showBinding&&settings&&!settings.binding&&<p>No Search Console property is bound to this project.</p>}{children}</details>
 }
 

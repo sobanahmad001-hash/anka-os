@@ -73,7 +73,7 @@ test('opening Search Console reads the exact project property without bind or im
 test('switching accounts retains the bound property until exact Google verification succeeds',async t=>{
   const env=mountedEnvironment(),old=Object.fromEntries(['window','document','IS_REACT_ACT_ENVIRONMENT','sessionStorage'].map(key=>[key,globalThis[key]]))
   const items=new Map(),visits=[],calls=[]
-  const original={binding:'binding',revision:4,site:'https://example.test/sub/',account:{connection:'old',email:'old@example.test',status:'verified'},choices:[{connection:'old',site:'https://example.test/sub/',email:'old@example.test'}]}
+  const original={binding:'binding',revision:4,site:'https://example.test/sub/',account:{connection:'old',email:'old@example.test',status:'authorizing'},choices:[{connection:'unrelated',site:'https://elsewhere.example/',email:'old@example.test'}]}
   let settings=original
   Object.assign(env.window,{location:{pathname:'/project',assign:value=>visits.push(value)}})
   Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,sessionStorage:{getItem:k=>items.get(k),setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)}})
@@ -83,11 +83,14 @@ test('switching accounts retains the bound property until exact Google verificat
   t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,old)})
   const button=label=>elements(env.container).find(n=>n.tagName==='BUTTON'&&n.textContent===label)
   await act(async()=>root.render(render('first')))
+  assert.equal(reactProps(elements(env.container).find(n=>n.tagName==='SELECT')).value,'')
+  assert.equal(reactProps(button('Verify and bind property')).disabled,true)
   await act(async()=>reactProps(button('Check live Google access')).onClick())
   assert.equal(calls[0].body.binding,'binding');assert.equal(calls[0].body.action,'check')
   await act(async()=>reactProps(button('Switch Google account')).onClick())
   assert.equal(calls[1].body.public_config.site_url,original.site)
   assert.equal(calls[1].body.connection_id,undefined)
+  assert.match(calls[1].body.display_name,/^Example Search Console [a-f0-9-]{36}$/)
   assert.equal(visits.length,1)
   settings={...original,choices:[...original.choices,{connection:'candidate',email:'new@example.test',site:original.site}]}
   await act(async()=>root.render(render('callback')))
