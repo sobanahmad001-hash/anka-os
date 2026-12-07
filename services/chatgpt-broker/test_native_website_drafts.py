@@ -115,6 +115,7 @@ class NativeDraft(unittest.IsolatedAsyncioTestCase):
         req=str(uuid4())
         saved=await self.adapter.save(self.scope,req,before['draft']['version'])
         self.assertIn('<!-- wp:image',saved['wordpress']['blocks'])
+        self.assertRegex(saved['wordpress']['blocks'],r'class="wp-image-\d+" /></figure>')
         self.assertIn('alt="Reviewed alt text"',saved['wordpress']['blocks'])
         self.assertEqual(await self.adapter.save(self.scope,req,before['draft']['version']),saved)
         self.assertEqual((len(stored),self.f.writes,len(self.f.work)),(1,1,1))

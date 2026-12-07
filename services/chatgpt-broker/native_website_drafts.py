@@ -38,7 +38,7 @@ def media_blocks(media, image):
         signature = 'anka-image-sha-' + image['checksum']
         attrs = {'id':attachment,'className':signature}
         markup = '<figure class="wp-block-image ' + signature + '"><img src="' + html.escape(image['url'],quote=True)
-        markup += '" alt="' + html.escape(image['alt_text'],quote=True) + '" class="wp-image-'+str(attachment)+'"/></figure>'
+        markup += '" alt="' + html.escape(image['alt_text'],quote=True) + '" class="wp-image-'+str(attachment)+'" /></figure>'
         return block('image',attrs,markup)
 
     if media['kind'] == 'photo_placement':

@@ -41,8 +41,11 @@ media_check($retry['reused']&&$retry['item']===$first['item'],'identical transfe
 $proof=media_call('read_media',array('scope'=>$scope,'attachment_id'=>$first['item']['attachment_id']));
 media_check($proof['items'][0]===$first['item'],'existing attachment reopens with same bytes');
 $image=$first['item'];$class='anka-image-sha-'.$image['checksum'];
-$block=array('blockName'=>'core/image','attrs'=>array('id'=>$image['attachment_id'],'className'=>$class),'innerHTML'=>'<figure class="wp-block-image '.$class.'"><img src="'.esc_url($image['url']).'" alt="Courtyard" class="wp-image-'.$image['attachment_id'].'"/></figure>');
+$block=array('blockName'=>'core/image','attrs'=>array('id'=>$image['attachment_id'],'className'=>$class),'innerHTML'=>'<figure class="wp-block-image '.$class.'"><img src="'.esc_url($image['url']).'" alt="Courtyard" class="wp-image-'.$image['attachment_id'].'" /></figure>');
 media_check(anka_native_media_validate_block($block,$scope,$draft),'editable image matches exact checked attachment bytes and URL');
+$serialized='<!-- wp:image '.wp_json_encode($block['attrs'])." -->\n".$block['innerHTML']."\n<!-- /wp:image -->\n";
+anka_draft_blocks($serialized,'',$scope,$draft);
+media_check(wp_kses_post($serialized)===$serialized,'complete editable image block survives the receiver and WordPress KSES byte-for-byte');
 $bad=$block;$bad['innerHTML']=str_replace($image['url'],'https://other.example/foreign.png',$block['innerHTML']);
 try{anka_native_media_validate_block($bad,$scope,$draft);$denied=false;}catch(Exception $e){$denied=true;}
 media_check($denied,'foreign image URL rejected at save');
