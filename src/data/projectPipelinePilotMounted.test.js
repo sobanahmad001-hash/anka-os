@@ -69,6 +69,8 @@ test('Branding opens its mood board and department chat on the same project',asy
  await ui.click('Branding & Design')
  assert.equal(ui.params().get('tab'),'project-chat')
  assert.equal(ui.params().get('channel'),'branding')
+ assert.equal(ui.params().get('designBranch'),'guidelines')
+ assert.ok(ui.find('Brand guidelines'))
  assert.ok(ui.find('Brand foundation'))
  await ui.click('Mood board')
  assert.equal(ui.params().get('tab'),'branding-work')
