@@ -69,3 +69,30 @@ test('opening Search Console reads the exact project property without bind or im
   assert.ok(!nodes.some(n=>n.tagName==='BUTTON'&&n.textContent==='Connect Google read-only'))
   assert.equal(reactProps(nodes.find(n=>n.tagName==='BUTTON'&&n.textContent.includes('Import or resume'))).disabled,true)
 })
+
+test('switching accounts retains the bound property until exact Google verification succeeds',async t=>{
+  const env=mountedEnvironment(),old=Object.fromEntries(['window','document','IS_REACT_ACT_ENVIRONMENT','sessionStorage'].map(key=>[key,globalThis[key]]))
+  const items=new Map(),visits=[],calls=[]
+  const original={binding:'binding',revision:4,site:'https://example.test/sub/',account:{connection:'old',email:'old@example.test',status:'verified'},choices:[{connection:'old',site:'https://example.test/sub/',email:'old@example.test'}]}
+  let settings=original
+  Object.assign(env.window,{location:{pathname:'/project',assign:value=>visits.push(value)}})
+  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,sessionStorage:{getItem:k=>items.get(k),setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)}})
+  const db={rpc:async()=>({data:settings}),functions:{invoke:async(name,{body})=>{calls.push({name,body});if(name==='google-oauth')return{data:{authorize_url:'https://accounts.google.com/',connection_id:'candidate'}};if(body.action==='check')return {data:{site:original.site,start:'2026-09-01',end:'2026-12-01',rows:0}};return{data:{...settings,revision:5,account:{connection:'candidate',email:'new@example.test'}}}}}}
+  const {SearchConsoleSettings}=component('SearchConsole.jsx',{react:React,'../lib/supabase.js':{supabase:db}})
+  const root=createRoot(env.container),render=key=>React.createElement(SearchConsoleSettings,{key,workspace,canConnect:true,canChange:true,showBinding:true,returnPath:'/project'})
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,old)})
+  const button=label=>elements(env.container).find(n=>n.tagName==='BUTTON'&&n.textContent===label)
+  await act(async()=>root.render(render('first')))
+  await act(async()=>reactProps(button('Check live Google access')).onClick())
+  assert.equal(calls[0].body.binding,'binding');assert.equal(calls[0].body.action,'check')
+  await act(async()=>reactProps(button('Switch Google account')).onClick())
+  assert.equal(calls[1].body.public_config.site_url,original.site)
+  assert.equal(calls[1].body.connection_id,undefined)
+  assert.equal(visits.length,1)
+  settings={...original,choices:[...original.choices,{connection:'candidate',email:'new@example.test',site:original.site}]}
+  await act(async()=>root.render(render('callback')))
+  assert.equal(calls.length,2)
+  assert.equal(reactProps(elements(env.container).find(n=>n.tagName==='SELECT')).value,'candidate')
+  await act(async()=>reactProps(button('Verify and bind property')).onClick())
+  assert.deepEqual(calls[2].body,{action:'bind',org:project.organization_id,project:project.id,connection:'candidate',site:original.site,revision:4})
+})
