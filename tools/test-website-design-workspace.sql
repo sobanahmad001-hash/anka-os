@@ -1,4 +1,8 @@
 begin;
+-- Synthetic dependencies for the binding wrapper; all fixtures roll back.
+create table if not exists private.work_content_versions(id uuid,document_id uuid,project_id uuid,version integer,title text,body text);
+create table if not exists public.brand_deliverable_cards(work_item_id uuid,project_id uuid,organization_id uuid);
+create or replace function private.website_page_design_binding_initial(uuid,uuid,jsonb) returns jsonb language sql as $$select jsonb_build_object('scope',evidence->'design'->'scope','sources',evidence->'design'->'sources') from private.project_shared_chat_messages where id='66666666-6666-4666-8666-666666666666'$$;
 insert into auth.users values('55555555-5555-4555-8555-555555555555');
 insert into public.projects values('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','55555555-5555-4555-8555-555555555555',null);
 insert into private.test_pages values('22222222-2222-4222-8222-222222222222','{"id":"33333333-3333-4333-8333-333333333333","revision":5,"url":"https://rahbaanproperties.com/"}');
@@ -20,6 +24,9 @@ begin
  begin perform public.save_website_design_section(org,project,page,request,gen_random_uuid(),'introduction','{"desktop":{"columns":99}}');raise exception 'Expected invalid edit';exception when raise_exception then if sqlerrm='Expected invalid edit' then raise;end if;end;
  begin perform public.save_website_design_section(org,project,page,request,gen_random_uuid(),'introduction','{"effects":{"hero":null,"hover":"none","sticky":false,"reveal":false}}');raise exception 'Expected null hero rejection';exception when raise_exception then if sqlerrm='Expected null hero rejection' then raise;end if;end;
  begin perform public.save_website_design_section(org,project,page,request,gen_random_uuid(),'introduction','{"desktop":{"columns":2,"padding_top":80,"padding_bottom":80,"heading_size":60,"body_size":18,"alignment":null}}');raise exception 'Expected null alignment rejection';exception when raise_exception then if sqlerrm='Expected null alignment rejection' then raise;end if;end;
+ begin perform public.save_website_design_section(org,project,page,request,gen_random_uuid(),'introduction','{"effects":{"hero":"split","hover":null,"sticky":false,"reveal":false}}');raise exception 'Expected null hover rejection';exception when raise_exception then if sqlerrm='Expected null hover rejection' then raise;end if;end;
+ if private.website_page_design_binding(org,project,jsonb_build_object('page_id',page,'base_version_id',request))->'base_design'->'protected_sections'<>'["introduction"]' then raise exception 'Binding lost protected section'; end if;
+ if private.website_page_design_binding(org,project,jsonb_build_object('page_id',page))->'brand_guidance'<>'[]' then raise exception 'Binding guidance differs'; end if;
  perform set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',true);
  begin perform public.save_website_design_section(org,project,page,request,gen_random_uuid(),'introduction','{"heading":"Foreign"}');raise exception 'Expected access rejection';exception when insufficient_privilege then null;end;
  raise notice 'PASS immutable manual edit, exact retry, save/reload, protected sections, history, stale edit, invalid controls, cross-user denial';
