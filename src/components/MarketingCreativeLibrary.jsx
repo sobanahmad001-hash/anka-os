@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {CREATIVE_FORMATS,creativeOutputType,scopedCreativeRows} from '../data/marketingCreativeLibrary.js'
 import DesignGeneratedMediaResult from './DesignGeneratedMediaResult.jsx'
 import CreativeAssembly from './CreativeAssembly.jsx'
+import ReelAssembly from './ReelAssembly.jsx'
 import {supabase} from '../lib/supabase.js'
 
 export default function MarketingCreativeLibrary({studio,access,organizationId,projectId,engagementId,serviceId,actorId,signal,onOpenOutput}) {
@@ -27,6 +28,14 @@ export default function MarketingCreativeLibrary({studio,access,organizationId,p
   }catch{if(token.epoch===epoch.current){setRows([]);setCursor(null);setNotice('Could not verify this project’s creative library. Reload to try again.')}}
   finally{if(flight.current===token){flight.current=null;setBusy(false)}}
  }
+ const saveComposition=async value=>{
+   const turn=epoch.current
+   const {data,error}=await supabase.rpc('save_marketing_creative_composition',{p_org:organizationId,p_project:projectId,p_engagement:engagementId,p_service:serviceId,p_campaign:campaignId,p_request:value.requestId,p_title:value.title,p_format:value.format,p_frames:value.frames,p_delay:value.delay})
+   if(turn!==epoch.current||signal?.aborted)throw Error('Project changed')
+   if(error)throw Error(error.message)
+   if(data.id!==value.requestId||data.campaign_id!==campaignId||data.project_id!==projectId)throw Error('Saved composition identity changed')
+   setSaved(old=>[data,...old.filter(item=>item.id!==data.id)])
+  }
  if(signal?.aborted)return null
  return <section aria-label="Marketing creative library">
   <h2>Creative library</h2><p>Branding &amp; Design creates the assets. Marketing retains strategy, goals and dates.</p>
@@ -40,13 +49,7 @@ export default function MarketingCreativeLibrary({studio,access,organizationId,p
   {cursor&&<button type="button" disabled={busy} onClick={()=>load(true)}>Load older creatives</button>}
   <label>Linked Marketing campaign <select value={campaignId} disabled={busy} onChange={event=>setCampaignId(event.target.value)}><option value="">Choose one existing campaign</option>{campaigns.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
   <p>Saving a creative does not change campaign strategy, goals, dates or launch status.</p>
-  <CreativeAssembly key={`${scope}:${campaignId}`} recoveryKey={actorId?['anka:creative-composition:v1',actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId)} onSave={campaignId?async value=>{
-   const turn=epoch.current
-   const {data,error}=await supabase.rpc('save_marketing_creative_composition',{p_org:organizationId,p_project:projectId,p_engagement:engagementId,p_service:serviceId,p_campaign:campaignId,p_request:value.requestId,p_title:value.title,p_format:value.format,p_frames:value.frames,p_delay:value.delay})
-   if(turn!==epoch.current||signal?.aborted)throw Error('Project changed')
-   if(error)throw Error(error.message)
-   if(data.id!==value.requestId||data.campaign_id!==campaignId||data.project_id!==projectId)throw Error('Saved composition identity changed')
-   setSaved(old=>[data,...old.filter(item=>item.id!==data.id)])
-  }:null}/>
+  <CreativeAssembly key={`${scope}:${campaignId}`} recoveryKey={actorId?['anka:creative-composition:v1',actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId&&item.format!=='reel')} onSave={campaignId?saveComposition:null}/>
+  <ReelAssembly key={`reel:${scope}:${campaignId}`} recoveryKey={actorId?[actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId)} onSave={campaignId?saveComposition:null}/>
  </section>
 }

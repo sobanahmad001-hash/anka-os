@@ -1,0 +1,9 @@
+.reel-assembly{min-width:0;overflow-wrap:anywhere;margin-top:1.5rem;padding:1rem;border:1px solid currentColor;border-radius:.75rem}
+.reel-assembly fieldset{min-width:0;display:flex;flex-wrap:wrap;gap:.75rem}
+.reel-assembly label{display:flex;flex-direction:column;gap:.25rem;max-width:100%}
+.reel-assembly input,.reel-assembly select{max-width:100%;min-width:0;box-sizing:border-box}
+.reel-assembly ol{width:100%;min-width:0;padding-left:1.5rem}
+.reel-assembly li{padding:.75rem 0;display:flex;flex-wrap:wrap;gap:.5rem}
+.reel-assembly li p{width:100%;margin:0}
+.reel-assembly button{min-height:44px;white-space:normal}
+@media(max-width:600px){.reel-assembly label{width:100%}.reel-assembly{padding:.75rem}}

@@ -25,4 +25,4 @@ jobs:
         env:
           PGPASSWORD: synthetic-disposable-only
         run: |
-          cat tools/test-creative-composition-fixture.sql supabase/migrations/20261207120000_marketing_creative_compositions.sql tools/test-creative-composition-assertions.sql | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1
+          cat tools/test-creative-composition-fixture.sql supabase/migrations/20261207120000_marketing_creative_compositions.sql supabase/migrations/20261207202235_marketing_creative_reels.sql tools/test-creative-composition-assertions.sql tools/test-creative-reel-assertions.sql | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1

@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Disposable reel encoder acceptance</title></head><body><h1>Disposable reel encoder acceptance</h1><p>Synthetic red still and blue moving clip. No account, provider or hosted writes.</p><button id="run">Run actual encoder and decoder test</button><pre id="result"></pre><video id="preview" controls style="max-width:100%;width:300px"></video><a id="download">Download fixture reel</a><script type="module">
+import {renderReel,reelSupport} from '/src/data/reelAssembly.js'
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import ReelAssembly from '/src/components/ReelAssembly.jsx'
+const result=document.querySelector('#result')
+const waitEvent=(el,event)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(event+' timed out')),15000);el.addEventListener(event,()=>{clearTimeout(timer);resolve()},{once:true})})
+document.querySelector('#run').onclick=async()=>{try{
+ result.textContent='Preparing synthetic sources; support '+reelSupport()
+ const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;const ctx=canvas.getContext('2d')
+ ctx.fillStyle='red';ctx.fillRect(0,0,320,180);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+ const sourceType=['video/mp4;codecs=avc1.42001E','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type));if(!sourceType)throw Error('Fixture MP4 encoding unsupported; use retained MP4 fixture')
+ const stream=canvas.captureStream(24),recorder=new MediaRecorder(stream,{mimeType:sourceType}),chunks=[];recorder.ondataavailable=e=>chunks.push(e.data);const done=waitEvent(recorder,'stop');recorder.start()
+ for(let i=0;i<48;i++){ctx.fillStyle='blue';ctx.fillRect(0,0,320,180);ctx.fillStyle='yellow';ctx.fillRect(i*4,80,20,20);await new Promise(resolve=>setTimeout(resolve,1000/24))}
+ recorder.stop();await done;stream.getTracks().forEach(t=>t.stop())
+ const base={job_id:'fixture',checksum:'a'.repeat(64),aspect:'9:16',fit:'cover',duration_ms:1000,start_ms:0,caption:'Fixture caption'}
+ const frames=[{...base,output_id:'red',mime_type:'image/png',bytes:new Uint8Array(await png.arrayBuffer())},{...base,output_id:'blue',mime_type:'video/mp4',bytes:new Uint8Array(await new Blob(chunks,{type:sourceType}).arrayBuffer())}]
+ result.textContent='Rendering mixed reel';const rendered=await renderReel(frames)
+ const video=document.querySelector('#preview'),url=URL.createObjectURL(rendered.blob),loaded=waitEvent(video,'loadeddata');video.src=url;await loaded
+ const sample=async time=>{const seeked=waitEvent(video,'seeked');video.currentTime=time;await seeked;const c=document.createElement('canvas');c.width=720;c.height=1280;const x=c.getContext('2d');x.drawImage(video,0,0,720,1280);return [...x.getImageData(360,200,1,1).data]}
+ const first=await sample(.5),second=await sample(1.5)
+ if(video.videoWidth!==720||video.videoHeight!==1280||first[0]<180||first[2]>60||second[2]<180||second[0]>60)throw Error('Decoded dimensions/order incorrect '+JSON.stringify({first,second}))
+ document.querySelector('#download').href=url;document.querySelector('#download').download='fixture-reel.'+rendered.extension
+ result.textContent=JSON.stringify({status:'PASS',mime:rendered.blob.type,bytes:rendered.blob.size,width:video.videoWidth,height:video.videoHeight,first,second,clips:2,sourceTypes:['PNG','MP4'],output:'actual encoded video, independently decoded and sampled'},null,2)
+ const outputs=await Promise.all(frames.map(async frame=>({id:frame.output_id,checksum:[...new Uint8Array(await crypto.subtle.digest('SHA-256',frame.bytes))].map(x=>x.toString(16).padStart(2,'0')).join(''),mime_type:frame.mime_type,byte_length:frame.bytes.length,signed_url:URL.createObjectURL(new Blob([frame.bytes],{type:frame.mime_type}))})))
+ const savedFrames=frames.map((frame,i)=>{const {bytes:_,mime_type:__,...recipe}=frame;return {...recipe,checksum:outputs[i].checksum}})
+ const host=document.createElement('div');document.body.append(host);const count=document.createElement('p');document.body.append(count);const records=new Map();let calls=0
+ createRoot(host).render(React.createElement(ReelAssembly,{jobs:[{id:'fixture',status:'ready',outputs}],access:{read:async()=>({outputs})},recoveryKey:'disposable-reel-ui',saved:[{id:'fixture-recipe',title:'Fixture review reel',format:'reel',frames:savedFrames,delay_ms:1000}],onSave:async value=>{calls++;if(records.has(value.requestId)&&JSON.stringify(records.get(value.requestId))!==JSON.stringify(value))throw Error('Changed retry');records.set(value.requestId,value);count.textContent=`Fixture save calls: ${calls}; unique records: ${records.size}`}}))
+ }catch(error){result.textContent='FAIL '+error.message}}
+</script></body></html>
