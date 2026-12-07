@@ -9,7 +9,7 @@ import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 const all=n=>[n,...n.childNodes.flatMap(all)],props=n=>n?.[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
 async function fixture(t,{saved=true}={}){
  const env=mountedEnvironment(),before={};for(const [k,v] of Object.entries({document:env.document,window:env.window,Event:env.window.Event,Node:env.window.Node,HTMLElement:env.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})){before[k]=globalThis[k];globalThis[k]=v}
- const source=readFileSync(new URL('../components/DesignUnifiedWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\n/gm,'').replace('export default function','function'),code=transformSync(source,{loader:'jsx',jsxFactory:'React.createElement'}).code
+ const source=readFileSync(new URL('../components/DesignUnifiedWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\r?\n/gm,'').replace('export default function','function'),code=transformSync(source,{loader:'jsx',jsxFactory:'React.createElement'}).code
  const brief={id:'brief',organization_id:'org',created_by:'actor',visibility:'private',frozen_version_id:'v6'},version={id:'v6',creative_brief_id:'brief',version_number:6,content:{title:'Selected exact brief',purpose:'Purpose',instructions:'Direction'}}
  const studio={loadPrivateBriefs:async()=>({briefs:[brief],versions:[version],sources:[],sourceVersions:[],jobs:[]})},controller=new AbortController(),calls=[]
  const Editor=()=>React.createElement('p',{},'Editable brief fixture'),Media=input=>{calls.push({brief:input.brief.id,version:input.brief.frozen_version_id,kind:input.outputKind,context:input.context});return React.createElement('p',{},'Media fixture '+input.outputKind)}

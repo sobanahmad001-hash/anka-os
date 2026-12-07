@@ -1,3 +1,4 @@
+import ProjectCreativeLibrary from './ProjectCreativeLibrary.jsx'
 import BrandingChatImage from './BrandingChatImage.jsx'
 import BrandWorksheetPreview,{replyIconPath} from './BrandWorksheetPreview.jsx'
 import {LogoChoices} from './LogoSuite.jsx'
@@ -17,7 +18,7 @@ import {projectChatRecovery} from '../data/projectChatRecovery.js'
 import WorkChatCardAction from './WorkChatCardAction.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 
-export default function ProjectSharedChat({workspace,actorId,channel='project',signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
+export default function ProjectSharedChat({workspace,actorId,channel='project',creativeMode=false,signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
  const scope=useMemo(()=>({organizationId:workspace.project.organization_id,projectId:workspace.project.id,channel}),[workspace.project.organization_id,workspace.project.id,channel])
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
  const [imageReply,setImageReply]=useState(null)
@@ -73,6 +74,7 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
  const branding=channel==='branding'
  const brandContext=branding?{
   project:workspace.project.name,
+  ...(creativeMode?{task:'Develop campaign creative only. Marketing owns strategy, goals and dates. Distinguish proposals from produced files. Do not claim generation, export or launch without a receipt.'}:{}),
   cardIds:[(workspace.engagementWorkItems||[]).find(item=>item.pipeline_evidence_phase_key==='branding.positioning')?.id,selected?.kind==='engagement_work_item'?selected.id:null],
   foundation:(workspace.engagementWorkItems||[]).filter(item=>item.pipeline_evidence_phase_key==='branding.positioning').map(item=>({title:item.title,wording:item.description?.slice(0,400)})).slice(0,1),
   discussion:(page?.messages||[]).filter(row=>!row.body.startsWith('Raahbaan mood board proposal')&&!row.body.startsWith('Propose a distinct visual revision')).slice(-3).map(row=>({role:row.role,text:brandingQuestion(row.body).slice(0,240)})),
@@ -103,7 +105,8 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
   })}
   </div>
   {branding&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
-  <ProjectSharedAiAction composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
+  <ProjectSharedAiAction requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
+  {branding&&creativeMode&&<ProjectCreativeLibrary key={scope.projectId} workspace={workspace} actorId={actorId} signal={signal}/>}
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
   {!branding&&selected&&<div className="workspace-card p-4"><strong>Selected Work: {selected.title}</strong><p>{selected.status} · {selected.linkedVersionId||'No linked approved version recorded'}</p><Link to={selected.recordPath}>Open original Work card</Link></div>}

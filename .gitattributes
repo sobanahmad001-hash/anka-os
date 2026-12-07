@@ -1,0 +1,2 @@
+# Preserve the audited receipt fixture bytes on every checkout.
+src/data/testSupport/chatContentNativeReceipts.json text eol=lf

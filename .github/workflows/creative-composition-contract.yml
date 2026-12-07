@@ -1,0 +1,28 @@
+name: Creative composition contract
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: synthetic-disposable-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test composition scope and retry contract (synthetic auth)
+        env:
+          PGPASSWORD: synthetic-disposable-only
+        run: |
+          cat tools/test-creative-composition-fixture.sql supabase/migrations/20261207120000_marketing_creative_compositions.sql tools/test-creative-composition-assertions.sql | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1

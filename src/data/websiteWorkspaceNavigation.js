@@ -23,7 +23,7 @@ export function websiteDestination(view) {
     tab: 'website-work',
     channel: view === 'chat' ? 'website' : null,
     websiteView: view, workView:'pipeline', pipelineService:'website',
-    brandView:null, cardKind:null, cardId:null, page:null, pipelineCard:null,
+    designBranch:null, brandView:null, cardKind:null, cardId:null, page:null, pipelineCard:null,
     websiteSetup:null, websiteInventory:null, deliverable:null,
   }
 }

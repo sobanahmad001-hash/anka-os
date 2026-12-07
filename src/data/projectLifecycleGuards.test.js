@@ -5,7 +5,7 @@ import { transform } from 'esbuild'
 
 // Execute the real edge handler locally with an in-memory client, never a provider.
 const edgeSource = readFileSync(new URL('../../supabase/functions/portal-file-url/index.ts', import.meta.url), 'utf8')
-  .replace(/^import .*\n/gm, '')
+  .replace(/^import .*\r?\n/gm, '')
   .replace('serve(async request => {', 'export default (async request => {')
 const boundarySource = readFileSync(new URL('../../supabase/functions/_shared/oauthBoundary.ts', import.meta.url), 'utf8')
 const edgeJS = await transform(`const { createClient, Deno } = globalThis.__lifecycleEdgeTest;\n${boundarySource}\n${edgeSource}`, { loader: 'ts', format: 'esm' })
@@ -113,7 +113,7 @@ test('catalog contract includes UUID project_id soft references without a foreig
 })
 test('deletion requires READ COMMITTED at entry before authority, locks or receipt replay', () => {
   const deletion = migration.split('create function public.delete_empty_project')[1].split('create or replace function')[0]
-  const body = deletion.split('\nbegin\n')[1].replace(/--[^\n]*/g, '').trimStart()
+  const body = deletion.split(/\r?\nbegin\r?\n/)[1].replace(/--[^\n]*/g, '').trimStart()
   assert.match(body, /^if pg_catalog\.current_setting\('transaction_isolation'\) <> 'read committed' then\s+raise exception '[^']+' using errcode='25001';\s+end if;/)
 })
 test('lifecycle commands retain only organization/actor/request idempotency advisory locks', () => {
