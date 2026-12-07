@@ -1,4 +1,10 @@
 import {verifiedFrameBytes} from './creativeAssembly.js'
+import {appendWorkshopNavigation} from './workshopNavigation.js'
+
+export function projectVideoGenerationPath(project,engagement){
+ if(!project?.id||!project.organization_id||engagement?.project_id!==project.id||engagement.organization_id!==project.organization_id)return null
+ return appendWorkshopNavigation('/sphere/design',{organizationId:project.organization_id,projectId:project.id,engagementId:engagement.id,workshopTab:'chat',origin:`/sphere/workspace/projects/${encodeURIComponent(project.id)}?tab=project-chat&channel=branding&pipelineService=branding&designBranch=marketing`})
+}
 
 export const REEL_MIMES=['image/png','image/jpeg','video/mp4','video/quicktime']
 export const REEL_SIZES={'9:16':[720,1280],'1:1':[720,720],'16:9':[1280,720]}

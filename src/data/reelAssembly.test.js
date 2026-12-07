@@ -1,8 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {validateReel,reelRect,reelSupport,retainReel,reelManifest} from './reelAssembly.js'
+import {validateReel,reelRect,reelSupport,retainReel,reelManifest,projectVideoGenerationPath} from './reelAssembly.js'
+import {parseWorkshopNavigation} from './workshopNavigation.js'
 import {verifiedFrameBytes} from './creativeAssembly.js'
 const clip={job_id:'job',output_id:'one',checksum:'a'.repeat(64),aspect:'9:16',fit:'cover',duration_ms:2000,start_ms:0,caption:'A retained original'}
+test('generation handoff preserves project scope and does not fall back to private or foreign engagement',()=>{
+ const project={id:'project',organization_id:'org'},engagement={id:'engagement',project_id:'project',organization_id:'org'}
+ const url=new URL(projectVideoGenerationPath(project,engagement),'https://anka.invalid'),scope=parseWorkshopNavigation(url.searchParams)
+ assert.equal(url.pathname,'/sphere/design');assert.equal(scope.projectId,'project');assert.equal(scope.organizationId,'org');assert.equal(scope.engagementId,'engagement');assert.equal(scope.workshopTab,'chat')
+ assert.equal(projectVideoGenerationPath(project,{...engagement,project_id:'other'}),null)
+ assert.equal(projectVideoGenerationPath(project,{...engagement,organization_id:'other'}),null)
+})
 test('reel recipe retains order, timing, caption and crop; bounded edits reject invalid or duplicate sources',()=>{
  const frames=[clip,{...clip,output_id:'two',fit:'contain',start_ms:2000}]
  assert.deepEqual(reelManifest('Draft',frames).frames,frames)
