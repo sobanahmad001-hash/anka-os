@@ -15,6 +15,12 @@ export function createProjectSharedChatRepository(client) {
   return data
  }
  return {
+  async recoverReply(scope,original,{signal}={}){
+   if(scope.channel!=='website'||original?.role!=='user'||!original.id)throw Error('Choose an original Website message.')
+   const reply=await invoke('finish_project_shared_ai',scope,{p_request:original.id},signal)
+   if(reply.role!=='assistant'||reply.evidence?.action!=='ai_reply'||reply.evidence.request_id!==original.id)throw Error('The saved reply did not match the original message.')
+   return reply
+  },
   async status(scope,request,{signal}={}){
    const data=await invoke('answer_project_shared_chat_status',scope,{p_request:request.id},signal)
    if(data.id!==request.id||data.role!=='assistant'||data.evidence?.action!=='project_status'||!Array.isArray(data.evidence.records))throw Error('Unverified project status answer')

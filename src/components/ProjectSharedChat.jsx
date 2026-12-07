@@ -51,6 +51,15 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
    if(alive.current&&!signal?.aborted){setPage(latest);request.current=null;setText('')}
   }catch(reason){if(alive.current&&reason.name!=='AbortError')setError(reason.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
+ async function recoverReply(original){
+  if(lock.current||original.author_id!==actorId)return
+  lock.current=true;setBusy(true);setError('')
+  try{
+   const reply=await repository.recoverReply(scope,original,{signal})
+   if(alive.current&&!signal?.aborted)setPage(current=>current&&current.messages.some(m=>m.id===reply.id)?current:current&&{...current,messages:[...current.messages,reply]})
+  }catch(reason){if(alive.current&&reason.name!=='AbortError')setError('Could not reopen a saved AI reply for this message. No new AI request was sent.')}
+  finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
  async function reload(older=false){
   if(lock.current)return
   lock.current=true;setBusy(true);setError('')
@@ -90,6 +99,7 @@ export default function ProjectSharedChat({workspace,actorId,channel='project',s
     {assetDraft?<section><h3>{assetGroup.label}</h3><BrandWorksheetPreview kind={assetGroup.key} fields={assetDraft} name={workspace.project.name}/><dl>{assetGroup.fields.map(([key])=><div key={key}><dt>{key}</dt><dd>{assetDraft[key]||'Undecided'}</dd></div>)}</dl><Link to={'?tab=branding-work&workView=pipeline&pipelineService=branding&brandView='+assetGroup.key}>Open {assetGroup.label}</Link></section>:logos?<LogoChoices project={workspace.project} concepts={logos} name={logoName} replyId={row.id}/>:logoName?<p>The reply did not contain three usable vector concepts. Request new logo options in Branding chat.</p>:directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<><AssistantReplyMarkdown text={body}/>{branding&&<BrandWorksheetPreview kind="brand_graphics" fields={{'Example icon path':replyIconPath(body)}}/>}</>:<p>{body.startsWith('Logo options for ')?body.split('\n')[0]:body}</p>}
     {branding&&workspace.project.id===MOODBOARD_PILOT_PROJECT&&actorId===workspace.project.owner_id&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&/\b(image|imagery|photograph|photography)\b/i.test(body)&&<button type="button" className="workspace-button" disabled={Boolean(imageReply)} onClick={()=>setImageReply({id:row.id,body})}>Create image from this reply</button>}
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
+    {channel==='website'&&row.role==='user'&&row.author_id===actorId&&!page.messages.some(m=>m.evidence?.request_id===row.id)&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>recoverReply(row)}>Recover saved AI reply</button>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>
