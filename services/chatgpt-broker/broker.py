@@ -196,11 +196,18 @@ def create_broker(settings: Settings, *, verifier=None, http_transport=None):
         async def receiver(route, action, payload):
             try:
                 async with httpx.AsyncClient(transport=http_transport, timeout=30, follow_redirects=False) as client:
-                    response = await client.post(route['origin'] + '/wp-json/anka-drafts/v1/' + action,
-                        auth=(route['user'], route['password']), json=payload)
-                    if response.status_code != 200 or len(response.content) > 650000:
-                        raise ValueError('Receiver denied or response unbounded')
-                    result = response.json()
+                    limit = 17_000_000 if action=='read_media_original' else 650_000
+                    raw = bytearray()
+                    async with client.stream('POST',route['origin']+'/wp-json/anka-drafts/v1/'+action,
+                            auth=(route['user'],route['password']),json=payload) as response:
+                        if response.status_code != 200:
+                            raise ValueError('Receiver denied request')
+                        async for chunk in response.aiter_bytes():
+                            if len(raw)+len(chunk)>limit:
+                                raise ValueError('Receiver response exceeds limit')
+                            raw.extend(chunk)
+                    result = json.loads(raw)
+
                     if not isinstance(result, dict):
                         raise ValueError('Invalid receiver receipt')
                     return result

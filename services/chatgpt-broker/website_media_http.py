@@ -1,4 +1,5 @@
 """Read the connected site's eligible image library with a current owner/card target."""
+import base64
 import hashlib
 import json
 import re
@@ -92,18 +93,22 @@ def register_website_media_http(server, settings, receiver, transport=None):
                     raise ValueError()
                 item=items[0]
                 if action=='preview':
-                    # This is a verified public media URL on the configured host. Never forward credentials or follow redirects.
-                    async with client.stream('GET',item['url']) as asset:
-                        if asset.status_code!=200:
-                            raise ValueError()
-                        image=bytearray()
-                        async for part in asset.aiter_bytes():
-                            image.extend(part)
-                            if len(image)>item['byte_length']:
-                                raise ValueError()
+                    # Public delivery can strip metadata or negotiate another image format.
+                    # Read the inspected original from the same authenticated draft receiver.
+                    source=await receiver(route,'read_media_original',dict(scope=scope,attachment_id=item['attachment_id'],
+                                        checksum=item['checksum']))
+                    if (source.get('scope')!=scope or any(source.get(k)!=response[k] for k in ('origin','site_id','post_id'))
+                            or verified_item(source['item'],route['origin'])!=item):
+                        raise ValueError('Original media binding changed')
+                    encoded=source.get('bytes_base64')
+                    if not isinstance(encoded,str) or len(encoded)!=4*((item['byte_length']+2)//3):
+                        raise ValueError('Invalid original size')
+                    image=base64.b64decode(encoded,validate=True)
                     if len(image)!=item['byte_length'] or hashlib.sha256(image).hexdigest()!=item['checksum']:
-                        raise ValueError()
-                    return Response(bytes(image),media_type=item['mime_type'],headers=headers)
+                        raise ValueError('Original verification failed')
+                    check_binding(await rpc('website_design_media_library_scope',args))
+                    return Response(image,media_type=item['mime_type'],headers={**headers,'X-Content-Type-Options':'nosniff'})
+
                 check_binding(await rpc('website_design_media_library_scope',args))
                 proof={key:item[key] for key in ('attachment_id','url','checksum','mime_type','byte_length')}
                 proof.update(site_id=route['site_id'],origin=route['origin'])

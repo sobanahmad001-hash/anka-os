@@ -50,3 +50,18 @@ $other=wp_insert_post(array('post_type'=>'page','post_status'=>'private','post_t
 wp_update_post(array('ID'=>$first['item']['attachment_id'],'post_parent'=>$other));
 $hidden=media_call('read_media',array('scope'=>$scope,'attachment_id'=>$first['item']['attachment_id']));
 media_check($hidden['items']===array(),'attachment on another private page stays hidden');
+
+function original_call($args) {
+ $r=new WP_REST_Request('POST','/anka-drafts/v1/read_media_original');
+ $r->set_header('Content-Type','application/json');$r->set_body(wp_json_encode($args));
+ return anka_media_original($r);
+}
+$lookup=array('scope'=>$scope,'attachment_id'=>$existing,'checksum'=>hash('sha256',$png));
+$original=original_call($lookup);
+media_check(!is_wp_error($original)&&$original->get_data()['bytes_base64']===base64_encode($png),'authorized original returns exact inspected disk bytes');
+$wrong=$lookup;$wrong['checksum']=str_repeat('0',64);
+media_check(is_wp_error(original_call($wrong)),'stale title-matched image checksum rejected');
+$wrong=$lookup;$wrong['scope']['project_id']=wp_generate_uuid4();
+media_check(is_wp_error(original_call($wrong)),'other project cannot read original bytes');
+$wrong=$lookup;$wrong['attachment_id']=$first['item']['attachment_id'];$wrong['checksum']=$first['item']['checksum'];
+media_check(is_wp_error(original_call($wrong)),'non-public image on another draft is ineligible');
