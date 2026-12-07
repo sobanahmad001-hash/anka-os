@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import React,{act} from 'react'
+import {normalizeOrganizationMemberships} from './organizationScope.js'
 import {createRoot} from 'react-dom/client'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {transformSync} from 'esbuild'
@@ -29,7 +30,8 @@ test('Website connectors use the current project and only the supported organiza
     './WebsiteTracking.jsx':{WebsiteTrackingSettings:capture('daily')},
     'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)}
   }).default
-  const props={workspace,organizationId:project.organization_id,membership:{status:'active',role:'system_owner',member_kind:'team'},actorId:'owner',initiallyOpenWordPress:true}
+  const [membership] = normalizeOrganizationMemberships([{id:'team-owner',organization_id:project.organization_id,role:'system_owner',member_kind:'team',status:'active',organization:{id:project.organization_id,status:'active',name:'Anka'}}])
+  const props={workspace,organizationId:project.organization_id,membership,actorId:'owner',initiallyOpenWordPress:true}
   const render=override=>renderToStaticMarkup(React.createElement(connector,{...props,...override}))
   assert.match(render({}),/websiteView=pages/)
   assert.equal(received.wp.engagementId,'engagement-one')
@@ -41,8 +43,10 @@ test('Website connectors use the current project and only the supported organiza
   const other={...project,organization_id:'another-org'}
   render({workspace:{project:other},organizationId:other.organization_id})
   assert.equal(received.wp.canProvision,false)
+  assert.equal(received.wp.membership,null)
+  assert.equal(received.gsc.canChange,false)
   assert.equal(received.gsc.canConnect,false)
-  render({membership:{status:'active',role:'member'}})
+  render({membership:{...membership,role:'member'}})
   assert.equal(received.gsc.canConnect,false)
   assert.equal(received.gsc.canChange,false)
   assert.match(render({organizationId:'mismatched'}),/unavailable/)
