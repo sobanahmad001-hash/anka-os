@@ -42,7 +42,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  const {byPhase,byService}=groupPipelineCards(unique)
  const pages=unique.filter(row=>row.key.startsWith('page:'))
  const passed=pages.filter(row=>row.manualSeoReview?.passed&&row.schemaReview?.status==='passed').length
- const card=unique.find(row=>row.key===searchParams.get('pipelineCard'))
+ const card=section==='work' && unique.find(row=>row.key===searchParams.get('pipelineCard'))
  const records=new Map((workspace.engagementWorkItems||[]).map(row=>['engagement_work_item:'+row.id,row]))
  const reviewRows=unique.filter(row=>choices.some(key=>row.evidencePhase?.startsWith(key+'.')||row.group===services[key])&&!row.key.startsWith('page:'))
  const ready=Boolean(rows)&&!error&&!result?.error&&Boolean(result?.header)
@@ -57,7 +57,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
  const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
  const record=card&&records.get(card.key)
- const destinations=[['dashboard','Dashboard'],['project-chat','Project chat'],['overview','Settings']]
+ const destinations=[['dashboard','Dashboard'],['project-chat','Project chat'],['outputs','Assets'],['overview','Settings']]
  const external=section!=='work'
  const destination=['services','resources'].includes(section)?'overview':section
  function returnToWork(values){

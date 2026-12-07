@@ -38,6 +38,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     if (name.includes('workshopNavigation')) return navigation
     if (name === 'react-router-dom') return { Link: props => React.createElement('a', { href: props.to }, props.children),
       useParams: () => ({ projectId }), useNavigate: () => () => {}, useSearchParams: () => [params, next => { params = next }] }
+    if(name.includes('SharedProjectWork.jsx'))return {__esModule:true,default:props=>React.createElement('span',{'data-test-section':props.section},'SharedProjectWork.jsx')}
     if(name.includes('ProjectStagePlanPanel.jsx'))return {__esModule:true,default:props=>{stageProps=props;return null}}
     if(name.includes('ContextConversationPanel.jsx'))return {__esModule:true,default:props=>{chatProps=props;return React.createElement('span',null,'ContextConversationPanel.jsx::'+props.projectId+':'+props.contextKind)}}
     if (name === '../components/SearchConsole.jsx') return { SearchConsoleSettings: () => null }
@@ -50,10 +51,18 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   const root = createRoot(env.container), Component = module.exports.default
   t.after(async () => { await act(async () => root.unmount()); Object.assign(globalThis, previous) })
   const render = () => act(async () => { root.render(React.createElement(Component)); await new Promise(resolve => setTimeout(resolve, 0)) })
-  const selected = () => propsOf(nodes(env.container).find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby']
+  const selected = () => {
+    const all = nodes(env.container)
+    const tree = all.find(node => propsOf(node)?.['data-test-section'])
+    if (tree) {
+      assert.ok(all.some(node => propsOf(node)?.['aria-label'] === 'Project workspace'))
+      assert.ok(!all.some(node => propsOf(node)?.role === 'tablist'))
+      return 'tree-' + propsOf(tree)['data-test-section']
+    }
+    return propsOf(all.find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby']
+  }
   await render()
-  assert.equal(selected(), 'project-tab-work')
-  assert.deepEqual(nodes(env.container).filter(node=>propsOf(node)?.role==='tab').map(node=>node.textContent),['Work','Project chats','Dashboard','Website','Assets','Settings'])
+  assert.equal(selected(), 'tree-work')
   assert.match(env.container.textContent, /SharedProjectWork.jsx/)
   assert.doesNotMatch(env.container.textContent, /ContextConversationPanel.jsx/)
   for (const [tab, primary] of [['overview', 'overview'], ['discussion', 'discussion'], ['work', 'work'],
@@ -61,11 +70,9 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     ['website-work','website-work'],['marketing-work','work'],['resources','overview'],['services', 'overview'], ['journey', 'overview'], ['outputs', 'outputs'], ['reviews', 'work'], ['activity', 'overview'],
     ['unknown', 'overview'], ['', 'overview']]) {
     params = new URLSearchParams({ tab }); await render()
-    assert.equal(selected(), `project-tab-${primary}`, tab)
-    if(tab==='overview'){
-      const rendered=nodes(env.container),nav=rendered.find(n=>propsOf(n)?.role==='tablist'),metrics=rendered.find(n=>propsOf(n)?.['aria-label']==='Workspace summary')
-      assert.ok(nav&&metrics);assert.ok(rendered.indexOf(nav)<rendered.indexOf(metrics),'primary navigation precedes overview metric cards')
-    }
+    const treeSections = {overview:'overview',work:'work','website-work':'website-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
+    assert.equal(selected(), tab in treeSections ? 'tree-' + treeSections[tab] : `project-tab-${primary}`, tab)
+    if(tab==='overview') assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
   }
   withEngagement=true
   const storage=globalThis.localStorage;globalThis.localStorage={getItem:()=> 'on'}
