@@ -27,6 +27,13 @@ test('response loss recovers the same composition after remount; a different sco
  assert.match(env.container.textContent,/Recovered the original save request/)
  await act(async()=>props(save()).onClick())
  assert.deepEqual(calls[1],calls[0])
+ await act(async()=>root.render(null))
+ jobs[0].outputs[0].checksum='b'.repeat(64)
+ await render('actor:project:campaign')
+ await act(async()=>props(save()).onClick())
+ assert.equal(calls.length,2)
+ assert.match(env.container.textContent,/Recovered original identity changed/)
+
  await render('actor:other-project:campaign')
  assert.equal(props(elements(env.container,'input')[0]).value,'')
  assert.equal(props(save()).disabled,true)
