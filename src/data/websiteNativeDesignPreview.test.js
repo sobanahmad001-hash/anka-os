@@ -24,6 +24,16 @@ function proposal() {
  }
 }
 
+test('interactions retain accessible content and support explicit and OS reduced motion',()=>{
+ const v=proposal();v.layout.sections[0].effects={hero:'immersive',sticky:true,hover:'lift',reveal:true}
+ const desktop=render(v,'desktop',{},true),mobile=render(v,'mobile')
+ assert.match(desktop,/class="immersive sticky hover-lift reveal"/)
+ assert.match(desktop,/@media\(prefers-reduced-motion:reduce\)/)
+ assert.match(desktop,/animation:none!important/)
+ assert.doesNotMatch(mobile,/class="immersive sticky/)
+ assert.match(mobile,/<h1>A private advisory/)
+})
+
 test('saved layout drives copy order, native FAQ, palette and vector artwork',()=>{
  const html=render(proposal(),'desktop')
  assert.ok(html.indexOf('A private advisory')<html.indexOf('Questions'))

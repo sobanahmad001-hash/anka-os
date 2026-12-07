@@ -81,14 +81,15 @@ test('Branding opens its mood board and department chat on the same project',asy
  assert.equal(ui.params().get('cardId'),'board')
 })
 
-test('Website opens its department conversation and offers four ordered destinations', async t => {
+test('Website opens its department conversation and offers five ordered destinations', async t => {
  const ui = await mount(t)
  await ui.click('Website')
  assert.equal(ui.params().get('channel'),'website')
  assert.equal(ui.params().get('tab'),'website-work')
  const labels=nodes(ui.env.container).filter(node=>node.tagName==='BUTTON').map(node=>node.textContent)
  const first=labels.indexOf('Website chat')
- assert.deepEqual(labels.slice(first,first+4),['Website chat','Product structure','Web pages','Connectors'])
+ assert.deepEqual(labels.slice(first,first+5),['Website chat','Product structure','Web pages','Page designs','Connectors'])
+ await ui.click('Page designs');assert.equal(ui.params().get('websiteView'),'designs')
  await ui.click('Product structure');assert.equal(ui.params().get('websiteView'),'structure')
  await ui.click('Web pages');assert.equal(ui.params().get('websiteView'),'pages')
  await ui.click('Connectors')

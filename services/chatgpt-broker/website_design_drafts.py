@@ -79,6 +79,8 @@ class WebsiteDesignDrafts:
         contract = rendered['render_contract']
         if contract['template'] == RENDERER and draft.get('native_style_signature') != STYLE_SIGNATURE:
             raise ValueError('The bound draft requires the native responsive renderer')
+        if any(c in rendered['blocks'] for c in ('an-sticky','an-hover-lift','an-reveal','an-hero-centered','an-hero-immersive')) and draft.get('workspace_interactions') != 'anka-native-interactions-v1':
+            raise ValueError('Install the reviewed native interactions receiver before executing this version')
 
     async def prepare(self, scope):
         rendered = await self.render(scope)

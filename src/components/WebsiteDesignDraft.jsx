@@ -33,6 +33,7 @@ export default function WebsiteDesignDraft({project,page,row,reviewedPlacements}
  const sameImages=a=>!native||JSON.stringify(a.image_manifest)===reviewedIdentity
  const currentApproval=data?.approvals?.some(a=>sameImages(a)&&a.approved_by===user?.id && Date.parse(a.approved_at)>Date.now()-86400000)
  return <section aria-label="WordPress draft approval" className="border p-3 space-y-2">
+  <p>Execute saved version {row.id.slice(0,8)} as a WordPress draft. Public publication is not supported by this draft receiver.</p>
   <h6>{data?.approvals?.length?'WordPress draft':'Review design'}</h6>
   {error&&<p role="alert">{error}</p>}
   {data?.approvals?.map(a=><article key={a.id}>

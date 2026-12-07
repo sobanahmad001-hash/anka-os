@@ -33,7 +33,7 @@ function mediaMarkup(asset, images) {
   return `<svg role="img" aria-label="${escapeText(asset.description)}" viewBox="0 0 500 300" xmlns="http://www.w3.org/2000/svg" style="background:${color(asset.background)}"><path d="${reveals} ${screen} M40 279 H460" fill="none" stroke="${color(asset.foreground)}" stroke-width="${px(asset.stroke_width,1)}"/></svg>`
 }
 
-export function buildWebsitePreviewDocument(proposal, mode, images = {}) {
+export function buildWebsitePreviewDocument(proposal, mode, images = {}, reducedMotion = false) {
   const {site, tokens, content, layout, media} = proposal
   const mobile = mode === 'mobile'
   const viewport = mobile ? layout.mobile : layout.desktop
@@ -49,14 +49,15 @@ export function buildWebsitePreviewDocument(proposal, mode, images = {}) {
     const dark = plan.surface === 'ink'
     const ink = dark ? p.background : p.ink
     const art = mediaMarkup(media.find(asset => asset.key === plan.media_key),images)
-    const beside = Boolean(art && !mobile && view.columns > 1)
+    const beside = Boolean(art && !mobile && view.columns > 1 && !['centered','immersive'].includes(plan.effects?.hero))
     const style = `background:${p[plan.surface] || p.background};color:${ink};--muted:${dark?p.surface:p.muted};--button:${dark?p.background:p.accent};--button-ink:${dark?p.ink:p.background};--heading:${px(view.heading_size,32)}px;--body:${px(view.body_size,16)}px;--columns:${Math.max(1,Math.min(px(view.columns,1),section.items.length||1))};padding-block:${px(view.padding_top)}px ${px(view.padding_bottom)}px;text-align:${view.alignment==='center'?'center':'left'}`
     const tag = index === 0 ? 'h1' : 'h2'
     const items = section.items.map(item => plan.component === 'faq'
       ? `<details><summary>${escapeText(item.title)}</summary><p>${escapeText(item.body)}</p></details>`
       : `<article><h3>${escapeText(item.title)}</h3><p>${escapeText(item.body)}</p></article>`).join('')
     const actions = actionMarkup(section.action,'primary',keys)+actionMarkup(section.secondary_action,'secondary',keys)
-    return `<section id="${escapeText(section.key)}" style="${style}"><div class="inner${beside?' split':''}"><div>${section.eyebrow?`<p class="eyebrow">${escapeText(section.eyebrow)}</p>`:''}<${tag}>${escapeText(section.heading)}</${tag}>${section.paragraphs.map(text=>`<p>${escapeText(text)}</p>`).join('')}${items?`<div class="items">${items}</div>`:''}${actions?`<div class="actions">${actions}</div>`:''}</div>${art}</div></section>`
+    const effects=plan.effects||{}; const treatment=[effects.hero==='immersive'?'immersive':' ',effects.sticky&&!mobile?'sticky':' ',effects.hover==='lift'?'hover-lift':' ',effects.reveal?'reveal':' '].join(' ')
+    return `<section class="${treatment}" id="${escapeText(section.key)}" style="${style}"><div class="inner${beside?' split':''}"><div>${section.eyebrow?`<p class="eyebrow">${escapeText(section.eyebrow)}</p>`:''}<${tag}>${escapeText(section.heading)}</${tag}>${section.paragraphs.map(text=>`<p>${escapeText(text)}</p>`).join('')}${items?`<div class="items">${items}</div>`:''}${actions?`<div class="actions">${actions}</div>`:''}</div>${art}</div></section>`
   }).join('')
   return `<!doctype html><html lang="${escapeText(site.language)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'"><title>${escapeText(content.title)}</title><style>
   @font-face{font-family:'Libre Baskerville';src:url('/fonts/website-preview/libre-baskerville.ttf') format('truetype');font-weight:400 700;font-display:swap}@font-face{font-family:'DM Sans';src:url('/fonts/website-preview/dm-sans.ttf') format('truetype');font-weight:100 1000;font-display:swap}
@@ -71,11 +72,13 @@ export function buildWebsitePreviewDocument(proposal, mode, images = {}) {
   .photo-placement{position:relative;display:grid;align-items:end;aspect-ratio:5/4;padding:var(--gap);margin:0;border:1px solid currentColor}.photo-placement figcaption{max-width:38ch;text-align:start}.photo-placement strong,.photo-placement small{display:block;font-size:.8em}.photo-placement p{margin:.6em 0}.inner:not(.split)>.photo-placement{margin-block-start:var(--gap)}
   .approved-photo{margin:0;aspect-ratio:5/4;overflow:hidden}.approved-photo img{display:block;width:100%;height:100%;object-fit:cover}.inner:not(.split)>.approved-photo{margin-block-start:var(--gap)}
   svg{width:100%;height:auto;display:block}.inner:not(.split)>svg{margin-block-start:var(--gap)}footer{padding-block:var(--gap);background:${p.ink};color:${p.background}}
+  .immersive .inner{min-height:70vh;display:flex;flex-direction:column;justify-content:center}.immersive svg,.immersive figure{max-height:48vh;width:100%;object-fit:cover}.sticky{position:sticky;top:0}.hover-lift article{transition:transform .18s ease}.hover-lift article:hover,.hover-lift article:focus-within{transform:translateY(-4px)}.reveal .inner{animation:section-reveal .45s ease-out}@keyframes section-reveal{from{transform:translateY(12px)}to{transform:none}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.hover-lift article:is(:hover,:focus-within){transform:none}}${reducedMotion?'*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.hover-lift article:is(:hover,:focus-within){transform:none}':''}
   </style></head><body><header><div class="inner"><strong class="wordmark">${escapeText(site.title)}</strong><nav>${navigation}</nav></div></header><main>${markup}</main><footer><div class="inner">${escapeText(site.footer)}</div></footer></body></html>`
 }
 
 export default function WebsiteNativeDesignPreview({proposal,images={}}) {
   const [mode,setMode] = useState('desktop')
+  const [reducedMotion,setReducedMotion] = useState(false)
   const host = useRef(null)
   const [available,setAvailable] = useState(0)
   useEffect(() => {
@@ -96,9 +99,9 @@ export default function WebsiteNativeDesignPreview({proposal,images={}}) {
   return <section aria-label="Saved page design preview" className="min-w-0 space-y-2">
     <div role="group" aria-label="Preview size" className="flex flex-wrap gap-2">
       {['desktop','mobile'].map(view => <button key={view} type="button" className="workspace-button" aria-pressed={mode===view} onClick={()=>setMode(view)}>{view==='desktop'?'Desktop':'Mobile'} · {proposal.layout[view].width}px</button>)}
-    </div>
+    <label><input type="checkbox" checked={reducedMotion} onChange={e=>setReducedMotion(e.target.checked)}/> Reduced motion</label></div>
     <div ref={host} style={{width:'100%',height:580,maxHeight:'80vh',overflow:'hidden'}}>
-      <iframe key={mode} title={`${mode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,mode,images)} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
+      <iframe key={mode} title={`${mode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,mode,images,reducedMotion)} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
     </div>
   </section>
 }
