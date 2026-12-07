@@ -1,10 +1,16 @@
 import {zipSync,strToU8} from 'fflate'
 import gifenc from 'gifenc'
 const {GIFEncoder,quantize,applyPalette}=gifenc
+export function compositionFrames(frames,format){
+ if(['carousel','gif'].includes(format))return validateFrames(frames)
+ const mime=format==='still'?['image/png','image/jpeg']:format==='video'?['video/mp4','video/quicktime']:[]
+ if(!Array.isArray(frames)||frames.length!==1||!frames[0]?.id||!mime.includes(frames[0].mime_type)||!(/^[a-f0-9]{64}$/.test(frames[0].checksum||'')))throw Error('Choose one retained original of the selected format')
+ return frames
+}
 export function validateFrames(frames){
  if(!Array.isArray(frames)||frames.length<2||frames.length>10)throw Error('Choose 2–10 ordered stills')
  const seen=new Set()
- for(const frame of frames){if(!frame.id||seen.has(frame.id)||!['image/png','image/jpeg'].includes(frame.mime_type)||!(/^[a-f0-9]{64}$/.test(frame.checksum||'')))throw Error('Distinct retained PNG or JPEG originals required');seen.add(frame.id)}
+ for(const frame of frames){if(!frame?.id||seen.has(frame.id)||!['image/png','image/jpeg'].includes(frame.mime_type)||!(/^[a-f0-9]{64}$/.test(frame.checksum||'')))throw Error('Distinct retained PNG or JPEG originals required');seen.add(frame.id)}
  return frames
 }
 export async function verifiedFrameBytes(frame,fetcher=fetch,signal){

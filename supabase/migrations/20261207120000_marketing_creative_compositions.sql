@@ -33,7 +33,7 @@ begin
   if not found or job.request->'context' is distinct from jsonb_build_object('kind','engagement','id',p_engagement,'service_id',p_service) then raise insufficient_privilege;end if;
   perform private.require_design_media_history(p_org,auth.uid(),job.request);
   select value into output from jsonb_array_elements(job.output_manifest) where value->>'id'=frame->>'output_id' and value->>'checksum'=frame->>'checksum';
-  if not found or (p_format='video' and output->>'mime_type' not in ('video/mp4','video/quicktime')) or (p_format<>'video' and output->>'mime_type' not in ('image/png','image/jpeg')) then raise exception 'Original format or checksum changed' using errcode='22023';end if;
+  if not found or (p_format='video' and coalesce(output->>'mime_type','') not in ('video/mp4','video/quicktime')) or (p_format<>'video' and output->>'mime_type' not in ('image/png','image/jpeg')) then raise exception 'Original format or checksum changed' using errcode='22023';end if;
  end loop;
  perform pg_advisory_xact_lock(hashtextextended(p_request::text,0));
  select * into prior from private.marketing_creative_compositions where id=p_request;

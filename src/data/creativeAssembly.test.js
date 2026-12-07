@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {unzipSync,strFromU8} from 'fflate'
 import {GifReader} from 'omggif'
-import {validateFrames,carouselArchive,animatedGif,verifiedFrameBytes} from './creativeAssembly.js'
+import {compositionFrames,validateFrames,carouselArchive,animatedGif,verifiedFrameBytes} from './creativeAssembly.js'
 const frames=()=>[1,2].map(n=>({id:`output:${n}`,mime_type:'image/png',checksum:String(n).repeat(64),bytes:new Uint8Array([n])}))
 test('ordered ZIP preserves original bytes and identity manifest',()=>{const files=unzipSync(carouselArchive(frames().reverse()));assert.equal(files['01.png'][0],2);assert.equal(JSON.parse(strFromU8(files['manifest.json'])).slides[0].output_id,'output:2')})
 test('duplicate and non-still frames are rejected',()=>{assert.throws(()=>validateFrames([frames()[0],frames()[0]]));assert.throws(()=>validateFrames(frames().map(x=>({...x,mime_type:'video/mp4'}))))})
@@ -13,4 +13,14 @@ test('independent GIF decoder confirms ordered colour frames and duration',()=>{
  const reader=new GifReader(bytes);assert.equal(reader.numFrames(),2);assert.equal(reader.frameInfo(0).delay,75)
  const first=new Uint8Array(4),second=new Uint8Array(4);reader.decodeAndBlitFrameRGBA(0,first);reader.decodeAndBlitFrameRGBA(1,second)
  assert.deepEqual([...first],[255,0,0,255]);assert.deepEqual([...second],[0,255,0,255])
+})
+
+test('campaign links accept one still or video and reject relabelled or multiple originals',()=>{
+ const still=frames()[0],video={...still,mime_type:'video/mp4'}
+ assert.deepEqual(compositionFrames([still],'still'),[still])
+ assert.deepEqual(compositionFrames([video],'video'),[video])
+ assert.throws(()=>compositionFrames([video],'still'))
+ assert.throws(()=>compositionFrames([still],'video'))
+ assert.throws(()=>compositionFrames([still,still],'still'))
+ assert.throws(()=>compositionFrames([undefined],'still'))
 })
