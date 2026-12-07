@@ -22,7 +22,7 @@ export function normalizeOrganizationMemberships(rows = []) {
     if (row.member_kind !== 'team' || row.status !== 'active' || organization?.status !== 'active' ||
         organization?.id !== row.organization_id || seen.has(row.organization_id)) return []
     seen.add(row.organization_id)
-    return [{ id: row.id, organizationId: row.organization_id, role: row.role, departmentId: row.department_id, organization }]
+    return [{ id: row.id, organizationId: row.organization_id, role: row.role, status: row.status, member_kind: row.member_kind, departmentId: row.department_id, organization }]
   }).sort((a, b) => a.organization.name.localeCompare(b.organization.name) || a.organizationId.localeCompare(b.organizationId))
 }
 

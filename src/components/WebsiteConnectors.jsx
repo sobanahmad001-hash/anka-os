@@ -17,15 +17,15 @@ export default function WebsiteConnectors({workspace, organizationId, actorId, m
   const projectPath = '/sphere/workspace/projects/' + encodeURIComponent(project.id)
   const canProvision = organizationId === websiteCredentialOrganizationId
   const googleReturn = projectPath + '?tab=website-work&websiteView=connectors&pipelineService=website'
-  const canChange = membership?.status === 'active' && !project.archived_at
-  const googleLeader = canChange && membership?.member_kind !== 'client' && ['system_owner','operations_admin','executive'].includes(membership?.role)
+  const canChange = membership?.organizationId === organizationId && membership.status === 'active' && membership.member_kind === 'team' && !project.archived_at
+  const googleLeader = canChange && ['system_owner','operations_admin','executive'].includes(membership?.role)
   const openGoogle = typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('provider') === 'google_search_console'
 
   return <section key={scopeKey} aria-label="Website connectors" className="space-y-3">
     <h2 className="text-xl font-semibold">Website connectors</h2>
     <ProjectWordPressSetup project={project} engagementId={engagement?.id} organizationId={organizationId} actorId={actorId}
-      membership={membership} signal={signal} initiallyOpen={initiallyOpenWordPress} onLockChange={onLockChange} canProvision={canProvision}/>
+      membership={canChange ? membership : null} signal={signal} initiallyOpen={initiallyOpenWordPress} onLockChange={onLockChange} canProvision={canProvision}/>
     <SearchConsoleSettings workspace={workspace} returnPath={googleReturn} initiallyOpen={openGoogle}
       canConnect={canProvision && googleLeader}
       canChange={googleLeader} showBinding>
