@@ -9,7 +9,7 @@ import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 const all=n=>[n,...n.childNodes.flatMap(all)],props=n=>n?.[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
 test('conversation brief preserves media lock and requires clean latest confirmed version',async t=>{
  const env=mountedEnvironment(),before={};for(const [k,v] of Object.entries({document:env.document,window:env.window,Event:env.window.Event,Node:env.window.Node,HTMLElement:env.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})){before[k]=globalThis[k];globalThis[k]=v}
- const source=readFileSync(new URL('../components/DesignUnifiedWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\n/gm,'').replace('export default function','function')
+ const source=readFileSync(new URL('../components/DesignUnifiedWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\r?\n/gm,'').replace('export default function','function')
  const code=transformSync(source,{loader:'jsx',jsxFactory:'React.createElement'}).code
  const brief={id:'brief',created_by:'actor',visibility:'private',frozen_version_id:'v1'},version={id:'v1',creative_brief_id:'brief',version_number:1,content:{title:'Confirmed',purpose:'Purpose',instructions:'Direction'}}
  const studio={loadPrivateBriefs:async()=>({briefs:[brief],versions:[version],sources:[],sourceVersions:[],jobs:[]})}
@@ -30,7 +30,7 @@ test('conversation brief preserves media lock and requires clean latest confirme
 
 test('chat saved baseline adopts once while manual edit-and-revert and scope changes remain protected',async t=>{
  const env=mountedEnvironment(),before={};for(const [k,v] of Object.entries({document:env.document,window:env.window,Event:env.window.Event,Node:env.window.Node,HTMLElement:env.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})){before[k]=globalThis[k];globalThis[k]=v}
- const source=readFileSync(new URL('../components/DesignCreativeBriefWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\n/gm,'').replace('export default DesignCreativeBriefWorkspace','')
+ const source=readFileSync(new URL('../components/DesignCreativeBriefWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*\r?\n/gm,'').replace('export default DesignCreativeBriefWorkspace','')
  const code=transformSync(source,{loader:'jsx',jsxFactory:'React.createElement'}).code
  const empty=()=>({title:'Original',output_type:'image',purpose:'Purpose',audience:'',objective:'',placement_destination:'',requested_outputs:[],rights_notes:'',instructions:'',exclusions_constraints:'',media_references:[]})
  let brief={id:'b',organization_id:'org',visibility:'private',revision:1},version={id:'v1',creative_brief_id:'b',content:empty()}
