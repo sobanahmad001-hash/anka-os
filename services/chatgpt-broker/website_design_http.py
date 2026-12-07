@@ -3,6 +3,7 @@ from uuid import UUID
 import httpx2 as httpx
 from starlette.responses import JSONResponse, Response
 from wordpress_drafts import select_route
+from website_draft_media import approved_original
 from website_design_drafts import WebsiteDesignDrafts
 
 
@@ -48,19 +49,21 @@ def register_website_design_http(server, settings, receiver, transport=None):
                 if user.status_code!=200 or not user.json().get('id'):
                     raise PermissionError('Sign-in required')
                 async def rpc(name,args):
-                    if name not in ('website_design_wordpress_scope','read_website_design_draft','save_hybrid_work_draft'):
+                    if name not in ('website_design_wordpress_scope','read_website_design_draft','website_design_image_placements','moodboard_image_command','save_hybrid_work_draft'):
                         raise PermissionError('Unsupported RPC')
                     response=await client.post(settings.supabase_url+'/rest/v1/rpc/'+name,headers=api_headers,json=args)
                     if response.status_code!=200 or len(response.content)>650000:
                         raise PermissionError('Current design approval and target required')
                     result=response.json()
-                    if not isinstance(result,dict):
+                    if not isinstance(result,list if name=='moodboard_image_command' else dict):
                         raise ValueError('Invalid receipt')
                     return result
                 async def scoped_receiver(operation,command):
                     return await receiver(route,operation,command)
+                async def read_original(scope,placement):
+                    return await approved_original(client,settings,api_headers,rpc,user.json()['id'],scope,placement)
                 binding=dict(p_org=scope['organization_id'],p_project=scope['project_id'],p_page=body['page_id'],p_reply=body['reply_id'],p_approval=body['approval_id'])
-                adapter=WebsiteDesignDrafts(rpc,scoped_receiver,route['origin'],route['site_id'],binding)
+                adapter=WebsiteDesignDrafts(rpc,scoped_receiver,route['origin'],route['site_id'],binding,original=read_original)
                 if action=='prepare':
                     result=await adapter.prepare(scope)
                 elif action=='read':

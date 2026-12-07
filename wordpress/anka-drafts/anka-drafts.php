@@ -2,9 +2,11 @@
 /**
  * Plugin Name: Anka Editable Staging Drafts (candidate)
  * Description: Explicitly scoped native-block drafts. No publication or theme changes.
- * Version: 0.1.3
+ * Version: 0.2.0
  */
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__.'/native-preview.php';
+require_once __DIR__.'/native-media.php';
 
 // Deployment must supply ANKA_DRAFT_SCOPE as [organization_id, project_id, site_id]
 // and ANKA_DRAFT_ADOPTIONS as [canonical-card-key => existing draft page ID].
@@ -62,17 +64,31 @@ function anka_draft_protected_html($blocks) {
  if (count($paths)!==count($matches[0])) { throw new Exception('Malformed protected HTML'); }
  return array('raw'=>$matches[0],'paths'=>$paths);
 }
-function anka_draft_blocks($blocks,$existing='') {
+function anka_draft_blocks($blocks,$existing='',$scope=null,$post_id=0) {
  if (!is_string($blocks) || strlen($blocks)>160000 || !has_blocks($blocks)) { throw new Exception('Native blocks required'); }
  $protected=anka_draft_protected_html($blocks);
  if ($protected!==anka_draft_protected_html($existing)) { throw new Exception('Existing HTML and CSS are immutable'); }
  // Validate only editable native content; never broadly allow HTML or CSS.
  foreach ($protected['raw'] as $raw) { $blocks=str_replace($raw,'',$blocks); }
- $allowed=array('core/group','core/columns','core/column','core/heading','core/paragraph','core/buttons','core/button','core/separator','core/spacer','core/list','core/list-item');
- $walk=function($nodes) use (&$walk,$allowed) {
+ $allowed=array('core/group','core/columns','core/column','core/heading','core/paragraph','core/buttons','core/button','core/separator','core/spacer','core/list','core/list-item','core/details');
+ if ($scope!==null && $post_id>0) { $allowed[]='core/image'; }
+ if ($scope!==null) {
+  // Preserve functional content such as an existing form or shortcode. A native
+  // draft with unsupported content needs an explicit integration before rewrites.
+  $inspect_existing=function($nodes) use (&$inspect_existing,$allowed) {
+   foreach ($nodes as $node) {
+    if ($node['blockName']===null && trim($node['innerHTML'])==='') {continue;}
+    if ($node['blockName']!=='core/html' && !in_array($node['blockName'],$allowed,true)) {throw new Exception('Existing functional blocks require review');}
+    $inspect_existing($node['innerBlocks']);
+   }
+  };
+  $inspect_existing(parse_blocks($existing));
+ }
+ $walk=function($nodes) use (&$walk,$allowed,$scope,$post_id) {
   foreach ($nodes as $b) {
    if ($b['blockName']===null && trim($b['innerHTML'])==='') { continue; }
    if (!in_array($b['blockName'],$allowed,true)) { throw new Exception('Unsupported or dynamic block'); }
+   if ($b['blockName']==='core/image') { anka_native_media_validate_block($b,$scope,$post_id); }
    if (isset($b['attrs']['metadata']['bindings']) || isset($b['attrs']['ref']) || isset($b['attrs']['lock'])) { throw new Exception('External bindings and locks unavailable'); }
    $walk($b['innerBlocks']);
   }
@@ -86,7 +102,9 @@ function anka_draft_snapshot($post,$scope) {
  $origin=untrailingslashit(home_url());
  if (!preg_match('~^https://[a-z0-9.-]+$~D',$origin)) { throw new Exception('HTTPS canonical staging origin required'); }
  $version=anka_draft_hash(array('title'=>$post->post_title,'blocks'=>$post->post_content,'status'=>$post->post_status,'modified'=>$post->post_modified_gmt));
- return array('scope'=>$scope,'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID.'&action=edit');
+ $snapshot=array('scope'=>$scope,'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID. '&action=edit');
+ $snapshot['native_style_signature']=anka_native_style_signature();
+ return $snapshot;
 }
 function anka_draft_handle($request,$save) {
  global $wpdb;
@@ -95,6 +113,13 @@ function anka_draft_handle($request,$save) {
   if (strlen($request->get_body())>200000) { throw new Exception('Request too large'); }
   $x=$request->get_json_params();$keys=is_array($x)?array_keys($x):array();sort($keys);
   $expected=$save?array('blocks','change_summary','expected_version','request_id','scope','title'):array('scope');
+  $layout=$save && array_key_exists('expected_layout',$x) ? $x['expected_layout'] : null;
+  if ($layout!==null) {
+   $expected[]='expected_layout';sort($expected);
+   if (!is_array($layout) || count($layout)!==2 || !is_int($layout['post_id']??null) || $layout['post_id']<1
+       || !is_string($layout['style_signature']??null) || !preg_match('/^[0-9a-f]{64}$/D',$layout['style_signature'])
+       || !is_string($x['expected_version']??null)) { throw new Exception('Existing reviewed draft required'); }
+  }
   if ($keys!==$expected) { throw new Exception('Exact request required'); }
   $card=anka_draft_scope($x['scope']);
   if ($save) {
@@ -134,11 +159,12 @@ function anka_draft_handle($request,$save) {
   if ($post_id) {
    $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$post_id));
    $before=anka_draft_snapshot($row,$x['scope']);
+   if ($layout!==null && ($post_id!==$layout['post_id'] || ($before['native_style_signature']??null)!==$layout['style_signature'])) { throw new Exception('Installed draft layout changed'); }
    if ($save && $x['expected_version']!==$before['version']) { throw new Exception('Concurrent edit: reopen current draft'); }
   } elseif (!$save || $x['expected_version']!==null) { throw new Exception('No bound draft; create requires null version'); }
   if (!$save) { $wpdb->query('COMMIT');$transaction=false;return $before; }
   // Compare with the locked server revision, after recovery and stale checks.
-  anka_draft_blocks($x['blocks'],$post_id?$before['blocks']:'');
+  anka_draft_blocks($x['blocks'],$post_id?$before['blocks']:'',$layout===null?null:$x['scope'],$post_id);
   $args=array('post_type'=>'page','post_status'=>'draft','post_title'=>$x['title'],'post_content'=>$x['blocks']);
   if ($post_id) { $args['ID']=$post_id; }
   // Keep normal WordPress sanitization for all editable content. Restore only
@@ -204,4 +230,3 @@ add_action('rest_api_init',static function() {
   register_rest_route('anka-drafts/v1','/'.$path,array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>static function($r) use ($save) { return anka_draft_handle($r,$save); }));
  }
 });
-
