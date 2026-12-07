@@ -20,7 +20,9 @@ export async function verifiedFrameBytes(frame,fetcher=fetch,signal){
  if(bytes.length>30*1024*1024||bytes.length!==frame.byte_length)throw Error('Original size changed')
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
  const png=bytes.slice(0,8).join(',')==='137,80,78,71,13,10,26,10',jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255
- if(hash!==frame.checksum||!(frame.mime_type==='image/png'?png:jpeg))throw Error('Original checksum or file type changed')
+ const movie=bytes.length>=12&&String.fromCharCode(...bytes.slice(4,8))==='ftyp'
+ const valid={'image/png':png,'image/jpeg':jpeg,'video/mp4':movie,'video/quicktime':movie}[frame.mime_type]
+ if(hash!==frame.checksum||!valid)throw Error('Original checksum or file type changed')
  return bytes
 }
 export function carouselArchive(frames){

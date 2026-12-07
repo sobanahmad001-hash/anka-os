@@ -2,7 +2,7 @@
 export const CREATIVE_FORMATS = Object.freeze([
   {id:'still',label:'Stills',availability:'Image generation and original export use the connected provider.'},
   {id:'carousel',label:'Carousels',availability:'Assemble 2–10 retained stills and export an ordered ZIP with its source manifest.'},
-  {id:'video',label:'Reels / videos',availability:'Video generation depends on an available model. Reel editing and platform publishing are not connected.'},
+  {id:'video',label:'Reels / videos',availability:'Create silent reels from retained images/video with timing, crop and captions; preview/export with a supported browser. Provider video generation uses the existing Design workspace.'},
   {id:'gif',label:'GIFs',availability:'Assemble retained stills into a GIF preview and export. AI video-to-GIF conversion is not connected.'},
 ])
 export function creativeOutputType(job) {
