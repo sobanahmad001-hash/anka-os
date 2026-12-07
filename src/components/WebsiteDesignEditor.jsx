@@ -3,19 +3,19 @@ import {supabase} from '../lib/supabase.js'
 import {updateWebsiteDesignSection} from '../../supabase/functions/_shared/websiteDesignVersions.js'
 import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 
-export default function WebsiteDesignEditor({project,page,row,onSaved}) {
+export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyChange=()=>{}}) {
  const original=row.evidence.design.proposal
  const [key,setKey]=useState(original.layout.sections[0].source_key)
  const [patch,setPatch]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [request,setRequest]=useState(()=>crypto.randomUUID())
  const draft=updateWebsiteDesignSection(original,key,patch)
  const section=draft.content.sections.find(s=>s.key===key),plan=draft.layout.sections.find(s=>s.source_key===key)
- const change=(field,value)=>{setPatch(p=>({...p,[field]:value}));setRequest(crypto.randomUUID())}
+ const change=(field,value)=>{setPatch(p=>({...p,[field]:value}));setRequest(crypto.randomUUID());onDirtyChange(true)}
  const dirty=Object.keys(patch).length>0
  async function save(){setBusy(true);setError('');try{
   const {error}=await supabase.rpc('save_website_design_section',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_base:row.id,p_request:request,p_section:key,p_patch:patch})
   if(error)throw error
-  setPatch({});await onSaved()
+  setPatch({});onDirtyChange(false);await onSaved()
  }catch(e){setError(e.message)}finally{setBusy(false)}}
  return <section aria-label="Visual section editor" className="space-y-3">
   <h5>Edit this page design</h5>
@@ -41,7 +41,7 @@ export default function WebsiteDesignEditor({project,page,row,onSaved}) {
   {dirty&&<p role="status">Unsaved preview. Save before approving or executing this version.</p>}
   <WebsiteNativeDesignPreview proposal={draft}/>
   <button className="workspace-button" disabled={busy||!dirty||!section.heading.trim()} onClick={save}>Save section as new version</button>
-  <button className="workspace-button" disabled={busy||!dirty} onClick={()=>{setPatch({});setError('')}}>Discard unsaved changes</button>
+  <button className="workspace-button" disabled={busy||!dirty} onClick={()=>{setPatch({});setError('');onDirtyChange(false)}}>Discard unsaved changes</button>
   {error&&<p role="alert">{error}</p>}
  </section>
 }

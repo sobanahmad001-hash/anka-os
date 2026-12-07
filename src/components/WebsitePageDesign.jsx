@@ -18,6 +18,7 @@ function NativeDraftReview({project,page,row}) {
 }
 export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
+ const [editing,setEditing]=useState(false)
  const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
  const scope=useMemo(()=>({organizationId:project.organization_id,projectId:project.id,channel:'website'}),[project.organization_id,project.id])
  useEffect(()=>{let active=true;setSources(null);setRows([]);setError('')
@@ -47,8 +48,8 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
     <ol>{r.evidence.design.proposal.content.sections.map(s=><li key={s.key}><strong>{s.heading}</strong>{s.paragraphs.map((p,i)=><p key={i}>{p}</p>)}</li>)}</ol>
     </details>
     <p>{r.evidence.design.version?.origin==='manual'?'Manual edit':'Anka proposal'} · Version {r.id.slice(0,8)}{r.evidence.design.version?.protected_sections?.length?' · '+r.evidence.design.version.protected_sections.length+' protected sections':''}</p>
-    <details><summary>Edit sections visually</summary><WebsiteDesignEditor key={r.id} project={project} page={page} row={r} onSaved={()=>setRefresh(n=>n+1)}/></details>
-    <NativeDraftReview key={r.id+r.evidence.design.payload_checksum} project={project} page={page} row={r}/>
+    <details><summary>Edit sections visually</summary><WebsiteDesignEditor key={r.id} project={project} page={page} row={r} onDirtyChange={setEditing} onSaved={()=>setRefresh(n=>n+1)}/></details>
+    {editing?<p>Save or discard the manual edit before reviewing or executing a saved version.</p>:<NativeDraftReview key={r.id+r.evidence.design.payload_checksum} project={project} page={page} row={r}/>}
    </>:<p>{r.body}</p>}
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}
@@ -77,12 +78,12 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   {!sources&&!error&&<p>Loading page workflow…</p>}
   {current?<>
    {design(current)}
-   <details><summary>Ask Anka to refine this version</summary>
+   {!editing&&<details><summary>Ask Anka to refine this version</summary>
     <p>Only this page’s saved copy, assigned targets, Search Console evidence and original approved brand sources are included. Manually edited sections stay protected.</p>
     {user?.id&&<ProjectSharedAiAction key={current.id} scope={scope} actorId={user.id} input={{...current.evidence.input,base_version_id:current.id,expected_revision:page.revision}} requestKey={'page-design-edit:'+current.id} requestLabel="Refine this page design. Manual sections will be preserved." onAnswer={()=>setRefresh(n=>n+1)}/>}
-   </details>
-   <details><summary>Start another design</summary>{inputs}</details>
+   </details>}
+   {!editing&&<details><summary>Start another design</summary>{inputs}</details>}
   </>:inputs}
-  {history.length>0&&<details><summary>Earlier design requests ({history.length})</summary>{history.map(design)}</details>}
+  {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
  </section>
 }

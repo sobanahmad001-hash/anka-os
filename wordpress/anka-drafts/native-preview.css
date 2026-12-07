@@ -29,4 +29,4 @@ body.anka-native-draft{margin:0}.anka-native-page .wp-block-image{margin:0}.anka
 .anka-native-page .an-reveal>.an-inner{animation:an-section-reveal .45s ease-out}
 @keyframes an-section-reveal{from{transform:translateY(12px)}to{transform:none}}
 @media(min-width:768px){.anka-native-page .an-sticky{position:sticky;top:0}}
-@media(prefers-reduced-motion:reduce){.anka-native-page *,.anka-native-page *::before,.anka-native-page *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.anka-native-page .an-hover-lift .an-item:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.anka-native-page *,.anka-native-page *::before,.anka-native-page *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.anka-native-page .an-hover-lift .an-item:is(:hover,:focus-within){transform:none}}

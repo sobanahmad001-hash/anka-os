@@ -115,6 +115,7 @@ declare binding jsonb; source jsonb; base_input jsonb; guidance jsonb;
 begin
  base_input:=p_input-'base_version_id';
  binding:=private.website_page_design_binding_initial(p_org,p_project,base_input);
+ binding:=binding||jsonb_build_object('page_copy',(select x->'brief' from private.website_inventory_rows(p_org,p_project)x where x->>'id'=p_input->>'page_id'));
  binding:=binding||jsonb_build_object('gsc',public.gsc_page_performance(p_org,p_project,(p_input->>'page_id')::uuid,0));
  select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into guidance from (
   select distinct on (v.document_id) v.id,v.version,v.title,left(v.body,6000) as recorded_guidance,'Recorded source; not a new approval'::text as status
