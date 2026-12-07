@@ -21,3 +21,12 @@
 @media(max-width:767px){.anka-native-page .an-split{display:block}.anka-native-page .an-header>.an-inner{align-items:flex-start;flex-direction:column}.anka-native-page .an-wordmark{font-size:20px}.anka-native-page .an-nav{font-size:12px}}
 
 body.anka-native-draft{margin:0}.anka-native-page .wp-block-image{margin:0}.anka-native-page .wp-block-image img{max-width:100%;height:auto;display:block}
+.anka-native-page .an-hero-centered>.an-inner,.anka-native-page .an-hero-immersive>.an-inner{display:block}
+.anka-native-page .an-hero-immersive>.an-inner{min-height:70vh;display:flex;flex-direction:column;justify-content:center}
+.anka-native-page .an-hero-immersive :is(svg,.wp-block-image){max-height:48vh;width:100%;object-fit:cover}
+.anka-native-page .an-hover-lift .an-item{transition:transform .18s ease}
+.anka-native-page .an-hover-lift .an-item:hover,.anka-native-page .an-hover-lift .an-item:focus-within{transform:translateY(-4px)}
+.anka-native-page .an-reveal>.an-inner{animation:an-section-reveal .45s ease-out}
+@keyframes an-section-reveal{from{transform:translateY(12px)}to{transform:none}}
+@media(min-width:768px){.anka-native-page .an-sticky{position:sticky;top:0}}
+@media(prefers-reduced-motion:reduce){.anka-native-page *,.anka-native-page *::before,.anka-native-page *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.anka-native-page .an-hover-lift .an-item:hover{transform:none}}

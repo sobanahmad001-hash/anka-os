@@ -112,7 +112,12 @@ def render_blocks(proposal,images):
         if surface not in palette:
             raise ValueError('Unknown section surface')
         inner = 'an-inner an-split' if visual and plan['desktop']['columns'] > 1 else 'an-inner'
-        output += group('an-section an-surface-'+surface+' '+responsive_classes(plan),
+        effects = plan.get('effects', {})
+        if effects and (set(effects) != {'hero','sticky','hover','reveal'} or effects['hero'] not in ('split','centered','immersive') or effects['hover'] not in ('none','lift') or type(effects['sticky']) is not bool or type(effects['reveal']) is not bool):
+            raise ValueError('Unsupported section interactions')
+        treatments = ((' an-hero-' + effects['hero'] + (' an-sticky' if effects['sticky'] else '')
+                      + (' an-hover-lift' if effects['hover'] == 'lift' else '') + (' an-reveal' if effects['reveal'] else '')) if effects else '')
+        output += group('an-section an-surface-'+surface+' '+responsive_classes(plan)+treatments,
                         group(inner,group('an-content',body)+visual),anchor)
     output += group('an-footer',group('an-inner',paragraph(site['footer'])))
     return group(' '.join(root_class),output)
@@ -140,3 +145,4 @@ def render_native(source, approval_id, images=None):
         schema='anka_website_design_blocks',schema_version=1,template=RENDERER,
         reply_id=reply,approval_id=approval_id,payload_checksum=checksum,scope=scope,
         blocks_sha256=hashlib.sha256(blocks.encode()).hexdigest(), draft_only=True))
+

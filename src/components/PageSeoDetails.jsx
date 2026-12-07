@@ -13,8 +13,8 @@ import WebsitePageResearch from './WebsitePageResearch.jsx'
 import {summarizePageHealth} from '../data/websitePageHealth.js'
 import {recordedNextAction} from '../data/projectWorkPipeline.js'
 
-export default function PageSeoDetails({project,pageId,page:provided,refresh}){
- return <ScopedPageSeo key={project.organization_id+':'+project.id+':'+(provided?.id||pageId)} project={project} pageId={provided?.id||pageId} provided={provided} refresh={refresh}/>
+export default function PageSeoDetails({project,pageId,page:provided,refresh,initialArea='content'}){
+ return <ScopedPageSeo key={project.organization_id+':'+project.id+':'+(provided?.id||pageId)+':'+initialArea} project={project} pageId={provided?.id||pageId} provided={provided} refresh={refresh} initialArea={initialArea}/>
 }
 
 const areas={content:'Content & FAQs',keywords:'Keywords & search',design:'Design & SEO review',articles:'Related articles'}
@@ -43,9 +43,9 @@ function PageCopy({content,page,project}){
  </section>
 }
 
-function ScopedPageSeo({project,pageId,provided,refresh}){
+function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
  const [loaded,setLoaded]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true)
- const [area,setArea]=useState('content'),[visited,setVisited]=useState({content:true})
+ const [area,setArea]=useState(initialArea),[visited,setVisited]=useState({content:true,[initialArea]:true})
  const [content,setContent]=useState({row:null,loading:true,error:''}),[revision,reload]=useState(0)
  const page=loaded&&(!provided||(loaded.revision??0)>=(provided.revision??0))?loaded:provided
  const choose=key=>{setArea(key);setVisited(previous=>({...previous,[key]:true}))}
