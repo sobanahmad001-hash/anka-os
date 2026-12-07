@@ -33,7 +33,7 @@ export function designPublicationService(ctx:any,req:Request,fetcher:typeof fetc
       if(statusError||!source)throw Error('Publication succeeded; canonical card receipt needs read-only recovery')
       const m=source.proof.manifest
       const body=JSON.stringify({kind:'website_design_publication_receipt',saved_reply_id:m.reply_id,payload_checksum:m.payload_checksum,source_sha256:source.proof.source_sha256,organization_id:ctx.organizationId,project_id:ctx.projectId,page_id:m.scope.page_id,work_item_id:m.scope.work_item_id,target_id:m.target_id,site_id:m.site_id,url:m.origin+m.page.path,qa_receipt_id:selection.qa_receipt_id,publication_approval_id:selection.approval_id,review_id:record.review.id,request_id:record.command.request_id,receipt:result.receipt},null,2)
-      const {error}=await ctx.userClient.rpc('save_hybrid_work_draft',{p_org:ctx.organizationId,p_project:ctx.projectId,p_card_kind:'engagement_work_item',p_card_id:m.scope.work_item_id,p_request:record.command.request_id,p_previous:null,p_title:'Website publication receipt · '+m.page.title,p_body:body})
+      const {error}=await ctx.userClient.rpc('save_hybrid_work_draft',{p_org:ctx.organizationId,p_project:ctx.projectId,p_card_kind:'engagement_work_item',p_card_id:m.scope.work_item_id,p_request:record.command.request_id,p_previous:null,p_title:'Website publication receipt · '+m.page.title.slice(0,160),p_body:body})
       if(error)throw Error('Publication succeeded; canonical card receipt needs read-only recovery')
     },
   }

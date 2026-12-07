@@ -10,11 +10,11 @@ async function fixture(){
  const target={id:id(7),site_id:id(8),organization_id:id(1),project_id:id(2),base_url:'https://fixture.example.test'}
  const prepared={published:false,title:proposal.content.title,blocks,render_contract:{schema:'anka_website_design_blocks',schema_version:1,template:'anka-native-desktop-mobile-v1',reply_id:id(5),approval_id:id(6),payload_checksum:checksum,scope,draft_only:true,blocks_sha256:await sha(new TextEncoder().encode(blocks))},draft:{scope:{organization_id:id(1),project_id:id(2),card_kind:'engagement_work_item',card_id:id(4)},site_id:id(8),origin:target.base_url,post_id:30,status:'draft',version:'a'.repeat(64),blocks,title:proposal.content.title}}
  const calls:any[]=[],network:any[]=[]
- const ctx={organizationId:id(1),projectId:id(2),engagementId:id(9),user:{id:id(10)},userClient:{rpc:async(name:string,args:any)=>{calls.push({name,args});return {data:source}}}}
+ const ctx:any={organizationId:id(1),projectId:id(2),engagementId:id(9),user:{id:id(10)},userClient:{rpc:async(name:string,args:any)=>{calls.push({name,args});return {data:source}}}}
  const req=new Request('https://edge.example.test',{headers:{Authorization:'Bearer fixture-only',Origin:'https://app.example.test'}})
  const fetcher=(async(url:any,init:any)=>{network.push({url:String(url),body:JSON.parse(init.body),authorization:init.headers.Authorization});return Response.json(prepared)}) as typeof fetch
  const remote={designCapability:async()=>({protocol:'anka-publication-v1',publication_enabled:true,environment:'production',site_id:target.site_id,base_url:target.base_url,design_publication:{protocol:'anka-page-design-publication-v1',renderer_sha256:'b'.repeat(64),retain_theme:true}})}
- return {service:designPublicationService(ctx,req,fetcher),target,remote,source,prepared,calls,network}
+ return {service:designPublicationService(ctx,req,fetcher),ctx,target,remote,source,prepared,calls,network}
 }
 Deno.test('publication preparation reads actual user source and fixed broker prepare only',async()=>{
  const f=await fixture(),proof=await f.service.read(id(3),id(5),id(6),f.target,f.remote)
@@ -28,5 +28,17 @@ Deno.test('publication preparation reads actual user source and fixed broker pre
 Deno.test('changed source draft and foreign target cannot become publication proof',async()=>{
  const f=await fixture();f.prepared.draft.blocks='altered';await assertRejects(()=>f.service.read(id(3),id(5),id(6),f.target,f.remote))
  const g=await fixture();g.target.project_id=id(99);await assertRejects(()=>g.service.read(id(3),id(5),id(6),g.target,g.remote))
+})
+Deno.test('successful publication receipt retry uses the original Work card and request without broker dispatch',async()=>{
+ const f=await fixture(),proof=await f.service.read(id(3),id(5),id(6),f.target,f.remote),networkBefore=f.network.length
+ f.ctx.admin={rpc:async()=>({data:{sources:[{id:id(11),proof}]}})}
+ let fail=true;const writes:any[]=[]
+ f.ctx.userClient.rpc=async(name:string,args:any)=>{assertEquals(name,'save_hybrid_work_draft');writes.push(args);return {error:fail?{code:'fixture'}:null}}
+ const record={review:{id:id(12),snapshot:{pages:[{qa:{kind:'website_design'},page_id:id(3)}],site_version_id:id(5)},source_selection:[{source_id:id(11),qa_receipt_id:id(13),approval_id:id(14)}]},command:{request_id:id(15)}}
+ const result={outcome:'succeeded',receipt:{request_id:id(15),status:'succeeded'}}
+ await assertRejects(()=>f.service.receipt(record,result),Error,'read-only recovery');fail=false
+ await f.service.receipt(record,result)
+ assertEquals(writes[0],writes[1]);assertEquals(writes[1].p_card_id,id(4));assertEquals(writes[1].p_request,id(15));assertEquals(f.network.length,networkBefore)
+ const receipt=JSON.parse(writes[1].p_body);assertEquals(receipt.saved_reply_id,id(5));assertEquals(receipt.publication_approval_id,id(14));assertEquals(receipt.site_id,id(8))
 })
 
