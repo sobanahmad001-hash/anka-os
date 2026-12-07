@@ -1,0 +1,41 @@
+import {Link} from 'react-router-dom'
+import ProjectWordPressSetup from './ProjectWordPressSetup.jsx'
+import {SearchConsoleSettings} from './SearchConsole.jsx'
+import ProjectFigma from './ProjectFigma.jsx'
+import {WebsiteTrackingSettings} from './WebsiteTracking.jsx'
+
+// Credential provisioning currently uses this organization in the existing
+// integration-gateway and google-oauth services. Project reads stay scoped.
+export const websiteCredentialOrganizationId = '8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
+
+export default function WebsiteConnectors({workspace, organizationId, actorId, membership, signal, onLockChange, initiallyOpenWordPress = false}) {
+  const {project, engagement} = workspace
+  if (!actorId || !organizationId || organizationId !== project.organization_id || signal?.aborted) {
+    return <p role="status">Website connections are unavailable for this project session.</p>
+  }
+  const scopeKey = [organizationId,project.id,actorId,membership?.role,membership?.status].join(':')
+  const projectPath = '/sphere/workspace/projects/' + encodeURIComponent(project.id)
+  const canProvision = organizationId === websiteCredentialOrganizationId
+  const googleReturn = projectPath + '?tab=website-work&websiteView=connectors&pipelineService=website'
+  const canChange = membership?.status === 'active' && !project.archived_at
+  const googleLeader = canChange && membership?.member_kind !== 'client' && ['system_owner','operations_admin','executive'].includes(membership?.role)
+  const openGoogle = typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('provider') === 'google_search_console'
+
+  return <section key={scopeKey} aria-label="Website connectors" className="space-y-3">
+    <h2 className="text-xl font-semibold">Website connectors</h2>
+    <ProjectWordPressSetup project={project} engagementId={engagement?.id} organizationId={organizationId} actorId={actorId}
+      membership={membership} signal={signal} initiallyOpen={initiallyOpenWordPress} onLockChange={onLockChange} canProvision={canProvision}/>
+    <SearchConsoleSettings workspace={workspace} returnPath={googleReturn} initiallyOpen={openGoogle}
+      canConnect={canProvision && googleLeader}
+      canChange={googleLeader} showBinding>
+      <Link className="underline" to={projectPath+'?tab=website-work&websiteView=pages&pipelineService=website'}>View search performance on page cards</Link>
+      {googleLeader && <details><summary>Daily search tracking</summary><WebsiteTrackingSettings project={project}/></details>}
+    </SearchConsoleSettings>
+    <section className="workspace-card p-3 space-y-2" aria-label="Optional Figma source">
+      <h3 className="font-semibold">Figma <small>Optional</small></h3>
+      <p>Select a project design file to use its frames as references.</p>
+      {canChange ? <ProjectFigma project={project}/> : <p>Project changes are unavailable.</p>}
+    </section>
+  </section>
+}

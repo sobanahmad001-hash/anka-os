@@ -7,6 +7,8 @@ import {supabase} from '../lib/supabase.js'
 import {createProjectStagePlanRepository} from '../data/projectStagePlanRepository.js'
 import {PROJECT_STAGE_PHASES} from '../data/projectStagePlan.js'
 import {groupPipelineCards,recordedNextAction} from '../data/projectWorkPipeline.js'
+import {websiteView,websiteEntries,websiteDestination} from '../data/websiteWorkspaceNavigation.js'
+import WebsiteInventoryViews from './WebsiteInventoryViews.jsx'
 import WorkCardAssets from './WorkCardAssets.jsx'
 import PageSeoDetails from './PageSeoDetails.jsx'
 import PipelineEvidenceEditor from './PipelineEvidenceEditor.jsx'
@@ -34,7 +36,8 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  },[stageRepository,project.organization_id,project.id,engagement?.id,refresh])
  const selected=selectedServices(searchParams)
  const brandRoute=section==='branding-work'||section==='project-chat'&&searchParams.get('channel')==='branding'
- const track=brandRoute?'branding':selected.includes(searchParams.get('pipelineService'))?searchParams.get('pipelineService'):selected.includes('website')?'website':selected[0]
+ const website=websiteView(section,searchParams)
+ const track=website?'website':brandRoute?'branding':selected.includes(searchParams.get('pipelineService'))?searchParams.get('pipelineService'):selected.includes('website')?'website':selected[0]
  const unique=[...new Map((rows||[]).map(row=>[row.key,row])).values()]
  const {byPhase,byService}=groupPipelineCards(unique)
  const pages=unique.filter(row=>row.key.startsWith('page:'))
@@ -46,7 +49,11 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function navigate(values){const next=new URLSearchParams(searchParams);for(const [key,value] of Object.entries(values)){if(value===null)next.delete(key);else next.set(key,value)}setSearchParams(next);}
  function show(next){setScreen(next);requestAnimationFrame(()=>heading.current?.focus())}
  function openCard(row){navigate({brandView:null,pipelineCard:row.key});requestAnimationFrame(()=>heading.current?.focus())}
- function back(){navigate({pipelineCard:null});requestAnimationFrame(()=>heading.current?.focus())}
+ function visitWebsite(view,extra={}){
+  if(allowLeaving&&!allowLeaving())return
+  navigate({...websiteDestination(view),...extra});show('pipeline')
+ }
+ function back(){if(card?.key.startsWith('page:')&&searchParams.get('websiteView')){visitWebsite(website==='structure'?'structure':'pages');return}navigate({pipelineCard:null});requestAnimationFrame(()=>heading.current?.focus())}
  function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
  const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
  const record=card&&records.get(card.key)
@@ -77,7 +84,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  const foundationView=section==='work'&&searchParams.get('brandView')==='foundation'
  const foundations=unique.filter(row=>row.evidencePhase==='branding.positioning'||row.brandKind==='brand_statement')
  const foundation=foundations.find(row=>row.key===card?.key)||foundations[0]
- const serviceTree=<nav aria-label="Project work tree">{onSection&&<div className="pipeline-tree-project">{destinations.map(([id,title])=><button type="button" key={id} aria-current={destination===id&&!brandingChat?'page':undefined} onClick={()=>id==='project-chat'?openBranding('project'):onSection(id)}>{title}</button>)}{external&&<button type="button" onClick={()=>returnToWork({})}>Return to work</button>}</div>}{selected.map(key=>{
+ const serviceTree=<nav aria-label="Project work tree">{onSection&&<div className="pipeline-tree-project">{destinations.map(([id,title])=><button type="button" key={id} aria-current={destination===id&&!brandingChat&&!website?'page':undefined} onClick={()=>id==='project-chat'?openBranding('project'):onSection(id)}>{title}</button>)}{external&&<button type="button" onClick={()=>returnToWork({})}>Return to work</button>}</div>}{selected.map(key=>{
   const active=track===key
   const stages=PROJECT_STAGE_PHASES.filter(p=>p.track===key)
   const other=(byService.get(services[key])||[]).filter(row=>!row.key.startsWith('page:'))
@@ -85,31 +92,31 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    return <details key={label} className="pipeline-tree-branch"><summary>{label} <small>{items.length}</small></summary>
     <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button></li>)}</ul></details>
   }
-  return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={!external&&active} onClick={()=>key==='branding'?openBranding('chat'):returnToWork({pipelineService:key,pipelineCard:null})}>{services[key]}</button>
-   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={brandingChat?'page':undefined} onClick={()=>openBranding('chat')}>Branding chat</button><button type="button" aria-current={foundationView?'page':undefined} onClick={()=>returnToWork({pipelineService:'branding',pipelineCard:foundation?.key||null,brandView:'foundation'})}>Brand foundation</button><button type="button" aria-current={moodView?'page':undefined} onClick={()=>openBranding('mood')}>Mood board</button><button type="button" aria-current={logoView?'page':undefined} onClick={()=>openBranding('logo')}>Logo suite</button>{assetGroups.map(group=><button type="button" key={group.key} aria-current={assetGroup?.key===group.key?'page':undefined} onClick={()=>openBranding(group.key)}>{group.label}</button>)}</div>}{key!=='branding'&&stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
-    {key==='website'&&<button type="button" onClick={()=>{if(!allowLeaving||allowLeaving())navigate({tab:'website-work',pipelineService:'website',websiteSetup:'wordpress',pipelineCard:null,page:null})}}>WordPress setup</button>}{key==='website'&&branch('Pages',pages)}{key!=='branding'&&branch('Other service cards',other)}
-    {!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
+  return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={!external&&active} onClick={()=>key==='branding'?openBranding('chat'):key==='website'?visitWebsite('chat'):returnToWork({pipelineService:key,pipelineCard:null})}>{services[key]}</button>
+   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={brandingChat?'page':undefined} onClick={()=>openBranding('chat')}>Branding chat</button><button type="button" aria-current={foundationView?'page':undefined} onClick={()=>returnToWork({pipelineService:'branding',pipelineCard:foundation?.key||null,brandView:'foundation'})}>Brand foundation</button><button type="button" aria-current={moodView?'page':undefined} onClick={()=>openBranding('mood')}>Mood board</button><button type="button" aria-current={logoView?'page':undefined} onClick={()=>openBranding('logo')}>Logo suite</button>{assetGroups.map(group=><button type="button" key={group.key} aria-current={assetGroup?.key===group.key?'page':undefined} onClick={()=>openBranding(group.key)}>{group.label}</button>)}</div>}{key==='website'&&<div className="brand-tree-links">{websiteEntries.map(([id,label])=><button type="button" key={id} aria-current={(website==='inventory'?'pages':website)===id?'page':undefined} onClick={()=>visitWebsite(id)}>{label}</button>)}</div>}{key==='marketing'&&stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
+    {key==='marketing'&&branch('Other service cards',other)}
+    {key!=='website'&&!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
   </div>
  })}</nav>
  return <section className="pipeline-pilot" aria-label="Work and Pipeline pilot">
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
    <p className="pipeline-pilot-crumb">{external?project.name:card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':brandingChat?'Branding chat':external?destinations.find(([id])=>id===destination)?.[1]:card?card.title:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
+   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':brandingChat?'Branding chat':card?card.title:website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):external?destinations.find(([id])=>id===destination)?.[1]:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
-   {external?<div className="pipeline-pilot-layout">{serviceTree}<div className="pipeline-project-panel">{sectionContent}</div></div>:foundationView?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">{foundation?<><BrandWorksheet key={project.id+foundation.key} project={project} cardKey={foundation.key} positioning={records.get(foundation.key)?.description} kind="foundation"/><details><summary>Foundation sources and work cards</summary>{foundations.map(row=><button type="button" key={row.key} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button>)}<WorkCardAssets project={project} cardKey={foundation.key}/></details></>:<><p>Create a brand statement card to start the foundation worksheet.</p><button onClick={()=>onSection('branding-work')}>Open Branding cards</button></>}</article></div>:card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
+   {external?<div className="pipeline-pilot-layout">{serviceTree}<div className="pipeline-project-panel">{['structure','pages'].includes(website)?<WebsiteInventoryViews view={website} workspace={workspace} pages={pages.map(row=>row.page).filter(Boolean)} loading={!rows&&!error} error={error} onOpenPage={id=>visitWebsite(website,{tab:'work',pipelineCard:'page:'+id})} onManageInventory={()=>visitWebsite('pages',{websiteInventory:'manage'})}/>:sectionContent}</div></div>:foundationView?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">{foundation?<><BrandWorksheet key={project.id+foundation.key} project={project} cardKey={foundation.key} positioning={records.get(foundation.key)?.description} kind="foundation"/><details><summary>Foundation sources and work cards</summary>{foundations.map(row=><button type="button" key={row.key} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button>)}<WorkCardAssets project={project} cardKey={foundation.key}/></details></>:<><p>Create a brand statement card to start the foundation worksheet.</p><button onClick={()=>onSection('branding-work')}>Open Branding cards</button></>}</article></div>:card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
     {card.group==='Branding & Design' && record && <PipelineBrandPreviews key={project.organization_id+':'+project.id+':'+record.id} project={project} workItemId={record.id}/>}
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
     {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
     {card.key.startsWith('page:')&&<PageSeoDetails project={project} pageId={card.key.slice(5)}/>}
-    <WorkCardAssets key={card.key} project={project} cardKey={card.key}/>
+    {!card.key.startsWith('page:')&&<WorkCardAssets key={card.key} project={project} cardKey={card.key}/>}
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
     <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
-    <button type="button" className="pipeline-pilot-primary" onClick={back}>Back to pipeline</button>
+    <button type="button" className="pipeline-pilot-primary" onClick={back}>{card.key.startsWith('page:')&&searchParams.get('websiteView')?(website==='structure'?'Back to product structure':'Back to web pages'):'Back to pipeline'}</button>
    </article></div>:screen==='services'?<>
     <p className="pipeline-pilot-subtitle">Each service includes its standard stages.</p><p>Choose services to show in this preview. Saved project scope stays unchanged.</p>
     <fieldset className="pipeline-pilot-choices"><legend className="sr-only">Services in the preview</legend>{Object.entries(services).map(([key,name])=><label key={key}><input type="checkbox" checked={choices.includes(key)} onChange={event=>setChoices(old=>event.target.checked?[...old,key]:old.filter(x=>x!==key))}/><strong>{name}</strong></label>)}</fieldset>
