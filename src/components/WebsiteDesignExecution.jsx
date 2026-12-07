@@ -23,7 +23,10 @@ export default function WebsiteDesignExecution({project,page,row,approval,actorI
     const c=command||{request_id:crypto.randomUUID(),expected_version:p.draft.version}
     persist(p,c,receipt);setCommand(c)
     const r=await call('save',c)
-    if(r.published!==false||r.wordpress?.status!=='draft'||r.wordpress.post_id!==p.draft.post_id||r.wordpress.blocks!==p.blocks||r.render_contract?.payload_checksum!==approval.payload_checksum)throw Error('Draft receipt mismatch. Retain the original request.')
+    if(r.published!==false||r.wordpress?.status!=='draft'||r.wordpress.post_id!==p.draft.post_id||(!p.pending_media?.length&&r.wordpress.blocks!==p.blocks)||r.render_contract?.payload_checksum!==approval.payload_checksum)throw Error('Draft receipt mismatch. Retain the original request.')
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.wordpress.blocks))
+    const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')
+    if(hash!==r.render_contract?.blocks_sha256)throw Error('The saved WordPress blocks differ from the reviewed source. Retain the original request.')
     setReceipt(r);persist(p,c,r);setMessage('Approved design saved as an editable draft. Public homepage unchanged.')
  }
  return <div className="space-y-2">

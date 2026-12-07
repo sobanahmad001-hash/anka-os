@@ -16,9 +16,13 @@ function actionMarkup(action, style, sectionKeys) {
 }
 
 // Use the same nested opening, screen and ground line as the editable Figma threshold.
-function mediaMarkup(asset) {
+function mediaMarkup(asset, images) {
   if (asset?.kind === 'photo_placement') {
-    return '<figure class="photo-placement"><figcaption><strong>Photo placement</strong><p>' + escapeText(asset.description) + '</p><small>Image pending approval</small></figcaption></figure>'
+    const image=images[asset.key]
+    if(image&&typeof image.url==='string'&&image.url.startsWith('blob:')&&image.alt?.trim()){
+      return '<figure class="approved-photo"><img alt="'+escapeText(image.alt)+'" src="'+escapeText(image.url)+'"></figure>'
+    }
+    return '<figure class="photo-placement"><figcaption><strong>Photo placement</strong><p>' + escapeText(asset.description) + '</p><small>'+(image?.approved?'Approved image preview unavailable':'Image pending approval')+'</small></figcaption></figure>'
   }
   if (asset?.kind !== 'threshold_vector') return ''
   const reveals = [0,1,2,3].map(index => {
@@ -29,7 +33,7 @@ function mediaMarkup(asset) {
   return `<svg role="img" aria-label="${escapeText(asset.description)}" viewBox="0 0 500 300" xmlns="http://www.w3.org/2000/svg" style="background:${color(asset.background)}"><path d="${reveals} ${screen} M40 279 H460" fill="none" stroke="${color(asset.foreground)}" stroke-width="${px(asset.stroke_width,1)}"/></svg>`
 }
 
-export function buildWebsitePreviewDocument(proposal, mode) {
+export function buildWebsitePreviewDocument(proposal, mode, images = {}) {
   const {site, tokens, content, layout, media} = proposal
   const mobile = mode === 'mobile'
   const viewport = mobile ? layout.mobile : layout.desktop
@@ -44,7 +48,7 @@ export function buildWebsitePreviewDocument(proposal, mode) {
     const view = plan[mobile ? 'mobile' : 'desktop']
     const dark = plan.surface === 'ink'
     const ink = dark ? p.background : p.ink
-    const art = mediaMarkup(media.find(asset => asset.key === plan.media_key))
+    const art = mediaMarkup(media.find(asset => asset.key === plan.media_key),images)
     const beside = Boolean(art && !mobile && view.columns > 1)
     const style = `background:${p[plan.surface] || p.background};color:${ink};--muted:${dark?p.surface:p.muted};--button:${dark?p.background:p.accent};--button-ink:${dark?p.ink:p.background};--heading:${px(view.heading_size,32)}px;--body:${px(view.body_size,16)}px;--columns:${Math.max(1,Math.min(px(view.columns,1),section.items.length||1))};padding-block:${px(view.padding_top)}px ${px(view.padding_bottom)}px;text-align:${view.alignment==='center'?'center':'left'}`
     const tag = index === 0 ? 'h1' : 'h2'
@@ -54,7 +58,7 @@ export function buildWebsitePreviewDocument(proposal, mode) {
     const actions = actionMarkup(section.action,'primary',keys)+actionMarkup(section.secondary_action,'secondary',keys)
     return `<section id="${escapeText(section.key)}" style="${style}"><div class="inner${beside?' split':''}"><div>${section.eyebrow?`<p class="eyebrow">${escapeText(section.eyebrow)}</p>`:''}<${tag}>${escapeText(section.heading)}</${tag}>${section.paragraphs.map(text=>`<p>${escapeText(text)}</p>`).join('')}${items?`<div class="items">${items}</div>`:''}${actions?`<div class="actions">${actions}</div>`:''}</div>${art}</div></section>`
   }).join('')
-  return `<!doctype html><html lang="${escapeText(site.language)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'"><title>${escapeText(content.title)}</title><style>
+  return `<!doctype html><html lang="${escapeText(site.language)}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'"><title>${escapeText(content.title)}</title><style>
   @font-face{font-family:'Libre Baskerville';src:url('/fonts/website-preview/libre-baskerville.ttf') format('truetype');font-weight:400 700;font-display:swap}@font-face{font-family:'DM Sans';src:url('/fonts/website-preview/dm-sans.ttf') format('truetype');font-weight:100 1000;font-display:swap}
   *{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:${p.background};color:${p.ink};font-family:${fonts[tokens.typography.body_family]||fonts.Arial};font-weight:${weight(tokens.typography.body_weight)};line-height:1.45;overflow-wrap:anywhere;--unit:${unit}px;--gap:${unit*3}px}
   .inner{width:calc(100% - ${2*px(viewport.gutter)}px);max-width:${px(viewport.max_content_width,viewport.width)}px;margin-inline:auto}.split{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:var(--gap);align-items:center}
@@ -65,11 +69,12 @@ export function buildWebsitePreviewDocument(proposal, mode) {
   .items{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:var(--gap);margin-block:var(--gap)}article,details{border-top:1px solid ${p.border};padding-top:${unit*2}px;text-align:left}article p,details p{margin-top:var(--unit)}summary{cursor:pointer}
   .actions{margin-block-start:var(--gap)}.primary,.secondary{display:inline-block;padding:var(--unit) ${unit*2}px;border-radius:${px(tokens.radius)}px;text-decoration:none}.primary{background:var(--button);color:var(--button-ink)}.secondary{border:1px solid ${p.border}}
   .photo-placement{position:relative;display:grid;align-items:end;aspect-ratio:5/4;padding:var(--gap);margin:0;border:1px solid currentColor}.photo-placement figcaption{max-width:38ch;text-align:start}.photo-placement strong,.photo-placement small{display:block;font-size:.8em}.photo-placement p{margin:.6em 0}.inner:not(.split)>.photo-placement{margin-block-start:var(--gap)}
+  .approved-photo{margin:0;aspect-ratio:5/4;overflow:hidden}.approved-photo img{display:block;width:100%;height:100%;object-fit:cover}.inner:not(.split)>.approved-photo{margin-block-start:var(--gap)}
   svg{width:100%;height:auto;display:block}.inner:not(.split)>svg{margin-block-start:var(--gap)}footer{padding-block:var(--gap);background:${p.ink};color:${p.background}}
   </style></head><body><header><div class="inner"><strong class="wordmark">${escapeText(site.title)}</strong><nav>${navigation}</nav></div></header><main>${markup}</main><footer><div class="inner">${escapeText(site.footer)}</div></footer></body></html>`
 }
 
-export default function WebsiteNativeDesignPreview({proposal}) {
+export default function WebsiteNativeDesignPreview({proposal,images={}}) {
   const [mode,setMode] = useState('desktop')
   const host = useRef(null)
   const [available,setAvailable] = useState(0)
@@ -93,7 +98,7 @@ export default function WebsiteNativeDesignPreview({proposal}) {
       {['desktop','mobile'].map(view => <button key={view} type="button" className="workspace-button" aria-pressed={mode===view} onClick={()=>setMode(view)}>{view==='desktop'?'Desktop':'Mobile'} · {proposal.layout[view].width}px</button>)}
     </div>
     <div ref={host} style={{width:'100%',height:580,maxHeight:'80vh',overflow:'hidden'}}>
-      <iframe key={mode} title={`${mode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,mode)} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
+      <iframe key={mode} title={`${mode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,mode,images)} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
     </div>
   </section>
 }

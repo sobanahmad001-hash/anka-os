@@ -83,7 +83,7 @@ class DraftPipeline:
         if result.get('editor_url') != expected:
             raise ValueError('Receiver link mismatch')
 
-    async def save(self, scope, request_id, expected_version, title, blocks, change_summary):
+    async def save(self, scope, request_id, expected_version, title, blocks, change_summary, expected_layout=None):
         validate_scope(scope)
         UUID(request_id)
         if expected_version is not None and (len(expected_version) != 64 or any(c not in '0123456789abcdef' for c in expected_version)):
@@ -93,9 +93,14 @@ class DraftPipeline:
                 raise ValueError('Bounded supplied content required')
         command = dict(scope=scope, request_id=request_id, expected_version=expected_version,
                        title=title, blocks=blocks, change_summary=change_summary)
+        if expected_layout is not None:
+            command['expected_layout'] = expected_layout
         await self.authorize(scope)  # Includes recovery; revoked users cannot recover receipts.
         receipt = await self.receiver('save', command)
         self.verify(receipt, scope)
+        if expected_layout is not None and (receipt.get('post_id') != expected_layout['post_id']
+                or receipt.get('native_style_signature') != expected_layout['style_signature']):
+            raise ValueError('Receiver layout mismatch')
         if (receipt.get('request_id') != request_id or receipt.get('command_sha256') != digest(command)
                 or receipt.get('title') != title or receipt.get('blocks') != blocks
                 or receipt.get('change_summary') != change_summary

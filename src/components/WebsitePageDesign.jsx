@@ -3,8 +3,17 @@ import {supabase} from '../lib/supabase.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import WebsiteDesignDraft from './WebsiteDesignDraft.jsx'
+import WebsiteImagePlacements from './WebsiteImagePlacements.jsx'
 import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 
+function NativeDraftReview({project,page,row}) {
+ const [reviewed,setReviewed]=useState(null)
+ const hasPhotos=row.evidence.design.proposal.media.some(m=>m.kind==='photo_placement')
+ return <>
+  {hasPhotos ? <WebsiteImagePlacements project={project} page={page} row={row} onPlacementsChange={setReviewed}/> : <WebsiteNativeDesignPreview proposal={row.evidence.design.proposal}/>}
+  <WebsiteDesignDraft project={project} page={page} row={row} reviewedPlacements={hasPhotos?reviewed:[]}/>
+ </>
+}
 export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
@@ -35,8 +44,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
     <p>{r.evidence.design.proposal.brief.rationale}</p>
     <ol>{r.evidence.design.proposal.content.sections.map(s=><li key={s.key}><strong>{s.heading}</strong>{s.paragraphs.map((p,i)=><p key={i}>{p}</p>)}</li>)}</ol>
     </details>
-    <WebsiteNativeDesignPreview proposal={r.evidence.design.proposal}/>
-    {r.evidence.design.sources?.moodboard?.source_mode==='native'?<p>Native design proposal · Awaiting owner review</p>:<WebsiteDesignDraft project={project} page={page} row={r}/>}
+    <NativeDraftReview key={r.id+r.evidence.design.payload_checksum} project={project} page={page} row={r}/>
    </>:<p>{r.body}</p>}
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}

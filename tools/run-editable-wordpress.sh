@@ -23,4 +23,9 @@ docker exec "$wp" php -l /candidate/wordpress/anka-drafts/anka-drafts.php
 result=$(docker exec "$wp" php /candidate/tools/test-editable-wordpress.php) || { printf '%s\n' "$result"; exit 1; }
 printf '%s\n' "$result"
 printf '%s\n' "$result" | grep -q '"passed":true'
+# Generate the full native design with the broker renderer. Exercise the same editable blocks in real WordPress.
+python3 -B -c 'import sys,json;sys.path.insert(0,"services/chatgpt-broker");from native_website_drafts import render_blocks;print(render_blocks(json.load(open("services/chatgpt-broker/fixtures/homepage225.json"))["evidence"]["design"]["proposal"],{}),end="")' | docker exec -i "$wp" sh -c 'cat >/tmp/anka-native-generated-blocks'
+
 docker exec "$wp" php /candidate/tools/test-production-host-drafts.php
+
+docker exec "$wp" php /candidate/tools/test-native-wordpress-media.php
