@@ -154,3 +154,18 @@ test('Marketing creatives opens the shared Branding channel without changing Mar
  await ui.click('Branding chat')
  assert.equal(ui.params().get('designBranch'),null)
 })
+
+test('Website navigation clears creative composer scope and preserves return to Marketing creatives',async t=>{
+ const ui=await mount(t)
+ const before=JSON.stringify(ui.rows)
+ await ui.click('Branding & Design');await ui.click('Marketing creatives')
+ await ui.click('Website')
+ assert.equal(ui.params().get('designBranch'),null)
+ assert.equal(ui.params().get('channel'),'website')
+ await ui.click('Page designs')
+ assert.equal(ui.params().get('websiteView'),'designs')
+ await ui.click('Branding & Design');await ui.click('Marketing creatives')
+ assert.equal(ui.params().get('channel'),'branding')
+ assert.equal(ui.params().get('designBranch'),'marketing')
+ assert.equal(JSON.stringify(ui.rows),before)
+})
