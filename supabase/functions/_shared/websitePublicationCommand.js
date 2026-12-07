@@ -4,7 +4,7 @@ import {sha} from './websiteStaging.js'
 import {websiteNativeSnapshotChecksum} from './websiteNativeDesign.js'
 import {reviewWebsitePublication, reviewWebsiteRollback} from './websitePublicationReview.js'
 import {WEBSITE_BLOCK_FUNCTIONS} from './websiteBlockBuild.js'
-import {PUBLICATION_TEMPLATE} from './websitePublicationBundle.js'
+import {PUBLICATION_TEMPLATE, buildWebsitePublicationBundle} from './websitePublicationBundle.js'
 
 function exact(value, keys) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length || keys.some(key => !Object.hasOwn(value, key))) throw Error('Exact original publication command fields required')
@@ -17,9 +17,16 @@ export async function publicationCommand(review, command, bundle, actorId, now =
   if (!Number.isFinite(now) || !Number.isFinite(created) || !Number.isFinite(reviewed) || created > now || reviewed > created || created >= reviewed + 600000 || now >= created + 600000) throw Error('Original publication dispatch window expired; recover without resending')
   const verified = await reviewWebsitePublication(review.snapshot)
   if (verified.review_sha256 !== review.review_sha256) throw Error('Retained publication review checksum differs')
-  exact(bundle, ['compiler', 'site_version_id', 'theme', 'pages', 'payload_sha256'])
+  const native = bundle?.compiler === 'anka-page-design-publication-v1'
+  exact(bundle, ['compiler', 'site_version_id', 'theme', 'pages', 'payload_sha256', ...(native ? ['design_source'] : [])])
   const {payload_sha256, ...payload} = bundle
-  if (bundle.compiler !== 'anka-publication-v1' || bundle.site_version_id !== review.snapshot.site_version_id || !hash(payload_sha256) || await websiteNativeSnapshotChecksum(payload) !== payload_sha256 || !Array.isArray(bundle.pages) || bundle.pages.length !== review.snapshot.pages.length) throw Error('Original compiled publication payload differs')
+  if ((!native && bundle.compiler !== 'anka-publication-v1') || bundle.site_version_id !== review.snapshot.site_version_id || !hash(payload_sha256) || await websiteNativeSnapshotChecksum(payload) !== payload_sha256 || !Array.isArray(bundle.pages) || bundle.pages.length !== review.snapshot.pages.length) throw Error('Original compiled publication payload differs')
+  if (native) {
+    const m = bundle.design_source?.manifest, target = review.snapshot.target
+    if (review.snapshot.theme_change.mode !== 'retain' || m?.target_id !== target.target_id || m.site_id !== target.site_id || m.origin !== target.origin || m.scope?.organization_id !== review.snapshot.scope.organization_id || m.scope?.project_id !== review.snapshot.scope.project_id || m.page?.path !== review.snapshot.pages[0]?.path) throw Error('Exact saved design destination and retained theme required')
+    const rebuilt = await buildWebsitePublicationBundle({source_kind:'website_design',native_design:bundle.design_source,site_version_id:bundle.site_version_id,pages:review.snapshot.pages,retained_theme_sha256:review.snapshot.inspection.theme_sha256})
+    if (await websiteNativeSnapshotChecksum(rebuilt) !== await websiteNativeSnapshotChecksum(bundle)) throw Error('Exact saved design publication payload differs')
+  } else {
   exact(bundle.theme, ['files', 'file_hashes', 'theme_sha256'])
   const paths = ['functions.php', 'parts/footer.html', 'parts/header.html', 'style.css', 'templates/index.html', 'theme.json']
   exact(bundle.theme.files, paths); exact(bundle.theme.file_hashes, paths)
@@ -27,6 +34,7 @@ export async function publicationCommand(review, command, bundle, actorId, now =
   for (const path of paths) {
     const content = bundle.theme.files[path]
     if (typeof content !== 'string' || await sha(new TextEncoder().encode(content)) !== bundle.theme.file_hashes[path]) throw Error('Original publication theme file checksum differs')
+  }
   }
   const seen = new Set()
   for (const page of bundle.pages) {
@@ -58,3 +66,4 @@ export async function rollbackCommand(review, command, actorId, now = Date.now()
   const envelope = {protocol:'anka-publication-v1',kind:'rollback',site_id:review.snapshot.target.site_id,request_id:command.request_id,command_id:command.id,review_id:review.id,review_sha256:review.review_sha256,review_snapshot:structuredClone(review.snapshot),created_at:command.created_at}
   return {...envelope,command_sha256:await websiteNativeSnapshotChecksum(envelope)}
 }
+

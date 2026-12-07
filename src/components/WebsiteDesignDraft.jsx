@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import WebsiteDesignExecution from './WebsiteDesignExecution.jsx'
+import WebsiteDesignPublication from './WebsiteDesignPublication.jsx'
 
 export default function WebsiteDesignDraft({project,page,row,reviewedPlacements}) {
  const {user}=useAuth()
@@ -41,6 +42,7 @@ export default function WebsiteDesignDraft({project,page,row,reviewedPlacements}
    {a.review_mode==='native'?<p>Desktop and mobile preview approved</p>:<p><a href={a.desktop_url} target="_blank" rel="noreferrer">Approved desktop</a> · <a href={a.mobile_url} target="_blank" rel="noreferrer">Approved mobile</a></p>}
    <details><summary>Approval details</summary><p>{a.approved_at}</p><p>Approval {a.id} · Saved design {a.reply_id}</p></details>
    {sameImages(a)&&a.approved_by===user?.id&&Date.parse(a.approved_at)>Date.now()-86400000&&user?.id===project.owner_id&&<WebsiteDesignExecution key={a.id} project={project} page={page} row={row} approval={a} actorId={user.id}/>}
+   {native&&data.approvals.find(item=>sameImages(item)&&item.approved_by===user?.id)?.id===a.id&&user?.id===project.owner_id&&<WebsiteDesignPublication key={'publish:'+a.id} project={project} page={page} row={row} approval={a} actorId={user.id}/>}
   </article>)}
   {data&&!currentApproval&&user?.id===project.owner_id&&<>
    {native?<fieldset disabled={busy}><legend>Review this saved preview</legend>
@@ -53,3 +55,4 @@ export default function WebsiteDesignDraft({project,page,row,reviewedPlacements}
   </>}
  </section>
 }
+

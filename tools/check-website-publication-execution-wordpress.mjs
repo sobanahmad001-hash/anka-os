@@ -11,7 +11,7 @@ const runtime=resolve(process.argv[2]),out=resolve(process.argv[3]);await mkdir(
 assert.equal(JSON.parse(await readFile(resolve(runtime,'node_modules/@wp-playground/cli/package.json'),'utf8')).version,'3.1.61')
 const {runCLI}=await import(pathToFileURL(resolve(runtime,'node_modules/@wp-playground/cli/index.js')))
 const id=n=>'a0000000-0000-4000-8000-'+String(n).padStart(12,'0'),site=id(950),origin='https://publication.example.test',checks=[]
-const server=await runCLI({command:'server',php:'8.3',wp:'7.1.3',port:5240,workers:1,login:false,blueprint:{features:{networking:false},steps:[{step:'defineWpConfigConsts',consts:{WP_ENVIRONMENT_TYPE:'production',ANKA_PUBLICATION_SITE_ID:site,ANKA_PUBLICATION_ENABLED:true,DISABLE_WP_CRON:true,WP_HTTP_BLOCK_EXTERNAL:true,AUTOMATIC_UPDATER_DISABLED:true}}]}})
+const server=await runCLI({command:'server',php:'8.3',wp:process.env.ANKA_FIXTURE_WORDPRESS_ZIP_URL || '7.1.3',port:5240,workers:1,login:false,blueprint:{features:{networking:false},steps:[{step:'defineWpConfigConsts',consts:{WP_ENVIRONMENT_TYPE:'production',ANKA_PUBLICATION_SITE_ID:site,ANKA_PUBLICATION_ENABLED:true,DISABLE_WP_CRON:true,WP_HTTP_BLOCK_EXTERNAL:true,AUTOMATIC_UPDATER_DISABLED:true}}]}})
 await server.playground.defineConstant('WP_HOME',origin);await server.playground.defineConstant('WP_SITEURL',origin)
 const run=async code=>{const r=await server.playground.run({code:'<?php require "/wordpress/wp-load.php";'+code});assert.equal(r.exitCode,0,r.errors);return r.text}
 try{
@@ -73,3 +73,4 @@ try{
  const routes=JSON.parse(await run('wp_set_current_user('+actor.id+');$out=array();foreach(array("publish","rollback") as $path){$r=rest_do_request(new WP_REST_Request("POST","/anka-publish/v1/".$path));$out[$path]=$r->get_status();}echo json_encode($out);'));assert.deepEqual(routes,{publish:409,rollback:409});checks.push('malformed execution routes deny before admission; synthetic fixture only')
  await writeFile(resolve(out,'verification.json'),JSON.stringify({wordpress:actor.wordpress,php:actor.php,receiver_sha256:receiverSha,checks,networking:false,fixtureWritesOnly:true,clientPublication:false},null,2));console.log(JSON.stringify({passed:checks.length,wordpress:actor.wordpress,php:actor.php,networking:false}))
 }finally{await server[Symbol.asyncDispose]()}
+

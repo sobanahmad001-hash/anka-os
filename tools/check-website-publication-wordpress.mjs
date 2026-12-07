@@ -10,7 +10,7 @@ await mkdir(out, {recursive: true})
 assert.equal(JSON.parse(await readFile(resolve(runtime, 'node_modules/@wp-playground/cli/package.json'), 'utf8')).version, '3.1.61')
 const {runCLI} = await import(pathToFileURL(resolve(runtime, 'node_modules/@wp-playground/cli/index.js')))
 const site = 'a0000000-0000-4000-8000-000000000901', origin = 'https://publication.example.test', checks = []
-const server = await runCLI({command: 'server', php: '8.3', wp: '7.1.3', port: 5230, workers: 1, login: false, blueprint: {features: {networking: false}, steps: [{step: 'defineWpConfigConsts', consts: {WP_ENVIRONMENT_TYPE: 'production', ANKA_PUBLICATION_SITE_ID: site, ANKA_PUBLICATION_ENABLED: false, DISABLE_WP_CRON: true, WP_HTTP_BLOCK_EXTERNAL: true, AUTOMATIC_UPDATER_DISABLED: true}}]}})
+const server = await runCLI({command: 'server', php: '8.3', wp: process.env.ANKA_FIXTURE_WORDPRESS_ZIP_URL || '7.1.3', port: 5230, workers: 1, login: false, blueprint: {features: {networking: false}, steps: [{step: 'defineWpConfigConsts', consts: {WP_ENVIRONMENT_TYPE: 'production', ANKA_PUBLICATION_SITE_ID: site, ANKA_PUBLICATION_ENABLED: false, DISABLE_WP_CRON: true, WP_HTTP_BLOCK_EXTERNAL: true, AUTOMATIC_UPDATER_DISABLED: true}}]}})
 await server.playground.defineConstant('WP_HOME', origin)
 await server.playground.defineConstant('WP_SITEURL', origin)
 const run = async code => {
@@ -111,3 +111,4 @@ try {
   await writeFile(resolve(out, 'verification.json'), JSON.stringify({wordpress: actor.wordpress, php: actor.php, checks, networking: false, realClientConnection: false, clientPublication: false, fixtureWritesOnly: true, receiver: 'inspection only'}, null, 2))
   console.log(JSON.stringify({passed: checks.length, wordpress: actor.wordpress, php: actor.php, networking: false}))
 } finally {await server[Symbol.asyncDispose]()}
+

@@ -15,6 +15,10 @@ export function createWebsitePublicationRepository(client){
   return row
  }
  return Object.freeze({
+  designStatus:(s,pageId,replyId,{signal}={})=>invoke(s,'design-status',{page_id:id(pageId),reply_id:id(replyId)},signal),
+  prepareDesign:(s,pageId,replyId,approvalId,targetId,requestId,{signal}={})=>invoke(s,'prepare-design',{page_id:id(pageId),reply_id:id(replyId),approval_id:id(approvalId),target_id:id(targetId),request_id:id(requestId)},signal),
+  acceptDesignQa:(s,sourceId,requestId,desktop,mobile,evidence,{signal}={})=>invoke(s,'accept-design-qa',{source_id:id(sourceId),request_id:id(requestId),desktop,mobile,evidence},signal),
+  approveDesign:(s,qaId,requestId,confirmed,{signal}={})=>invoke(s,'approve-design-publication',{qa_id:id(qaId),request_id:id(requestId),confirmed},signal),
   workspace:async(s,{signal}={})=>{const row=await invoke(s,'workspace',{},signal);if(!same(row,s)||['connections','targets','choices','history'].some(k=>!Array.isArray(row[k])))throw Error('Publication workspace belongs to another context');return row},
   recoverBinding:async(s,requestId,{signal}={})=>{const row=await invoke(s,'workspace',{},signal);if(!same(row,s)||!Array.isArray(row.targets))throw Error('Binding recovery context differs');return row.targets.find(target=>target.request_id===requestId&&target.created_by===s.actorId)||null},
   inspect:(s,connectionId,{signal}={})=>invoke(s,'inspect',{connection_id:id(connectionId)},signal),
@@ -26,3 +30,4 @@ export function createWebsitePublicationRepository(client){
   recover:async(s,requestId,{signal}={})=>{const row=await invoke(s,'recover',{request_id:id(requestId)},signal);if(row.request_id!==requestId)throw Error('Original recovery response differs');return row},
  })
 }
+
