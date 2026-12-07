@@ -36,11 +36,10 @@ export default function MoodboardImageWorkspace({project, engagement, card, acto
     catch(e){if(current())setError(e.message);return false}
     finally{flight.current=false;if(current())setBusy('')}
   }
-  if(!workspace)return <p role="status">{error||'Loading this Mood board’s brief and project references…'}</p>
-  return <section aria-label="Mood board image generation">
+  if(!workspace)return <p role="status">{error||'Opening the Branding card and its image brief…'}</p>
+  return <section aria-label={card.brand_kind==='logo_suite'?'Logo image generation':'Mood board image generation'}>
     <h3>Generate image</h3>
-    <p>This owner-authorized pilot permits one image on the saved brief. Usage is recorded immediately; final provider cost may remain unknown until billing is reconciled. Earlier cost records remain unchanged.</p>
-    <p>Set the brief, confirm its exact version, then choose an image model and review the price. A team assignment is not needed to prepare this image.</p>
+    <p>Confirm the image brief, choose a Higgsfield model, and generate one image. You can review the original here before approving it.</p>
     {error&&<p role="alert">{error}</p>}
     <DesignCreativeBriefWorkspace chatSource={chatSource} workspace={workspace} activeServiceId={card.engagement_service_id} workRecord={workRecord}
       busy={busy} canSave={canCreate&&!generationBusy} onSave={input=>save('save-brief',input)} onFreeze={input=>save('freeze-brief',input)} onDirtyChange={setDirty} useBriefLabel="Confirm image brief"/>

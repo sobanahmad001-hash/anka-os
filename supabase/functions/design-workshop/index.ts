@@ -2076,7 +2076,7 @@ async function handler(req: Request, dependencies: HandlerDependencies = {}) {
     const { user, membership, userClient } = context
     const actions: Record<string, () => Promise<unknown>> = {
       list_private_animation_sources: () => privateAnimationSources(admin,body,user.id),
-      list_media_choices: () => listMediaChoices(admin,body,user.id),
+      list_media_choices: () => listMediaChoices(admin,body,user.id,true),
       quote_media_request: () => quoteMediaRequest(admin,body,user.id),
       generate_media_request: () => generateMedia(admin,body,user.id),
       list_media_generations: () => listMediaGenerations(admin,body,user.id),
