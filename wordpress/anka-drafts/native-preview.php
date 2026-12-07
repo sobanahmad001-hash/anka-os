@@ -32,7 +32,7 @@ function anka_native_preview_styles() {
  $post=get_queried_object();
  if(!$post || $post->post_status!=='draft' || !current_user_can('read_post',$post->ID)
     || strpos($post->post_content,'anka-native-page')===false) { return; }
- wp_enqueue_style('anka-native-draft',plugins_url('native-preview.css',__FILE__),array(),'1');
+ wp_enqueue_style('anka-native-draft',plugins_url('native-preview.css',__FILE__),array(),'2');
  wp_add_inline_style('anka-native-draft',anka_native_page_rules($post->post_content));
 }
 add_action('wp_enqueue_scripts','anka_native_preview_styles');

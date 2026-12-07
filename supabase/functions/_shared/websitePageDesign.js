@@ -50,7 +50,8 @@ export function validateWebsitePageDesign(value,allowedPaths){
  list(value.layout.sections,keys.size,keys.size)
  const used=new Set()
  value.layout.sections.forEach(s=>{
-  exact(s,'source_key component desktop mobile surface media_key')
+  exact(s,'source_key component desktop mobile surface media_key'+(Object.hasOwn(s,'effects')?' effects':''))
+  if(s.effects){exact(s.effects,'hero sticky hover reveal');if(!['split','centered','immersive'].includes(s.effects.hero)||!['none','lift'].includes(s.effects.hover)||typeof s.effects.sticky!=='boolean'||typeof s.effects.reveal!=='boolean')throw Error('Supported section interactions required')}
   if(!keys.has(s.source_key)||used.has(s.source_key))throw Error('Exact section binding required');used.add(s.source_key)
   if(!['hero','prose','feature_grid','process','faq','call_to_action'].includes(s.component)||!['background','surface','ink'].includes(s.surface)||s.media_key!==null&&!media.has(s.media_key))throw Error('Supported section treatment required')
   for(const viewport of ['desktop','mobile']){const v=s[viewport];exact(v,'columns padding_top padding_bottom heading_size body_size alignment');number(v.columns,1,viewport==='mobile'?1:4);if(!Number.isInteger(v.columns))throw Error('Whole columns required');number(v.padding_top,16,160);number(v.padding_bottom,16,160);number(v.heading_size,24,viewport==='mobile'?56:100);number(v.body_size,16,24);if(!['left','center'].includes(v.alignment))throw Error('Supported alignment required')}

@@ -11,6 +11,20 @@ import test_wordpress_drafts as fixtures
 
 
 class NativeDraft(unittest.IsolatedAsyncioTestCase):
+    async def test_interactions_require_receiver_capability_and_preserve_exact_retry(self):
+        self.proposal['layout']['sections'][0]['effects'] = dict(hero='immersive',sticky=True,hover='lift',reveal=True)
+        self.renew_fixture_review()
+        with self.assertRaisesRegex(ValueError,'interactions receiver'):
+            await self.adapter.prepare(self.scope)
+        self.assertEqual(self.f.writes,0)
+        self.f.page['workspace_interactions']='anka-native-interactions-v1'
+        prepared=await self.adapter.prepare(self.scope)
+        self.assertIn('an-hero-immersive an-sticky an-hover-lift an-reveal',prepared['blocks'])
+        request=str(uuid4())
+        saved=await self.adapter.save(self.scope,request,prepared['draft']['version'])
+        self.assertEqual(await self.adapter.save(self.scope,request,prepared['draft']['version']),saved)
+        self.assertEqual(self.f.writes,1)
+
     async def asyncSetUp(self):
         self.f = fixtures.DraftRecovery()
         await self.f.asyncSetUp()

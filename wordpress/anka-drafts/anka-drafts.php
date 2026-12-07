@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Editable Staging Drafts (candidate)
  * Description: Explicitly scoped native-block drafts. No publication or theme changes.
- * Version: 0.2.1
+ * Version: 0.2.2
  */
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/native-preview.php';
@@ -104,6 +104,7 @@ function anka_draft_snapshot($post,$scope) {
  $version=anka_draft_hash(array('title'=>$post->post_title,'blocks'=>$post->post_content,'status'=>$post->post_status,'modified'=>$post->post_modified_gmt));
  $snapshot=array('scope'=>$scope,'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID. '&action=edit');
  $snapshot['native_style_signature']=anka_native_style_signature();
+ $snapshot['workspace_interactions']='anka-native-interactions-v1';
  return $snapshot;
 }
 function anka_draft_handle($request,$save) {
