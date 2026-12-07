@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom'
 import {websiteStaging} from '../data/websiteStagingClient.js'
 import WebsiteStagingConnectionLink from './WebsiteStagingConnectionLink.jsx'
 
-export default function ProjectWordPressSetup({project, engagementId, organizationId, actorId, membership, signal, initiallyOpen, onLockChange}) {
+export default function ProjectWordPressSetup({project, engagementId, organizationId, actorId, membership, signal, initiallyOpen, onLockChange, canProvision = true}) {
   const [open, setOpen] = useState(initiallyOpen)
   const [visited, setVisited] = useState(initiallyOpen)
   const [linkLocked, setLinkLocked] = useState(false)
@@ -20,7 +20,8 @@ export default function ProjectWordPressSetup({project, engagementId, organizati
       <section className="space-y-2">
         <h3 className="font-semibold">Staging site</h3>
         {canManage ? <>
-          <p>Use a verified WordPress connection assigned to Development. For a new connection, add the site URL, dedicated username and application password in <Link onClick={guardNavigation} className="underline" to="/settings#configured-connections">organization connections</Link>.</p>
+          <p>Use a verified WordPress connection assigned to Development.</p>
+          {canProvision && <p>For a new site, an administrator stores the dedicated WordPress application password in the server secret store. In <Link onClick={guardNavigation} className="underline" to="/settings?configure=wordpress#connector-setup">WordPress connection settings</Link>, enter the HTTPS site URL, username and secret name, then test the connection.</p>}
           {engagementId ? <WebsiteStagingConnectionLink scope={scope} canLink signal={signal} repository={websiteStaging} onLockChange={linkChanged}/> : <p>Link an engagement to set up this project’s staging site.</p>}
         </> : <p>An active organization owner or operations administrator can link this project to a staging site.</p>}
       </section>

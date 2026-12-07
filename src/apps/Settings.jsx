@@ -57,7 +57,7 @@ export default function Settings() {
   const [modelCanManage, setModelCanManage] = useState(false)
   const [brands, setBrands] = useState([])
   const [canManage, setCanManage] = useState(false)
-  const [form, setForm] = useState(initialForm())
+  const [form, setForm] = useState(() => initialForm(searchParams.get('configure') === 'wordpress' ? 'wordpress' : 'openai'))
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const saveInFlight = useRef(false)
@@ -438,7 +438,7 @@ export default function Settings() {
             </div>
           </section>
 
-          <section className="h-fit workspace-card p-5">
+          <section id="connector-setup" className="h-fit workspace-card p-5">
             <h2 className="font-semibold">{selected.availability === 'available' ? `Add ${selected.label}` : selected.label}</h2>
             {selected.availability !== 'available' ? (
               <div className="mt-5 rounded-xl border border-[var(--anka-warning)] bg-[var(--anka-warning-soft)] p-4 text-sm leading-6 text-[var(--anka-warning)]">

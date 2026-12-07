@@ -2,27 +2,38 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 
 
-export function SearchConsoleSettings({workspace}){
+export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,canConnect=true,canChange=true,showBinding=false,children}){
  const project=workspace.project
  const [property,setProperty]=useState(''),[choices,setChoices]=useState([]),[selection,setSelection]=useState('')
  const [settings,setSettings]=useState(null)
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('')
- const alive=useRef(true),flight=useRef(false)
+ const alive=useRef(true),flight=useRef(false),readSequence=useRef(0)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
+ useEffect(()=>{
+  if(!showBinding)return
+  const sequence=++readSequence.current
+  let current=true
+  supabase.rpc('gsc_settings',{p_org:project.organization_id,p_project:project.id}).then(({data,error})=>{
+   if(!current||sequence!==readSequence.current)return
+   if(error){setNotice('Could not load the project property.');return}
+   setSettings(data);setChoices(data.choices);setSelection(data.choices.find(c=>c.site===data.site)?.connection||data.choices[0]?.connection||'')
+  }).catch(()=>{if(current&&sequence===readSequence.current)setNotice('Could not load the project property.')})
+  return()=>{current=false}
+ },[project.organization_id,project.id,showBinding])
  async function act(fn){
   if(flight.current)return
-  flight.current=true;setBusy(true);setNotice('')
+  readSequence.current++;flight.current=true;setBusy(true);setNotice('')
   try{await fn()}catch(e){if(alive.current)setNotice(e.message)}finally{flight.current=false;if(alive.current)setBusy(false)}
  }
  async function connect(){
-  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',public_config:{site_url:property.trim()},display_name:project.name+' Search Console',department_ids:['development'],return_path:window.location.pathname+'?tab=overview'}})
+  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',public_config:{site_url:property.trim()},display_name:project.name+' Search Console',department_ids:['development'],return_path:returnPath||(window.location.pathname+'?tab=overview')}})
   if(error||!data?.authorize_url)throw Error('Google OAuth could not start. Check administrator access and server OAuth configuration.')
-  window.location.assign(data.authorize_url)
+  if(alive.current)window.location.assign(data.authorize_url)
  }
  async function load(){
   const {data,error}=await supabase.rpc('gsc_settings',{p_org:project.organization_id,p_project:project.id})
   if(error)throw error
-  if(alive.current){setSettings(data);setChoices(data.choices);setSelection(data.choices[0]?.connection||'');if(!data.choices.length)setNotice('Connect Google with access to the exact property.')}
+  if(alive.current){setSettings(data);setChoices(data.choices);setSelection(data.choices.find(c=>c.site===data.site)?.connection||data.choices[0]?.connection||'');if(!data.choices.length)setNotice('Connect Google with access to the exact property.')}
  }
  async function bind(){
   const choice=choices.find(x=>x.connection===selection)
@@ -39,13 +50,13 @@ export function SearchConsoleSettings({workspace}){
    if(alive.current)setNotice(phase==='done'?'Import complete. Open a Website page to view performance.':'Importing '+phase+'…')
   }while(alive.current&&phase!=='done')
  }
- return <details className="workspace-card p-3"><summary>Google Search Console</summary>
- <fieldset disabled={busy}><label>Exact Search Console property <input value={property} onChange={e=>setProperty(e.target.value)} placeholder="sc-domain:example.com"/></label>
- <button type="button" disabled={!property.trim()} onClick={()=>act(connect)}>Connect Google read-only</button></fieldset>
+ return <details open={initiallyOpen||undefined} className="workspace-card p-3"><summary>Google Search Console{showBinding&&settings?.binding?' · '+settings.site:''}</summary>
+ {canConnect&&<fieldset disabled={busy}><label>Exact Search Console property <input value={property} onChange={e=>setProperty(e.target.value)} placeholder="sc-domain:example.com"/></label>
+ <button type="button" disabled={!property.trim()} onClick={()=>act(connect)}>Connect Google read-only</button></fieldset>}
  <fieldset disabled={busy}><button type="button" onClick={()=>act(load)}>Load authorized properties</button>
  {choices.length>0&&<><select aria-label="Authorized property" value={selection} onChange={e=>setSelection(e.target.value)}>{choices.map(x=><option key={x.connection} value={x.connection}>{x.label} · {x.site}</option>)}</select>
- <button type="button" onClick={()=>act(bind)}>Verify and bind property</button></>}
- {settings?.binding&&<><p>Bound property · {settings.site}</p><button type="button" onClick={()=>act(sync)}>Import or resume 90 days</button></>}</fieldset> {notice&&<p role="status">{notice}</p>}</details>
+ <button type="button" disabled={!canChange} onClick={()=>act(bind)}>Verify and bind property</button></>}
+ {settings?.binding&&<><p>Bound property · {settings.site}</p><button type="button" disabled={!canChange} onClick={()=>act(sync)}>Import or resume 90 days</button></>}</fieldset> {notice&&<p role="status">{notice}</p>}{showBinding&&settings&&!settings.binding&&<p>No Search Console property is bound to this project.</p>}{children}</details>
 }
 
 export function SearchConsolePage({project,page}){

@@ -12,7 +12,8 @@ import { organicServices, seoServices } from '../data/manualMarketingWork.js'
 import ManualSeoWork from '../components/ManualSeoWork.jsx'
 import OrganicSocialWork from '../components/OrganicSocialWork.jsx'
 import WebsiteManagement from '../components/WebsiteManagement.jsx'
-import ProjectWordPressSetup from '../components/ProjectWordPressSetup.jsx'
+import WebsiteConnectors from '../components/WebsiteConnectors.jsx'
+import {websiteView} from '../data/websiteWorkspaceNavigation.js'
 import SuppliedBrandAssets from '../components/SuppliedBrandAssets.jsx'
 import BrandingLibrary from '../components/BrandingLibrary.jsx'
 import {groupFor} from '../data/brandAssetGroups.js'
@@ -83,11 +84,12 @@ export default function ProjectEngagementWorkspace() {
   const focusedRecord = parseWorkshopNavigation(searchParams).workRecord
   const allowLeavingCurrentView=()=>{if(navCurrent.current.owner!==navigationOwner)return false;if(navCurrent.current.busy)return false;return !navCurrent.current.dirty||Boolean(globalThis.confirm?.('Leave the current chat draft? Keep working to finish it first.'))}
   const selectTab = (id,resourceGroupId='') => {
-    if(id===tab && (id!=='resources'||!resourceGroupId||resourceGroupId===searchParams.get('resourceGroupId')))return true
+    if(id===tab && id!=='website-work' && (id!=='resources'||!resourceGroupId||resourceGroupId===searchParams.get('resourceGroupId')))return true
     if(navCurrent.current.owner===navigationOwner && navCurrent.current.busy)return false
     if(navCurrent.current.owner===navigationOwner && navCurrent.current.dirty && !globalThis.confirm?.('Leave the current chat draft? Keep working to finish it first.'))return false
     const next = new URLSearchParams(searchParams)
     next.set('tab', id)
+    if(id==='website-work'){for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key);next.set('websiteView','chat');next.set('pipelineService','website')}
     if(id==='resources'&&resourceGroupId)next.set('resourceGroupId',resourceGroupId)
     else if(id!=='resources')next.delete('resourceGroupId')
     setSearchParams(next, { replace: true })
@@ -223,15 +225,16 @@ export default function ProjectEngagementWorkspace() {
 
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
-  const treeWorkspace = !execution && (['work','project-chat','dashboard','overview','services','resources'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const websiteSection=websiteView(tab,searchParams)
+  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','overview','services','resources'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
-          {tab==='project-chat'&&<ProjectSharedChat key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('channel',channel);setSearchParams(next)}}/>}
+          {(tab==='project-chat'||tab==='website-work'&&websiteSection==='chat')&&<ProjectSharedChat key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={tab==='website-work'?'website':PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('tab','project-chat');next.set('channel',channel);setSearchParams(next)}}/>}
           {tab === 'overview' && <><ProjectOverviewSummary workspace={workspace} onOpen={selectTab} busy={isNavigationBusy||Boolean(error)}/><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
-          {tab==='website-work'&&<ProjectWordPressSetup key={navigationOwner+':wordpress:'+String(searchParams.get('websiteSetup')==='wordpress')} project={project} engagementId={workspace.engagement?.id} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpen={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
-          {tab==='website-work'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
+          {tab==='website-work'&&websiteSection==='connectors'&&<WebsiteConnectors key={navigationOwner} workspace={workspace} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpenWordPress={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
+          {tab==='website-work'&&websiteSection==='inventory'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
           {tab==='marketing-work' && <MarketingServiceDelivery focus={focus.source==='delivery'?focus:undefined} key={navigationOwner+'-delivery'} workspace={workspace}/>}
           {tab==='marketing-work' && <ManualSeoWork focus={focus.source==='seo'?focus:undefined} key={navigationOwner+'-seo'} workspace={workspace}/>}
           {tab==='marketing-work' && <OrganicSocialWork focus={focus.source==='social'?focus:undefined} key={navigationOwner+'-social'} workspace={workspace}/>}
@@ -243,7 +246,14 @@ export default function ProjectEngagementWorkspace() {
           {tab==='overview'&&<WebsiteTrackingSettings project={workspace.project}/>}
           {tab==='overview'&&<ProjectDrive key={navigationOwner} project={workspace.project}/>}
           {tab==='overview'&&<label><input type="checkbox" checked={execution} onChange={e=>toggleExecution(e.target.checked)}/> Show Chat and execution tools on this browser</label>}
-          {tab==='dashboard'&&<ProjectOverview workspace={workspace} onNavigate={selectTab}/>}
+          {tab==='dashboard'&&<ProjectOverview workspace={workspace} onNavigate={id=>{
+            if(id!=='website-work')return selectTab(id)
+            if(!allowLeavingCurrentView())return false
+            const next=new URLSearchParams(searchParams)
+            for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key)
+            next.set('tab','website-work');next.set('pipelineService','website');next.set('websiteView','pages')
+            setSearchParams(next);return true
+          }}/>}
           {tab === 'work' && execution && <><ProjectStagePlanPanel key={navigationOwner} scope={{organizationId:activeOrganizationId,projectId,engagementId:workspace.engagement?.id}} actorId={user?.id} signal={requestSignal} onStateChange={reportStageState} onAccessError={handleOrganizationAccessError} onOpenBrief={openBrief} onContinueProductStructure={continueProductStructure} onContinueFoundationPositioning={continueFoundation} onContinue={continueStage} onManualSetup={()=>selectTab('services')} onOpenOutput={openStageOutput}/><details className="mt-5"><summary>All project work</summary><fieldset disabled={isNavigationBusy}><WorkViews onOpenPlan={()=>selectTab('services')} onChanged={load} onBusy={reportNavigationBusy} signal={requestSignal} workspace={workspace} navigate={navigate} searchParams={searchParams} setSearchParams={setSearchParams}/></fieldset></details></>}
           {tab === 'discussion' && <div className="studio-chat-layout">
             <div className="studio-conversation">

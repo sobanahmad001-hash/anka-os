@@ -5,7 +5,7 @@ import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import WebsiteDesignDraft from './WebsiteDesignDraft.jsx'
 import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 
-export default function WebsitePageDesign({project,page}){
+export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
  const scope=useMemo(()=>({organizationId:project.organization_id,projectId:project.id,channel:'website'}),[project.organization_id,project.id])
@@ -25,6 +25,9 @@ export default function WebsitePageDesign({project,page}){
  let file='',node='';try{const u=new URL(figma);if(u.hostname==='www.figma.com'&&u.protocol==='https:'){file=u.pathname.split('/')[2];node=(u.searchParams.get('node-id')||'').replace('-',':')}}catch{}
  const input={kind:'page_design',page_id:page.id,expected_revision:page.revision,work_item_id:cardId,board_version_id:boardId,approval_id:board?.approval_id,research_reply_id:researchId,...(useFigma?{figma_file_key:file,figma_node_id:node}:{})}
  const current=rows.find(r=>r.evidence?.design?.proposal)
+ useEffect(()=>{
+  if(onContentChange)onContentChange({row:current||null,loading:!sources&&!error,error})
+ },[current,sources,error,onContentChange])
  const history=rows.filter(r=>r.id!==current?.id)
  function design(r){return <article key={r.id} className="space-y-2">
    <h5>{r.evidence?.design?.proposal?.content?.title||'Design request'}</h5>
@@ -49,6 +52,7 @@ export default function WebsitePageDesign({project,page}){
    {useFigma&&<label className="block">Approved Figma frame link<input className="block w-full" value={figma} onChange={e=>setFigma(e.target.value)} placeholder="Paste the saved board frame link"/></label>}
    {board&&research&&cardId&&(!useFigma||(/^[A-Za-z0-9]{10,80}$/.test(file)&&/^\d+:\d+$/.test(node)))&&user?.id&&<ProjectSharedAiAction key={JSON.stringify(input)} scope={scope} actorId={user.id} input={input} requestKey={'page-design:'+JSON.stringify(input)} initialPrompt="Prepare a homepage or page design for this page using the approved mood board and saved research. Match the approved colors and typography. Include desktop and mobile layouts and identify any photography awaiting approval." requestLabel="Prepare a design for review using this page’s approved mood board and saved research." onAnswer={()=>setRefresh(n=>n+1)}/>}
   </>
+ if(!renderDesign)return null
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
   <h4>Page design &amp; WordPress draft</h4>
   {error&&<p role="alert">{error}</p>}
