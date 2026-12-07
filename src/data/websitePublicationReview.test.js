@@ -9,6 +9,21 @@ function fixture() {
   const page = {page_id: id(8), page_key: 'home', path: '/home', job_id: id(9), package_sha256: 'c'.repeat(64), source_review_sha256: 'd'.repeat(64), site_version_id: id(10), qa: {receipt_id: id(11), artifact_version_id: id(12), run_id: id(13), page_id: id(8), package_sha256: 'c'.repeat(64), current: true}, release_approval: {id: id(14), artifact_version_id: id(12), decision: 'approved', current: true}, operation: 'create', post_id: null, expected_post_revision: null, expected_post_sha256: null}
   return {scope, target, inspection, site_version_id: id(10), pages: [page], theme_change: {mode: 'retain', expected_sha256: 'b'.repeat(64), reviewed_sha256: 'b'.repeat(64), sitewide_impact_acknowledged: false, affected_posts: []}}
 }
+
+test('native design approval binds one saved reply, QA receipt and source without authorizing execution', async () => {
+  const native = () => {
+    const d = fixture(), page = d.pages[0]
+    page.source_review_sha256 = page.package_sha256
+    page.qa = {kind:'website_design',receipt_id:id(11),reply_id:d.site_version_id,page_id:page.page_id,source_sha256:page.package_sha256,current:true}
+    page.release_approval = {kind:'website_design',id:id(14),qa_receipt_id:id(11),reply_id:d.site_version_id,decision:'approved',current:true}
+    return d
+  }
+  assert.equal((await reviewWebsitePublication(native())).executable, false)
+  for (const mutate of [d=>d.pages[0].qa.reply_id=id(99),d=>d.pages[0].qa.current=false,d=>d.pages[0].release_approval.qa_receipt_id=id(99),d=>d.pages[0].release_approval.reply_id=id(99),d=>d.pages[0].release_approval.kind='artifact',d=>d.pages[0].source_review_sha256='f'.repeat(64),d=>d.pages.push({...d.pages[0],page_id:id(99)})]) {
+    const d=native();mutate(d);await assert.rejects(reviewWebsitePublication(d))
+  }
+  const d=native();Object.assign(d.theme_change,{mode:'replace',sitewide_impact_acknowledged:true,affected_posts:d.inspection.posts.map(({post_id,revision,sha256})=>({post_id,revision,sha256}))});await assert.rejects(reviewWebsitePublication(d),/design QA/)
+})
 test('publication review is deterministic, detached and never executable or an approval', async () => {
   const input = fixture(), first = await reviewWebsitePublication(input), second = await reviewWebsitePublication(input)
   assert.equal(first.review_sha256, second.review_sha256)
@@ -60,3 +75,4 @@ test('theme replacement cannot omit or substitute a post affected by the sitewid
   const d=fixture();Object.assign(d.theme_change,{mode:'replace',sitewide_impact_acknowledged:true,affected_posts:[{post_id:123,revision:2,sha256:'e'.repeat(64)}]})
   await assert.rejects(reviewWebsitePublication(d),/complete inspected inventory/)
 })
+

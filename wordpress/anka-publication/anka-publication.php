@@ -2,9 +2,10 @@
 /**
  * Plugin Name: Anka Publication Receiver
  * Description: Independently enabled production identity and bounded exact inventory. Explicit original-command publication and rollback with immutable recovery.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 if (!defined('ABSPATH')) { exit; }
+if (is_file(__DIR__.'/design-source.php')) { require_once __DIR__.'/design-source.php'; }
 
 function anka_publication_uuid($value) { return is_string($value) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value); }
 function anka_publication_canonical($value) {
@@ -22,7 +23,7 @@ function anka_publication_permission() {
  return true;
 }
 register_activation_hook(__FILE__,static function(){add_role('anka_publication_agent','Anka Publication Agent',array('read'=>true,'anka_publish_packages'=>true));});
-function anka_publication_identity() { return array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>get_bloginfo('version'),'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>true); }
+function anka_publication_identity() { $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>get_bloginfo('version'),'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>true);if(function_exists('anka_published_design_capability')){$identity['design_publication']=anka_published_design_capability();}return $identity; }
 
 function anka_publication_post($id) {
  clean_post_cache($id);$post=get_post($id);if(!$post){throw new Exception('Exact inspected post unavailable.');}
@@ -234,6 +235,7 @@ function anka_publication_journal_fail_unchanged($command) {
 // route invokes this yet. It creates a new inactive directory, never overwrites
 // an existing theme, activates anything, or interprets caller-supplied PHP.
 function anka_publication_theme_payload($command) {
+ if (($command['bundle']['compiler']??null)==='anka-page-design-publication-v1') { if(!function_exists('anka_design_publication_theme_payload')){throw new Exception('Saved-design publication capability unavailable.');}return anka_design_publication_theme_payload($command); }
  $identity=anka_publication_journal_identity($command);$review=$command['review_snapshot']??null;$bundle=$command['bundle']??null;
  if($identity['kind']!=='publication'||!is_array($review)||!hash_equals($identity['review_sha256'],anka_publication_digest((object)$review))||!is_array($bundle)||($bundle['compiler']??null)!=='anka-publication-v1'||($bundle['site_version_id']??null)!==($review['site_version_id']??null)||!anka_publication_uuid($bundle['site_version_id']??null)){throw new Exception('Exact original compiled publication theme required.');}
  $keys=array_keys($bundle);sort($keys);if($keys!==array('compiler','pages','payload_sha256','site_version_id','theme')){throw new Exception('Unexpected compiled publication fields.');}
@@ -423,6 +425,7 @@ function anka_publication_finish_page($command,$page_id) {
  $original=null;$payload=null;foreach($backup['snapshot']['posts'] as $page){if($page['page_id']===$page_id){$original=$page;}}foreach($command['bundle']['pages'] as $page){if($page['page_id']===$page_id){$payload=$page;}}
  $id=$stored['row_result']['post_id'];clean_post_cache($id);if(anka_publication_post($id)!==$stored['row_result']){throw new Exception('Page changed before managed metadata.');}
  $desired=array('_wp_page_template'=>array('default'),'_anka_meta_description'=>array($payload['meta_description']),'_anka_publication_page_id'=>array($page_id));
+ if(($command['bundle']['compiler']??null)==='anka-page-design-publication-v1'){$desired['_anka_meta_description']=$original['before']['meta']['_anka_meta_description']??array();}
  foreach($desired as $meta=>$values){anka_publication_meta_cas($id,$meta,$original['before']['meta'][$meta]??array(),$values);}
  clean_post_cache($id);$inspection=anka_publication_post($id);global $wpdb;$row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
  $next=$stored;$next['phase']='executing';unset($next['active_page_id'],$next['row_result']);$next['completed_pages'][]=array('page_id'=>$page_id,'post_id'=>$id,'inspection'=>$inspection,'row'=>$row,'meta'=>$desired);
@@ -563,3 +566,4 @@ add_action('rest_api_init',static function(){
  }));}
 
 });
+

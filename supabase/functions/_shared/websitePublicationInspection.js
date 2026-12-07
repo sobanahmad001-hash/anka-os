@@ -49,6 +49,11 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
   return Object.freeze({
     origin,
     async identity(siteId) {return verifyPublicationIdentity(await read('/identity'), origin, siteId)},
+    async designCapability(siteId) {
+      const raw = await read('/identity'), identity = verifyPublicationIdentity(raw, origin, siteId), cap = raw.design_publication
+      if (cap?.protocol !== 'anka-page-design-publication-v1' || !checksum(cap.renderer_sha256) || cap.retain_theme !== true) throw Error('This receiver supports drafts only for saved page designs; exact-version publication capability is unavailable')
+      return {...identity,design_publication:{protocol:cap.protocol,renderer_sha256:cap.renderer_sha256,retain_theme:true}}
+    },
     async inventory(siteId) {
       if (!uuid(siteId)) throw Error('Exact inspected site ID required')
       const result = await read('/inventory')
@@ -81,3 +86,4 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
     },
   })
 }
+

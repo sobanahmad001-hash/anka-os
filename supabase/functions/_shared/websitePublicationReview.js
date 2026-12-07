@@ -68,10 +68,18 @@ export async function reviewWebsitePublication(input) {
     if (/^\/(?:wp-admin|wp-json|wp-content|wp-includes)(?:\/|$)/.test(page.path)) throw Error('WordPress system routes cannot be publication destinations')
     if (pageIds.has(page.page_id) || pageKeys.has(page.page_key) || paths.has(page.path)) throw Error('Duplicate registered page or destination path')
     pageIds.add(page.page_id); pageKeys.add(page.page_key); paths.add(page.path)
+    if (page.qa?.kind === 'website_design') {
+      exact(page.qa, ['kind', 'receipt_id', 'reply_id', 'page_id', 'source_sha256', 'current'])
+      exact(page.release_approval, ['kind', 'id', 'qa_receipt_id', 'reply_id', 'decision', 'current'])
+      if (input.pages.length !== 1 || input.theme_change.mode !== 'retain' || !uuid(page.qa.receipt_id) || page.qa.reply_id !== input.site_version_id || page.qa.page_id !== page.page_id || page.qa.source_sha256 !== page.package_sha256 || page.source_review_sha256 !== page.package_sha256 || page.qa.current !== true) throw Error('Current exact saved design QA acceptance required')
+      const approval = page.release_approval
+      if (approval.kind !== 'website_design' || !uuid(approval.id) || approval.qa_receipt_id !== page.qa.receipt_id || approval.reply_id !== page.qa.reply_id || approval.decision !== 'approved' || approval.current !== true) throw Error('Separate exact saved design publication approval required')
+    } else {
     exact(page.qa, ['receipt_id', 'artifact_version_id', 'run_id', 'page_id', 'package_sha256', 'current'])
     if (![page.qa.receipt_id, page.qa.artifact_version_id, page.qa.run_id].every(uuid) || page.qa.page_id !== page.page_id || page.qa.package_sha256 !== page.package_sha256 || page.qa.current !== true) throw Error('Current exact saved QA acceptance required')
     exact(page.release_approval, ['id', 'artifact_version_id', 'decision', 'current'])
     if (!uuid(page.release_approval.id) || page.release_approval.artifact_version_id !== page.qa.artifact_version_id || page.release_approval.decision !== 'approved' || page.release_approval.current !== true) throw Error('Existing exact deliverable approval required')
+    }
     if (page.operation === 'create') {
       if (page.path === '/') throw Error('New front-page creation needs separate site-settings review; choose an inspected existing front page')
       if (page.post_id !== null || page.expected_post_revision !== null || page.expected_post_sha256 !== null || input.inspection.posts.some(post => post.path === page.path || post.managed_page_id === page.page_id)) throw Error('New pages cannot overwrite or duplicate an existing WordPress post')
@@ -111,3 +119,4 @@ export async function reviewWebsiteRollback(input) {
   const snapshot = structuredClone(input)
   return {protocol: 'anka-publication-review-v1', kind: 'rollback', snapshot, review_sha256: await websiteNativeSnapshotChecksum(snapshot), requires_live_target_approval: true, executable: false, published: false}
 }
+

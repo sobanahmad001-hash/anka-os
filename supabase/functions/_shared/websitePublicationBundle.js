@@ -6,6 +6,7 @@ const sharedPaths = ['functions.php', 'style.css', 'theme.json', 'parts/header.h
 export const PUBLICATION_TEMPLATE = '<!-- wp:template-part {"slug":"header","area":"header"} /--><!-- wp:group {"tagName":"main","anchor":"main"} --><main id="main" class="wp-block-group"><!-- wp:post-content /--></main><!-- /wp:group --><!-- wp:template-part {"slug":"footer","area":"footer"} /-->'
 
 export async function buildWebsitePublicationBundle(context) {
+  if (context?.source_kind === 'website_design') return buildSavedDesignBundle(context)
   if (!Array.isArray(context?.pages) || context.pages.length < 1 || context.pages.length > 100 || !Array.isArray(context.packages) || context.packages.length !== context.pages.length) throw Error('Exact server-resolved publication packages required')
   const pages = [], seen = new Set()
   /** @type {Record<string,string>|undefined} */
@@ -37,3 +38,17 @@ export async function buildWebsitePublicationBundle(context) {
   if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 4194304) throw Error('Publication payload exceeds four MiB; review a smaller explicit selection')
   return {...payload, payload_sha256: await websiteNativeSnapshotChecksum(payload)}
 }
+
+async function buildSavedDesignBundle(context) {
+  const proof = context.native_design, m = proof?.manifest, selected = context.pages?.[0]
+  if (context.pages?.length !== 1 || m?.schema !== 'anka-page-design-publication-v1' || m.reply_id !== context.site_version_id || selected?.page_id !== m.scope?.page_id || selected?.package_sha256 !== proof.source_sha256 || selected?.qa?.kind !== 'website_design' || selected?.release_approval?.kind !== 'website_design' || await websiteNativeSnapshotChecksum(m) !== proof.source_sha256 || !/^[a-f0-9]{64}$/.test(proof.renderer_sha256 || '') || !/^[a-f0-9]{64}$/.test(context.retained_theme_sha256 || '')) throw Error('Exact server-resolved saved design and retained theme required')
+  if (typeof m.page?.post_content !== 'string' || await sha(new TextEncoder().encode(m.page.post_content)) !== m.page.blocks_sha256 || typeof m.page.title !== 'string') throw Error('Saved design block checksum differs')
+  const payload = {
+    compiler: 'anka-page-design-publication-v1', site_version_id: context.site_version_id,
+    design_source: structuredClone(proof),
+    theme: {files: [], file_hashes: [], theme_sha256: context.retained_theme_sha256},
+    pages: [{page_id:selected.page_id,page_key:selected.page_key,job_id:selected.job_id,package_sha256:proof.source_sha256,title:m.page.title,meta_description:'',post_content:m.page.post_content}],
+  }
+  return {...payload,payload_sha256:await websiteNativeSnapshotChecksum(payload)}
+}
+

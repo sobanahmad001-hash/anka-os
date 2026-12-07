@@ -6,6 +6,7 @@ import {buildWebsitePublicationBundle} from '../_shared/websitePublicationBundle
 import {reviewWebsitePublication, reviewWebsiteRollback} from '../_shared/websitePublicationReview.js'
 import {publicationCommand, rollbackCommand, verifyPublicationReceipt} from '../_shared/websitePublicationCommand.js'
 import {websiteNativeSnapshotChecksum} from '../_shared/websiteNativeDesign.js'
+import {designPublicationService} from '../_shared/websiteDesignPublicationService.ts'
 
 type Json = Record<string, any>
 const cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS'}
@@ -41,12 +42,14 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     for (const chunk of chunks) {bytes.set(chunk, offset); offset += chunk.byteLength}
     const body = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes))
     const fields: Record<string, string[]> = {workspace: [], inventory: ['target_id'], inspect: ['connection_id'], bind: ['connection_id', 'inspection', 'inspection_sha256', 'confirmed', 'request_id'], review: ['target_id', 'pages', 'theme_change', 'request_id'], 'review-rollback': ['publication_request_id', 'theme_change', 'request_id'], publish: ['review_id', 'review_sha256', 'confirmed', 'request_id'], rollback: ['review_id', 'review_sha256', 'confirmed', 'request_id'], recover: ['request_id']}
+    Object.assign(fields,{'design-status':['page_id','reply_id'],'prepare-design':['page_id','reply_id','approval_id','target_id','request_id'],'accept-design-qa':['source_id','request_id','desktop','mobile','evidence'],'approve-design-publication':['qa_id','request_id','confirmed']})
     if (!fields[body?.action]) throw Error('Unsupported publication action; live execution is unavailable')
     exact(body, ['action', 'organization_id', 'project_id', 'engagement_id', ...fields[body.action]])
     for (const key of ['organization_id', 'project_id', 'engagement_id', ...fields[body.action].filter(key => key.endsWith('_id'))]) if (!uuid(body[key])) throw Error('Exact publication identities required')
     const ctx = await (dependencies.resolveContext || resolveServerOrganizationContext)(req, {root: {kind: 'engagement', id: body.engagement_id}, requestedOrganizationId: body.organization_id})
     if (ctx.organizationId !== body.organization_id || ctx.projectId !== body.project_id || ctx.engagementId !== body.engagement_id || ctx.membership.member_kind !== 'team' || ctx.membership.status !== 'active' || !['system_owner', 'operations_admin'].includes(ctx.membership.role)) return reply({error: 'Current organization owner or operations admin required'}, 403)
     const scope = {p_organization_id: ctx.organizationId, p_project_id: ctx.projectId, p_engagement_id: ctx.engagementId, p_actor_id: ctx.user.id}
+    const design = designPublicationService(ctx,req,dependencies.fetcher || fetch)
     const targetContext = (target: string | null, connection: string | null) => rpc(ctx.admin, 'get_website_publication_target', {...scope, p_target_id: target, p_connection_id: connection})
     const transport = (connection: Json) => createPublicationInspection(connection, {env: dependencies.env || realEnv, resolver: dependencies.resolver || resolveHost, fetcher: dependencies.fetcher || fetch})
     const safe = (status: string, requestId: string, extra: Json = {}) => ({organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId, request_id: requestId, status, ...extra})
@@ -54,7 +57,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     async function settle(record: Json) {
       if (!record?.command || !record.review || !record.target) throw Error('Original command is unavailable in this project; nothing was resent')
       const command = record.command, review = record.review
-      if (record.result) return safe(record.result.outcome, command.request_id, {kind: review.kind, projection_status: record.result.projection_status, receipt: record.result.receipt})
+      if (record.result) {await design.receipt(record,record.result);return safe(record.result.outcome, command.request_id, {kind: review.kind, projection_status: record.result.projection_status, receipt: record.result.receipt})}
       const current = await targetContext(record.target.id, null), remote = transport(current.connection)
       await remote.identity(record.target.site_id)
       const proof = await remote.outcome(record.target.site_id, command.request_id)
@@ -82,9 +85,18 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
         state = {inventory, observed_inventory_sha256: observed.inventory_sha256}
       }
       const saved = await rpc(ctx.admin, 'record_website_publication_result', {...scope, p_command_id: command.id, p_receipt: receipt, p_remote_state: state})
+      await design.receipt(record,saved)
       return safe(saved.outcome, command.request_id, {kind: review.kind, projection_status: saved.projection_status, receipt: saved.receipt})
     }
     if (body.action === 'workspace') return reply({data: await rpc(ctx.admin, 'get_website_publication_workspace', scope)})
+    if (body.action === 'design-status') return reply({data:await rpc(ctx.admin,'get_website_design_publication_status',{...scope,p_page_id:body.page_id,p_reply_id:body.reply_id})})
+    if (body.action === 'prepare-design') {
+      const current=await targetContext(body.target_id,null),remote=transport(current.connection)
+      const proof=await design.read(body.page_id,body.reply_id,body.approval_id,current.target,remote)
+      return reply({data:await rpc(ctx.admin,'record_website_design_publication_source',{...scope,p_source_id:body.request_id,p_proof:proof})})
+    }
+    if (body.action === 'accept-design-qa') return reply({data:await rpc(ctx.admin,'accept_website_design_publication_qa',{...scope,p_source_id:body.source_id,p_request_id:body.request_id,p_desktop:body.desktop,p_mobile:body.mobile,p_evidence:body.evidence})})
+    if (body.action === 'approve-design-publication') return reply({data:await rpc(ctx.admin,'approve_website_design_publication',{...scope,p_qa_id:body.qa_id,p_request_id:body.request_id,p_confirmed:body.confirmed})})
     if (body.action === 'recover') return reply({data: await settle(await original(body.request_id))})
     if (body.action === 'inventory') {
       const current = await targetContext(body.target_id, null), remote = transport(current.connection)
@@ -121,7 +133,8 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
         let envelope
         if (body.action === 'publish') {
           const sources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: record.review.source_selection})
-          const bundle = await buildWebsitePublicationBundle(sources)
+          await design.verify(sources,current.target,remote)
+          const bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256})
           envelope = await publicationCommand(record.review, record.command, bundle, ctx.user.id)
           const latest = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: record.review.source_selection})
           if (await websiteNativeSnapshotChecksum(sources) !== await websiteNativeSnapshotChecksum(latest)) throw Error('Publication sources changed before dispatch')
@@ -145,12 +158,14 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       return reply({data: {target: bound, publication_authorized: false}})
     }
     if (!Array.isArray(body.pages) || body.pages.length < 1 || body.pages.length > 100) throw Error('Bounded exact page selection required')
-    for (const page of body.pages) exact(page, ['qa_receipt_id', 'approval_id', 'operation', 'post_id', 'expected_post_revision', 'expected_post_sha256'])
+    for (const page of body.pages) exact(page, ['qa_receipt_id', 'approval_id', 'operation', 'post_id', 'expected_post_revision', 'expected_post_sha256',...(page.source_kind==='website_design'?['source_kind','source_id']:[])])
+    const sourceSelection=body.pages.map((page:Json)=>({qa_receipt_id:page.qa_receipt_id,approval_id:page.approval_id,...(page.source_kind==='website_design'?{source_kind:page.source_kind,source_id:page.source_id}:{})}))
     exact(body.theme_change, ['mode', 'expected_sha256', 'sitewide_impact_acknowledged', 'affected_posts'])
     const current = await targetContext(body.target_id, null), remote = transport(current.connection)
     await remote.identity(current.target.site_id)
-    const sources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: body.pages.map((page: Json) => ({qa_receipt_id: page.qa_receipt_id, approval_id: page.approval_id}))})
-    const bundle = await buildWebsitePublicationBundle(sources), inventory = await remote.inventory(current.target.site_id)
+    const sources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: sourceSelection})
+    await design.verify(sources,current.target,remote)
+    const inventory = await remote.inventory(current.target.site_id), bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256})
     const selected = sources.pages.map((page: Json) => {
       const operation = body.pages.find((row: Json) => row.qa_receipt_id === page.qa.receipt_id)
       if (!operation) throw Error('Exact selected page operation required')
@@ -160,9 +175,9 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     const review = await reviewWebsitePublication({scope: {organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId}, target: {target_id: current.target.id, connection_id: current.target.connection_id, site_id: current.target.site_id, origin: current.target.base_url, environment: 'production', connection_revision: current.target.connection_revision}, inspection: inventory, site_version_id: sources.site_version_id, pages: selected, theme_change: {...body.theme_change, reviewed_sha256: bundle.theme.theme_sha256}})
     // Recheck authority and all source records after remote awaits. A stale review never becomes executable.
     const latestTarget = await targetContext(body.target_id, null)
-    const latestSources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: body.pages.map((page: Json) => ({qa_receipt_id: page.qa_receipt_id, approval_id: page.approval_id}))})
+    const latestSources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: sourceSelection})
     if (await websiteNativeSnapshotChecksum(latestTarget.target) !== await websiteNativeSnapshotChecksum(current.target) || await websiteNativeSnapshotChecksum(latestSources) !== await websiteNativeSnapshotChecksum(sources)) throw Error('Publication authority or source changed during inspection; review again')
-    const retained = await rpc(ctx.admin, 'record_website_publication_review', {...scope, p_target_id: body.target_id, p_source_selection: body.pages.map((page: Json) => ({qa_receipt_id: page.qa_receipt_id, approval_id: page.approval_id})), p_snapshot: review.snapshot, p_review_sha256: review.review_sha256, p_request_id: body.request_id})
+    const retained = await rpc(ctx.admin, 'record_website_publication_review', {...scope, p_target_id: body.target_id, p_source_selection: sourceSelection, p_snapshot: review.snapshot, p_review_sha256: review.review_sha256, p_request_id: body.request_id})
     return reply({data: {...review, review_id: retained.id, reviewed_at: retained.created_at}})
   } catch (error) {
     const e = error as Error & {status?: number}
@@ -170,3 +185,4 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
   }
 }
 if (import.meta.main) Deno.serve(rejectOAuthClients(req => handler(req)))
+
