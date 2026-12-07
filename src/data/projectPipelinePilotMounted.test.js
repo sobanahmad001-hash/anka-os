@@ -118,3 +118,22 @@ test('WordPress setup scopes staging linking to an active project administrator 
  assert.doesNotMatch(render({membership:{role:'system_owner',status:'inactive'}}),/staging picker/)
  assert.doesNotMatch(render({initiallyOpen:false}),/staging picker/)
 })
+
+test('Website hierarchy preserves saved categories, flat pages, and unknown parents', () => {
+ const source=readFileSync(new URL('../components/WebsiteInventoryViews.jsx',import.meta.url),'utf8')
+ const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+ const module={exports:{}}
+ new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:{},module,module.exports,React)
+ const Diagram=module.exports.WebsiteStructureDiagram
+ const pages=Array.from({length:8},(_,i)=>({kind:'page',key:String(i),label:'Page '+i,path:'/p'+i,parent:''}))
+ const group={kind:'group',key:'services',label:'Services',parent:''}
+ const render=(groups,items)=>renderToStaticMarkup(React.createElement(Diagram,{project:{name:'Sample'},groups,rows:[...groups,...items],onOpenPage() {}}))
+ const flat=render([],pages)
+ assert.match(flat,/0 categories · 8 top-level pages/)
+ assert.equal((flat.match(/class="structure-page"/g)||[]).length,8)
+ const grouped=render([group],pages.map((p,i)=>({...p,parent:i<2?'services':i===2?'missing':''})))
+ assert.match(grouped,/1 category · 5 top-level pages/)
+ assert.match(grouped,/<summary>2 children<\/summary>/)
+ assert.match(grouped,/<h3>Unassigned<\/h3>/)
+ assert.equal((grouped.match(/class="structure-page"/g)||[]).length,8)
+})

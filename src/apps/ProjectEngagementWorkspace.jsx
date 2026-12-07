@@ -226,7 +226,8 @@ export default function ProjectEngagementWorkspace() {
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
   const websiteSection=websiteView(tab,searchParams)
-  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','overview','services','resources'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','outputs','overview','services','resources'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const hasTreeNavigation = treeWorkspace && (tab !== "work" || !["board","list","calendar"].includes(searchParams.get("workView")))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
           {(tab==='project-chat'||tab==='website-work'&&websiteSection==='chat')&&<ProjectSharedChat key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={tab==='website-work'?'website':PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('tab','project-chat');next.set('channel',channel);setSearchParams(next)}}/>}
@@ -290,8 +291,8 @@ export default function ProjectEngagementWorkspace() {
       <div className={(!execution && (tab === 'dashboard' || tab === 'website-work')) ? 'workspace-container review-layout' : 'workspace-container'}>
         <Navigation {...(tab === 'discussion' ? {className: 'project-workspace-navigation'} : {})}>
         <button type="button" onClick={() => {if(allowLeavingCurrentView())navigate('/sphere/portfolio')}} className="text-sm font-medium text-[var(--anka-muted)] hover:text-[var(--anka-ink)]">← Portfolio Workspace</button>
-        <header className="studio-project-header mt-3 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <header className={hasTreeNavigation ? "mt-2 flex flex-wrap justify-end gap-2" : "studio-project-header mt-3 flex flex-wrap items-start justify-between gap-3"}>
+          <div className={hasTreeNavigation ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>
             <div className={`flex flex-wrap items-center gap-2 text-xs ${tab === 'discussion' ? 'sr-only' : ''}`}><Pill>{identity.workType}</Pill><Pill>{label(project.engagement_type)}</Pill>{identity.hasEngagement && <Pill>Engagement connected</Pill>}</div>
             <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight text-[var(--anka-ink)] sm:text-3xl">{project.name}</h1>
             <p className={`mt-2 text-sm text-[var(--anka-muted)] ${tab === 'discussion' ? 'sr-only' : ''}`}>{[identity.clientName, identity.brandName].filter(Boolean).join(' · ') || (identity.workType === 'Internal Work' ? 'Internal project; no client identity is required.' : 'No client or brand identity is attached.')}</p>
@@ -305,9 +306,9 @@ export default function ProjectEngagementWorkspace() {
         {error && <div role="alert" className="mt-5 rounded-xl border border-[var(--anka-warning)] bg-[var(--anka-warning-soft)] p-4 text-sm text-[var(--anka-warning)]"><p className="font-medium">Refresh failed; showing previously loaded data.</p><p className="mt-1 text-xs text-[var(--anka-warning)]">{error}{loadedAt ? ` · Loaded ${loadedAt.toLocaleTimeString()}` : ''}</p></div>}
 
 
-        <nav role="tablist" aria-label="Project workspace sections" className="project-primary-tabs mt-4 flex gap-1 border-b border-[var(--anka-line)]">
+        {!hasTreeNavigation && <nav role="tablist" aria-label="Project workspace sections" className="project-primary-tabs mt-4 flex gap-1 border-b border-[var(--anka-line)]">
           {tabs.map(([id, title], index) => <button type="button" role="tab" disabled={isNavigationBusy} id={`project-tab-${id}`} aria-selected={selectedPrimaryTab === id} aria-controls="project-workspace-panel" tabIndex={selectedPrimaryTab === id ? 0 : -1} key={id} onClick={() => selectTab(id)} onKeyDown={(event) => onTabKeyDown(event, index)} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[var(--anka-focus)] ${selectedPrimaryTab === id ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)] hover:text-[var(--anka-ink)]'}`}>{title}</button>)}
-        </nav>
+        </nav>}
 
         {execution && subTabs.length > 0 && <nav aria-label={`${selectedPrimaryTab === 'work' ? 'Work' : 'Services'} views`} className="mt-4 flex flex-wrap gap-2">{subTabs.map(([id, title]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => selectTab(id)} className={`rounded-lg border px-3 py-2 text-sm ${tab === id ? 'border-[var(--anka-violet)] bg-[var(--anka-violet-soft)] text-[var(--anka-violet)]' : 'border-[var(--anka-line)] text-[var(--anka-muted)]'}`}>{title}</button>)}</nav>}
         {execution && tab !== 'discussion' && <details className="mt-3 text-sm"><summary className="cursor-pointer text-[var(--anka-muted)]">History & advanced</summary><nav aria-label="Project tools" className="mt-2 flex flex-wrap gap-2">{MORE_TABS.filter(([id])=>id!=='journey').map(([id,title])=><button key={id} type="button" disabled={isNavigationBusy} aria-pressed={tab===id} className="workspace-button" onClick={()=>selectTab(id)}>{id==='activity'?'History':title}</button>)}</nav></details>}
@@ -321,7 +322,7 @@ export default function ProjectEngagementWorkspace() {
           <Metric title="Progress" value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
         </Navigation>
-        <div id="project-workspace-panel" role="tabpanel" aria-labelledby={`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
+        <div id="project-workspace-panel" role={hasTreeNavigation ? "region" : "tabpanel"} aria-label={hasTreeNavigation ? "Project workspace" : undefined} aria-labelledby={hasTreeNavigation ? undefined : `project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
           {treeWorkspace
             ? <SharedProjectWork key={navigationOwner} workspace={workspace} onOpenService={selectTab} searchParams={searchParams} setSearchParams={setSearchParams} allowLeaving={allowLeavingCurrentView} section={tab}>{tab==='work'?null:panel}</SharedProjectWork>
             : panel}
