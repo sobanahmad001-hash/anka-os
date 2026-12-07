@@ -6,6 +6,7 @@ import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyChange=()=>{}}) {
  const original=row.evidence.design.proposal
  const [key,setKey]=useState(original.layout.sections[0].source_key)
+ const [paragraphText,setParagraphText]=useState(original.content.sections.find(s=>s.key===original.layout.sections[0].source_key).paragraphs.join('\n'))
  const [patch,setPatch]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [request,setRequest]=useState(()=>crypto.randomUUID())
  const draft=updateWebsiteDesignSection(original,key,patch)
@@ -20,11 +21,11 @@ export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyCha
  return <section aria-label="Visual section editor" className="space-y-3">
   <h5>Edit this page design</h5>
   <p>Save creates a new review version. This section’s manual edits are protected in subsequent Anka revisions.</p>
-  <label>Section<select className="block w-full" value={key} disabled={busy||dirty} onChange={e=>setKey(e.target.value)}>{original.layout.sections.map(s=><option key={s.source_key} value={s.source_key}>{original.content.sections.find(c=>c.key===s.source_key).heading}</option>)}</select></label>
+  <label>Section<select className="block w-full" value={key} disabled={busy||dirty} onChange={e=>{setKey(e.target.value);setParagraphText(original.content.sections.find(s=>s.key===e.target.value).paragraphs.join('\n'))}}>{original.layout.sections.map(s=><option key={s.source_key} value={s.source_key}>{original.content.sections.find(c=>c.key===s.source_key).heading}</option>)}</select></label>
   <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
    <label>Eyebrow<input className="block w-full" value={section.eyebrow} maxLength={80} onChange={e=>change('eyebrow',e.target.value)}/></label>
    <label>Heading<input className="block w-full" value={section.heading} maxLength={240} onChange={e=>change('heading',e.target.value)}/></label>
-   <label className="md:col-span-2">Paragraphs (one per line)<textarea className="block w-full min-h-28" value={section.paragraphs.join('\n')} onChange={e=>change('paragraphs',e.target.value.split('\n').filter(Boolean))}/></label>
+   <label className="md:col-span-2">Paragraphs (one per line)<textarea aria-label="Paragraphs (one per line)" className="block w-full min-h-28" value={paragraphText} onChange={e=>{setParagraphText(e.target.value);change('paragraphs',e.target.value.split('\n').filter(Boolean))}}/></label>
    <label>Section style<select className="block w-full" value={plan.component} onChange={e=>change('component',e.target.value)}>{['hero','prose','feature_grid','process','faq','call_to_action'].map(v=><option key={v}>{v}</option>)}</select></label>
    <label>Surface<select className="block w-full" value={plan.surface} onChange={e=>change('surface',e.target.value)}>{['background','surface','ink'].map(v=><option key={v}>{v}</option>)}</select></label>
    <fieldset><legend>Interaction and hero treatment</legend>{(()=>{const effects=plan.effects||{hero:'split',sticky:false,hover:'none',reveal:false};const effect=(k,v)=>change('effects',{...effects,[k]:v});return <>
@@ -41,7 +42,7 @@ export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyCha
   {dirty&&<p role="status">Unsaved preview. Save before approving or executing this version.</p>}
   <WebsiteNativeDesignPreview proposal={draft}/>
   <button className="workspace-button" disabled={busy||!dirty||!section.heading.trim()} onClick={save}>Save section as new version</button>
-  <button className="workspace-button" disabled={busy||!dirty} onClick={()=>{setPatch({});setError('');onDirtyChange(false)}}>Discard unsaved changes</button>
+  <button className="workspace-button" disabled={busy||!dirty} onClick={()=>{setPatch({});setParagraphText(original.content.sections.find(s=>s.key===key).paragraphs.join('\n'));setError('');onDirtyChange(false)}}>Discard unsaved changes</button>
   {error&&<p role="alert">{error}</p>}
  </section>
 }
