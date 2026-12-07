@@ -1,12 +1,16 @@
 import {useEffect,useRef,useState} from 'react'
 import {animatedGif,carouselArchive,validateFrames,verifiedFrameBytes} from '../data/creativeAssembly.js'
-export default function CreativeAssembly({jobs,access,signal,onSave,saved=[]}){
+export default function CreativeAssembly({jobs,access,signal,onSave,recoveryKey,saved=[]}){
  const [selected,setSelected]=useState([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[preview,setPreview]=useState(null),[delay,setDelay]=useState(1000)
  const alive=useRef(true),flight=useRef(false),objectUrl=useRef(null)
  const [title,setTitle]=useState(''),[format,setFormat]=useState('carousel'),[saving,setSaving]=useState(false)
- const request=useRef(null)
+ const recovered=useRef(null)
+ if(recovered.current===null){try{recovered.current=recoveryKey?JSON.parse(sessionStorage.getItem(recoveryKey)||'false'):false}catch{recovered.current=false}}
+ const request=useRef(recovered.current?.requestId||null)
+ useEffect(()=>{const value=recovered.current;if(value?.requestId&&Array.isArray(value.frames)){setSelected(value.frames.map(frame=>frame.output_id));setTitle(value.title);setFormat(value.format);setDelay(value.delay);setNotice('Recovered the original save request. Reload its originals and retry without changing the composition.')}},[])
+ function forget(){request.current=null;if(recoveryKey)sessionStorage.removeItem(recoveryKey)}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)}},[])
- function change(next){if(flight.current||saving)return;request.current=null;setSelected(next);setPreview(null);if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null}
+ function change(next){if(flight.current||saving)return;forget();setSelected(next);setPreview(null);if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null}
  const options=jobs.filter(job=>job.status==='ready').flatMap(job=>(job.outputs||[]).filter(output=>['image/png','image/jpeg'].includes(output.mime_type)).map(output=>({...output,job})))
  async function assemble(kind){
   if(flight.current||signal?.aborted)return
@@ -29,11 +33,11 @@ export default function CreativeAssembly({jobs,access,signal,onSave,saved=[]}){
  }
  if(signal?.aborted)return null
  return <section aria-label="Assemble creative"><h3>Assemble carousel or GIF</h3><p>Choose 2–10 saved stills. GIFs use a 600 × 600 white canvas and reduced colours; original files remain unchanged.</p>
- {onSave&&<fieldset disabled={saving||busy}><legend>Saved composition</legend><label>Title <input value={title} maxLength={180} onChange={e=>{request.current=null;setTitle(e.target.value)}}/></label><label>Format <select value={format} onChange={e=>{request.current=null;setFormat(e.target.value)}}><option value="carousel">Carousel</option><option value="gif">GIF</option></select></label><button type="button" disabled={!title.trim()||selected.length<2} onClick={async()=>{if(saving)return;setSaving(true);try{const frames=validateFrames(selected.map(id=>options.find(row=>row.id===id))).map(row=>({job_id:row.job.id,output_id:row.id,checksum:row.checksum}));request.current??=crypto.randomUUID();await onSave({requestId:request.current,title:title.trim(),format,frames,delay});if(alive.current)setNotice('Composition and campaign link saved. Retrying preserves this record.')}catch(error){if(alive.current)setNotice(error.message)}finally{if(alive.current)setSaving(false)}}}>Save composition</button></fieldset>}
+ {onSave&&<fieldset disabled={saving||busy}><legend>Saved composition</legend><label>Title <input value={title} maxLength={180} onChange={e=>{forget();setTitle(e.target.value)}}/></label><label>Format <select value={format} onChange={e=>{forget();setFormat(e.target.value)}}><option value="carousel">Carousel</option><option value="gif">GIF</option></select></label><button type="button" disabled={!title.trim()||selected.length<2} onClick={async()=>{if(saving)return;setSaving(true);try{const frames=validateFrames(selected.map(id=>options.find(row=>row.id===id))).map(row=>({job_id:row.job.id,output_id:row.id,checksum:row.checksum}));request.current??=crypto.randomUUID();const payload={requestId:request.current,title:title.trim(),format,frames,delay};if(recoveryKey)sessionStorage.setItem(recoveryKey,JSON.stringify(payload));await onSave(payload);if(alive.current)setNotice('Composition and campaign link saved. Retrying preserves this record.')}catch(error){if(alive.current)setNotice(error.message)}finally{if(alive.current)setSaving(false)}}}>Save composition</button></fieldset>}
  {saved.map(item=><button key={item.id} type="button" disabled={busy||saving} onClick={()=>{change(item.frames.map(frame=>frame.output_id));setTitle(item.title);setFormat(item.format);setDelay(item.delay_ms);request.current=item.id}}>{item.title} · {item.format} · Reopen</button>)}
  <select aria-label="Add retained still" value="" disabled={busy||selected.length>=10} onChange={e=>{if(e.target.value)change([...selected,e.target.value])}}><option value="">Add a still</option>{options.filter(row=>!selected.includes(row.id)).map(row=><option key={row.id} value={row.id}>{row.id} · {row.mime_type}</option>)}</select>
  <ol>{selected.map((id,index)=><li key={id}>{id} <button type="button" disabled={busy||index===0} onClick={()=>{const next=[...selected];[next[index-1],next[index]]=[next[index],next[index-1]];change(next)}}>Move earlier</button><button type="button" disabled={busy} onClick={()=>change(selected.filter(value=>value!==id))}>Remove</button></li>)}</ol>
- <label>GIF frame duration (milliseconds) <input type="number" min="100" max="10000" step="100" value={delay} disabled={busy||saving} onChange={e=>{request.current=null;setDelay(Number(e.target.value));setPreview(null)}}/></label>
+ <label>GIF frame duration (milliseconds) <input type="number" min="100" max="10000" step="100" value={delay} disabled={busy||saving} onChange={e=>{forget();setDelay(Number(e.target.value));setPreview(null)}}/></label>
  <button type="button" disabled={busy||selected.length<2} onClick={()=>assemble('carousel')}>Prepare ordered ZIP</button><button type="button" disabled={busy||selected.length<2} onClick={()=>assemble('gif')}>Prepare GIF preview</button>
  {preview&&<div>{preview.mime==='image/gif'&&<img src={preview.url} alt="Assembled animated creative preview" style={{maxWidth:'100%',width:320}}/>}<a href={preview.url} download={preview.name}>Download {preview.name}</a></div>}{notice&&<p role="status">{notice}</p>}
  </section>

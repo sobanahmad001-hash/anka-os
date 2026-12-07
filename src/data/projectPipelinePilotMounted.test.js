@@ -139,3 +139,17 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  assert.match(grouped,/<h3>Unassigned<\/h3>/)
  assert.equal((grouped.match(/class="structure-page"/g)||[]).length,8)
 })
+
+test('Marketing creatives opens the shared Branding channel without changing Marketing records',async t=>{
+ const ui=await mount(t)
+ const before=JSON.stringify(ui.rows)
+ await ui.click('Branding & Design')
+ await ui.click('Marketing creatives')
+ assert.equal(ui.params().get('tab'),'project-chat')
+ assert.equal(ui.params().get('channel'),'branding')
+ assert.equal(ui.params().get('designBranch'),'marketing')
+ assert.equal(ui.params().get('pipelineService'),'branding')
+ assert.equal(JSON.stringify(ui.rows),before)
+ await ui.click('Branding chat')
+ assert.equal(ui.params().get('designBranch'),null)
+})
