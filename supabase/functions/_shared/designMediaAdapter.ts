@@ -29,7 +29,7 @@ function validateStatusUrl(value: unknown, requestId: string): string {
   return value
 }
 
-function normalize(raw: unknown, expectedId?: string, persistedStatusUrl?: string, outputKind: 'video'|'image' = 'video', expectedCount?: number): MediaReceipt {
+export function normalize(raw: unknown, expectedId?: string, persistedStatusUrl?: string, outputKind: 'video'|'image' = 'video', expectedCount?: number): MediaReceipt {
   if (!raw || typeof raw !== 'object') throw new Error('Invalid provider receipt')
   const row = raw as Record<string, unknown>
   if (typeof row.request_id !== 'string' || !requestIdPattern.test(row.request_id)

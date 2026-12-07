@@ -33,7 +33,7 @@ const DesignCreativeBriefWorkspace = forwardRef(function DesignCreativeBriefWork
   const scopeKey = [workspace.engagement.organization_id, visibility, selectedPrivateBriefId, workspace.engagement.id, activeServiceId,
     workRecord?.kind || '', workRecord?.id || ''].join(':')
   const [storedDraft, setDraft] = useState(() => snapshot(brief, latest, workspace.creativeBriefSources, scopeKey))
-  const suggestions = chatSource?.body?.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*]|\d+[.)])\s+/,'').trim()).filter(line=>line.length>35&&/image|photo|courtyard|residential/i.test(line)) || []
+  const suggestions = chatSource?.body?.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*]|\d+[.)])\s+/,'').trim()).filter(line=>line.length>35&&/image|photo|courtyard|residential|logo/i.test(line)) || []
   const [imageInstructions,setImageInstructions]=useState(suggestions[0]||'')
   const operation = useRef(null)
   const localRevision = useRef(0)

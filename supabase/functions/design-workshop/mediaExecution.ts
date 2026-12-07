@@ -1,5 +1,6 @@
 import {LINEUP_CONTRACTS,mediaKind,requiresImage} from '../_shared/designModelLineup.js'
 import {resolvePrivateAnimationSource} from './privateAnimationSources.ts'
+import {isHiggsfieldStill,ownerPrepaid,rejectionMessages,submitPrepaidStill} from './prepaidImages.ts'
 import {prepareMediaRequest} from './mediaRequests.ts'
 import {moodboardPilotEnabled} from './moodboardPilot.ts'
 import {createDesignMediaAdapter} from '../_shared/designMediaAdapter.ts'
@@ -8,7 +9,7 @@ import {imageOutput,fetchDesignImageOutput} from '../_shared/designImageOutput.t
 import {fetchDesignVideoOutput} from '../_shared/designVideoOutput.ts'
 type Json=Record<string,any>
 const uuid=(value:any)=>{if(typeof value!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value))throw Error('Original operation identity required');return value}
-const publicJob=(job:Json)=>({...((job.conversation_id)?{conversation_id:job.conversation_id,chat_binding:job.chat_binding}:{}),...(Number.isInteger(job.brief_version_number)?{brief_version_number:job.brief_version_number}:{}),id:job.id,operation_key:job.operation_key,status:job.status,request:job.request,created_at:job.created_at,outputs:job.output_manifest||job.outputs||[]})
+const publicJob=(job:Json)=>({...((job.provider_receipt?.kind==='prepaid_rejection')?{provider_message:rejectionMessages[job.provider_receipt.http_status]}:{}),...((job.conversation_id)?{conversation_id:job.conversation_id,chat_binding:job.chat_binding}:{}),...(Number.isInteger(job.brief_version_number)?{brief_version_number:job.brief_version_number}:{}),id:job.id,operation_key:job.operation_key,status:job.status,request:job.request,created_at:job.created_at,outputs:job.output_manifest||job.outputs||[]})
 async function rpc(admin:any,name:string,args:Json){const {data,error}=await admin.rpc(name,args);if(error||!data)throw Object.assign(new Error('Media request could not be confirmed; recover the original operation'),{status:409});return data}
 export async function recoverMediaGeneration(admin:any,body:Json,actor:string){return publicJob(await loadJob(admin,body,actor))}
 async function loadJob(admin:any,body:Json,actor:string){return rpc(admin,'get_design_media_conversation_result',{p_org:admin.organizationId,p_actor:actor,p_operation:uuid(body.operation_key),p_conversation:body.conversation_id?uuid(body.conversation_id):null})}
@@ -44,18 +45,23 @@ export async function originalInputUrl(admin:any,request:Json,actor:string){
  const {data,error}=await admin.storage.from(bucket).createSignedUrl(path,3600);if(error||!data?.signedUrl)throw Error('Original input could not be shared');return data.signedUrl;
 }
 export async function generateMedia(admin:any,body:Json,actor:string,deps:Json={}){
- const operation=uuid(body.operation_key),quote=uuid(body.quote_id);if(body.acceptance?.generate!==true)throw Error('Explicit Generate is required');
+ const operation=uuid(body.operation_key),prepaid=body.acceptance?.provider_prepaid===true,quote=prepaid?null:uuid(body.quote_id);if(body.acceptance?.generate!==true)throw Error('Explicit Generate is required');
  const prepared=await prepareMediaRequest(admin,body,actor),request=prepared.request;
- if(request.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,request))throw Error('Media execution is not enabled');
+ if(prepaid&&(!isHiggsfieldStill(request)||!await ownerPrepaid(admin,actor,request.context)))throw Object.assign(Error('Owner access is required for prepaid image generation.'),{status:403});
+ if(!prepaid&&request.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,request))throw Error('Media execution is not enabled');
  const credential=deps.credential?await deps.credential(request):await connection(admin,request),reader=deps.fetch||fetch;
- const media=request.provider==='higgsfield'?(deps.adapter||await adapter(credential,reader)):null;
+ const media=request.provider==='higgsfield'&&!prepaid?(deps.adapter||await adapter(credential,reader)):null;
  const source=requiresImage(request.model_id)?(deps.inputUrl?await deps.inputUrl(request):await originalInputUrl(admin,request,actor)):null;
  const job=await rpc(admin,body.conversation_id?'claim_design_media_in_conversation':'claim_design_media_generation',{p_org:admin.organizationId,p_actor:actor,...(body.conversation_id?{p_conversation:uuid(body.conversation_id)}:{}),p_operation:operation,p_quote:quote,p_request:request,p_prompt:prepared.prompt,p_acceptance:body.acceptance});
  if(job.must_not_submit===true)return publicJob(job);
  let receipt:Json,inline:any[]|null=null;
  try{
   const settings=request.settings;
-  if(request.provider==='openai'){
+  if(prepaid){
+   const result=await submitPrepaidStill(request,prepared.prompt,source,credential,reader);
+   if('rejected' in result)return publicJob(withChat(job,await rpc(admin,'reject_prepaid_design_image',{p_org:admin.organizationId,p_actor:actor,p_job:job.id,p_claim:job.claim_id,p_status:result.rejected})));
+   receipt=result;
+  }else if(request.provider==='openai'){
    const response=await reader('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify({model:request.model_id,prompt:prepared.prompt,n:request.output_count,size:settings.size,quality:settings.quality,background:settings.background,output_format:'png',moderation:'auto',stream:false})});
    if(!response.ok)throw Error('Provider response uncertain');const result=await readBoundedImageResponse(response,request.output_count);if(!Array.isArray(result.data)||result.data.length!==request.output_count)throw Error('Incomplete original output set');
    inline=[];for(const item of result.data){if(typeof item.b64_json!=='string'||item.b64_json.length>14000000)throw Error('Unsupported original output');inline.push(await imageOutput(Uint8Array.from(atob(item.b64_json),c=>c.charCodeAt(0)),'image/png'))}
