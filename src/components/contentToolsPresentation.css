@@ -8,8 +8,8 @@
 .content-tools-surface :is([class~="bg-amber-950"], [class~="bg-amber-950/20"]) { background: var(--anka-warning-soft); }
 .content-tools-surface :is([class~="text-emerald-300"]) { color: var(--anka-success); }
 .content-tools-surface :is([class~="bg-emerald-950"]) { background: var(--anka-success-soft); }
-.content-tools-surface :is([class~="text-blue-300"]) { color: var(--anka-violet); }
-.content-tools-surface :is([class~="bg-blue-950"]) { background: var(--anka-violet-soft); }
+.content-tools-surface :is([class~="text-blue-300"]) { color: var(--anka-info); }
+.content-tools-surface :is([class~="bg-blue-950"]) { background: var(--anka-info-soft); }
 .content-tools-surface :is([class~="text-red-300"]) { color: var(--anka-danger); }
 .content-tools-surface :is([class~="bg-red-950"]) { background: var(--anka-danger-soft); }
 .content-tools-surface button[class~="bg-amber-500"] { background: var(--anka-violet); color: var(--anka-on-violet); }
