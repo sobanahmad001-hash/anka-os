@@ -43,6 +43,7 @@ create policy sales_edit on public.sales_records for update to authenticated usi
 ) with check (
   public.sales_role(organization_id)='admin' or (public.sales_role(organization_id)='rep' and owner_id=auth.uid())
 );
+revoke all on public.sales_records from public,anon,authenticated;
 grant select on public.sales_records to authenticated;
 grant insert(organization_id,kind,name,owner_id,visibility,details),update(name,owner_id,visibility,details,archived) on public.sales_records to authenticated;
 
