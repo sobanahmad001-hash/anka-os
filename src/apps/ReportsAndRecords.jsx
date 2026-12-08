@@ -222,7 +222,7 @@ export default function ReportsAndRecords() {
           <div>
             <p className="workspace-eyebrow">Delivery intelligence</p>
             <h1 className="workspace-title">Reports & Living Records</h1>
-            <p className="workspace-description mt-2">Versioned project truth generated from canonical work. Client records contain released information only. Recent activity is a bounded feed, not a complete event record.</p>
+            <p className="workspace-description mt-2">View saved reports and project records. Client records show released work. Recent activity shows the latest events.</p>
           </div>
           <label className="w-full min-w-0 text-xs sm:w-auto sm:min-w-64 font-semibold uppercase tracking-[0.12em] text-[var(--anka-muted)]">
             Project
