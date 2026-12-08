@@ -15,10 +15,12 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
  try{
   const reader=req.body?.getReader();if(!reader)throw Error('Staging request required');let raw='',size=0;const decoder=new TextDecoder()
   for(;;){const p=await reader.read();if(p.done)break;size+=p.value.byteLength;if(size>12288){await reader.cancel();return reply({error:'Staging request exceeds bound'},413)}raw+=decoder.decode(p.value,{stream:true})}raw+=decoder.decode()
-  const b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Staging object required')
+  let b:Json
+  try { b=JSON.parse(raw) } catch { return reply({error:'Invalid staging request.'},400) }
+  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Staging object required')
   const chat=['dry-run-chat','deploy-chat','recover-chat'].includes(b.action)
   if(!chat&&size>4096)return reply({error:'Staging request exceeds bound'},413)
-  const common=['action','organization_id','project_id','engagement_id'],fields:Record<string,string[]>={inspect:['connection_id'],bind:['connection_id','site_id','base_url','connection_revision','inspection_sha256','request_id'],'dry-run':['target_id','job_id'],deploy:['target_id','job_id','remote_head','review_sha256','previous_run_id','request_id'],recover:['request_id'],'dry-run-chat':['conversation_id','source_message_id','context'],'deploy-chat':['conversation_id','source_message_id','context','remote_head','review_sha256','chat_review_sha256','request_id'],'recover-chat':['conversation_id','source_message_id','request_id']}
+  const common=['action','organization_id','project_id','engagement_id'],fields:Record<string,string[]>={connect:['base_url','username','application_password'],inspect:['connection_id'],bind:['connection_id','site_id','base_url','connection_revision','inspection_sha256','request_id'],'dry-run':['target_id','job_id'],deploy:['target_id','job_id','remote_head','review_sha256','previous_run_id','request_id'],recover:['request_id'],'dry-run-chat':['conversation_id','source_message_id','context'],'deploy-chat':['conversation_id','source_message_id','context','remote_head','review_sha256','chat_review_sha256','request_id'],'recover-chat':['conversation_id','source_message_id','request_id']}
   action=b.action
   if(!fields[b.action])throw Error('Unsupported staging action; client publication is unavailable');exact(b,[...common,...fields[b.action]])
   for(const k of ['organization_id','project_id','engagement_id',...fields[b.action].filter(k=>k.endsWith('_id'))])if(!(k==='previous_run_id'&&b[k]===null)&&!uuid(b[k]))throw Error('Exact staging identities required')
@@ -37,10 +39,39 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
   const chatScope={p_actor_id:ctx.user.id,p_organization_id:ctx.organizationId,p_project_id:ctx.projectId,p_conversation_id:b.conversation_id,p_source_message_id:b.source_message_id,p_request_id:b.request_id}
   const claimChat=()=>rpc(admin,'start_project_chat_native_staging',{...chatScope,p_context:b.context,p_remote_head:b.remote_head,p_review_sha256:b.review_sha256,p_chat_review_sha256:b.chat_review_sha256})
   const dispatch=(target:any=null,job:any=null,connection:any=null,head:any=null)=>chat?rpc(admin,'get_project_chat_native_staging_dispatch',{p_actor_id:ctx!.user.id,p_organization_id:ctx!.organizationId,p_project_id:ctx!.projectId,p_conversation_id:b.conversation_id,p_source_message_id:b.source_message_id,p_context:b.context,p_remote_head:head}):rpc(admin,'get_website_staging_dispatch',{...scope,p_connection_id:connection,p_target_id:target,p_job_id:job,p_remote_head:head})
-  const transport=(c:Json)=>createStagingTransport(c,{env:dependencies.env||realEnv,fetcher:dependencies.fetcher||fetch,resolver:dependencies.resolver||resolveHost})
+  const transportOptions = {env:dependencies.env||realEnv,fetcher:dependencies.fetcher||fetch,resolver:dependencies.resolver||resolveHost}
+  const transport = async (connection:Json) => {
+   const applicationPassword = connection.project_credential === true
+    ? await rpc(admin,'read_project_wordpress_credential',{...scope,p_connection_id:connection.id})
+    : undefined
+   return createStagingTransport(connection,{...transportOptions,applicationPassword})
+  }
+  if (b.action === 'connect') {
+   if (ctx.membership.member_kind!=='team' || ctx.membership.status!=='active' || !['system_owner','operations_admin'].includes(ctx.membership.role))
+    return reply({error:'Project administrator access required.'},403)
+   if (typeof b.base_url!=='string' || b.base_url.length>500 || typeof b.username!=='string' || !b.username.trim() || b.username.length>120 || /[:\x00-\x1f\x7f]/.test(b.username) ||
+       typeof b.application_password!=='string' || !/^[A-Za-z0-9]{24}$/.test(b.application_password.replaceAll(' ','')))
+    return reply({error:'Enter the HTTPS site URL, username and a WordPress Application Password.'},400)
+   // Check project authority before transmitting credentials to the allowlisted site.
+   await rpc(ctx.userClient,'get_website_staging_connection_links',{p_organization_id:scope.p_organization_id,p_project_id:scope.p_project_id,p_engagement_id:scope.p_engagement_id})
+   const applicationPassword=b.application_password.replaceAll(' ','')
+   let origin:string,siteId:string
+   try {
+    const receiver=createStagingTransport({base_url:b.base_url,username:b.username.trim()},{...transportOptions,applicationPassword})
+    origin=receiver.origin
+    const account=await receiver.request('/wp-json/wp/v2/users/me?_fields=id')
+    if(!Number.isSafeInteger(account?.id)||account.id<1)throw Error('Invalid account')
+    siteId=(await receiver.identity()).site_id
+   } catch {
+    return reply({error:'Verification failed. Check the HTTPS site, username, Application Password, allowed origin and Anka Staging Receiver setup.'},400)
+   }
+   const {data:connectionId,error:saveError}=await admin.rpc('save_project_wordpress_credential',{...scope,p_origin:origin,p_username:b.username.trim(),p_password:applicationPassword,p_site_id:siteId})
+   if(saveError || !uuid(connectionId))return reply({error:'Could not save this project connection. Check project access and the existing site and username.'},409)
+   return reply({data:{organization_id:ctx.organizationId,project_id:ctx.projectId,engagement_id:ctx.engagementId,base_url:origin,connection_id:connectionId,site_id:siteId,capability:'anka_stage_packages',published:false}})
+  }
   if(['inspect','bind'].includes(b.action)){
    if(ctx.membership.member_kind!=='team'||ctx.membership.status!=='active'||!['system_owner','operations_admin'].includes(ctx.membership.role))return reply({error:'Organization owner or operations admin must bind staging'},403)
-   const current=await dispatch(null,null,b.connection_id),t=transport(current.connection),identity=await t.identity()
+   const current=await dispatch(null,null,b.connection_id),t=await transport(current.connection),identity=await t.identity()
    const inspected={connection_id:b.connection_id,connection_revision:current.connection.revision,site_id:identity.site_id,base_url:t.origin,environment:'staging',protocol:STAGING_PROTOCOL,published:false}
    const digest=await websiteNativeSnapshotChecksum(inspected)
    if(b.action==='inspect')return reply({data:{...inspected,inspection_sha256:digest}})
@@ -75,12 +106,12 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
    const current=chat?chatRecord.native:await rpc(admin,'get_website_staging_recovery',{...scope,p_request_id:b.request_id})
    if(!current)return reply({data:{organization_id:ctx.organizationId,project_id:ctx.projectId,engagement_id:ctx.engagementId,request_id:b.request_id,status:'failed',not_claimed:true,published:false}})
    if(current.result)return reply({data:{...current.run,status:current.result.outcome,evidence:current.result.evidence,published:false}})
-   retained=true;const t=transport(current.connection);await t.identity(current.target.site_id)
+   retained=true;const t=await transport(current.connection);await t.identity(current.target.site_id)
    const receipt=await t.request('/wp-json/anka-stage/v1/requests/'+b.request_id)
    if(receipt.status==='missing')throw Error('Original remote receipt is missing. Its outcome remains uncertain; recovery never resends or infers failure from elapsed time.')
    return await settle(current,current.run,t,receipt)
   }
-  let current=await dispatch(b.target_id,b.job_id),t=transport(current.connection);await t.identity(current.target.site_id)
+  let current=await dispatch(b.target_id,b.job_id),t=await transport(current.connection);await t.identity(current.target.site_id)
   const m=current.source.manifest,query=new URLSearchParams({organization_id:ctx.organizationId,project_id:ctx.projectId as string,engagement_id:ctx.engagementId as string,page_id:current.page_id,page_key:m.scope.page_key})
   const head=await t.request('/wp-json/anka-stage/v1/head?'+query)
   if(head.protocol!==STAGING_PROTOCOL||head.site_id!==current.target.site_id||head.page_id!==current.page_id||head.published!==false||(head.head!==null&&!uuid(head.head)))throw Error('Exact staging page head differs')
@@ -129,6 +160,6 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
    if(chat)return reply({data:{receipt:result.receipt,state:result.state,replayed:false}})
    return reply({data:{...run,status:result.outcome,evidence:result.evidence,published:false}})
   }catch{/* Revocation or receipt uncertainty never permits a replacement write. */}}
-  return reply({error:e.message||'Staging could not be verified',request_retained:retained,rollback_verified:!retained&&!(['deploy','recover','deploy-chat','recover-chat'].includes(action))&&e.knownRollback===true},e.status||400)}
+  return reply({error:action==='connect'?'Could not verify the project connection.':e.message||'Staging could not be verified',request_retained:retained,rollback_verified:!retained&&!(['deploy','recover','deploy-chat','recover-chat'].includes(action))&&e.knownRollback===true},e.status||400)}
 }
 if(import.meta.main)Deno.serve(rejectOAuthClients(req=>handler(req)))
