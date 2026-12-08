@@ -81,6 +81,7 @@ alter table storage.objects enable row level security;
 \ir ../../supabase/migrations/20261208211100_sales_bulk_update.sql
 \ir ../../supabase/migrations/20261208211200_sales_duplicate_review.sql
 \ir ../../supabase/migrations/20261208211300_sales_choices.sql
+\ir ../../supabase/migrations/20261208211400_sales_related_tasks.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -168,5 +169,15 @@ begin
  perform public.sales_merge_duplicates(kept,src);
  if not exists(select from public.sales_record_timeline(kept) where id=entry) or not exists(select from public.sales_records where id=src and archived and details->>'notes'='Keep this note') then raise exception 'merge lost history';end if;
  insert into public.sales_choices(organization_id,category,value) values(org,'industry','Fixture industry');
+end$$;
+do $$declare task uuid;company uuid;linked integer;
+begin
+ select t.id into strict task from public.sales_tasks t where title='Fixture task';
+ select id into strict company from public.sales_records where name='Test company';
+ perform public.sales_set_task_links(task,array[company]);
+ select count(*) into linked from public.sales_record_tasks(company) where id=task;
+ if linked<>1 then raise exception 'linked task missing';end if;
+ perform public.sales_set_task_links(task,array[company]);
+ if (select count(*) from public.sales_task_links where task_id=task)<>1 then raise exception 'task link duplicated';end if;
 end$$;
 rollback;
