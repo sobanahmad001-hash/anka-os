@@ -49,6 +49,7 @@ $$;
 \ir ../../supabase/migrations/20261208210000_sales_records.sql
 \ir ../../supabase/migrations/20261208210100_sales_activity_tasks.sql
 \ir ../../supabase/migrations/20261208210200_sales_relations.sql
+\ir ../../supabase/migrations/20261208210300_sales_pipelines.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -79,4 +80,10 @@ do $$begin
 end$$;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
 do $$begin if (select count(*) from public.sales_relations)<>1 or (select count(*) from public.sales_record_history where changes?'owner_id')<>1 then raise exception 'assignment or history missing';end if;end$$;
+update public.sales_records set stage_id=(select id from public.sales_stages where outcome='won') where kind='deal';
+do $begin
+ if (select count(*) from public.sales_records r join public.sales_stages s on s.id=r.stage_id where s.outcome='won')<>1 then raise exception 'won deal missing';end if;
+ if (select count(*) from public.sales_record_history where changes?'stage_id')<>1 then raise exception 'stage history missing';end if;
+ begin update public.sales_stages set name='Rep stage';if found then raise exception 'rep edited pipeline';end if;exception when insufficient_privilege then null;end;
+end$;
 rollback;
