@@ -15,7 +15,7 @@ const sections = [
 function GuidelineSection({section,rows,project,records}) {
   const [view,label,kind]=section
   const [open,setOpen]=useState(false)
-  const matches=rows.filter(row=>row.brandKind===kind || (view==='foundation' && row.evidencePhase==='branding.positioning'))
+  const matches=rows.filter(row=>row.brandKind===kind || (view==='foundation' && (row.evidencePhase==='branding.positioning'||row.key.startsWith('project_task:')&&row.title==='Brand foundation')))
   const editor=view==='foundation'
     ? '?tab=work&workView=pipeline&pipelineService=branding&brandView=foundation'
     : '?tab=branding-work&workView=pipeline&pipelineService=branding&brandView='+view
