@@ -20,7 +20,11 @@ import {projectChatRecovery} from '../data/projectChatRecovery.js'
 import WorkChatCardAction from './WorkChatCardAction.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 
-export default function ProjectSharedChat({workspace,actorId,channel='project',creativeMode=false,signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
+export default function ProjectSharedChat(props){
+ if(props.creativeMode)return <ProjectCreativeLibrary key={props.workspace.project.id} workspace={props.workspace} actorId={props.actorId} signal={props.signal}/>
+ return <SharedProjectConversation {...props}/>
+}
+function SharedProjectConversation({workspace,actorId,channel='project',creativeMode=false,signal,onRefresh,onChannel,onBusy,onDirty,selection,repository=projectSharedChat}) {
  const scope=useMemo(()=>({organizationId:workspace.project.organization_id,projectId:workspace.project.id,channel}),[workspace.project.organization_id,workspace.project.id,channel])
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
  const [imageReply,setImageReply]=useState(null)
