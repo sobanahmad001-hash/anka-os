@@ -76,10 +76,11 @@ export function buildWebsitePreviewDocument(proposal, mode, images = {}, reduced
   </style></head><body><header><div class="inner"><strong class="wordmark">${escapeText(site.title)}</strong><nav>${navigation}</nav></div></header><main>${markup}</main><footer><div class="inner">${escapeText(site.footer)}</div></footer></body></html>`
 }
 
-export default function WebsiteNativeDesignPreview({proposal,images={}}) {
-  const [mode,setMode] = useState('desktop')
+export default function WebsiteNativeDesignPreview({proposal,images={},fixedMode,selectedSection,onSelectSection}) {
+  const [mode,setMode] = useState(()=>typeof window!=='undefined'&&window.matchMedia?.('(max-width: 700px)').matches?'mobile':'desktop')
   const [reducedMotion,setReducedMotion] = useState(false)
   const host = useRef(null)
+  const frame = useRef(null)
   const [available,setAvailable] = useState(0)
   useEffect(() => {
     const element = host.current
@@ -94,14 +95,28 @@ export default function WebsiteNativeDesignPreview({proposal,images={}}) {
     observer.observe(element)
     return () => observer.disconnect()
   },[])
-  const width = proposal.layout[mode].width
+  function decorate(){
+       const doc=frame.current?.contentDocument
+       if(!doc)return
+       for(const section of doc.querySelectorAll('main>section')){
+        section.style.outline='none'
+        if(section.id===selectedSection){section.style.outline='3px solid currentColor';section.style.outlineOffset='-3px';section.scrollIntoView({block:'start'})}
+        if(onSelectSection){section.tabIndex=0;section.setAttribute('aria-label','Select '+section.id);section.onclick=e=>{e.preventDefault();onSelectSection(section.id)};section.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();onSelectSection(section.id)}}}
+       }
+  }
+  useEffect(()=>{decorate()})
+  const viewMode = fixedMode || mode
+  const width = proposal.layout[viewMode].width
   const scale = available ? Math.min(1,available/width) : 1
   return <section aria-label="Saved page design preview" className="min-w-0 space-y-2">
     <div role="group" aria-label="Preview size" className="flex flex-wrap gap-2">
-      {['desktop','mobile'].map(view => <button key={view} type="button" className="workspace-button" aria-pressed={mode===view} onClick={()=>setMode(view)}>{view==='desktop'?'Desktop':'Mobile'} · {proposal.layout[view].width}px</button>)}
+      {!fixedMode&&['desktop','mobile'].map(view => <button key={view} type="button" className="workspace-button" aria-pressed={mode===view} onClick={()=>setMode(view)}>{view==='desktop'?'Desktop':'Mobile'} · {proposal.layout[view].width}px</button>)}
     <label><input type="checkbox" checked={reducedMotion} onChange={e=>setReducedMotion(e.target.checked)}/> Reduced motion</label></div>
     <div ref={host} style={{width:'100%',height:580,maxHeight:'80vh',overflow:'hidden'}}>
-      <iframe key={mode} title={`${mode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,mode,images,reducedMotion)} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
+      <iframe ref={frame} key={viewMode} title={`${viewMode==='desktop'?'Desktop':'Mobile'} design preview: ${proposal.content.title}`} sandbox="allow-same-origin" srcDoc={buildWebsitePreviewDocument(proposal,viewMode,images,reducedMotion)} onLoad={event=>{
+       decorate()
+      }} style={{display:'block',width,maxWidth:'none',height:`min(${580/scale}px,${80/scale}vh)`,transform:`scale(${scale})`,transformOrigin:'top left',border:0}}/>
     </div>
   </section>
 }
+

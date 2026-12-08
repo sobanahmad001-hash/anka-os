@@ -30,7 +30,7 @@ function Choice({slot,selected,options,owner,onSave,preview}){
  {message&&<p role="status">{message}</p>}</form>
 }
 
-export default function WebsiteImagePlacements({project,page,row,onPlacementsChange}){
+export default function WebsiteImagePlacements({project,page,row,onPlacementsChange,selectedSection,onImagesChange,renderPreview=true,controls=true}){
  const {user}=useAuth(),design=row.evidence.design,proposal=design.proposal
  const slots=proposal.media.filter(media=>media.kind==='photo_placement'&&proposal.layout.sections.some(section=>section.media_key===media.key))
  const [data,setData]=useState(null),[error,setError]=useState(''),[refresh,reload]=useState(0)
@@ -38,6 +38,7 @@ export default function WebsiteImagePlacements({project,page,row,onPlacementsCha
  const {organization_id:org,id:projectId}=project
  const args=useMemo(()=>({p_org:org,p_project:projectId,p_page:page.id,p_reply:row.id,p_checksum:design.payload_checksum}),[org,projectId,page.id,row.id,design.payload_checksum])
  const need=slots.length>0
+ const visibleSlots=selectedSection?slots.filter(slot=>proposal.layout.sections.some(s=>s.source_key===selectedSection&&s.media_key===slot.key)):slots
  const [libraryOpen,setLibraryOpen]=useState(false)
  useEffect(()=>{
   if(!need)return
@@ -73,19 +74,21 @@ export default function WebsiteImagePlacements({project,page,row,onPlacementsCha
   const ready=data?.placements&&data.placements.every(item=>urls[item.output_id])
   onPlacementsChange?.(ready?data.placements:null)
  },[data,urls,onPlacementsChange])
- const bound=Object.fromEntries((data?.placements||[]).map(p=>[p.media_key,{url:urls[p.output_id],alt:p.alt_text,approved:true}]))
+ const bound=useMemo(()=>Object.fromEntries((data?.placements||[]).map(p=>[p.media_key,{url:urls[p.output_id],alt:p.alt_text,approved:true}])),[data,urls])
+ useEffect(()=>{onImagesChange?.(bound)},[bound,onImagesChange])
  async function save(key,option,alt,previous){
   const result=await supabase.rpc('save_website_design_image_placement',{...args,p_media_key:key,p_output:option.output_id,p_output_checksum:option.checksum,p_alt:alt,p_previous:imagePlacementIdentity(previous)})
   if(result.error)throw result.error
   setData(result.data);setCandidate(null)
  }
- return <><WebsiteNativeDesignPreview proposal={proposal} images={bound}/>
- {need&&<section aria-label="Page image placements" className="space-y-3"><h4>Page images</h4>
+ return <>{renderPreview&&<WebsiteNativeDesignPreview proposal={proposal} images={bound}/>}
+ {!controls&&(error||imageError)&&<p role="status">Approved image preview unavailable: {error||imageError}</p>}
+ {need&&controls&&<section aria-label="Page image placements" className="space-y-3"><h4>Page images</h4>
  {error&&<p role="alert">{error}</p>}{imageError&&<p role="alert">{imageError}</p>}
  {data&&!data.options.length&&<p>No approved image originals are available for this account and project.</p>}
- {data&&slots.map(slot=><Choice key={slot.key+':'+(data.placements.find(p=>p.media_key===slot.key)?.checksum||'')} slot={slot} selected={data.placements.find(p=>p.media_key===slot.key)} options={data.options} owner={project.owner_id===user?.id} onSave={save} preview={setCandidate}/>)}
+ {data&&visibleSlots.map(slot=><Choice key={slot.key+':'+(data.placements.find(p=>p.media_key===slot.key)?.checksum||'')} slot={slot} selected={data.placements.find(p=>p.media_key===slot.key)} options={data.options} owner={project.owner_id===user?.id} onSave={save} preview={setCandidate}/>)}
  {project.owner_id===user?.id&&<><button type="button" className="workspace-button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(!libraryOpen)}>Choose a WordPress photo</button>
- {libraryOpen&&data&&<WebsiteMediaLibrary project={project} page={page} row={row} slots={slots} placements={data.placements} onSaved={setData}/>}</>}
+ {libraryOpen&&data&&<WebsiteMediaLibrary project={project} page={page} row={row} slots={visibleSlots} placements={data.placements} onSaved={setData}/>}</>}
  {candidate&&urls[candidate.output_id]&&<img src={urls[candidate.output_id]} alt="Selected image candidate" style={{maxWidth:'min(100%,24rem)'}}/>}
  {project.id===MOODBOARD_PILOT_PROJECT&&project.owner_id===user?.id&&<Link to={'/sphere/workspace/projects/'+projectId+'?tab=branding-work&pipelineService=branding&brandView=mood-board'}>Open Mood board to generate or approve an image</Link>}
  <button type="button" className="workspace-button" onClick={()=>reload(n=>n+1)}>Refresh approved images</button>
