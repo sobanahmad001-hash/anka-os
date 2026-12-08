@@ -51,6 +51,8 @@ $$;
 \ir ../../supabase/migrations/20261208210200_sales_relations.sql
 \ir ../../supabase/migrations/20261208210300_sales_pipelines.sql
 \ir ../../supabase/migrations/20261208210400_sales_task_lifecycle.sql
+\ir ../../supabase/migrations/20261208210500_sales_customization.sql
+\ir ../../supabase/migrations/20261208210600_sales_csv.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -92,4 +94,15 @@ do $begin if (select count(*) from public.sales_tasks where title='Fixture task'
 update public.sales_tasks set due_at=now()+interval '1 day',priority='High' where title='Fixture task';
 update public.sales_tasks set completed_at=now() where title='Fixture task';
 do $begin if (select count(*) from public.sales_tasks where title='Fixture task' and due_at>now() and completed_at is not null and priority='High')<>1 then raise exception 'task lifecycle failed';end if;end$;
+do $declare org uuid='10000000-0000-4000-8000-000000000001';company uuid;result jsonb;
+begin
+ select id into strict company from public.sales_records where kind='company';
+ result=public.sales_import_row(org,'contact',repeat('a',64),1,'Fixture contact','{"title":"Buyer"}',company,null,false);
+ if result->>'status'<>'imported' then raise exception 'import rejected';end if;
+ result=public.sales_import_row(org,'contact',repeat('a',64),1,'Fixture contact','{"title":"Buyer"}',company,null,false);
+ if result->>'status'<>'already imported' then raise exception 'retry duplicated contact';end if;
+ result=public.sales_import_row(org,'contact',repeat('b',64),2,'Fixture contact','{}',null,null,false);
+ if result->>'status'<>'possible duplicate' then raise exception 'duplicate warning missing';end if;
+ if (select count(*) from public.sales_relations where related_id=company)<>2 then raise exception 'import lost association';end if;
+end$;
 rollback;
