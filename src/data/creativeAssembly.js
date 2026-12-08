@@ -31,7 +31,7 @@ export function carouselArchive(frames){
  for(const [index,frame] of frames.entries()){
   if(!(frame.bytes instanceof Uint8Array))throw Error('Verified original bytes required')
   const name=`${String(index+1).padStart(2,'0')}.${frame.mime_type==='image/png'?'png':'jpg'}`
-  files[name]=frame.bytes;manifest.push({order:index+1,filename:name,output_id:frame.id,checksum:frame.checksum})
+  files[name]=frame.bytes;manifest.push({order:index+1,filename:name,output_id:frame.id,checksum:frame.checksum,...(frame.crop?{source_checksum:frame.source_checksum,crop:frame.crop}:{})})
  }
  files['manifest.json']=strToU8(JSON.stringify({schema:'anka_creative_carousel',version:1,slides:manifest},null,2))
  return zipSync(files,{level:0})

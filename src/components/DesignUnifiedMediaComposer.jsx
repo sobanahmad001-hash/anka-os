@@ -84,9 +84,19 @@ export default function DesignUnifiedMediaComposer({studio,mode,organizationId,u
   let active=true;const revision=generation.current
   const accept=item=>{if(active&&alive.current&&!signal?.aborted&&generation.current===revision){preferredApplied.current=identity;setGuided(outputKind==='image');setSource(item);setConsent(false);setEstimateConsent(false);setChoices([]);setSelection(null);setQuote(null);setConfirmation(false)}}
   if(preferred.kind==='design_asset_version'){const item=officialImages.find(item=>item.id===preferred.id&&item.checksum===preferred.checksum);if(item)accept(item)}
+  else if(preferred.kind==='media_output'&&context?.kind==='engagement'&&preferred.operation_key){
+   studio.recoverMediaGeneration({operation_key:preferred.operation_key}).then(job=>{
+    if(!active||!alive.current||signal?.aborted||generation.current!==revision)return
+    const bound=job.request?.context
+    if(job.status!=='ready'||job.request?.organization_id!==organizationId||bound?.kind!=='engagement'||bound.id!==context.id||bound.service_id!==context.service_id)throw Error('Selected image belongs to a different creative scope')
+    const item=job.outputs?.find(output=>output.id===preferred.id&&output.checksum===preferred.checksum&&['image/png','image/jpeg'].includes(output.mime_type))
+    if(!item)throw Error('Selected image version is unavailable')
+    setHistory(old=>[job,...old.filter(row=>row.id!==job.id)]);accept({...item,kind:'media_output'})
+   }).catch(()=>{if(active&&alive.current&&!signal?.aborted)setNotice('Exact selected image could not be verified. Nothing was sent.')})
+  }
   else if(preferred.kind==='private_attachment'&&motion&&context?.kind==='private'&&preferredInput.conversationId===context.id){studio.listPrivateAnimationSources({context}).then(rows=>{if(!active||!alive.current||signal?.aborted||generation.current!==revision)return;setPrivateSources(rows);const item=rows.find(item=>item.id===preferred.id&&item.checksum===preferred.checksum);if(item)accept(item);else setNotice('This private image is no longer eligible. Choose another saved original.')}).catch(()=>{if(active&&alive.current&&!signal?.aborted)setNotice('Private image access could not be verified. Nothing was sent.')})}
   return()=>{active=false}
- },[preferredInput,scope,busy,operation,context,motion,officialImages,outputKind,studio,signal])
+ },[preferredInput,scope,busy,operation,context,motion,officialImages,outputKind,studio,signal,organizationId])
  useEffect(()=>{if(source?.kind==='design_asset_version'&&!officialImages.some(item=>item.id===source.id&&item.checksum===source.checksum)){generation.current++;setSource(null);setConsent(false);setChoices([]);setSelection(null);setQuote(null);setConfirmation(false);setNotice('The selected project image is no longer available. Choose an eligible exact version.')}},[officialImages,source])
  const available=choices.filter(x=>x.kind===mode&&(mode!=='image'||(guided?requiresImage(x.selection.model_id):!requiresImage(x.selection.model_id)))&&(mode!=='video'||(motion?requiresImage(x.selection.model_id):!requiresImage(x.selection.model_id)))),selected=choices.find(x=>x.selection.connector_connection_id===selection?.connector_connection_id&&x.selection.model_id===selection?.model_id)
  const configs=currentConfigurations(selected,readinessTime),readyConfiguration=configs.find(c=>configurationKey(c.request)===configurationKey(selection))

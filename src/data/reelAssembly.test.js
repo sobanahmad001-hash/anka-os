@@ -4,6 +4,12 @@ import {validateReel,reelRect,reelSupport,retainReel,reelManifest,projectVideoGe
 import {parseWorkshopNavigation} from './workshopNavigation.js'
 import {verifiedFrameBytes} from './creativeAssembly.js'
 const clip={job_id:'job',output_id:'one',checksum:'a'.repeat(64),aspect:'9:16',fit:'cover',duration_ms:2000,start_ms:0,caption:'A retained original'}
+test('audio is versioned, old recipes stay silent, and mixed settings are rejected',()=>{
+ assert.equal(reelManifest('Old',[clip]).audio,'silent')
+ assert.equal(reelManifest('Sound',[{...clip,audio:'preserve'}]).audio,'preserve')
+ assert.throws(()=>validateReel([{...clip,audio:'invented'}]))
+ assert.throws(()=>validateReel([{...clip,audio:'preserve'},{...clip,output_id:'two',audio:'silent'}]))
+})
 test('generation handoff preserves project scope and does not fall back to private or foreign engagement',()=>{
  const project={id:'project',organization_id:'org'},engagement={id:'engagement',project_id:'project',organization_id:'org'}
  const url=new URL(projectVideoGenerationPath(project,engagement),'https://anka.invalid'),scope=parseWorkshopNavigation(url.searchParams)

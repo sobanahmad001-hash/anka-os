@@ -802,6 +802,7 @@ async function generateDirections(admin: ScopedClient, body: Json, actorId: stri
     .eq('id', sessionId).eq('organization_id', admin.organizationId).maybeSingle()
   if (!session || !['ready', 'generation_failed'].includes(session.status)) throw new Error('Session is not ready to generate')
   let briefQuery = admin.from('design_creative_briefs').select('id, frozen_version_id')
+    .is('marketing_conversation_id', null)
     .eq('organization_id', admin.organizationId).eq('engagement_id', session.engagement_id)
     .eq('engagement_service_id', session.engagement_service_id).eq('visibility', 'official')
   briefQuery = session.project_task_id ? briefQuery.eq('project_task_id', session.project_task_id) : briefQuery.is('project_task_id', null)

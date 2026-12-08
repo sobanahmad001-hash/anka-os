@@ -39,6 +39,7 @@ export function creativeBriefForContext(briefs = [], organizationId = '', engage
   const projectTaskId = workRecord?.kind === 'project_task' ? workRecord.id : null
   const engagementWorkItemId = workRecord?.kind === 'engagement_work_item' ? workRecord.id : null
   const matches = briefs.filter(brief => brief.visibility === 'official'
+    && !brief.marketing_conversation_id
     && brief.organization_id === organizationId
     && brief.engagement_id === engagementId
     && brief.engagement_service_id === engagementServiceId
