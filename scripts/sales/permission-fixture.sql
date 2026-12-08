@@ -1,0 +1,82 @@
+-- Run only against a fresh disposable PostgreSQL database using psql -X -v ON_ERROR_STOP=1.
+begin;
+create role anon;
+create role authenticated;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table public.organizations(id uuid primary key);
+create table public.organization_memberships(organization_id uuid,user_id uuid,member_kind text,status text,role text);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+grant usage on schema auth to authenticated;
+create or replace function public.is_team_organization_member(target_organization_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.organization_memberships membership
+    where membership.organization_id = target_organization_id
+      and membership.user_id = auth.uid()
+      and membership.member_kind = 'team'
+      and membership.status = 'active'
+  );
+$$;
+
+create or replace function public.has_organization_role(
+  target_organization_id uuid,
+  allowed_roles text[]
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.organization_memberships membership
+    where membership.organization_id = target_organization_id
+      and membership.user_id = auth.uid()
+      and membership.status = 'active'
+      and membership.role = any(allowed_roles)
+  );
+$$;
+
+
+\ir ../../supabase/migrations/20261208210000_sales_records.sql
+\ir ../../supabase/migrations/20261208210100_sales_activity_tasks.sql
+\ir ../../supabase/migrations/20261208210200_sales_relations.sql
+insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
+insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
+insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
+insert into public.sales_access select o.id,u.id,case when right(u.id::text,1)='3' then 'reader' else 'rep' end from public.organizations o cross join auth.users u;
+set local role authenticated;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000001';
+insert into public.sales_records(organization_id,kind,name,visibility) values
+ ('10000000-0000-4000-8000-000000000001','deal','Test deal','private'),
+ ('10000000-0000-4000-8000-000000000001','company','Test company','team');
+insert into public.sales_relations select d.id,c.id,'company' from public.sales_records d cross join public.sales_records c where d.kind='deal' and c.kind='company';
+select public.sales_log_entry('30000000-0000-4000-8000-000000000001',id,'Call','2026-12-08 12:00Z','Fixture call','{}','Follow up','2026-12-09 12:00Z') from public.sales_records where kind='deal';
+select public.sales_log_entry('30000000-0000-4000-8000-000000000001',id,'Call','2026-12-08 12:00Z','Fixture call','{}','Follow up','2026-12-09 12:00Z') from public.sales_records where kind='deal';
+do $$begin if (select count(*) from public.sales_tasks)<>1 or (select count(*) from public.sales_activities)<>1 then raise exception 'retry duplicated entries';end if;end$$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
+do $$begin
+ if (select count(*) from public.sales_records)<>1 or exists(select from public.sales_relations) or exists(select from public.sales_tasks) or exists(select from public.sales_activities) then raise exception 'private record disclosure';end if;
+ update public.sales_records set name='unauthorized';if found then raise exception 'rep modified another owner';end if;
+end$$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000003';
+do $$begin
+ begin insert into public.sales_records(organization_id,kind,name) values('10000000-0000-4000-8000-000000000001','contact','forbidden');raise exception 'reader created contact';exception when insufficient_privilege then null;end;
+end$$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000004';
+do $$begin
+ if (select count(*) from public.sales_records)<>2 then raise exception 'admin cannot see team';end if;
+ update public.sales_records set owner_id='20000000-0000-4000-8000-000000000002' where kind='deal';
+ if not found then raise exception 'admin assignment failed';end if;
+end$$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
+do $$begin if (select count(*) from public.sales_relations)<>1 or (select count(*) from public.sales_record_history where changes?'owner_id')<>1 then raise exception 'assignment or history missing';end if;end$$;
+rollback;
