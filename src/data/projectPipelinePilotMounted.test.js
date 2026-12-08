@@ -129,6 +129,10 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  const module={exports:{}}
  new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:{},module,module.exports,React)
+ for(const [view,title] of [['structure','Product structure'],['designs','Page design']]){
+  const output=renderToStaticMarkup(React.createElement(module.exports.default,{view,workspace:{project:{id:'project',organization_id:'org'}}}))
+  assert.ok(output.includes('<h2>'+title+'</h2>'))
+ }
  const Diagram=module.exports.WebsiteStructureDiagram
  const pages=Array.from({length:8},(_,i)=>({kind:'page',key:String(i),label:'Page '+i,path:'/p'+i,parent:''}))
  const group={kind:'group',key:'services',label:'Services',parent:''}
@@ -176,6 +180,7 @@ test('legacy Website editor links open the same page design and return to its Br
  const page={id:'original-page',title:'Saved design fixture'}
  const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineService=website&pipelineCard=page:original-page',extraRows:[{key:'page:'+page.id,title:'Original page',group:'Website',page}]})
  assert.match(ui.env.container.textContent,/Saved design fixture/)
+ assert.ok(ui.env.container.textContent.includes('Branding & Design / Page design'))
  assert.ok(ui.find('Page design'))
  await ui.click('Back to page designs')
  assert.equal(ui.params().get('pipelineCard'),null)
