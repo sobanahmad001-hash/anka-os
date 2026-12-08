@@ -1,3 +1,4 @@
+import SalesTimeline from './SalesTimeline'
 import { useEffect, useState } from 'react'
 import { useOrganization } from '../context/OrganizationContext'
 import { useAuth } from '../context/AuthContext'
@@ -62,7 +63,7 @@ export default function SalesWorkspace() {
     {error&&<p role="alert">{error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}</nav>
-    {record?<form onSubmit={save} className="space-y-4">
+    {record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
@@ -71,7 +72,7 @@ export default function SalesWorkspace() {
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
       {editable&&<button className={button} disabled={busy}>Save {kind}</button>} <button className={button} type="button" disabled={busy} onClick={()=>setRecord(null)}>Back to list</button>
-    </form>:<>
+    </form>{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
       <div className="flex flex-wrap items-center gap-3"><label>Search by name<input className={input} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <label><input type="checkbox" checked={archive} onChange={e=>{setArchive(e.target.checked);setPage(0)}}/> Archived</label>
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
