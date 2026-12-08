@@ -35,9 +35,10 @@ export default function SalesTasks({org,record,userId,access,onOpen}){
  const edit=(key,value)=>setDraft({...draft,[key]:value})
  async function save(e){
   e.preventDefault();if(busy)return
+  const due=new FormData(e.currentTarget).get('due')
   setBusy(true);setError('')
   try{
-   const values={title:draft.title.trim(),assignee_id:draft.assignee_id,priority:draft.priority,due_at:new Date(draft.due).toISOString()}
+   const values={title:draft.title.trim(),assignee_id:draft.assignee_id,priority:draft.priority,due_at:new Date(due).toISOString()}
    const table=supabase.from('sales_tasks')
    const q=draft.id?table.update({...values,completed_at:draft.done?(draft.completed_at||new Date().toISOString()):null}).eq('id',draft.id):table.insert({...values,record_id:draft.record_id})
    const {error}=await q.select('id').single()
@@ -48,7 +49,7 @@ export default function SalesTasks({org,record,userId,access,onOpen}){
  return <section className="space-y-3"><h2 className="text-xl">Tasks</h2>{error&&<p role="alert">{error}</p>}
   <label>Show <select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}>{['all','overdue','upcoming','completed'].map(v=><option key={v}>{v}</option>)}</select></label>
   {record&&(access==='admin'||(access==='rep'&&record.owner_id===userId))&&<button onClick={()=>setDraft({record_id:record.id,title:'',due:'',assignee_id:userId,priority:'Normal'})}>Add task</button>}
-  {draft&&<form onSubmit={save} className="grid gap-2 sm:grid-cols-2"><label>Task title<input required value={draft.title} onChange={e=>edit('title',e.target.value)}/></label><label>Due<input required type="datetime-local" value={draft.due} onChange={e=>edit('due',e.target.value)}/></label>
+  {draft&&<form onSubmit={save} className="grid gap-2 sm:grid-cols-2"><label>Task title<input required value={draft.title} onChange={e=>edit('title',e.target.value)}/></label><label>Due<input required name="due" type="datetime-local" value={draft.due} onChange={e=>edit('due',e.target.value)}/></label>
    <label>Assignee<select required value={draft.assignee_id} onChange={e=>edit('assignee_id',e.target.value)}>{options.map(u=><option value={u.user_id} key={u.user_id}>{u.user_id===userId?'Me':u.user_id}</option>)}</select></label>
    <label>Priority<select value={draft.priority} onChange={e=>edit('priority',e.target.value)}>{['Low','Normal','High'].map(v=><option key={v}>{v}</option>)}</select></label>
    {draft.id&&<label><input type="checkbox" checked={draft.done} onChange={e=>edit('done',e.target.checked)}/> Completed</label>}
