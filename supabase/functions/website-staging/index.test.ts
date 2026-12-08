@@ -41,6 +41,45 @@ async function fixture(){
  const deploy=()=>call('deploy',{target_id:id(8),job_id:id(6),remote_head:null,review_sha256:'a'.repeat(64),previous_run_id:null,request_id:id(10)})
  return {state,call,deploy,checksum,dependencies}
 }
+for (const scenario of ['verified','wrong password','missing receiver','other project','read only']) {
+ Deno.test('project WordPress credential setup: '+scenario,async()=>{
+  const f=await fixture(),password='A'.repeat(24),writes:any[]=[]
+  const original=f.dependencies.resolveContext
+  f.dependencies.resolveContext=async()=>{
+   const ctx=await original()
+   return {...ctx,membership:{...ctx.membership,role:scenario==='read only'?'contributor':'system_owner'},
+    userClient:{rpc:async()=>({data:[]})},
+    admin:{rpc:async(name:string,input:any)=>{
+     assert(name==='save_project_wordpress_credential')
+     writes.push(input)
+     return {data:id(7)}
+    }}}
+  }
+  const receiver=f.dependencies.fetcher,calls:string[]=[]
+  f.dependencies.fetcher=async(url:string,options:any)=>{
+   calls.push(url)
+   assert(options.method==='GET'&&options.redirect==='error')
+   assert(options.headers.Authorization==='Basic '+btoa('fixture-user:'+password))
+   if(scenario==='wrong password'||(scenario==='missing receiver'&&url.endsWith('/identity')))
+    return new Response('fixture upstream detail',{status:403})
+   if(url.endsWith('me?_fields=id'))return Response.json({id:3})
+   return receiver(url,options)
+  }
+  const r=await f.call('connect',{base_url:origin,username:'fixture-user',application_password:password,
+   ...(scenario==='other project'?{project_id:id(80)}:{})})
+  const encoded=JSON.stringify(r.body)
+  assert(!encoded.includes(password)&&!encoded.includes('upstream detail'))
+  if(scenario==='verified'){
+   assert(r.status===200&&r.body.data.project_id===id(2)&&r.body.data.capability==='anka_stage_packages')
+   assert(writes.length===1&&writes[0].p_site_id===id(9)&&writes[0].p_password===password)
+   assert(calls.length===2)
+  }else{
+   assert(r.status>=400&&writes.length===0)
+   if(scenario==='other project'||scenario==='read only')assert(calls.length===0)
+  }
+ })
+}
+
 Deno.test('inspection surfaces only the fixed receiver guard diagnostic without binding testing or staging',async()=>{
  const f=await fixture();f.state.role='operations_admin';let calls=0
  f.dependencies.fetcher=async()=>{calls++;return new Response(JSON.stringify({code:'anka_stage_runtime',message:'PRIVATE upstream text',data:{private:'PRIVATE'}}),{status:403,headers:{'Content-Type':'application/json'}})}
