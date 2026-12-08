@@ -21,7 +21,9 @@ function CanvasPage({project,page,parent,onSelect}){
 }
 
 export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
- const [tree,setTree]=useState(null),[error,setError]=useState(''),[selection,setSelection]=useState(null),[zoom,setZoom]=useState(0.65),[refresh,setRefresh]=useState(0)
+ const [tree,setTree]=useState(null),[error,setError]=useState(''),[selection,setSelection]=useState(()=>{const q=new URLSearchParams(globalThis.location?.search||'');return q.get('designPage')?{page:q.get('designPage'),section:q.get('designSection')||undefined}:null}),[zoom,setZoom]=useState(0.65),[refresh,setRefresh]=useState(0)
+ function selectPage(value){setSelection(value);if(globalThis.location&&globalThis.history){const url=new URL(globalThis.location.href);for(const key of ['designPage','designSection'])url.searchParams.delete(key);if(value){url.searchParams.set('designPage',value.page);if(value.section)url.searchParams.set('designSection',value.section)}globalThis.history.pushState(null,'',url)}}
+ useEffect(()=>{const back=()=>{const q=new URLSearchParams(globalThis.location.search);setSelection(q.get('designPage')?{page:q.get('designPage'),section:q.get('designSection')||undefined}:null)};globalThis.addEventListener?.('popstate',back);return()=>globalThis.removeEventListener?.('popstate',back)},[])
  const scroll=useRef(null),[addedPages,setAddedPages]=useState([])
  const allPages=[...new Map([...pages,...addedPages].map(p=>[p.id,p])).values()].map(p=>({...p,title:displayPageTitle(p.title)||p.path}))
  async function reloadPages(){const {data,error}=await supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id});if(error)throw error;setAddedPages(data||[]);setRefresh(n=>n+1)}
@@ -31,14 +33,14 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
  const labels=new Map([...allPages.map(p=>[p.id,p.title||p.path]),...(tree?.groups||[]).map(g=>[g.key,g.label])])
  const ordered=[...allPages].sort((a,b)=>(tree?.placements?.[a.id]||'').localeCompare(tree?.placements?.[b.id]||'')||a.path.localeCompare(b.path))
  return <section aria-label="Website design canvas">
-  {selected&&<div><button onClick={()=>{setSelection(null);setRefresh(n=>n+1)}}>Back to website canvas</button><WebsitePageDesign key={selected.id} project={project} page={selected} designOnly initialSection={selection.section}/></div>}
+  {selected&&<div><button onClick={()=>{selectPage(null);setRefresh(n=>n+1)}}>Back to website canvas</button><WebsitePageDesign key={selected.id} project={project} page={selected} designOnly initialSection={selection.section}/></div>}
   <div hidden={Boolean(selected)}>
    <div className="design-canvas-toolbar"><h2>Website canvas</h2><label>Zoom <input aria-label="Canvas zoom" type="range" min="0.2" max="1" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/>{Math.round(zoom*100)}%</label><button onClick={()=>{setZoom(Math.max(.2,Math.min(1,(scroll.current?.clientWidth||680)/720)));scroll.current?.scrollTo({left:0,top:0})}}>Fit page</button><button onClick={onManageInventory}>Create or import page</button></div>
    <WebsiteChildPages project={project} pages={allPages} onSaved={reloadPages}/>
    <p>All {allPages.length} inventory pages · actual saved desktop and mobile designs · scroll horizontally to explore. Select a frame or section to edit its page.</p>
    {error&&<p role="alert">{error}</p>}
    <nav aria-label="Canvas page navigation" className="design-canvas-toolbar">{ordered.map(p=><button key={p.id} onClick={()=>{const element=scroll.current?.querySelector('[data-page="'+p.id+'"]');element?.scrollIntoView({block:'nearest',inline:'start'})}}>{p.title||p.path}</button>)}</nav>
-   <div className="design-canvas-scroll" ref={scroll}><div className="design-canvas-pages" style={{zoom}}>{ordered.map(page=><div key={page.id+':'+refresh} data-page={page.id}><CanvasPage project={project} page={page} parent={labels.get(tree?.placements?.[page.id])} onSelect={(id,section)=>setSelection({page:id,section})}/></div>)}</div></div>
+   <div className="design-canvas-scroll" ref={scroll}><div className="design-canvas-pages" style={{zoom}}>{ordered.map(page=><div key={page.id+':'+refresh} data-page={page.id}><CanvasPage project={project} page={page} parent={labels.get(tree?.placements?.[page.id])} onSelect={(id,section)=>selectPage({page:id,section})}/></div>)}</div></div>
    {!allPages.length&&<p>No inventory pages yet. Create a page to begin the website canvas.</p>}
   </div>
  </section>

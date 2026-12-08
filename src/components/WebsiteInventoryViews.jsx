@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import './websiteInventoryViews.css'
 import { displayPageTitle } from '../data/projectWorkPipeline.js'
 import { supabase } from '../lib/supabase.js'
+import WebsiteKeywordMap from './WebsiteKeywordMap.jsx'
 import WebsiteDesignCanvas from './WebsiteDesignCanvas.jsx'
 
 const root = ''
@@ -88,7 +89,8 @@ export default function WebsiteInventoryViews({ view, pages = [], workspace, loa
   if (loading) return <p role="status">Loading website pages…</p>
   if (error) return <p role="alert">{String(error.message || error)}</p>
   if (view === 'designs') return <WebsiteDesignCanvas key={workspace.project.id} project={workspace.project} pages={pages} onManageInventory={onManageInventory}/>
-  if (view === 'structure') return <ProductStructure title="Product structure" key={workspace.project.id} project={workspace.project} pages={pages} onOpenPage={onOpenPage} onManageInventory={onManageInventory}/>
+  if (view === 'keywords') return <WebsiteKeywordMap project={workspace.project} pages={pages} onOpenPage={onOpenPage}/>
+  if (view === 'structure') return <ProductStructure title="Site structure" key={workspace.project.id} project={workspace.project} pages={pages} onOpenPage={onOpenPage} onManageInventory={onManageInventory}/>
   const visible = pages.filter(p => [displayPageTitle(p.title), p.path].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
   return <section className="website-inventory-view" aria-label="Web pages"><h2>Web pages</h2><label>Find a page <input type="search" value={search} onChange={e => { setSearch(e.target.value); setLimit(50) }}/></label>
     <button onClick={onManageInventory}>Manage inventory</button><p>{visible.length} pages</p>

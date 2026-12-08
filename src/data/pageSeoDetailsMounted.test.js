@@ -1,3 +1,4 @@
+import * as pageWorkspace from './websitePageWorkspace.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -14,7 +15,7 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
  let health=[],resolve
  const page={id:'page',url:'https://example.com/',mode:'targets',targets:[{query:'Planned term',role:'primary'}],brief:'Historical review\nNext action: Recheck title.'}
  const stub={__esModule:true,default:()=>null}
- const modules={react:React,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
+ const modules={react:React,'./WebsitePageContent.jsx':stub,'../data/websitePageWorkspace.js':pageWorkspace,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/PageSeoDetails.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const root=createRoot(env.container),render=(project,provided)=>root.render(React.createElement(module.exports.default,{project:{id:project,organization_id:'org'},pageId:'page',page:provided}))
@@ -25,9 +26,9 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
   await act(async()=>render('second',page))
   const findButton=(node,label)=>node.tagName==='BUTTON'&&node.textContent===label?node:node.childNodes.map(n=>findButton(n,label)).find(Boolean)
   const choose=async label=>{const node=findButton(env.container,label);assert.ok(node);await act(async()=>node.dispatchEvent(new env.window.Event('click',{bubbles:true})))}
-  await choose('Keywords & search')
+  await choose('Keywords')
   assert.match(env.container.textContent,/Planned term/)
-  await choose('Design & SEO review')
+  await choose('Technical SEO')
   assert.match(env.container.textContent,/Manual index status unknown/)
   assert.match(env.container.textContent,/Recheck title/)
   health=[{id:'page',url:page.url,source:{url:'https://wrong.example/',meta:{title:'Wrong URL title'}},manual:{recheck_required:true,check:{checked_at:'2026-10-01',evidence:{indexed:true}}}}]

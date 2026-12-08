@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import WebsiteDesignDraft from './WebsiteDesignDraft.jsx'
@@ -20,6 +21,7 @@ function NativeDraftReview({project,page,row,designOnly}) {
 export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false,initialSection}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
+ const [approvedCopies,setApprovedCopies]=useState([]),[copyId,setCopyId]=useState(()=>new URLSearchParams(globalThis.location?.search||'').get('contentVersion')||'')
  const selectionKey=['anka:design-section',user?.id,project.organization_id,project.id,page.id].join(':')
  const [activeSection,setActiveSection]=useState(()=>{try{return initialSection||sessionStorage.getItem(selectionKey)||''}catch{return initialSection||''}})
  function selectSection(key){setActiveSection(key);try{sessionStorage.setItem(selectionKey,key)}catch{/* Selection still survives within this page. */}}
@@ -27,11 +29,11 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  const scope=useMemo(()=>({organizationId:project.organization_id,projectId:project.id,channel:'website'}),[project.organization_id,project.id])
  useEffect(()=>{let active=true;setSources(null);setRows([]);setError('')
   const args={p_org:project.organization_id,p_project:project.id,p_page:page.id}
-  Promise.all([supabase.rpc('website_page_design_sources',args),supabase.rpc('read_website_page_design',args)]).then(([a,b])=>{
+  Promise.all([supabase.rpc('website_page_design_sources',args),supabase.rpc('read_website_page_design',args),supabase.rpc('website_page_content_state',{...args,p_version:null})]).then(([a,b,c])=>{
    if(!active)return;if(a.error||b.error)throw Error(a.error?.message||b.error.message)
    const {cards,boards,research}=a.data
    const eligibleResearch=research.filter(r=>r.evidence?.research?.status==='pending_review')
-   setSources(a.data);setRows(b.data||[])
+   setSources(a.data);setRows(b.data||[]);setApprovedCopies(c.error?[]:c.data?.approved||[])
    setCardId(previous=>cards.some(c=>c.id===previous)?previous:cards.length===1?cards[0].id:'')
    setResearchId(previous=>eligibleResearch.some(r=>r.id===previous)?previous:eligibleResearch.length===1?eligibleResearch[0].id:'')
    setBoardId(previous=>boards.some(b=>b.version_id===previous)?previous:boards.length===1?boards[0].version_id:'')
@@ -39,7 +41,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  },[project.organization_id,project.id,page.id,refresh])
  const board=sources?.boards.find(b=>b.version_id===boardId),research=sources?.research.find(r=>r.id===researchId)
  let file='',node='';try{const u=new URL(figma);if(u.hostname==='www.figma.com'&&u.protocol==='https:'){file=u.pathname.split('/')[2];node=(u.searchParams.get('node-id')||'').replace('-',':')}}catch{}
- const input={kind:'page_design',page_id:page.id,expected_revision:page.revision,work_item_id:cardId,board_version_id:boardId,approval_id:board?.approval_id,research_reply_id:researchId,...(useFigma?{figma_file_key:file,figma_node_id:node}:{})}
+ const input={...(copyId?{content_version_id:copyId}:{}),kind:'page_design',page_id:page.id,expected_revision:page.revision,work_item_id:cardId,board_version_id:boardId,approval_id:board?.approval_id,research_reply_id:researchId,...(useFigma?{figma_file_key:file,figma_node_id:node}:{})}
  const current=rows.find(r=>r.evidence?.design?.proposal)
  useEffect(()=>{
   if(onContentChange)onContentChange({row:current||null,loading:!sources&&!error,error})
@@ -58,6 +60,8 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}
  const inputs=sources&&<>
+   <label className="block">Approved page wording<select value={copyId} onChange={e=>setCopyId(e.target.value)}><option value="">No approved Content source selected</option>{approvedCopies.map(c=><option key={c.version_id} value={c.version_id}>{c.title} · v{c.version}</option>)}</select></label>
+   {copyId&&<p>Exact Content version: {copyId}. Saved output must retain every nonempty line of approved wording verbatim; incompatible output fails validation.</p>}
    {!sources.cards.length&&<p>Link a Work card to this page to start its design.</p>}
    {!sources.research.some(r=>r.evidence?.research?.status==='pending_review')&&<p>Run page research on this card to give the design a research source.</p>}
    {!sources.boards.length&&<p>Approve a mood board in Branding &amp; Design to use it here.</p>}
@@ -73,6 +77,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
   <h4>{designOnly?'Page design':'Page design & WordPress draft'}</h4>
   <p>{page.url} · Page revision {page.revision}</p>
+  <nav><a href={pageWorkspacePath(project.id,page.id,'content')}>Back to this page’s Content</a> · <a href={pageWorkspacePath(project.id,page.id,'onpage')}>Continue to on-page SEO</a></nav>
   <details><summary>This page’s targets and Search Console evidence</summary>
    <ul>{(page.targets||[]).map((target,index)=><li key={index}>{target.query} · {target.role}</li>)}</ul>
    <SearchConsolePage project={project} page={page}/>
@@ -80,9 +85,10 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   <p><a href={'?tab=project-chat&workView=pipeline&pipelineService=branding&channel=branding&designBranch=guidelines'}>Saved brand guidelines</a></p>
   {error&&<p role="alert">{error}</p>}
   {!sources&&!error&&<p>Loading page workflow…</p>}
+  {!current&&sources&&<p>No saved design for this page. Choose its sources below to prepare a first review version.</p>}
   {current?<>
    <WebsiteDesignStudio key={current.id} project={project} page={page} row={current} initialSection={activeSection} onSectionChange={selectSection} onSaved={()=>setRefresh(n=>n+1)}/>
-   {!editing&&<details><summary>Start another design</summary>{inputs}</details>}
+   {!editing&&<details open={copyId?true:undefined}><summary>Start another design</summary>{inputs}</details>}
   </>:inputs}
   {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
  </section>

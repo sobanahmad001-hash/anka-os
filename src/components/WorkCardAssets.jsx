@@ -14,20 +14,20 @@ async function checked(query){
  return data
 }
 
-export default function WorkCardAssets({project,cardKey,onAttached}){
+export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=false,onVersion}){
  const [busy,setBusy]=useState(false)
- const [open,setOpen]=useState(false),[mode,setMode]=useState(cardKey?'attached':'choose')
+ const [open,setOpen]=useState(initialOpen),[mode,setMode]=useState(cardKey?'attached':'choose')
  const start=next=>{setMode(next);setOpen(true)}
  return <section>{cardKey === "engagement_work_item:ad8fc168-3938-4490-91cd-bdda60892305" && <HomepageFigmaPreviews project={project} cardKey={cardKey}/>}<button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
- {open&&<AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
+ {open&&<AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} onVersion={onVersion} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
  {open&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
  </section>
 }
 
-function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached}){
+function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVersion}){
  const [cardKind,cardId]=cardKey?.split(':')||[]
  const [search,setSearch]=useState(''),[offset,setOffset]=useState(0),[revision,refresh]=useState(0)
  const [data,setData]=useState(null),[error,setError]=useState('')
@@ -60,7 +60,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached}){
   if(receipt?.version_id!==requestId.current||receipt.card_id!==cardId||receipt.project_id!==project.id)throw Error('Save receipt mismatch. Retry the same save to recover its original version.')
   const value=await checked(supabase.rpc('work_content_version',{...scope,p_id:receipt.version_id}))
   if(value?.id!==receipt.version_id)throw Error('Saved draft could not be reopened. Retry the same save.')
-  requestId.current=null;setPendingSave(false);setDraft({title:'',body:'',previous:null});setView({...value,editable:true});setMode('attached');refresh(n=>n+1)
+  requestId.current=null;setPendingSave(false);setDraft({title:'',body:'',previous:null});setView({...value,editable:true});onVersion?.(value);setMode('attached');refresh(n=>n+1)
  }
  async function retrySaved(){
   const id=view.id
@@ -101,7 +101,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached}){
    {asset.kind==='content'&&<button type="button" onClick={()=>act(async()=>{
      const value=await checked(supabase.rpc('work_content_version',{...scope,p_id:asset.id}))
      if(!value)throw Error('Draft unavailable')
-     setView({...value,editable:!choose&&Boolean(cardKey)})
+     setView({...value,editable:!choose&&Boolean(cardKey)});if(!choose)onVersion?.(value)
    })}>Read draft</button>}
    {asset.url&&<a href={asset.url} target="_blank" rel="noreferrer">Open link</a>}
    {driveFileId(asset.url)&&<ProjectDrive project={project} fileId={driveFileId(asset.url)}/>}
@@ -119,7 +119,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached}){
  {cardKey&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
  {pendingSave&&<section role="status"><p>The original save request is retained. Retry without changing its text.</p><button type="button" onClick={()=>act(saveDraft)}>Retry same save</button></section>}
  {mode==='write'&&<section><label>Title <input disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>
- <label>Content <textarea disabled={pendingSave} className="block w-full" rows={7} maxLength={100000} value={draft.body} onChange={e=>changeDraft({body:e.target.value})}/></label>
+ <label>Content <textarea aria-label="Content" disabled={pendingSave} className="block w-full" rows={7} maxLength={100000} value={draft.body} onChange={e=>changeDraft({body:e.target.value})}/></label>
  <button type="button" disabled={pendingSave||!draft.title.trim()||!draft.body.trim()} onClick={()=>act(saveDraft)}>Save draft version</button></section>}
  {view&&<section><h4>{view.title} · draft v{view.version}</h4><p className="whitespace-pre-wrap">{view.body}</p>
  <p>Exact version: {view.id}</p>

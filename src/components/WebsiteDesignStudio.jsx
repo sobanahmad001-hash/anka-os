@@ -24,6 +24,7 @@ export default function WebsiteDesignStudio({project,page,row,onSaved,initialSec
  }catch(e){setError(e.message)}finally{setBusy(false)}}
  return <section className="page-design-studio" aria-label="Page design studio">
   <p>Review version {row.id.slice(0,8)} · {page.path||page.url}</p>
+  <p>{row.evidence.design.sources?.content?`Wording source: exact Content version ${row.evidence.design.sources.content.version_id}. Content approval is a source reference; this design still requires its own review.`:'Wording source: saved design proposal; no exact Content approval bound.'}</p>
   <details><summary>Page brief and source gaps</summary><dl className="design-brief">{brief.values.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'Not recorded'}</dd></div>)}</dl><p>{proposal.brief.rationale}</p><p>Brand and research references are retained in this saved design’s source record.</p><ul>{brief.gaps.map((gap,i)=><li key={i}>{gap}</li>)}</ul></details>
   <div className="design-mobile-switch" aria-label="Studio panel">{['preview','chat'].map(v=><button key={v} aria-pressed={panel===v} onClick={()=>setPanel(v)}>{v==='preview'?'Preview':'Chat'}</button>)}</div>
   <div className="design-studio-grid" data-panel={panel}>

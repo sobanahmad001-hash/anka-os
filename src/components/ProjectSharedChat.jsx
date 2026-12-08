@@ -1,3 +1,4 @@
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import BrandingGuidelineReview from './BrandingGuidelineReview.jsx'
 import {guidelineProposal} from '../data/brandingGuidelineProposal.js'
 import ProjectCreativeLibrary from './ProjectCreativeLibrary.jsx'
@@ -108,6 +109,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
     {branding&&actorId===workspace.project.owner_id&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&(logos||/\b(image|imagery|photograph|photography|logo)\b/i.test(body))&&<button type="button" className="workspace-button" disabled={Boolean(imageReply)} onClick={()=>setImageReply({id:row.id,body:logos?logos.map(c=>logoName+' logo: '+c.title+'. '+c.reason).join('\n'):body,kind:logos||/\blogo\b/i.test(body)?'logo_suite':'mood_board'})}>{logos?'Explore logos with Higgsfield':'Create image from this reply'}</button>}
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
     {(channel==='website'||branding)&&row.role==='user'&&row.author_id===actorId&&!page.messages.some(m=>m.evidence?.request_id===row.id)&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>recoverReply(row)}>Recover saved AI reply</button>}
+    {channel==='website'&&/^[a-f0-9-]{36}$/i.test(row.evidence?.input?.page_id||row.evidence?.page_id||'')&&<a href={pageWorkspacePath(workspace.project.id,row.evidence?.input?.page_id||row.evidence.page_id,'content')}>Open this page’s Content</a>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>

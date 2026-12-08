@@ -1,6 +1,7 @@
 export const websiteEntries = [
   ['chat', 'Website chat'],
-  ['structure', 'Product structure'],
+  ['structure', 'Site structure'],
+  ['keywords', 'Keyword map'],
   ['pages', 'Web pages'],
   ['connectors', 'Connectors'],
 ]
@@ -8,7 +9,7 @@ export const websiteEntries = [
 export function websiteView(section, params) {
   if (section === 'project-chat' && params.get('channel') === 'website') return 'chat'
   if (section === 'work' && params.get('pipelineCard')?.startsWith('page:')) {
-    return ['structure','designs'].includes(params.get('websiteView')) ? params.get('websiteView') : 'pages'
+    return ['structure','keywords','designs'].includes(params.get('websiteView')) ? params.get('websiteView') : 'pages'
   }
   if (section !== 'website-work') return null
   if (params.get('websiteSetup') === 'wordpress') return 'connectors'
