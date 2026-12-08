@@ -23,6 +23,7 @@ export const environmentNav = [
       { label: 'Workspace', path: null, isHeader: true },
       { label: 'Home', path: '/sphere/workspace' },
       { label: 'Projects', path: '/sphere/portfolio', activePrefixes: ['/sphere/workspace/projects', '/sphere/internal', '/sphere/engagements'] },
+      { label: 'Sales', path: '/sphere/sales' },
       { label: 'My Work', path: '/sphere/my-work', activePrefixes: ['/sphere/workspace/items'] },
       { label: 'Clients', path: '/sphere/clients', activePrefixes: ['/sphere/clients'] },
       { label: 'Workshops', path: null, isHeader: true },
