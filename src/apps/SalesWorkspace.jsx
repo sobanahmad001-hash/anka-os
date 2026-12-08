@@ -1,3 +1,4 @@
+import SalesDocuments from './SalesDocuments'
 import {useSalesTeam,SalesAccess} from './SalesAccess'
 import SalesDashboard from './SalesDashboard'
 import SalesHandoff from './SalesHandoff'
@@ -102,7 +103,7 @@ export default function SalesWorkspace() {
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
       {editable&&<button className={button} disabled={busy}>Save {kind}</button>} <button className={button} type="button" disabled={busy} onClick={()=>setRecord(null)}>Back to list</button>
-    </form>{record.id&&record.kind==='deal'&&<SalesHandoff key={'handoff'+record.id} record={record} isAdmin={access==='admin'} won={catalog.stages.some(s=>s.id===record.stage_id&&s.outcome==='won')}/>} {record.id&&<SalesTasks key={'tasks'+record.id} record={record} org={org} userId={user.id} access={access}/>} {record.id&&<SalesRelationships key={record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
+    </form>{record.id&&<SalesDocuments key={'docs'+record.id} recordId={record.id} editable={editable}/>} {record.id&&record.kind==='deal'&&<SalesHandoff key={'handoff'+record.id} record={record} isAdmin={access==='admin'} won={catalog.stages.some(s=>s.id===record.stage_id&&s.outcome==='won')}/>} {record.id&&<SalesTasks key={'tasks'+record.id} record={record} org={org} userId={user.id} access={access}/>} {record.id&&<SalesRelationships key={record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
       <div className="flex flex-wrap items-center gap-3"><label>Search by name<input className={input} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <label><input type="checkbox" checked={archive} onChange={e=>{setArchive(e.target.checked);setPage(0)}}/> Archived</label>
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
