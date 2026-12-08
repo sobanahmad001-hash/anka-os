@@ -83,16 +83,16 @@ test('Branding opens its mood board and department chat on the same project',asy
  assert.match(ui.env.container.textContent,/Guide fixture/)
 })
 
-test('Website opens its department conversation and offers four ordered destinations', async t => {
+test('Website opens its department conversation and offers five ordered destinations', async t => {
  const ui = await mount(t)
  await ui.click('Website')
  assert.equal(ui.params().get('channel'),'website')
  assert.equal(ui.params().get('tab'),'website-work')
  const labels=nodes(ui.env.container).filter(node=>node.tagName==='BUTTON').map(node=>node.textContent)
  const first=labels.indexOf('Website chat')
- assert.deepEqual(labels.slice(first,first+4),['Website chat','Product structure','Web pages','Connectors'])
+ assert.deepEqual(labels.slice(first,first+5),['Website chat','Site structure','Keyword map','Web pages','Connectors'])
  assert.equal(ui.find('Page design'),undefined)
- await ui.click('Product structure');assert.equal(ui.params().get('websiteView'),'structure')
+ await ui.click('Site structure');assert.equal(ui.params().get('websiteView'),'structure')
  await ui.click('Web pages');assert.equal(ui.params().get('websiteView'),'pages')
  await ui.click('Connectors')
  assert.equal(ui.params().get('tab'), 'website-work')
@@ -129,7 +129,7 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  const module={exports:{}}
  new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:name.includes('WebsiteDesignCanvas')?{__esModule:true,default:()=>React.createElement('h2',null,'Website canvas')}:{},module,module.exports,React)
- for(const [view,title] of [['structure','Product structure'],['designs','Website canvas']]){
+ for(const [view,title] of [['structure','Site structure'],['designs','Website canvas']]){
   const output=renderToStaticMarkup(React.createElement(module.exports.default,{view,workspace:{project:{id:'project',organization_id:'org'}}}))
   assert.ok(output.includes('<h2>'+title+'</h2>'))
  }

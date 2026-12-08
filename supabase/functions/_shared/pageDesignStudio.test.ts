@@ -19,3 +19,13 @@ Deno.test('native audit saves a selected-section visual proposal without accepti
  assertEquals(design.proposal.layout.sections[1],base.layout.sections[1])
  assertEquals(design.version?.parent_id,'saved')
 })
+Deno.test('approved page copy is a pinned source and omitted wording fails native audit',async()=>{
+ const proposal=structuredClone(fixture)
+ const binding={allowed_paths:[...proposal.site.navigation.map(s=>s.path),...proposal.content.sections.flatMap(s=>[s.action?.path,s.secondary_action?.path]).filter(Boolean)],scope:{page_id:'fixture'},sources:{moodboard:{},content:{version_id:'exact-copy',approval_id:'owner-receipt'}},moodboard_body:'Saved board\n'+JSON.stringify({colors:[proposal.tokens.palette.background,proposal.tokens.palette.ink,proposal.tokens.palette.border]}),approved_content:{body:proposal.content.sections[0].heading}}
+ const accepted=await pageDesignAudit(JSON.stringify(proposal),binding)
+ assertEquals(accepted.manifest.website_page_design.status,'pending_review')
+ assertEquals(accepted.manifest.website_page_design.sources.content.version_id,'exact-copy')
+ proposal.content.sections[0].heading='Unapproved replacement'
+ const rejected=await pageDesignAudit(JSON.stringify(proposal),binding)
+ assertEquals(rejected.manifest.website_page_design.status,'failed_validation')
+})
