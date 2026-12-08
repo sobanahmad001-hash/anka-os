@@ -30,10 +30,17 @@ begin
  if exists(select from jsonb_array_elements(snapshot->'activities')x where x->>'publish_date'<>'2026-11-03') then raise exception 'Same-day dates changed';end if;
  begin perform public.apply_marketing_activity_batch(org,project,eng,gen_random_uuid(),rows,'02000000-0000-4000-8000-000000000007');raise exception 'Reimport created duplicates';exception when serialization_failure then null;end;
  select x into activity from jsonb_array_elements(snapshot->'activities')x where x->>'key'='blog-one';
+ update public.work_items set start_date='2026-11-02' where id=(activity->>'record_id')::uuid;
+ select x into activity from jsonb_array_elements(public.marketing_activity_state(org,project,eng)->'activities')x where x->>'key'='blog-one';
+ begin
+  perform public.apply_marketing_activity_batch(org,project,eng,gen_random_uuid(),jsonb_build_array((rows->0)||jsonb_build_object('record_id',activity->>'record_id','expected_version',activity->'row_version','expected_metadata_version',activity->'metadata_version','publish_date','2026-11-01')),'02000000-0000-4000-8000-000000000007');
+  raise exception 'Earlier publish date silently removed start date';
+ exception when invalid_parameter_value then null;end;
  updated:=(rows->0)||jsonb_build_object('record_id',activity->>'record_id','expected_version',activity->'row_version','expected_metadata_version',activity->'metadata_version','publish_date','2026-12-03','title','Updated article');
  first:=public.apply_marketing_activity_batch(org,project,eng,gen_random_uuid(),jsonb_build_array(updated),'02000000-0000-4000-8000-000000000007');
  snapshot:=public.marketing_activity_state(org,project,eng);
  if not exists(select from jsonb_array_elements(snapshot->'activities')x where x->>'record_id'=activity->>'record_id' and x->>'title'='Updated article' and x->>'publish_date'='2026-12-03') then raise exception 'Canonical edit did not reopen';end if;
+ if not exists(select from public.work_items where id=(activity->>'record_id')::uuid and start_date='2026-11-02') then raise exception 'Existing Work start date was changed';end if;
  begin perform public.apply_marketing_activity_batch(org,project,eng,gen_random_uuid(),jsonb_build_array(updated),'02000000-0000-4000-8000-000000000007');raise exception 'Stale edit accepted';exception when serialization_failure then null;end;
  begin perform public.marketing_activity_state(org,'02000000-0000-4000-8000-00000000000d',eng);raise exception 'Foreign project accepted';exception when insufficient_privilege then null;end;
  first:=public.save_marketing_calendar_campaign(org,project,eng,gen_random_uuid(),jsonb_build_object('id',campaign->>'id','name','Listing launch','starts_on','2026-11-01','ends_on','2026-11-30','status','completed','expected_updated_at',campaign->>'updated_at'),'02000000-0000-4000-8000-000000000007');

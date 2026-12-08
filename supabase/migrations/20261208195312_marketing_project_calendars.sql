@@ -104,7 +104,7 @@ begin
    if w.row_version is distinct from (row->>'expected_version')::bigint then raise exception 'Card changed; refresh before confirming' using errcode='40001';end if;
    if w.status in ('done','completed','cancelled') then raise exception 'Completed activity is retained read-only';end if;
    if w.due_date is distinct from publish and publish is not null then
-    perform public.schedule_marketing_calendar_entry(p_org,p_project,p_engagement,gen_random_uuid(),kind,w.id,w.row_version,case when w.start_date<=publish then w.start_date end,publish,p_actor);
+    perform public.schedule_marketing_calendar_entry(p_org,p_project,p_engagement,gen_random_uuid(),kind,w.id,w.row_version,w.start_date,publish,p_actor);
     select * into w from public.work_items x where x.id=(row->>'record_id')::uuid;
    elsif w.due_date is distinct from publish then raise exception 'Use the Work card to remove a schedule';end if;
    w:=public.save_work_item(w.id,w.engagement_id,btrim(row->>'title'),w.description,w.work_item_type,w.priority,w.status,w.assignee_id,w.department_id,w.linked_artifact_id,w.linked_artifact_version_id,w.linked_engagement_stage_instance_id,w.start_date,w.due_date,w.position,w.parent_work_item_id,p_actor,w.created_via);
