@@ -50,7 +50,7 @@ export default function WorkshopContextShell({
             {validation.status === 'stale' && <p role="status" className="mt-2 text-sm text-[var(--anka-warning)]">{navigationRecoveryMessage(validation.reason)}</p>}
             {!usable && <p role="alert" className="mt-2 text-sm text-[var(--anka-warning)]">{navigationRecoveryMessage(validation.reason)}</p>}
           </div>
-          <Link to={returnTarget} className="workspace-button shrink-0">Back to work</Link>
+          <Link to={returnTarget} className="workspace-button shrink-0 focus:ring-2 focus:ring-[var(--anka-focus)]">Back to work</Link>
         </div>
       </aside>
       {projectChatLink}
