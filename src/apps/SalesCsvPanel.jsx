@@ -28,6 +28,20 @@ export default function SalesCsvPanel({org,kind,columns,allowImport,buildQuery,o
    for(let n=1;n<rows.length;n++){
     const values=Object.fromEntries(mapping.flatMap((k,i)=>k?[[k,rows[n][i]||'']]:[]))
     const {name,company_id,contact_id,...fields}=values
+    let invalid=''
+    for(const [k,label,type,options] of columns){
+      if(!Object.hasOwn(fields,k)||fields[k]==='')continue
+      const value=fields[k].trim()
+      if(type==='checkbox'){
+        if(!/^(true|false|yes|no|1|0)$/i.test(value)){invalid=label+' requires true or false';break}
+        fields[k]=/^(true|yes|1)$/i.test(value)
+      }else if(type==='number'){
+        if(!Number.isFinite(Number(value))){invalid=label+' requires a number';break}
+        fields[k]=Number(value)
+      }else if(type==='dropdown'&&!options.includes(value)){invalid=label+' requires a configured choice';break}
+      else if(type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)){invalid=label+' requires a valid YYYY-MM-DD date';break}
+    }
+    if(invalid){report.push([n+1,'Rejected · '+invalid]);continue}
     if(!name.trim()||rows[n].length!==rows[0].length){report.push([n+1,'Rejected · missing name or incorrect column count']);continue}
     const {data,error}=await supabase.rpc('sales_import_row',{org,record_kind:kind,file_key:fileKey,row_number:n,record_name:name.trim(),fields,company:company_id||null,contact:contact_id||null,allow_duplicate:allowDuplicates})
     report.push([n+1,error?'Rejected · '+error.message:data.status])
