@@ -409,9 +409,10 @@ export default function MarketingStudio() {
             onAccessError={handleOrganizationAccessError}
           />
         ) : tab === 'calendar' ? (
-          <MarketingCalendar
+          <ProjectMarketingCalendars
             key={`${activeOrganizationId}:${scopeRevision}:${engagementId}`}
             organizationId={activeOrganizationId}
+            actorId={userId}
             scopeRevision={scopeRevision}
             signal={requestSignal}
             engagement={workspace.engagement}
