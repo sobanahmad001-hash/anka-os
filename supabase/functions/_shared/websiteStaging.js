@@ -46,17 +46,18 @@ export function publicAddress(ip){
  if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)||ip.split('.').some(x=>x.length>1&&x.startsWith('0')))return false
  const a=ip.split('.').map(Number);return a.every(x=>x<=255)&&![0,10,127].includes(a[0])&&a[0]<224&&!(a[0]===169&&a[1]===254)&&!(a[0]===172&&a[1]>=16&&a[1]<=31)&&!(a[0]===192&&[0,88,168].includes(a[1]))&&!(a[0]===100&&a[1]>=64&&a[1]<=127)&&!(a[0]===198&&[18,19,51].includes(a[1]))&&!(a[0]===203&&a[1]===0)
 }
-/** @param {any} connection @param {{env:(name:string)=>string|undefined,fetcher?:typeof fetch,resolver?:(host:string)=>Promise<string[]>}} dependencies */
-export function createStagingTransport(connection,{env,fetcher=fetch,resolver}){
+/** @param {any} connection @param {{env:(name:string)=>string|undefined,fetcher?:typeof fetch,resolver?:(host:string)=>Promise<string[]>,applicationPassword?:string}} dependencies */
+export function createStagingTransport(connection,{env,fetcher=fetch,resolver,applicationPassword}){
  const origin=stagingOrigin(connection.base_url),allowed=JSON.parse(env('WEBSITE_STAGING_ALLOWED_ORIGINS')||'[]')
  if(!Array.isArray(allowed)||!allowed.includes(origin))throw Error('This exact staging origin is not enabled by the server operator')
- if(!/^ANKA_WORDPRESS_[A-Z0-9_]+$/.test(connection.secret_name||''))throw Error('Scoped WordPress secret reference required')
- const secret=env(connection.secret_name)
+ if(applicationPassword===undefined&&!/^ANKA_WORDPRESS_[A-Z0-9_]+$/.test(connection.secret_name||''))throw Error('Scoped WordPress secret reference required')
+ const secret=applicationPassword??env(connection.secret_name)
  if(!secret||typeof connection.username!=='string'||!connection.username||connection.username.includes(':'))throw Error('Server-side WordPress application credential unavailable')
  const auth='Basic '+btoa(connection.username+':'+secret)
  /** @param {string} path @param {{method?:string,body?:any,html?:boolean}} options */
  async function request(path,{method='GET',body,html=false}={}){
-  if(!/^\/wp-json\/anka-stage\/v1\/(?:identity|head(?:\?[^#]*)?|deploy|requests\/[0-9a-f-]+)$/.test(path)&&!/^\/\?anka_staging_preview=[0-9a-f-]+$/.test(path))throw Error('Unsupported staging-only route')
+  const authCheck=method==='GET'&&path==='/wp-json/wp/v2/users/me?_fields=id'
+  if(!authCheck&&!/^\/wp-json\/anka-stage\/v1\/(?:identity|head(?:\?[^#]*)?|deploy|requests\/[0-9a-f-]+)$/.test(path)&&!/^\/\?anka_staging_preview=[0-9a-f-]+$/.test(path))throw Error('Unsupported staging-only route')
   if(resolver){const addresses=await resolver(new URL(origin).hostname);if(!addresses.length||addresses.some(x=>!publicAddress(x)))throw Error('Staging DNS target is not public')}
   const response=await fetcher(origin+path,{method,redirect:'error',signal:AbortSignal.timeout(12000),headers:{Authorization:auth,Accept:html?'text/html':'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})
   if(!response.ok)throw await receiverFailure(response)
