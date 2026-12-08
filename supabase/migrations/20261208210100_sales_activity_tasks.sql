@@ -23,6 +23,7 @@ alter table public.sales_activities enable row level security;
 alter table public.sales_tasks enable row level security;
 create policy sales_activity_read on public.sales_activities for select to authenticated using(exists(select 1 from public.sales_records r where r.id=record_id));
 create policy sales_task_read on public.sales_tasks for select to authenticated using(exists(select 1 from public.sales_records r where r.id=record_id));
+revoke all on public.sales_activities,public.sales_tasks from public,anon,authenticated;
 grant select on public.sales_activities,public.sales_tasks to authenticated;
 
 create function public.sales_log_entry(entry_id uuid, target uuid, entry_kind text, happened timestamptz, body text, metadata jsonb, next_title text, next_due timestamptz)
