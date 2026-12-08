@@ -29,7 +29,7 @@ test('snapshot operations are cancelled and invalidated with the active scope', 
   assert.match(screen, /createLivingRecordSnapshot\([\s\S]*\}, \{ signal \}\)/)
   assert.match(screen, /getProjectWorkspace\([\s\S]*\{ signal \}/)
   assert.match(screen, /onRefreshed: setWorkspace/)
-  assert.match(screen, /Recent activity is a bounded feed, not a complete event record/)
+  assert.match(screen, /Recent activity shows the latest events/)
 })
 
 test('snapshot preservation affordance matches the server-authorized active-membership roles', () => {
