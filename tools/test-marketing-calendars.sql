@@ -2,21 +2,21 @@
 begin;
 set local session_replication_role=replica;
 insert into auth.users(id) values('02000000-0000-4000-8000-000000000007');
-insert into public.organizations(id,name,slug) values('02000000-0000-4000-8000-000000000001','Calendar QA','qa-calendar');
-insert into public.departments(id,organization_id,name) values('marketing','02000000-0000-4000-8000-000000000001','Marketing');
-insert into public.organization_memberships(organization_id,user_id,role,department_id) values('02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000007','system_owner','marketing');
-insert into public.projects(id,organization_id,name,owner_id) values('02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000001','QA','02000000-0000-4000-8000-000000000007'),('02000000-0000-4000-8000-00000000000d','02000000-0000-4000-8000-000000000001','Other QA','02000000-0000-4000-8000-000000000007');
-insert into public.clients(id,organization_id,name) values('02000000-0000-4000-8000-000000000005','02000000-0000-4000-8000-000000000001','QA client');
-insert into public.brands(id,organization_id,client_id,name) values('02000000-0000-4000-8000-000000000005','02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000005','QA brand');
-insert into public.engagements(id,organization_id,project_id,legacy_project_id,client_id,brand_id,name,created_by) values('02000000-0000-4000-8000-000000000003','02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000005','02000000-0000-4000-8000-000000000005','QA','02000000-0000-4000-8000-000000000007');
-insert into public.service_catalog(id,organization_id,department_id,name,slug) values('02000000-0000-4000-8000-000000000005','02000000-0000-4000-8000-000000000001','marketing','QA','qa_marketing');
-insert into public.engagement_services(id,organization_id,engagement_id,service_id,status,activated_by) values('02000000-0000-4000-8000-000000000004','02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000003','02000000-0000-4000-8000-000000000005','active','02000000-0000-4000-8000-000000000007');
+insert into public.organizations(id,name,slug) values('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','Calendar QA','qa-calendar');
+insert into public.departments(id,organization_id,name) values('marketing','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','Marketing');
+insert into public.organization_memberships(organization_id,user_id,role,department_id) values('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000007','system_owner','marketing');
+insert into public.projects(id,organization_id,name,owner_id) values('02000000-0000-4000-8000-000000000002','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','QA','02000000-0000-4000-8000-000000000007'),('02000000-0000-4000-8000-00000000000d','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','Other QA','02000000-0000-4000-8000-000000000007');
+insert into public.clients(id,organization_id,name) values('02000000-0000-4000-8000-000000000005','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','QA client');
+insert into public.brands(id,organization_id,client_id,name) values('02000000-0000-4000-8000-000000000005','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000005','QA brand');
+insert into public.engagements(id,organization_id,project_id,legacy_project_id,client_id,brand_id,name,created_by) values('02000000-0000-4000-8000-000000000003','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000005','02000000-0000-4000-8000-000000000005','QA','02000000-0000-4000-8000-000000000007');
+insert into public.service_catalog(id,organization_id,department_id,name,slug) values('02000000-0000-4000-8000-000000000005','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','marketing','QA','qa_marketing');
+insert into public.engagement_services(id,organization_id,engagement_id,service_id,status,activated_by) values('02000000-0000-4000-8000-000000000004','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000003','02000000-0000-4000-8000-000000000005','active','02000000-0000-4000-8000-000000000007');
 set local session_replication_role=origin;
 grant execute on function public.marketing_activity_state(uuid,uuid,uuid) to service_role;
 set local role service_role;
 set local request.jwt.claim.sub='02000000-0000-4000-8000-000000000007';
 do $$
-declare org uuid:='02000000-0000-4000-8000-000000000001';project uuid:='02000000-0000-4000-8000-000000000002';eng uuid:='02000000-0000-4000-8000-000000000003';request uuid:='02000000-0000-4000-8000-000000000009';first jsonb;again jsonb;rows jsonb;campaign jsonb;snapshot jsonb;activity jsonb;updated jsonb;
+declare org uuid:='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25';project uuid:='02000000-0000-4000-8000-000000000002';eng uuid:='02000000-0000-4000-8000-000000000003';request uuid:='02000000-0000-4000-8000-000000000009';first jsonb;again jsonb;rows jsonb;campaign jsonb;snapshot jsonb;activity jsonb;updated jsonb;
 begin
  perform set_config('request.jwt.claim.sub','',true);
  campaign:=public.save_marketing_calendar_campaign(org,project,eng,gen_random_uuid(),'{"name":"Listing launch","starts_on":"2026-11-01","ends_on":"2026-11-30","status":"planned"}'::jsonb,'02000000-0000-4000-8000-000000000007')->'campaign';
@@ -46,18 +46,28 @@ do $$begin
  if (select count(*) from public.work_items where project_id='02000000-0000-4000-8000-000000000002')<>2 then raise exception 'Duplicate canonical cards';end if;
  if has_table_privilege('authenticated','private.marketing_activity_details','SELECT') or has_function_privilege('anon','public.apply_marketing_activity_batch(uuid,uuid,uuid,uuid,jsonb,uuid)','EXECUTE') or has_function_privilege('authenticated','public.apply_marketing_activity_batch(uuid,uuid,uuid,uuid,jsonb,uuid)','EXECUTE') then raise exception 'Private boundary exposed';end if;
 end;$$;
-update public.organization_memberships set role='contributor',department_id=null where organization_id='02000000-0000-4000-8000-000000000001';
+set local session_replication_role=replica;
+insert into public.tasks(id,organization_id,project_id,user_id,title,department_id,status) values('02000000-0000-4000-8000-00000000000b','8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000007','Legacy article','marketing','ready');
+set local session_replication_role=origin;
+set local role service_role;
+do $$declare result jsonb;begin
+ result:=public.apply_marketing_activity_batch('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003',gen_random_uuid(),'[{"record_kind":"project_task","record_id":"02000000-0000-4000-8000-00000000000b","key":"legacy-task","title":"Revised legacy article","channel":"content","platform":"","publish_date":"2026-11-03","draft_deadline":"","campaign_id":"","expected_version":1,"expected_metadata_version":0}]','02000000-0000-4000-8000-000000000007');
+ if not exists(select from public.tasks where id='02000000-0000-4000-8000-00000000000b' and title='Revised legacy article' and due_date='2026-11-03') then raise exception 'Legacy task edit did not reopen';end if;
+ raise notice 'PASS existing Project Task title/date updated on same canonical ID';
+end;$$;
+reset role;
+update public.organization_memberships set role='contributor',department_id=null where organization_id='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25';
 set local role authenticated;
 do $$begin
- if (public.marketing_activity_state('02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003')->>'can_write')::boolean then raise exception 'Read-only actor can write';end if;
- begin perform public.apply_marketing_activity_batch('02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003',gen_random_uuid(),'[{}]','02000000-0000-4000-8000-000000000007');raise exception 'Read-only write accepted';exception when insufficient_privilege then null;end;
+ if (public.marketing_activity_state('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003')->>'can_write')::boolean then raise exception 'Read-only actor can write';end if;
+ begin perform public.apply_marketing_activity_batch('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003',gen_random_uuid(),'[{}]','02000000-0000-4000-8000-000000000007');raise exception 'Read-only write accepted';exception when insufficient_privilege then null;end;
  raise notice 'PASS read-only actor can read but cannot mutate';
 end;$$;
 reset role;
-update public.organization_memberships set status='revoked' where organization_id='02000000-0000-4000-8000-000000000001';
+update public.organization_memberships set status='revoked' where organization_id='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25';
 set local role authenticated;
 do $$begin
- begin perform public.marketing_activity_state('02000000-0000-4000-8000-000000000001','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003');raise exception 'Revoked actor accepted';exception when insufficient_privilege then null;end;
+ begin perform public.marketing_activity_state('8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25','02000000-0000-4000-8000-000000000002','02000000-0000-4000-8000-000000000003');raise exception 'Revoked actor accepted';exception when insufficient_privilege then null;end;
  raise notice 'PASS revoked access denied';
 end;$$;
 rollback;
