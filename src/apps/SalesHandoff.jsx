@@ -18,12 +18,14 @@ export default function SalesHandoff({record,isAdmin,won}){
     supabase.from('clients').select('id,name').eq('organization_id',record.organization_id).order('name').limit(500),
     supabase.from('projects').select('id,name,client_id').eq('organization_id',record.organization_id).not('client_id','is',null).order('name').limit(500),
     supabase.from('sales_activities').select('id,summary').eq('record_id',record.id).order('occurred_at',{ascending:false}).limit(100),
-    supabase.from('sales_relations').select('target:sales_records!related_id(name,kind,details)').eq('record_id',record.id)
+    supabase.from('sales_relations').select('target:sales_records!related_id(name,kind,details)').eq('record_id',record.id),
+    supabase.from('sales_document_links').select('title,url').eq('record_id',record.id),
+    supabase.storage.from('sales-documents').list(record.id,{limit:100})
    ])
    if(!active)return
    const failed=results.find(r=>r.error);if(failed)setError(failed.error.message)
    setClients(results[0].data||[]);setProjects(results[1].data||[])
-   setNotes([...(results[3].data||[]).filter(r=>r.target).map(r=>r.target.kind+' · '+r.target.name+(r.target.details.email?' · '+r.target.details.email:'')),...(results[2].data||[]).map(a=>a.summary)])
+   setNotes([...(results[3].data||[]).filter(r=>r.target).map(r=>r.target.kind+' · '+r.target.name+(r.target.details.email?' · '+r.target.details.email:'')),...(results[2].data||[]).map(a=>a.summary),...(results[4].data||[]).map(d=>d.title+' · '+d.url),...(results[5].data||[]).map(d=>'Sales attachment · '+d.name.slice(37)+' · '+window.location.origin+'/sphere/sales?record='+record.id)])
   }
   load();return ()=>{active=false}
  },[record.id,record.organization_id,isAdmin,won])
@@ -32,7 +34,7 @@ export default function SalesHandoff({record,isAdmin,won}){
   setBusy(true);setError('')
   const form=new FormData(e.currentTarget)
   try{
-   const {data,error}=await supabase.rpc('sales_handoff',{target:record.id,existing_client:client||null,existing_project:project||null,client_name:form.get('clientName')||'',project_name:form.get('projectName')||'',handoff_brief:[brief,...selected].filter(Boolean).join('\n')})
+   const {data,error}=await supabase.rpc('sales_handoff',{target:record.id,existing_client:client||null,existing_project:project||null,client_name:form.get('clientName')||'',project_name:form.get('projectName')||'',handoff_brief:[brief,...selected,'Sales deal · '+window.location.origin+'/sphere/sales?record='+record.id].filter(Boolean).join('\n')})
    if(error)throw error
    setReceipt(data)
   }catch(e){setError(e.message)}finally{setBusy(false)}
