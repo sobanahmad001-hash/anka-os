@@ -12,6 +12,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [modelStatus,setModelStatus]=useState('loading')
  const branding=scope.channel==='branding'
  const [document,setDocument]=useState(null),[excerpt,setExcerpt]=useState(''),[reading,setReading]=useState(false)
  const fileRead=useRef(0)
@@ -23,11 +24,11 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
 
  const pending=useRef(stored?.id?stored:null),alive=useRef(true),lock=useRef(false)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
- useEffect(()=>{let active=true;integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
+ useEffect(()=>{let active=true;setModelStatus('loading');setModels([]);integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
   if(!active)return
   const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at&&(!branding&&!['page_research','page_design'].includes(input.kind)||c.provider==='openai'&&m.model_id==='gpt-6.1-sol')).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
-  setModels(list);setModel(current=>list.some(m=>m.id===current)?current:(branding||list.length===1?list[0]?.id||'':''))
- }).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[scope.organizationId,signal,branding,input.kind])
+  setModelStatus('ready');setModels(list);setModel(current=>list.some(m=>m.id===current)?current:(branding||list.length===1?list[0]?.id||'':''))
+ }).catch(e=>{if(active){setModelStatus('error');setError(e.message)}});return()=>{active=false}},[scope.organizationId,signal,branding,input.kind])
  async function checkSaved(){
   if(lock.current||!pending.current)return
   lock.current=true;setBusy(true);setError('')
@@ -78,9 +79,9 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
  }
  if(composer)return <form className="shared-ai-composer" aria-label="Ask Anka" onSubmit={e=>{e.preventDefault();send()}}>
   {branding&&<div><label>Homepage source document<input type="file" accept=".docx,.pdf,.txt,.md" disabled={busy||Boolean(pending.current)} onChange={e=>attach(e.target.files?.[0])}/></label>
-    {reading&&<p role="status">Reading document�</p>}{document&&<label>Source passage to share with project members and the AI provider on Send ({document.name}, {document.text.length} characters extracted)<textarea value={excerpt} maxLength={3000} disabled={busy||Boolean(pending.current)} onChange={e=>setExcerpt(e.target.value)}/></label>}</div>}
-  <textarea aria-label="Message Anka" placeholder={branding?'Ask about the brand, research a website, or request mood board or logo options�':'Message Anka�'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
-  <div>{branding?<small>{models.length?'GPT-6.1 Sol':'GPT-6.1 Sol connection required'}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
+    {reading&&<p role="status">Reading document…</p>}{document&&<label>Source passage to share with project members and the AI provider on Send ({document.name}, {document.text.length} characters extracted)<textarea value={excerpt} maxLength={3000} disabled={busy||Boolean(pending.current)} onChange={e=>setExcerpt(e.target.value)}/></label>}</div>}
+  <textarea aria-label="Message Anka" placeholder={branding?'Ask about the brand, research a website, or request mood board or logo options…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
+  <div>{branding?<small>{modelStatus==='loading'?'Checking model access…':modelStatus==='error'?'Model availability unknown':models.length?'GPT-6.1 Sol':'GPT-6.1 Sol connection required'}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>setModel(e.target.value)}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
   <button type="submit" disabled={reading||busy||(!pending.current&&(!model||!text.trim()))}>{busy?'Sending…':pending.current?(branding?'Check original reply':'Retry request'):'Send'}</button>{branding&&pending.current&&<button type="button" disabled={busy} onClick={()=>{sessionStorage.removeItem(key);pending.current=null;setText('');setError('The original request was not resent. Its saved message remains in this conversation.')}}>Start a separate message</button>}</div>{error&&<p role="alert">{error}</p>}</form>
  return <section className="workspace-card p-4 space-y-3" aria-label="Shared AI request">
   <p>{requestLabel|| (input.kind==='page_research'?'Ask Anka to research this page and save a cited proposal for review.':input.card_id?'Ask AI to propose a draft edit. You review and approve before saving.':'Ask AI using shared project Work status. Existing private chat history is excluded.')}</p>
