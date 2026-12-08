@@ -11,7 +11,7 @@ import {SearchConsolePage} from './SearchConsole.jsx'
 import GoogleIndexInspection from './GoogleIndexInspection.jsx'
 import WebsitePageResearch from './WebsitePageResearch.jsx'
 import {summarizePageHealth} from '../data/websitePageHealth.js'
-import {recordedNextAction} from '../data/projectWorkPipeline.js'
+import {displayPageTitle,latestManualSeoReview,recordedNextAction} from '../data/projectWorkPipeline.js'
 
 export default function PageSeoDetails({project,pageId,page:provided,refresh,initialArea='content'}){
  return <ScopedPageSeo key={project.organization_id+':'+project.id+':'+(provided?.id||pageId)+':'+initialArea} project={project} pageId={provided?.id||pageId} provided={provided} refresh={refresh} initialArea={initialArea}/>
@@ -42,6 +42,7 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
  const targets=page?.mode==='undecided'?(page.sourceTargets||[]).map(t=>({query:t.source?.term,role:t.role,intent:t.source?.intent,locale:t.source?.locale})):(page?.targets||[])
  const manual=row?.manual,check=manual?.check
  const changed=!!row?.observation?.changedAt&&(!check?.checked_at||Date.parse(row.observation.changedAt)>Date.parse(check.checked_at))
+ const signoff=latestManualSeoReview(page?.brief,page?.url)
  const indexed=check?.evidence?.indexed
  const current=typeof indexed==='boolean'&&!manual?.recheck_required&&!changed
  return <section aria-label="Page SEO details" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
@@ -76,9 +77,17 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
    </div>}
    {visited.onpage&&<div hidden={area!=='onpage'}>   <section aria-label="On-page fields and findings"><h4>On-page fields and findings</h4>
     <p>Page observation: {source?.observedAt||'No dated observation recorded'} · Latest check: {row?.observation?.checkedAt||'Not recorded'}</p>
-    <dl>{[['title','Title'],['description','Meta description'],['h1','H1']].map(([key,label])=><div key={key}><dt><strong>{label}</strong></dt><dd>{meta?.[key]??'Not observed'}{meta?.[key]===''?'Missing in retained observation':''}</dd></div>)}</dl>
+    <dl>{[['title','Title'],['description','Meta description'],['h1','H1']].map(([key,label])=><div key={key}><dt><strong>{label}</strong></dt><dd>{meta?.[key] == null ? 'Not observed' : displayPageTitle(meta[key])}{meta?.[key]===''?'Missing in retained observation':''}</dd></div>)}</dl>
     {health.error?<p role="alert">{health.error}</p>:!row?<p>Loading health evidence…</p>:summarizePageHealth(row).aspects.filter(a=>a.key==='onpage').map(a=><div key={a.key}><h5>{a.label}: {a.status}{a.stale?' · Recheck due':''}</h5><p>Checked: {a.lastChecked||'Unknown'}{a.dataThrough?' · Data through '+a.dataThrough:''}</p><ul>{a.checks.filter(c=>c.state!=='checked').map(c=><li key={c.label}>{c.label}: {c.state==='issue'?'Needs attention':'Not checked'} · {c.detail}</li>)}</ul></div>)}
    </section></div>}
+   {['onpage','technical','wordpress'].includes(area)&&<aside aria-label="Evidence for this page" className="workspace-card p-3">
+    <h4>Evidence for this page</h4>
+    <dl>
+     <dt>Manual SEO review</dt><dd>{signoff ? (signoff.passed ? 'Passed for the reviewed URL' : 'No matching pass')+' · '+signoff.date : 'No dated sign-off in the page brief'}</dd>
+     <dt>Live page observation</dt><dd>{health.error ? 'Unavailable' : !health.scope && !row ? 'Checking…' : meta && source?.observedAt ? source.observedAt : 'No dated observation for this URL'}</dd>
+     <dt>Publication</dt><dd><a href={pageWorkspacePath(project.id,page.id,'design')}>Check the WordPress receipt for the saved design</a></dd>
+    </dl>
+   </aside>}
    {area==='wordpress'&&<section><h4>WordPress preview, publication and live verification</h4><p>Open the exact saved design to inspect the current receiver capability, approval and draft/publication receipts. Draft-only receivers cannot publish. A draft receipt does not verify a live page.</p><a href={pageWorkspacePath(project.id,page.id,'design')}>Open this page’s exact design and WordPress controls</a><p>Observed live page: {source?.observedAt||'Not observed'}</p>{page.url&&<a href={page.url} target="_blank" rel="noreferrer">Open intended live URL</a>}</section>}
    {visited.articles&&<div hidden={area!=='articles'}><WebsitePageArticleLinks project={project} page={page}/></div>}
    <details><summary>Related articles</summary><WebsitePageArticleLinks project={project} page={page}/></details><section><h4>Next action</h4><p>{recordedNextAction(page.brief)||'Review missing or stale evidence and record the next action on this page.'}</p></section>
