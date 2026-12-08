@@ -5,7 +5,7 @@ import CreativeAssembly from './CreativeAssembly.jsx'
 import ReelAssembly from './ReelAssembly.jsx'
 import {supabase} from '../lib/supabase.js'
 
-export default function MarketingCreativeLibrary({studio,access,organizationId,projectId,engagementId,serviceId,actorId,signal,onOpenOutput}) {
+export default function MarketingCreativeLibrary({studio,access,organizationId,projectId,engagementId,serviceId,actorId,signal,onOpenOutput,canEdit=true}) {
  const [rows,setRows]=useState([]),[format,setFormat]=useState('all'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[cursor,setCursor]=useState(null)
  const epoch=useRef(0),flight=useRef(null)
  const [campaigns,setCampaigns]=useState([]),[campaignId,setCampaignId]=useState(''),[saved,setSaved]=useState([])
@@ -49,7 +49,7 @@ export default function MarketingCreativeLibrary({studio,access,organizationId,p
   {cursor&&<button type="button" disabled={busy} onClick={()=>load(true)}>Load older creatives</button>}
   <label>Linked Marketing campaign <select value={campaignId} disabled={busy} onChange={event=>setCampaignId(event.target.value)}><option value="">Choose one existing campaign</option>{campaigns.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
   <p>Saving a creative does not change campaign strategy, goals, dates or launch status.</p>
-  <CreativeAssembly key={`${scope}:${campaignId}`} recoveryKey={actorId?['anka:creative-composition:v1',actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId&&item.format!=='reel')} onSave={campaignId?saveComposition:null}/>
+  <CreativeAssembly key={`${scope}:${campaignId}`} recoveryKey={actorId?['anka:creative-composition:v1',actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId&&item.format!=='reel')} onSave={canEdit&&campaignId?saveComposition:null}/>
   <ReelAssembly key={`reel:${scope}:${campaignId}`} recoveryKey={actorId?[actorId,organizationId,projectId,engagementId,serviceId,campaignId].join(':'):null} jobs={rows} access={access} signal={signal} saved={saved.filter(item=>item.campaign_id===campaignId)} onSave={campaignId?saveComposition:null}/>
  </section>
 }

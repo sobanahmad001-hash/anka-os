@@ -39,10 +39,15 @@ try{
   assert.equal(await page.evaluate(()=>fixture.versions.length),2);
   assert.match(await page.getByLabel('Describe your image',{exact:true}).inputValue(),/revised interior/);
   const crop=await page.evaluate(async()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=100;const ctx=canvas.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,100,100);ctx.fillStyle='blue';ctx.fillRect(100,0,100,100);const original=await new Promise(r=>canvas.toBlob(r,'image/png'));const bytes=new Uint8Array(await original.arrayBuffer());const checksum=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');const result=await fixture.renderImageEdit({bytes,mime_type:'image/png',checksum},{aspect:'1:1',x:1,y:0,zoom:1});const image=await createImageBitmap(new Blob([result.bytes],{type:'image/png'}));canvas.width=1080;canvas.height=1080;ctx.drawImage(image,0,0);const pixel=[...ctx.getImageData(540,540,1,1).data];image.close();return {pixel,width:result.width,height:result.height,originalPreserved:result.source_checksum===checksum,derived:result.checksum!==checksum}});assert.deepEqual(crop.pixel,[0,0,255,255]);assert.equal(crop.originalPreserved,true);assert.equal(crop.derived,true);assert.equal(crop.width,1080);
+  await page.evaluate(()=>{fixture.membership={role:'member',department_id:'marketing'};fixture.remount()});
+  await page.getByRole('button',{name:/A refined residential interior/}).click();
+  assert.equal(await page.getByRole('button',{name:'Prepare creative',exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Upload reference',exact:true}).isDisabled(),true);
+  assert.equal(await page.evaluate(()=>fixture.versions.length),2);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)
   assert.equal(overflow,false);assert.deepEqual(errors,[])
   await page.screenshot({path:`${out}/workspace-${width}.png`,fullPage:true})
-  results.push({width,scope:'synthetic adapter; no provider or hosted writes',imageCrop:crop,responseLossRecoveredWithoutDuplicate:true,createReopen:true,unchangedPrepareVersionCount:1,unsentTabDraftPreserved:true,horizontalOverflow:overflow})
+  results.push({width,scope:'synthetic adapter; no provider or hosted writes',imageCrop:crop,readOnlyCreationDisabled:true,responseLossRecoveredWithoutDuplicate:true,createReopen:true,unchangedPrepareVersionCount:1,unsentTabDraftPreserved:true,horizontalOverflow:overflow})
   await context.close()
  }
  await writeFile(`${out}/result.json`,JSON.stringify(results,null,2));console.log(JSON.stringify(results))
