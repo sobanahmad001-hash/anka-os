@@ -25,6 +25,7 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
  const scroll=useRef(null),[addedPages,setAddedPages]=useState([])
  const allPages=[...new Map([...pages,...addedPages].map(p=>[p.id,p])).values()].map(p=>({...p,title:displayPageTitle(p.title)||p.path}))
  async function reloadPages(){const {data,error}=await supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id});if(error)throw error;setAddedPages(data||[]);setRefresh(n=>n+1)}
+ useEffect(()=>{let active=true;supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id}).then(({data,error})=>{if(!active)return;if(error)throw error;setAddedPages(data||[])}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[project.id,project.organization_id])
  useEffect(()=>{let active=true;supabase.rpc('read_website_product_tree',{p_org:project.organization_id,p_project:project.id}).then(({data,error})=>{if(active){if(error)throw error;setTree(data)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[project.id,project.organization_id,refresh])
  const selected=allPages.find(p=>p.id===selection?.page)
  const labels=new Map([...allPages.map(p=>[p.id,p.title||p.path]),...(tree?.groups||[]).map(g=>[g.key,g.label])])

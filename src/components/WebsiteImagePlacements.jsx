@@ -86,8 +86,9 @@ export default function WebsiteImagePlacements({project,page,row,onPlacementsCha
  {need&&controls&&<section aria-label="Page image placements" className="space-y-3"><h4>Page images</h4>
  {error&&<p role="alert">{error}</p>}{imageError&&<p role="alert">{imageError}</p>}
  {data&&!data.options.length&&<p>No approved image originals are available for this account and project.</p>}
+ {selectedSection&&!visibleSlots.length&&<p>This selected section has no photo placement. Its saved visual treatment is retained.</p>}
  {data&&visibleSlots.map(slot=><Choice key={slot.key+':'+(data.placements.find(p=>p.media_key===slot.key)?.checksum||'')} slot={slot} selected={data.placements.find(p=>p.media_key===slot.key)} options={data.options} owner={project.owner_id===user?.id} onSave={save} preview={setCandidate}/>)}
- {project.owner_id===user?.id&&<><button type="button" className="workspace-button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(!libraryOpen)}>Choose a WordPress photo</button>
+ {visibleSlots.length>0&&project.owner_id===user?.id&&<><button type="button" className="workspace-button" aria-expanded={libraryOpen} onClick={()=>setLibraryOpen(!libraryOpen)}>Choose a WordPress photo</button>
  {libraryOpen&&data&&<WebsiteMediaLibrary project={project} page={page} row={row} slots={visibleSlots} placements={data.placements} onSaved={setData}/>}</>}
  {candidate&&urls[candidate.output_id]&&<img src={urls[candidate.output_id]} alt="Selected image candidate" style={{maxWidth:'min(100%,24rem)'}}/>}
  {project.id===MOODBOARD_PILOT_PROJECT&&project.owner_id===user?.id&&<Link to={'/sphere/workspace/projects/'+projectId+'?tab=branding-work&pipelineService=branding&brandView=mood-board'}>Open Mood board to generate or approve an image</Link>}
