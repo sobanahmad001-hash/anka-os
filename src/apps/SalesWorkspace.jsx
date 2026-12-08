@@ -1,3 +1,4 @@
+import SalesTasks from './SalesTasks'
 import {useSalesPipelines,PipelineSettings,DealBoard} from './SalesPipelines'
 import SalesRelationships from './SalesRelationships'
 import SalesTimeline from './SalesTimeline'
@@ -29,6 +30,7 @@ export default function SalesWorkspace() {
   const [loading,setLoading] = useState(true)
   const [revision,refresh] = useState(0)
   const catalog=useSalesPipelines(org,revision)
+  const [tasks,setTasks]=useState(false)
   const [board,setBoard]=useState(true)
   useEffect(() => {
     let active = true
@@ -67,8 +69,8 @@ export default function SalesWorkspace() {
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
-    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}</nav>
-    {record?<><form onSubmit={save} className="space-y-4">
+    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setTasks(false);setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setTasks(true);setRecord(null)}}>Tasks</button></nav>
+    {tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
@@ -78,7 +80,7 @@ export default function SalesWorkspace() {
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
       {editable&&<button className={button} disabled={busy}>Save {kind}</button>} <button className={button} type="button" disabled={busy} onClick={()=>setRecord(null)}>Back to list</button>
-    </form>{record.id&&<SalesRelationships key={record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
+    </form>{record.id&&<SalesTasks key={'tasks'+record.id} record={record} org={org} userId={user.id} access={access}/>} {record.id&&<SalesRelationships key={record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
       <div className="flex flex-wrap items-center gap-3"><label>Search by name<input className={input} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <label><input type="checkbox" checked={archive} onChange={e=>{setArchive(e.target.checked);setPage(0)}}/> Archived</label>
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
