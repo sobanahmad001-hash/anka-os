@@ -81,6 +81,11 @@ alter table storage.objects enable row level security;
 \ir ../../supabase/migrations/20261208211100_sales_bulk_update.sql
 \ir ../../supabase/migrations/20261208211200_sales_duplicate_review.sql
 \ir ../../supabase/migrations/20261208211300_sales_choices.sql
+\ir ../../supabase/migrations/20261208211400_sales_related_tasks.sql
+create table public.notifications(organization_id uuid,user_id uuid,type text,title text,body text,entity_type text,entity_id uuid,action_url text,archived_at timestamptz);
+grant select on public.notifications to authenticated;
+\ir ../../supabase/migrations/20261208211500_sales_task_reminders.sql
+\ir ../../supabase/migrations/20261208211600_sales_workshop_references.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -169,4 +174,20 @@ begin
  if not exists(select from public.sales_record_timeline(kept) where id=entry) or not exists(select from public.sales_records where id=src and archived and details->>'notes'='Keep this note') then raise exception 'merge lost history';end if;
  insert into public.sales_choices(organization_id,category,value) values(org,'industry','Fixture industry');
 end$$;
+do $$declare task uuid;company uuid;linked integer;
+begin
+ select t.id into strict task from public.sales_tasks t where title='Fixture task';
+ select id into strict company from public.sales_records where name='Test company';
+ perform public.sales_set_task_links(task,array[company]);
+ select count(*) into linked from public.sales_record_tasks(company) where id=task;
+ if linked<>1 then raise exception 'linked task missing';end if;
+ perform public.sales_set_task_links(task,array[company]);
+ if (select count(*) from public.sales_task_links where task_id=task)<>1 then raise exception 'task link duplicated';end if;
+end$$;
+do $$begin
+ if exists(select from public.notifications n join public.sales_tasks t on t.id=n.entity_id where t.completed_at is not null and n.archived_at is null) then raise exception 'completed task has active reminder';end if;
+ if not exists(select from public.notifications where entity_type='sales_task' and archived_at is not null) then raise exception 'rescheduling did not replace reminders';end if;
+end$$;
+insert into public.sales_workshop_references(record_id,project_id) select r.id,p.id from public.sales_records r cross join public.projects p where r.name='Test company';
+do $$begin if (select count(*) from public.sales_workshop_references)<>1 or (select count(*) from public.projects)<>1 then raise exception 'existing project link failed';end if;end$$;
 rollback;
