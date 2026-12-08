@@ -1,3 +1,4 @@
+import SalesDashboard from './SalesDashboard'
 import SalesHandoff from './SalesHandoff'
 import SalesCsvPanel from './SalesCsvPanel'
 import {useSalesFields,SalesFieldSettings,CustomInput,SalesViews} from './SalesCustomization'
@@ -38,6 +39,7 @@ export default function SalesWorkspace() {
   const [mine,setMine]=useState(false)
   const [order,setOrder]=useState('name')
   const catalog=useSalesPipelines(org,revision)
+  const [dashboard,setDashboard]=useState(true)
   const [tasks,setTasks]=useState(false)
   const [board,setBoard]=useState(true)
   useEffect(() => {
@@ -83,8 +85,8 @@ export default function SalesWorkspace() {
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
-    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setTasks(false);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setTasks(true);setRecord(null)}}>Tasks</button></nav>
-    {tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
+    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setDashboard(false);setTasks(false);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
+    {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
