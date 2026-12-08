@@ -14,9 +14,9 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 
 const fields = {
-  contact: ['email','phone','title','source','status','notes'],
-  company: ['website','industry','location','phone','source','notes'],
-  deal: ['amount','currency','expected close date','description'],
+  contact: ['email','phone','title','source','status','tags','notes'],
+  company: ['website','industry','location','phone','source','tags','notes'],
+  deal: ['amount','currency','expected close date','tags','description'],
 }
 const button = 'rounded-lg border px-3 py-2'
 const input = 'w-full rounded-lg border border-slate-500 bg-slate-900 px-3 py-2 text-white'
@@ -39,6 +39,8 @@ export default function SalesWorkspace() {
   const custom=useSalesFields(org,kind,revision)
   const [filterKey,setFilterKey]=useState('')
   const [filterValue,setFilterValue]=useState('')
+  const [columns,setColumns]=useState([])
+  const [checked,setChecked]=useState([])
   const [mine,setMine]=useState(false)
   const [order,setOrder]=useState('name')
   const catalog=useSalesPipelines(org,revision)
@@ -69,6 +71,18 @@ export default function SalesWorkspace() {
     return query
   }
   const editable=access==='admin'||(access==='rep'&&(!record?.id||record.owner_id===user.id))
+  const listedColumns=[...fields[kind].map(k=>({key:k,label:k})),...custom.fields.filter(f=>!f.retired).map(f=>({key:f.id,label:f.label}))]
+  async function bulkUpdate(e){
+    e.preventDefault()
+    const data=new FormData(e.currentTarget),ids=rows.slice(0,25).filter(r=>checked.includes(r.id)).map(r=>r.id)
+    if(!ids.length)return
+    setBusy(true);setError('')
+    try{
+      const {error}=await supabase.rpc('sales_bulk_update',{org,ids,new_owner:data.get('owner')||null,tag:data.get('tag')?.trim()||null})
+      if(error)throw error
+      setChecked([]);refresh(n=>n+1)
+    }catch(e){setError(e.message)}finally{setBusy(false)}
+  }
   async function save(event) {
     event.preventDefault()
     if(busy||!editable)return
@@ -90,7 +104,7 @@ export default function SalesWorkspace() {
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
-    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setDashboard(false);setTasks(false);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
+    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
@@ -113,10 +127,12 @@ export default function SalesWorkspace() {
       {filterKey&&<label>Equals<input value={filterValue} onChange={e=>{setFilterValue(e.target.value);setPage(0)}}/></label>}
       <label>Sort<select value={order} onChange={e=>{setOrder(e.target.value);setPage(0)}}><option value="name">Name</option><option value="created_at">Newest first</option><option value="updated_at">Recently updated</option></select></label></div>
       <SalesCsvPanel key={kind} org={org} kind={kind} columns={[...fields[kind].map(k=>[k,k]),...custom.fields.filter(f=>!f.retired).map(f=>[f.id,f.label])]} allowImport={editable} buildQuery={buildQuery} onChange={()=>refresh(n=>n+1)}/>
-      <SalesViews org={org} kind={kind} settings={{mine,filterKey,filterValue,order,search,archive,board}} apply={s=>{setMine(Boolean(s.mine));setFilterKey(s.filterKey||'');setFilterValue(s.filterValue||'');setOrder(s.order||'name');setSearch(s.search||'');setArchive(Boolean(s.archive));setBoard(Boolean(s.board));setPage(0)}}/>
+      <SalesViews org={org} kind={kind} settings={{columns,mine,filterKey,filterValue,order,search,archive,board}} apply={s=>{setColumns(Array.isArray(s.columns)?s.columns:[]);setMine(Boolean(s.mine));setFilterKey(s.filterKey||'');setFilterValue(s.filterValue||'');setOrder(s.order||'name');setSearch(s.search||'');setArchive(Boolean(s.archive));setBoard(Boolean(s.board));setPage(0)}}/>
       {access==='admin'&&<SalesFieldSettings org={org} kind={kind} fields={custom.fields} onChange={()=>refresh(n=>n+1)}/>}
       {kind==='deal'&&<><button className={button} onClick={()=>setBoard(!board)}>{board?'Table view':'Board view'}</button>{access==='admin'&&<PipelineSettings org={org} {...catalog} onChange={()=>refresh(n=>n+1)}/>}</>}
-      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<ul className="divide-y">{rows.slice(0,25).map(row=><li key={row.id}><button className="w-full py-3 text-left underline" onClick={()=>setRecord(row)}>{row.name}</button></li>)}</ul>:<p>No matching records.</p>}
+      <details><summary>Table columns</summary>{listedColumns.map(c=><label key={c.key} className="mr-3"><input type="checkbox" checked={columns.includes(c.key)} onChange={e=>setColumns(e.target.checked?[...columns,c.key]:columns.filter(k=>k!==c.key))}/>{c.label}</label>)}</details>
+      {checked.some(id=>rows.some(r=>r.id===id))&&<form onSubmit={bulkUpdate} className="flex flex-wrap gap-2"><label>Add tag<input name="tag"/></label>{access==='admin'&&<label>Assign owner<select name="owner"><option value="">Keep current owner</option>{directory.team.filter(m=>['rep','admin'].includes(m.access_level)).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}<button disabled={busy}>Apply to selected records</button></form>}
+      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button></td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p>No matching records.</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
     </>}</>}
   </section>
