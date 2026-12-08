@@ -23,6 +23,7 @@ export function PipelineSettings({org,pipelines,stages,onChange}){
    try{
      let request
      if(type==='pipeline')request=supabase.from('sales_pipelines').insert({organization_id:org,name:data.get('name').trim()})
+     else if(type==='rename')request=supabase.from('sales_pipelines').update({name:data.get('name').trim()}).eq('id',data.get('pipeline'))
      else{
        const values={name:data.get('name').trim(),position:Number(data.get('position')),outcome:data.get('outcome')}
        request=type==='new'?supabase.from('sales_stages').insert({...values,pipeline_id:data.get('pipeline')}):supabase.from('sales_stages').update({...values,retired:data.has('retired')}).eq('id',type)
@@ -40,7 +41,7 @@ export function PipelineSettings({org,pipelines,stages,onChange}){
  }
  return <details><summary>Manage pipelines and stages</summary>{error&&<p role="alert">{error}</p>}
    <form onSubmit={submit}><input type="hidden" name="type" value="pipeline"/><label>Pipeline name<input required name="name"/></label><button disabled={busy}>Add pipeline</button></form>
-   {pipelines.map(p=><details key={p.id}><summary>{p.name}</summary>{stages.filter(s=>s.pipeline_id===p.id).map(s=><form key={s.id} onSubmit={submit}><input type="hidden" name="type" value={s.id}/>{stageFields(s)}<label><input type="checkbox" name="retired" defaultChecked={s.retired}/>Retired</label><button disabled={busy}>Save stage</button></form>)}
+   {pipelines.map(p=><details key={p.id}><summary>{p.name}</summary><form onSubmit={submit}><input type="hidden" name="type" value="rename"/><input type="hidden" name="pipeline" value={p.id}/><label>Pipeline name<input required name="name" defaultValue={p.name}/></label><button disabled={busy}>Rename pipeline</button></form>{stages.filter(s=>s.pipeline_id===p.id).map(s=><form key={s.id} onSubmit={submit}><input type="hidden" name="type" value={s.id}/>{stageFields(s)}<label><input type="checkbox" name="retired" defaultChecked={s.retired}/>Retired</label><button disabled={busy}>Save stage</button></form>)}
    <form onSubmit={submit}><input type="hidden" name="type" value="new"/><input type="hidden" name="pipeline" value={p.id}/>{stageFields()}<button disabled={busy}>Add stage</button></form></details>)}
  </details>
 }
