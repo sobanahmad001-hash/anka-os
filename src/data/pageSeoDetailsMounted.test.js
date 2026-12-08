@@ -7,7 +7,7 @@ import {createRoot} from 'react-dom/client'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import {summarizePageHealth} from './websitePageHealth.js'
-import {recordedNextAction} from './projectWorkPipeline.js'
+import {displayPageTitle,latestManualSeoReview,recordedNextAction} from './projectWorkPipeline.js'
 
 test('page SEO shows scoped evidence, keeps missing and obsolete indexation unknown, and rejects a late prior project read',async()=>{
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
@@ -15,7 +15,7 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
  let health=[],resolve
  const page={id:'page',url:'https://example.com/',mode:'targets',targets:[{query:'Planned term',role:'primary'}],brief:'Historical review\nNext action: Recheck title.'}
  const stub={__esModule:true,default:()=>null}
- const modules={react:React,'./WebsitePageContent.jsx':stub,'../data/websitePageWorkspace.js':pageWorkspace,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
+ const modules={react:React,'./WebsitePageContent.jsx':stub,'../data/websitePageWorkspace.js':pageWorkspace,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{displayPageTitle,latestManualSeoReview,recordedNextAction}}
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/PageSeoDetails.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const root=createRoot(env.container),render=(project,provided)=>root.render(React.createElement(module.exports.default,{project:{id:project,organization_id:'org'},pageId:'page',page:provided}))
