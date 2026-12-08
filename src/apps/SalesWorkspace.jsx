@@ -1,3 +1,4 @@
+import {useSalesTeam,SalesAccess} from './SalesAccess'
 import SalesDashboard from './SalesDashboard'
 import SalesHandoff from './SalesHandoff'
 import SalesCsvPanel from './SalesCsvPanel'
@@ -33,6 +34,7 @@ export default function SalesWorkspace() {
   const [busy,setBusy] = useState(false)
   const [loading,setLoading] = useState(true)
   const [revision,refresh] = useState(0)
+  const directory=useSalesTeam(org,revision)
   const custom=useSalesFields(org,kind,revision)
   const [filterKey,setFilterKey]=useState('')
   const [filterValue,setFilterValue]=useState('')
@@ -72,6 +74,7 @@ export default function SalesWorkspace() {
     setBusy(true);setError('')
     try {
       const values={name:record.name.trim(),details:record.details,visibility:record.visibility}
+      if(access==='admin'&&record.owner_id)values.owner_id=record.owner_id
       if(kind==='deal'&&record.stage_id)values.stage_id=record.stage_id
       const table=supabase.from('sales_records')
       const query=record.id ? table.update({...values,archived:record.archived}).eq('id',record.id).eq('updated_at',record.updated_at)
@@ -85,6 +88,7 @@ export default function SalesWorkspace() {
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
+    {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setDashboard(false);setTasks(false);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
@@ -93,6 +97,7 @@ export default function SalesWorkspace() {
         {fields[kind].map(key=><label className="capitalize" key={key}>{key}<input className={input} type={key==='expected close date'?'date':key==='email'?'email':'text'} value={record.details[key]||''} onChange={e=>setRecord({...record,details:{...record.details,[key]:e.target.value}})}/></label>)}
         {kind==='deal'&&<label>Pipeline stage<select className={input} value={record.stage_id||''} onChange={e=>setRecord({...record,stage_id:e.target.value})}><option value="">Default open stage</option>{catalog.stages.filter(s=>!s.retired||s.id===record.stage_id).map(s=><option key={s.id} value={s.id}>{s.pipeline} · {s.name}</option>)}</select></label>}
         {custom.fields.filter(f=>!f.retired).map(f=><CustomInput key={f.id} field={f} value={record.details[f.id]} onChange={v=>setRecord({...record,details:{...record.details,[f.id]:v}})}/>)}
+        {access==='admin'&&<label>Owner<select className={input} value={record.owner_id||user.id} onChange={e=>setRecord({...record,owner_id:e.target.value})}>{directory.team.filter(m=>m.access_level==='admin'||m.access_level==='rep'||m.user_id===record.owner_id).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}
         <label>Visibility<select className={input} value={record.visibility} onChange={e=>setRecord({...record,visibility:e.target.value})}><option value="private">Owner and administrators</option><option value="team">Sales team</option></select></label>
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
