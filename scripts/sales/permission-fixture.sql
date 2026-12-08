@@ -60,16 +60,16 @@ create table public.agency_clients(id uuid primary key default gen_random_uuid()
 create table public.brands(id uuid primary key default gen_random_uuid(),client_id uuid,organization_id uuid,status text,is_default boolean);
 create table public.projects(id uuid primary key default gen_random_uuid(),client_id uuid,organization_id uuid,name text);
 grant select on public.clients,public.projects,public.agency_clients,public.brands to authenticated;
-create function public.create_commercial_client(org uuid,n text,b text) returns jsonb language plpgsql security definer as $
+create function public.create_commercial_client(org uuid,n text,b text) returns jsonb language plpgsql security definer as $$
 declare c uuid;a uuid;brand uuid;
 begin insert into public.clients(organization_id,name) values(org,n) returning id into c;
 insert into public.agency_clients(organization_id,canonical_client_id) values(org,c) returning id into a;
 insert into public.brands(client_id,organization_id,status,is_default) values(a,org,'active',true) returning id into brand;
-return jsonb_build_object('canonical_client',jsonb_build_object('id',c),'brand',jsonb_build_object('id',brand));end $;
-create function public.create_draft_project(org uuid,request uuid,n text,brief text,t text,c uuid,b uuid,m uuid,s date,d date,scope text,exclusions text) returns jsonb language plpgsql security definer as $
+return jsonb_build_object('canonical_client',jsonb_build_object('id',c),'brand',jsonb_build_object('id',brand));end $$;
+create function public.create_draft_project(org uuid,request uuid,n text,brief text,t text,c uuid,b uuid,m uuid,s date,d date,scope text,exclusions text) returns jsonb language plpgsql security definer as $$
 declare project uuid;
 begin insert into public.projects(client_id,organization_id,name) values(c,org,n) returning id into project;
-return jsonb_build_object('project_id',project);end $;
+return jsonb_build_object('project_id',project);end $$;
 \ir ../../supabase/migrations/20261208210700_sales_workshop_handoff.sql
 \ir ../../supabase/migrations/20261208210800_sales_team.sql
 create schema storage;
@@ -110,17 +110,17 @@ end$$;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
 do $$begin if (select count(*) from public.sales_relations)<>1 or (select count(*) from public.sales_record_history where changes?'owner_id')<>1 then raise exception 'assignment or history missing';end if;end$$;
 update public.sales_records set stage_id=(select id from public.sales_stages where outcome='won') where kind='deal';
-do $begin
+do $$begin
  if (select count(*) from public.sales_records r join public.sales_stages s on s.id=r.stage_id where s.outcome='won')<>1 then raise exception 'won deal missing';end if;
  if (select count(*) from public.sales_record_history where changes?'stage_id')<>1 then raise exception 'stage history missing';end if;
  begin update public.sales_stages set name='Rep stage';if found then raise exception 'rep edited pipeline';end if;exception when insufficient_privilege then null;end;
-end$;
+end$$;
 insert into public.sales_tasks(record_id,title,assignee_id,due_at) select id,'Fixture task',auth.uid(),now()-interval '1 hour' from public.sales_records where kind='deal';
-do $begin if (select count(*) from public.sales_tasks where title='Fixture task' and due_at<now() and completed_at is null)<>1 then raise exception 'overdue task missing';end if;end$;
+do $$begin if (select count(*) from public.sales_tasks where title='Fixture task' and due_at<now() and completed_at is null)<>1 then raise exception 'overdue task missing';end if;end$$;
 update public.sales_tasks set due_at=now()+interval '1 day',priority='High' where title='Fixture task';
 update public.sales_tasks set completed_at=now() where title='Fixture task';
-do $begin if (select count(*) from public.sales_tasks where title='Fixture task' and due_at>now() and completed_at is not null and priority='High')<>1 then raise exception 'task lifecycle failed';end if;end$;
-do $declare org uuid='10000000-0000-4000-8000-000000000001';company uuid;result jsonb;
+do $$begin if (select count(*) from public.sales_tasks where title='Fixture task' and due_at>now() and completed_at is not null and priority='High')<>1 then raise exception 'task lifecycle failed';end if;end$$;
+do $$declare org uuid='10000000-0000-4000-8000-000000000001';company uuid;result jsonb;
 begin
  select id into strict company from public.sales_records where kind='company';
  result=public.sales_import_row(org,'contact',repeat('a',64),1,'Fixture contact','{"title":"Buyer"}',company,null,false);
@@ -130,16 +130,16 @@ begin
  result=public.sales_import_row(org,'contact',repeat('b',64),2,'Fixture contact','{}',null,null,false);
  if result->>'status'<>'possible duplicate' then raise exception 'duplicate warning missing';end if;
  if (select count(*) from public.sales_relations where related_id=company)<>2 then raise exception 'import lost association';end if;
-end$;
+end$$;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000004';
-do $declare deal uuid;receipt public.sales_handoffs;second public.sales_handoffs;
+do $$declare deal uuid;receipt public.sales_handoffs;second public.sales_handoffs;
 begin
  select id into strict deal from public.sales_records where kind='deal';
  receipt=public.sales_handoff(deal,null,null,'Fixture delivery client','Fixture project','Selected context');
  second=public.sales_handoff(deal,null,null,'Fixture delivery client','Fixture project','Selected context');
  if receipt.project_id<>second.project_id or (select count(*) from public.projects)<>1 or (select count(*) from public.clients)<>1 or receipt.brief<>'Selected context' then raise exception 'handoff duplicated or lost information';end if;
-end$;
-do $declare org uuid='10000000-0000-4000-8000-000000000001';deal uuid;company uuid;entry uuid;field uuid;
+end$$;
+do $$declare org uuid='10000000-0000-4000-8000-000000000001';deal uuid;company uuid;entry uuid;field uuid;
 begin
  select id into strict deal from public.sales_records where kind='deal';
  select id into strict company from public.sales_records where kind='company';
@@ -153,7 +153,7 @@ begin
  if not exists(select from public.sales_records where id=deal and details->>field::text='kept') then raise exception 'retirement erased value';end if;
  insert into public.sales_views(organization_id,kind,name,settings) values(org,'deal','Fixture view','{"mine":true}');
  insert into public.sales_document_links(record_id,title,url) values(deal,'Fixture proposal','https://example.invalid/proposal');
-end$;
+end$$;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000001';
-do $begin if exists(select from public.sales_views) then raise exception 'saved view disclosed';end if;end$;
+do $$begin if exists(select from public.sales_views) then raise exception 'saved view disclosed';end if;end$$;
 rollback;
