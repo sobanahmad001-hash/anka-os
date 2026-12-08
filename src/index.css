@@ -126,7 +126,7 @@ textarea {
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--anka-violet);
+  color: var(--anka-info);
 }
 
 .workspace-title {
@@ -221,3 +221,19 @@ textarea {
 *::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Account entry shares colours, focus rings and controls with the workspace. */
+.anka-sign-in {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: var(--anka-canvas);
+}
+.anka-sign-in section { width: min(100%, 26rem); padding: clamp(1.25rem, 5vw, 2.5rem); }
+.anka-sign-in form, .anka-sign-in label { display: grid; gap: .45rem; }
+.anka-sign-in form { gap: 1.25rem; margin-block: 1.5rem; }
+.anka-sign-in input { min-width: 0; padding: .7rem; border: 1px solid var(--anka-muted); border-radius: .5rem; background: var(--anka-surface); color: var(--anka-ink); }
+.anka-sign-in button { justify-content: center; }
+.anka-sign-in a { color: var(--anka-info); text-decoration: underline; }
+.anka-sign-in [role="alert"] { color: var(--anka-danger); margin-top: 1rem; }
