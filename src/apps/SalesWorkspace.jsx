@@ -1,3 +1,4 @@
+import SalesRelationships from './SalesRelationships'
 import SalesTimeline from './SalesTimeline'
 import { useEffect, useState } from 'react'
 import { useOrganization } from '../context/OrganizationContext'
@@ -72,7 +73,7 @@ export default function SalesWorkspace() {
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
       {editable&&<button className={button} disabled={busy}>Save {kind}</button>} <button className={button} type="button" disabled={busy} onClick={()=>setRecord(null)}>Back to list</button>
-    </form>{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
+    </form>{record.id&&<SalesRelationships key={record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={record.id} recordId={record.id} editable={editable}/>}</>:<>
       <div className="flex flex-wrap items-center gap-3"><label>Search by name<input className={input} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <label><input type="checkbox" checked={archive} onChange={e=>{setArchive(e.target.checked);setPage(0)}}/> Archived</label>
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
