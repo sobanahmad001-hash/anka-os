@@ -1,3 +1,4 @@
+import SalesCsvPanel from './SalesCsvPanel'
 import {useSalesFields,SalesFieldSettings,CustomInput,SalesViews} from './SalesCustomization'
 import SalesTasks from './SalesTasks'
 import {useSalesPipelines,PipelineSettings,DealBoard} from './SalesPipelines'
@@ -48,15 +49,19 @@ export default function SalesWorkspace() {
   useEffect(() => {
     let active=true
     setLoading(true)
-    let query=supabase.from('sales_records').select('*').eq('organization_id',org).eq('kind',kind).eq('archived',archive)
-    if(search.trim()) query=query.ilike('name','%'+search.trim()+'%')
-    if(mine)query=query.eq('owner_id',user.id)
-    if(filterKey&&filterValue&&(/^[a-z][a-z ]*$/.test(filterKey)||/^[a-f0-9-]{36}$/.test(filterKey)))query=query.eq('details->>'+filterKey,filterValue)
+    const query=buildQuery()
     query.order(order,{ascending:order==='name'}).order('id').range(page*25,page*25+25).then(({data,error})=>{
       if(active){setRows(data||[]);setLoading(false);if(error)setError(error.message)}
     })
     return ()=>{active=false}
   },[org,kind,archive,page,search,revision,mine,filterKey,filterValue,order,user.id])
+  function buildQuery(){
+    let query=supabase.from('sales_records').select('*').eq('organization_id',org).eq('kind',kind).eq('archived',archive)
+    if(search.trim()) query=query.ilike('name','%'+search.trim()+'%')
+    if(mine)query=query.eq('owner_id',user.id)
+    if(filterKey&&filterValue&&(/^[a-z][a-z ]*$/.test(filterKey)||/^[a-f0-9-]{36}$/.test(filterKey)))query=query.eq('details->>'+filterKey,filterValue)
+    return query
+  }
   const editable=access==='admin'||(access==='rep'&&(!record?.id||record.owner_id===user.id))
   async function save(event) {
     event.preventDefault()
@@ -98,6 +103,7 @@ export default function SalesWorkspace() {
       <label>Filter field<select value={filterKey} onChange={e=>{setFilterKey(e.target.value);setPage(0)}}><option value="">None</option>{fields[kind].map(k=><option key={k}>{k}</option>)}{custom.fields.filter(f=>!f.retired).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
       {filterKey&&<label>Equals<input value={filterValue} onChange={e=>{setFilterValue(e.target.value);setPage(0)}}/></label>}
       <label>Sort<select value={order} onChange={e=>{setOrder(e.target.value);setPage(0)}}><option value="name">Name</option><option value="created_at">Newest first</option><option value="updated_at">Recently updated</option></select></label></div>
+      <SalesCsvPanel key={kind} org={org} kind={kind} columns={[...fields[kind].map(k=>[k,k]),...custom.fields.filter(f=>!f.retired).map(f=>[f.id,f.label])]} allowImport={editable} buildQuery={buildQuery} onChange={()=>refresh(n=>n+1)}/>
       <SalesViews org={org} kind={kind} settings={{mine,filterKey,filterValue,order,search,archive,board}} apply={s=>{setMine(Boolean(s.mine));setFilterKey(s.filterKey||'');setFilterValue(s.filterValue||'');setOrder(s.order||'name');setSearch(s.search||'');setArchive(Boolean(s.archive));setBoard(Boolean(s.board));setPage(0)}}/>
       {access==='admin'&&<SalesFieldSettings org={org} kind={kind} fields={custom.fields} onChange={()=>refresh(n=>n+1)}/>}
       {kind==='deal'&&<><button className={button} onClick={()=>setBoard(!board)}>{board?'Table view':'Board view'}</button>{access==='admin'&&<PipelineSettings org={org} {...catalog} onChange={()=>refresh(n=>n+1)}/>}</>}
