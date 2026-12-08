@@ -23,6 +23,7 @@ export const environmentNav = [
       { label: 'Workspace', path: null, isHeader: true },
       { label: 'Home', path: '/sphere/workspace' },
       { label: 'Projects', path: '/sphere/portfolio', activePrefixes: ['/sphere/workspace/projects', '/sphere/internal', '/sphere/engagements'] },
+      { label: 'Sales', path: '/sphere/sales', teamOnly: true },
       { label: 'My Work', path: '/sphere/my-work', activePrefixes: ['/sphere/workspace/items'] },
       { label: 'Clients', path: '/sphere/clients', activePrefixes: ['/sphere/clients'] },
       { label: 'Workshops', path: null, isHeader: true },
@@ -67,6 +68,7 @@ export function isNavigationItemVisible(item, {
   environmentKey, activeMembership, profileRole, aiAssistance = true, showExecution = true,
 } = {}) {
   if (!activeMembership?.organizationId) return false
+  if (item.teamOnly && activeMembership.memberKind !== 'team') return false
   if (!showExecution && (item.dept || item.path === '/assistant')) return false
   if (item.path === '/assistant' && !aiAssistance) return false
   if (item.peopleAdmin) return ['system_owner','operations_admin','executive','project_owner'].includes(activeMembership.role)
