@@ -1,6 +1,8 @@
+import {installInlineFixture} from './inline-adapter.js';
 import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from '../../src/components/MarketingCreativeWorkspace.jsx';
 const scope={organizationId:'org',projectId:'project',engagementId:'eng',serviceId:'service',actorId:'actor'};
 const rows=[],briefs=[],versions=[];globalThis.fixture={rows,briefs,versions};
 const studio={load:async()=>({engagement:{id:'eng',project_id:'project',organization_id:'org',brand_id:'brand'},creativeBriefs:briefs,creativeBriefVersions:versions}),listMediaGenerations:async()=>({items:[]}),saveCreativeBrief:async input=>{let prior=versions.find(v=>v.operation_key===input.operation_key);const brief=briefs.find(b=>b.id===input.creative_brief_id);if(!prior){prior={id:crypto.randomUUID(),creative_brief_id:brief.id,content:input.content,operation_key:input.operation_key,version_number:++brief.revision};versions.push(prior)}if(globalThis.fixture.loseSave){globalThis.fixture.loseSave=false;throw Error('Simulated response loss after save')}return {brief,version:prior}},freezeCreativeBrief:async input=>{briefs.find(b=>b.id===input.creative_brief_id).frozen_version_id=input.creative_brief_version_id},listMediaChoices:async()=>({choices:[]})};
-const root=createRoot(document.getElementById('root'));let mount=0;globalThis.fixture.remount=()=>root.render(React.createElement(Workspace,{...scope,key:++mount,studio,access:{}}));globalThis.fixture.remount();
+installInlineFixture(globalThis.fixture,studio);
+const root=createRoot(document.getElementById('root'));let mount=0;globalThis.fixture.remount=()=>root.render(React.createElement(Workspace,{...scope,key:++mount,requestedSource:new URLSearchParams(location.search).get('creativeSource'),studio,access:globalThis.fixture.access}));globalThis.fixture.remount();
 import {renderImageEdit} from "../../src/data/creativeImageEdit.js";globalThis.fixture.renderImageEdit=renderImageEdit;

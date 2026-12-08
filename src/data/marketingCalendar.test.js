@@ -148,8 +148,12 @@ test('repository loads dependency status through schema-valid scoped SELECT cont
     work_item_dependencies: [{ organization_id: 'org-a', work_item_id: 'work-a', depends_on_work_item_id: 'design-work', created_by: 'owner-a', created_at: '2026-09-01T00:00:00Z' }],
     marketing_campaigns: [], marketing_campaign_plan_versions: [], marketing_campaign_artifacts: [], organization_memberships: [],
   })
+  client.rpc=()=>Promise.resolve({data:[{id:'link',organization_id:'org-a',project_id:'project-a',target_kind:'project_task',target_id:'task-a',service_id:'design-service',title:'Launch visual',format:'still',source:{kind:'composition',id:'exact-version'}}]})
   const snapshot = await createMarketingCalendarRepository('org-a', { client }).load({ id: 'eng-a', organization_id: 'org-a', project_id: 'project-a' })
   assert.equal(snapshot.entries.find(item => item.recordId === 'task-a').unresolvedDependencies, 0)
+  assert.match(snapshot.entries.find(item=>item.recordId==='task-a').creativeLinks[0].href,/creativeSource=composition%3Aexact-version/)
+  assert.equal(snapshot.entries.find(item=>item.recordId==='task-a').plannedDate,'2026-09-11')
+  assert.equal(snapshot.entries.find(item=>item.recordId==='work-a').creativeLinks.length,0)
   assert.equal(snapshot.entries.find(item => item.recordId === 'work-a').unresolvedDependencies, 0)
   const workDependencyCall = client.calls.find(call => call.table === 'work_item_dependencies')
   assert.equal(workDependencyCall.select, 'organization_id, work_item_id, depends_on_work_item_id')
