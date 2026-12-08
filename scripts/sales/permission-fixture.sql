@@ -85,6 +85,7 @@ alter table storage.objects enable row level security;
 create table public.notifications(organization_id uuid,user_id uuid,type text,title text,body text,entity_type text,entity_id uuid,action_url text,archived_at timestamptz);
 grant select on public.notifications to authenticated;
 \ir ../../supabase/migrations/20261208211500_sales_task_reminders.sql
+\ir ../../supabase/migrations/20261208211600_sales_workshop_references.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -187,4 +188,6 @@ do $$begin
  if exists(select from public.notifications n join public.sales_tasks t on t.id=n.entity_id where t.completed_at is not null and n.archived_at is null) then raise exception 'completed task has active reminder';end if;
  if not exists(select from public.notifications where entity_type='sales_task' and archived_at is not null) then raise exception 'rescheduling did not replace reminders';end if;
 end$$;
+insert into public.sales_workshop_references(record_id,project_id) select r.id,p.id from public.sales_records r cross join public.projects p where r.name='Test company';
+do $$begin if (select count(*) from public.sales_workshop_references)<>1 or (select count(*) from public.projects)<>1 then raise exception 'existing project link failed';end if;end$$;
 rollback;
