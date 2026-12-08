@@ -1,3 +1,4 @@
+import MarketingActivityCard from '../components/MarketingActivityCard.jsx'
 import MarketingCreativeWorkLinks from '../components/MarketingCreativeWorkLinks.jsx'
 import WorkCardAssets from '../components/WorkCardAssets.jsx'
 import WorkChatPreview from '../components/WorkChatPreview.jsx'
@@ -82,6 +83,7 @@ export default function WorkItemDetail() {
     <main className="workspace-container workspace-page space-y-5">
       {state==='ready'&&<WorkCardChatLink key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} signal={requestSignal}/>}
       {state==='ready'&&workChatPreviewEnabled({hostname:globalThis.location?.hostname,search:globalThis.location?.search,projectId:record.project_id,cardId:record.id})&&<WorkChatPreview key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} organizationId={activeOrganizationId}/>}
+      {state==='ready'&&record.department_id==='marketing'&&<MarketingActivityCard organizationId={activeOrganizationId} projectId={record.project_id} recordKind={detail.kind} recordId={record.id} signal={requestSignal}/>}
       {state==='ready'&&record.department_id==='marketing'&&<MarketingCreativeWorkLinks organizationId={activeOrganizationId} projectId={record.project_id} recordKind={detail.kind} recordId={record.id}/>}
       {state==='ready'&&<WorkCardAssets project={{id:record.project_id,organization_id:activeOrganizationId}} cardKey={detail.kind+':'+record.id}/>}
       {state === 'stale' && <Notice tone="amber" title="Stale record" message={`This ${typeLabel} is archived or removed. Its available history remains visible, but action links are disabled.`} />}

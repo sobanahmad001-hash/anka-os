@@ -8,7 +8,7 @@ const ACTIONS = new Set([
   'save', 'delete', 'add_dependency', 'remove_dependency',
   'acknowledge_automation_flag', 'generate_content_tasks', 'project_work_command', 'save_brand_deliverable_card', 'save_social_work_card', 'save_manual_seo_work', 'save_marketing_delivery_card', 'move',
   'update_project_task', 'transition_task', 'decide_project_task_change_proposal', 'set_timezone', 'schedule_marketing_calendar',
-  'set_pipeline_evidence_phase',
+  'set_pipeline_evidence_phase', 'marketing_activity_batch', 'marketing_calendar_campaign',
 ])
 const WORK_ITEM_TYPES = new Set(['task', 'bug', 'request'])
 const PRIORITIES = new Set(['low', 'medium', 'high', 'urgent'])
@@ -33,6 +33,14 @@ function text(value: unknown, max = 20000) {
 
 function optionalId(value: unknown) {
   return text(value, 80) || null
+}
+
+export function marketingActivityArgs(body: Json, organizationId: string, actorId: string) {
+  const project=optionalId(body.projectId),engagement=optionalId(body.engagementId),request=optionalId(body.requestId)
+  if(!project||!engagement||!request)throw new Error('Exact project, engagement and original request are required')
+  if(body.action==='marketing_activity_batch'&&(!Array.isArray(body.rows)||body.rows.length<1||body.rows.length>100))throw new Error('Review between 1 and 100 activities')
+  return {p_org:organizationId,p_project:project,p_engagement:engagement,p_request:request,p_actor:actorId,
+    ...(body.action==='marketing_activity_batch'?{p_rows:body.rows}:{p_input:body.input})}
 }
 
 export function projectWorkCommandArgs(body: Json, organizationId: string, actorId: string) {
@@ -203,6 +211,12 @@ export async function handleRequest(request: Request) {
     const { admin, user, userClient } = await requireContext(request)
     const organizationId = selectedOrganizationId(body)
     if (!organizationId) return response({ error: 'Active organization is required' }, 400)
+    if (action === 'marketing_activity_batch' || action === 'marketing_calendar_campaign') {
+      const args = marketingActivityArgs(body,organizationId,user.id)
+      const {data,error}=await admin.rpc(action==='marketing_activity_batch'?'apply_marketing_activity_batch':'save_marketing_calendar_campaign',args)
+      if(error)return response({error:error.message,code:error.code},error.code==='42501'?403:error.code==='40001'?409:400)
+      return response({data})
+    }
     if (action === 'set_pipeline_evidence_phase') {
       const {data,error} = await admin.rpc('set_work_item_pipeline_evidence_phase', pipelineEvidenceArgs(body, organizationId, user.id))
       if (error) return response({error:error.message}, error.code==='42501'?403:error.code==='40001'?409:400)

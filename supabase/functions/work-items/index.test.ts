@@ -1,4 +1,4 @@
-import { projectWorkCommandArgs, normalizeWorkItemInput, marketingCalendarScheduleArgs, projectTaskProposalDecisionArgs, requireGenerateContentScope, selectedOrganizationId, staleWrite, pipelineEvidenceArgs } from './index.ts'
+import { marketingActivityArgs, projectWorkCommandArgs, normalizeWorkItemInput, marketingCalendarScheduleArgs, projectTaskProposalDecisionArgs, requireGenerateContentScope, selectedOrganizationId, staleWrite, pipelineEvidenceArgs } from './index.ts'
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`Expected ${String(expected)}, received ${String(actual)}`)
@@ -163,3 +163,10 @@ Deno.test('project work command requires the exact selected service and original
 Deno.test('project work command rejects a changed signed-in actor before dispatch', () => {
  equal(projectWorkCommandArgs({projectId:'p',engagementId:'e',activeServiceId:'s',requestId:'r',expectedActorId:'old'},'org','new'),null)
 })
+
+Deno.test('calendar batches pin the verified actor and bounded exact scope',()=>{
+ const args=marketingActivityArgs({action:'marketing_activity_batch',projectId:'p',engagementId:'e',requestId:'r',actorId:'spoofed',rows:[{title:'A'}]},'org','verified');
+ equal(args.p_actor,'verified');equal(args.p_org,'org');equal(args.p_project,'p');equal(args.p_request,'r');
+ throws(()=>marketingActivityArgs({action:'marketing_activity_batch',projectId:'p',engagementId:'e',requestId:'r',rows:[]},'org','verified'),/1 and 100/);
+ throws(()=>marketingActivityArgs({action:'marketing_activity_batch',rows:[{}]},'org','verified'),/Exact project/);
+});
