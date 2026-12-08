@@ -16,7 +16,7 @@ export default function SalesTasks({org,record,userId,access,onOpen}){
   let active=true
   setLoading(true)
   const now=new Date().toISOString()
-  let q=supabase.from('sales_tasks').select('*,record:sales_records!inner(*)').eq('record.organization_id',org)
+  let q=supabase.from('sales_tasks').select('*,record:sales_records!record_id!inner(*)').eq('record.organization_id',org)
   if(record)q=q.eq('record_id',record.id)
   if(filter==='completed')q=q.not('completed_at','is',null)
   if(filter==='overdue')q=q.is('completed_at',null).lt('due_at',now)

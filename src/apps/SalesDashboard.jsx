@@ -17,8 +17,8 @@ export default function SalesDashboard({org,catalog,onOpen}){
   let active=true
   Promise.all([
    collect(()=>supabase.from('sales_records').select('*').eq('organization_id',org).eq('archived',false).order('id')),
-   collect(()=>supabase.from('sales_tasks').select('*,record:sales_records!inner(*)').eq('record.organization_id',org).eq('record.archived',false).order('id')),
-   collect(()=>supabase.from('sales_activities').select('*,record:sales_records!inner(*)').eq('record.organization_id',org).eq('record.archived',false).order('id'))
+   collect(()=>supabase.from('sales_tasks').select('*,record:sales_records!record_id!inner(*)').eq('record.organization_id',org).eq('record.archived',false).order('id')),
+   collect(()=>supabase.from('sales_activities').select('*,record:sales_records!record_id!inner(*)').eq('record.organization_id',org).eq('record.archived',false).order('id'))
   ]).then(([records,tasks,activities])=>{if(active)setSource({records,tasks,activities})}).catch(e=>{if(active)setError(e.message)})
   return ()=>{active=false}
  },[org])
