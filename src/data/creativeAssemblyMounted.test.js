@@ -6,12 +6,13 @@ import {createRoot} from 'react-dom/client'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 import * as assembly from './creativeAssembly.js'
+import * as imageEdit from './creativeImageEdit.js'
 const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]
 test('response loss recovers the same composition after remount; a different scope cannot inherit it',async t=>{
  const env=mountedEnvironment(),keys=['document','window','IS_REACT_ACT_ENVIRONMENT','sessionStorage'],prior=Object.fromEntries(keys.map(k=>[k,globalThis[k]])),storage=new Map()
  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true,sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}})
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/CreativeAssembly.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
- new Function('require','module','exports','React',code)(key=>key==='react'?React:assembly,module,module.exports,React)
+ new Function('require','module','exports','React',code)(key=>key==='react'?React:key.includes('creativeImageEdit')?imageEdit:assembly,module,module.exports,React)
  const root=createRoot(env.container),calls=[]
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,prior)})
  const jobs=[{id:'job',status:'ready',outputs:['a','b'].map(id=>({id,mime_type:'image/png',checksum:'a'.repeat(64)}))}]
