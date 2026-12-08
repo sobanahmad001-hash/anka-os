@@ -72,6 +72,13 @@ begin insert into public.projects(client_id,organization_id,name) values(c,org,n
 return jsonb_build_object('project_id',project);end $;
 \ir ../../supabase/migrations/20261208210700_sales_workshop_handoff.sql
 \ir ../../supabase/migrations/20261208210800_sales_team.sql
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint);
+create table storage.objects(bucket_id text,name text);
+alter table storage.objects enable row level security;
+\ir ../../supabase/migrations/20261208210900_sales_activity_links.sql
+\ir ../../supabase/migrations/20261208211000_sales_documents.sql
+\ir ../../supabase/migrations/20261208211100_sales_bulk_update.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -132,4 +139,21 @@ begin
  second=public.sales_handoff(deal,null,null,'Fixture delivery client','Fixture project','Selected context');
  if receipt.project_id<>second.project_id or (select count(*) from public.projects)<>1 or (select count(*) from public.clients)<>1 or receipt.brief<>'Selected context' then raise exception 'handoff duplicated or lost information';end if;
 end$;
+do $declare org uuid='10000000-0000-4000-8000-000000000001';deal uuid;company uuid;entry uuid;field uuid;
+begin
+ select id into strict deal from public.sales_records where kind='deal';
+ select id into strict company from public.sales_records where kind='company';
+ entry=public.sales_log_linked_entry(gen_random_uuid(),deal,'Meeting',now(),'Fixture meeting','{}',null,null,array[company]);
+ if (select count(*) from public.sales_record_timeline(company) where id=entry)<>1 or (select count(*) from public.sales_record_timeline(deal) where id=entry)<>1 then raise exception 'shared timeline missing';end if;
+ perform public.sales_bulk_update(org,array[deal,company],null,'Fixture tag');
+ if (select count(*) from public.sales_records where details->>'tags'='Fixture tag')<>2 then raise exception 'bulk tag mismatch';end if;
+ insert into public.sales_fields(organization_id,kind,label,field_type) values(org,'deal','Fixture field','text') returning id into field;
+ update public.sales_records set details=jsonb_set(details,array[field::text],'"kept"') where id=deal;
+ update public.sales_fields set retired=true where id=field;
+ if not exists(select from public.sales_records where id=deal and details->>field::text='kept') then raise exception 'retirement erased value';end if;
+ insert into public.sales_views(organization_id,kind,name,settings) values(org,'deal','Fixture view','{"mine":true}');
+ insert into public.sales_document_links(record_id,title,url) values(deal,'Fixture proposal','https://example.invalid/proposal');
+end$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000001';
+do $begin if exists(select from public.sales_views) then raise exception 'saved view disclosed';end if;end$;
 rollback;
