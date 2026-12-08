@@ -55,8 +55,10 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     const all = nodes(env.container)
     const tree = all.find(node => propsOf(node)?.['data-test-section'])
     if (tree) {
-      assert.ok(all.some(node => propsOf(node)?.['aria-label'] === 'Project workspace'))
-      assert.ok(!all.some(node => propsOf(node)?.role === 'tablist'))
+      const activeTab = all.find(node => propsOf(node)?.role === 'tab' && propsOf(node)?.['aria-selected'])
+      assert.ok(activeTab)
+      assert.equal(propsOf(all.find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby'], propsOf(activeTab).id)
+      assert.ok(all.some(node => propsOf(node)?.role === 'tablist'))
       return 'tree-' + propsOf(tree)['data-test-section']
     }
     return propsOf(all.find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby']
