@@ -14,19 +14,19 @@ import * as stages from './projectStagePlan.js'
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
 const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]||{}
 const nodes=node=>[node,...node.childNodes.flatMap(nodes)]
-async function mount(t,{canManage=false,deferred=false,extraRows=[]}={}){
+async function mount(t,{canManage=false,deferred=false,extraRows=[],query="tab=work&workView=pipeline"}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
- const modules={'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ const modules={'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
  rows.push(...extraRows)
- let params=new URLSearchParams('tab=work&workView=pipeline'),resolve
+ let params=new URLSearchParams(query),resolve
  const stageRepository={read:(scope,options)=>{calls.push({scope,options});return deferred?new Promise(r=>{resolve=r}):Promise.resolve({plan_version:2,can_manage:canManage})}}
  const root=createRoot(env.container)
- const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
+ const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,section:params.get('tab'),sectionContent:React.createElement('p',null,'Conversation fixture'),searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
  await act(async()=>render())
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
  const find=label=>nodes(env.container).find(node=>node.tagName==='BUTTON'&&node.textContent===label)
@@ -71,25 +71,27 @@ test('Branding opens its mood board and department chat on the same project',asy
  assert.equal(ui.params().get('channel'),'branding')
  assert.equal(ui.params().get('designBranch'),'guidelines')
  assert.ok(ui.find('Brand guidelines'))
- assert.ok(ui.find('Brand foundation'))
- await ui.click('Mood board')
- assert.equal(ui.params().get('tab'),'branding-work')
- assert.equal(ui.params().get('deliverable'),'visual')
+ const menu=nodes(ui.env.container).find(node=>props(node).className==='brand-tree-links')
+ assert.deepEqual(menu.childNodes.map(node=>node.textContent),['Brand guidelines','Page design','Marketing creatives'])
+ assert.match(ui.env.container.textContent,/Guide fixture/)
+ assert.doesNotMatch(ui.env.container.textContent,/Conversation fixture/)
  await ui.click('Branding chat')
- assert.equal(ui.params().get('tab'),'project-chat')
- assert.equal(ui.params().get('channel'),'branding')
- assert.equal(ui.params().get('cardId'),'board')
+ assert.equal(ui.params().get('guideView'),'chat')
+ assert.match(ui.env.container.textContent,/Conversation fixture/)
+ assert.doesNotMatch(ui.env.container.textContent,/Guide fixture/)
+ await ui.click('Saved guidelines')
+ assert.match(ui.env.container.textContent,/Guide fixture/)
 })
 
-test('Website opens its department conversation and offers five ordered destinations', async t => {
+test('Website opens its department conversation and offers four ordered destinations', async t => {
  const ui = await mount(t)
  await ui.click('Website')
  assert.equal(ui.params().get('channel'),'website')
  assert.equal(ui.params().get('tab'),'website-work')
  const labels=nodes(ui.env.container).filter(node=>node.tagName==='BUTTON').map(node=>node.textContent)
  const first=labels.indexOf('Website chat')
- assert.deepEqual(labels.slice(first,first+5),['Website chat','Product structure','Web pages','Page designs','Connectors'])
- await ui.click('Page designs');assert.equal(ui.params().get('websiteView'),'designs')
+ assert.deepEqual(labels.slice(first,first+4),['Website chat','Product structure','Web pages','Connectors'])
+ assert.equal(ui.find('Page design'),undefined)
  await ui.click('Product structure');assert.equal(ui.params().get('websiteView'),'structure')
  await ui.click('Web pages');assert.equal(ui.params().get('websiteView'),'pages')
  await ui.click('Connectors')
@@ -151,8 +153,8 @@ test('Marketing creatives opens the shared Branding channel without changing Mar
  assert.equal(ui.params().get('designBranch'),'marketing')
  assert.equal(ui.params().get('pipelineService'),'branding')
  assert.equal(JSON.stringify(ui.rows),before)
- await ui.click('Branding chat')
- assert.equal(ui.params().get('designBranch'),null)
+ await ui.click('Brand guidelines')
+ assert.equal(ui.params().get('designBranch'),'guidelines')
 })
 
 test('Website navigation clears creative composer scope and preserves return to Marketing creatives',async t=>{
@@ -162,10 +164,21 @@ test('Website navigation clears creative composer scope and preserves return to 
  await ui.click('Website')
  assert.equal(ui.params().get('designBranch'),null)
  assert.equal(ui.params().get('channel'),'website')
- await ui.click('Page designs')
+ await ui.click('Branding & Design');await ui.click('Page design')
  assert.equal(ui.params().get('websiteView'),'designs')
  await ui.click('Branding & Design');await ui.click('Marketing creatives')
  assert.equal(ui.params().get('channel'),'branding')
  assert.equal(ui.params().get('designBranch'),'marketing')
  assert.equal(JSON.stringify(ui.rows),before)
+})
+
+test('legacy Website editor links open the same page design and return to its Branding list',async t=>{
+ const page={id:'original-page',title:'Saved design fixture'}
+ const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineService=website&pipelineCard=page:original-page',extraRows:[{key:'page:'+page.id,title:'Original page',group:'Website',page}]})
+ assert.match(ui.env.container.textContent,/Saved design fixture/)
+ assert.ok(ui.find('Page design'))
+ await ui.click('Back to page designs')
+ assert.equal(ui.params().get('pipelineCard'),null)
+ assert.equal(ui.params().get('pipelineService'),'branding')
+ assert.equal(ui.params().get('websiteView'),'designs')
 })

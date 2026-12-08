@@ -8,15 +8,15 @@ import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 import WebsiteDesignEditor from './WebsiteDesignEditor.jsx'
 import {SearchConsolePage} from './SearchConsole.jsx'
 
-function NativeDraftReview({project,page,row}) {
+function NativeDraftReview({project,page,row,designOnly}) {
  const [reviewed,setReviewed]=useState(null)
  const hasPhotos=row.evidence.design.proposal.media.some(m=>m.kind==='photo_placement')
  return <>
   {hasPhotos ? <WebsiteImagePlacements project={project} page={page} row={row} onPlacementsChange={setReviewed}/> : <WebsiteNativeDesignPreview proposal={row.evidence.design.proposal}/>}
-  <WebsiteDesignDraft project={project} page={page} row={row} reviewedPlacements={hasPhotos?reviewed:[]}/>
+  {!designOnly&&<WebsiteDesignDraft project={project} page={page} row={row} reviewedPlacements={hasPhotos?reviewed:[]}/>}
  </>
 }
-export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true}){
+export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
  const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
@@ -49,7 +49,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
     </details>
     <p>{r.evidence.design.version?.origin==='manual'?'Manual edit':'Anka proposal'} · Version {r.id.slice(0,8)}{r.evidence.design.version?.protected_sections?.length?' · '+r.evidence.design.version.protected_sections.length+' protected sections':''}</p>
     <details><summary>Edit sections visually</summary><WebsiteDesignEditor key={r.id} project={project} page={page} row={r} onDirtyChange={setEditing} onSaved={()=>setRefresh(n=>n+1)}/></details>
-    {editing?<p>Save or discard the manual edit before reviewing or executing a saved version.</p>:<NativeDraftReview key={r.id+r.evidence.design.payload_checksum} project={project} page={page} row={r}/>}
+    {editing?<p>Save or discard the manual edit before reviewing or executing a saved version.</p>:<NativeDraftReview designOnly={designOnly} key={r.id+r.evidence.design.payload_checksum} project={project} page={page} row={r}/>}
    </>:<p>{r.body}</p>}
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}
@@ -67,7 +67,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   </>
  if(!renderDesign)return null
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
-  <h4>Page design &amp; WordPress draft</h4>
+  <h4>{designOnly?'Page design':'Page design & WordPress draft'}</h4>
   <p>{page.url} · Page revision {page.revision}</p>
   <details><summary>This page’s targets and Search Console evidence</summary>
    <ul>{(page.targets||[]).map((target,index)=><li key={index}>{target.query} · {target.role}</li>)}</ul>

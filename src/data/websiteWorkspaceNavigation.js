@@ -2,7 +2,6 @@ export const websiteEntries = [
   ['chat', 'Website chat'],
   ['structure', 'Product structure'],
   ['pages', 'Web pages'],
-  ['designs', 'Page designs'],
   ['connectors', 'Connectors'],
 ]
 
@@ -15,15 +14,15 @@ export function websiteView(section, params) {
   if (params.get('websiteSetup') === 'wordpress') return 'connectors'
   if (params.get('page') || params.get('websiteInventory') === 'manage') return 'inventory'
   const value = params.get('websiteView')
-  return websiteEntries.some(([key]) => key === value) ? value : 'chat'
+  return value === 'designs' || websiteEntries.some(([key]) => key === value) ? value : 'chat'
 }
 
 export function websiteDestination(view) {
   return {
     tab: 'website-work',
     channel: view === 'chat' ? 'website' : null,
-    websiteView: view, workView:'pipeline', pipelineService:'website',
-    designBranch:null, brandView:null, cardKind:null, cardId:null, page:null, pipelineCard:null,
+    websiteView: view, workView:'pipeline', pipelineService:view === 'designs' ? 'branding' : 'website',
+    guideView:null, designBranch:view === 'designs' ? 'pages' : null, brandView:null, cardKind:null, cardId:null, page:null, pipelineCard:null,
     websiteSetup:null, websiteInventory:null, deliverable:null,
   }
 }
