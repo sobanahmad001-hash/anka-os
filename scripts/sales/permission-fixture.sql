@@ -79,6 +79,8 @@ alter table storage.objects enable row level security;
 \ir ../../supabase/migrations/20261208210900_sales_activity_links.sql
 \ir ../../supabase/migrations/20261208211000_sales_documents.sql
 \ir ../../supabase/migrations/20261208211100_sales_bulk_update.sql
+\ir ../../supabase/migrations/20261208211200_sales_duplicate_review.sql
+\ir ../../supabase/migrations/20261208211300_sales_choices.sql
 insert into public.organizations values ('10000000-0000-4000-8000-000000000001');
 insert into auth.users select ('20000000-0000-4000-8000-00000000000'||n)::uuid from generate_series(1,4) n;
 insert into public.organization_memberships select o.id,u.id,'team','active',case when right(u.id::text,1)='4' then 'system_owner' else 'contributor' end from public.organizations o cross join auth.users u;
@@ -156,4 +158,15 @@ begin
 end$$;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000001';
 do $$begin if exists(select from public.sales_views) then raise exception 'saved view disclosed';end if;end$$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000004';
+do $$declare org uuid='10000000-0000-4000-8000-000000000001';kept uuid;src uuid;entry uuid;
+begin
+ insert into public.sales_records(organization_id,kind,name) values(org,'company','Kept fixture') returning id into kept;
+ insert into public.sales_records(organization_id,kind,name,details) values(org,'company','Duplicate fixture','{"notes":"Keep this note"}') returning id into src;
+ entry=public.sales_log_entry(gen_random_uuid(),src,'Call',now(),'Original call','{}',null,null);
+ perform public.sales_merge_duplicates(kept,src);
+ perform public.sales_merge_duplicates(kept,src);
+ if not exists(select from public.sales_record_timeline(kept) where id=entry) or not exists(select from public.sales_records where id=src and archived and details->>'notes'='Keep this note') then raise exception 'merge lost history';end if;
+ insert into public.sales_choices(organization_id,category,value) values(org,'industry','Fixture industry');
+end$$;
 rollback;
