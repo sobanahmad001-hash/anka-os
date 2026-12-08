@@ -26,7 +26,7 @@ export async function brandingDocument(file) {
     try {
       if (pdf.numPages > 20) throw Error('Choose up to 20 pages.')
       text = (await extractText(pdf, {mergePages:true})).text
-    } finally { await pdf.destroy() }
+    } finally { await pdf.cleanup() }
   } else throw Error('Choose a PDF, DOCX, TXT or Markdown file.')
   text = text.trim()
   if (!text || /\u0000/.test(text)) throw Error('The document has no readable text.')
