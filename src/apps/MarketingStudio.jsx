@@ -51,7 +51,7 @@ import MarketingToolNavigation from '../components/MarketingToolNavigation.jsx'
 import MarketingOverview from '../components/MarketingOverview.jsx'
 import MarketingCampaignBrief from '../components/MarketingCampaignBrief.jsx'
 import MarketingCampaignPlan from '../components/MarketingCampaignPlan.jsx'
-import MarketingCalendar from '../components/MarketingCalendar.jsx'
+import ProjectMarketingCalendars from '../components/ProjectMarketingCalendars.jsx'
 import MarketingReports from '../components/MarketingReports.jsx'
 import MarketingSeoResearch from '../components/MarketingSeoResearch.jsx'
 import QuickTasks from './QuickTasks.jsx'
@@ -68,7 +68,7 @@ const MARKETING_TABS = Object.freeze([
   ['brief', 'Campaign brief'],
   ['seo-research', 'SEO Research'],
   ['campaigns', 'Campaigns'],
-  ['calendar', 'Calendar'],
+  ['calendar', 'Calendars'],
   ['ad-tracking', 'Ad campaign tracking'],
   ['seo-keywords', 'SEO keyword history'],
   ['backlinks', 'Backlink outreach'],

@@ -181,7 +181,7 @@ test('M03 preserves calendar projection and uses a date-only authenticated sched
   assert.match(component, /onDropDay\(day\)/)
   assert.match(component, /Cancel<\/button>/)
   assert.doesNotMatch(component, />Publish</)
-  assert.match(studio, /\['calendar', 'Calendar'\]/)
+  assert.match(studio, /\['calendar', 'Calendars'\]/)
   assert.match(studio, /createMarketingCalendarRepository/)
   assert.match(edge, /update_project_task[\s\S]*p_due_date/)
   assert.match(planning, /v_task\.user_id = p_actor_id[\s\S]*v_task\.assigned_to = p_actor_id/)
