@@ -1,3 +1,4 @@
+import './salesWorkspace.css'
 import SalesDocuments from './SalesDocuments'
 import {useSalesTeam,SalesAccess} from './SalesAccess'
 import SalesDashboard from './SalesDashboard'
@@ -99,12 +100,12 @@ export default function SalesWorkspace() {
       setRecord(null);refresh(n=>n+1)
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
-  return <section className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
+  return <section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
-    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
+    <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
