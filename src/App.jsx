@@ -7,6 +7,7 @@ import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import { featureFlags } from './config/featureFlags'
 
+const SalesWorkspace = lazy(() => import('./apps/SalesWorkspace'))
 const Login = lazy(() => import('./pages/Login'))
 const HybridConsent = lazy(() => import('./pages/HybridConsent'))
 const AuthCallback = lazy(() => import('./pages/AuthCallback'))
@@ -76,6 +77,7 @@ export default function App() {
         {/* Default redirect */}
         <Route index element={<Navigate to="/sphere/workspace" replace />} />
 
+        <Route path="sphere/sales" element={<SalesWorkspace />} />
         {/* ADMIN */}
         <Route path="admin" element={<AgencyCommandCenter />} />
         <Route path="admin/living-product-document" element={<LivingProductDocument />} />
