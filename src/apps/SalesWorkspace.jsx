@@ -73,6 +73,17 @@ export default function SalesWorkspace() {
     if(filterKey&&filterValue&&(/^[a-z][a-z ]*$/.test(filterKey)||/^[a-f0-9-]{36}$/.test(filterKey)))query=query.eq('details->>'+filterKey,filterValue)
     return query
   }
+  useEffect(()=>{
+    const selected=new URLSearchParams(window.location.search).get('record')
+    if(!selected)return
+    let active=true
+    supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',selected).maybeSingle().then(({data,error})=>{
+      if(!active)return
+      if(error||!data)setError(error?.message||'This record is unavailable.')
+      else {setDashboard(false);setTasks(false);setKind(data.kind);setRecord(data)}
+    })
+    return ()=>{active=false}
+  },[org])
   const editable=access==='admin'||(access==='rep'&&(!record?.id||record.owner_id===user.id))
   const listedColumns=[...fields[kind].map(k=>({key:k,label:k})),...custom.fields.filter(f=>!f.retired).map(f=>({key:f.id,label:f.label}))]
   async function bulkUpdate(e){
@@ -111,6 +122,7 @@ export default function SalesWorkspace() {
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
+      {record.id&&<a href={'/sphere/sales?record='+encodeURIComponent(record.id)}>Permanent record link</a>}
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
         {fields[kind].map(key=><label className="capitalize" key={key}>{key}<input className={input} list={['tags','industry','source'].includes(key)?'sales-options-'+key:undefined} type={key==='expected close date'?'date':key==='email'?'email':'text'} value={record.details[key]||''} onChange={e=>setRecord({...record,details:{...record.details,[key]:e.target.value}})}/></label>)}
