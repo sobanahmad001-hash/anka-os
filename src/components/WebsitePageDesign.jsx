@@ -7,6 +7,7 @@ import WebsiteImagePlacements from './WebsiteImagePlacements.jsx'
 import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 import WebsiteDesignEditor from './WebsiteDesignEditor.jsx'
 import {SearchConsolePage} from './SearchConsole.jsx'
+import WebsiteDesignStudio from './WebsiteDesignStudio.jsx'
 
 function NativeDraftReview({project,page,row,designOnly}) {
  const [reviewed,setReviewed]=useState(null)
@@ -16,9 +17,12 @@ function NativeDraftReview({project,page,row,designOnly}) {
   {!designOnly&&<WebsiteDesignDraft project={project} page={page} row={row} reviewedPlacements={hasPhotos?reviewed:[]}/>}
  </>
 }
-export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false}){
+export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false,initialSection}){
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
+ const selectionKey=['anka:design-section',user?.id,project.organization_id,project.id,page.id].join(':')
+ const [activeSection,setActiveSection]=useState(()=>{try{return initialSection||sessionStorage.getItem(selectionKey)||''}catch{return initialSection||''}})
+ function selectSection(key){setActiveSection(key);try{sessionStorage.setItem(selectionKey,key)}catch{/* Selection still survives within this page. */}}
  const [boardId,setBoardId]=useState(''),[researchId,setResearchId]=useState(''),[cardId,setCardId]=useState(''),[figma,setFigma]=useState(''),[useFigma,setUseFigma]=useState(false)
  const scope=useMemo(()=>({organizationId:project.organization_id,projectId:project.id,channel:'website'}),[project.organization_id,project.id])
  useEffect(()=>{let active=true;setSources(null);setRows([]);setError('')
@@ -77,13 +81,10 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   {error&&<p role="alert">{error}</p>}
   {!sources&&!error&&<p>Loading page workflow…</p>}
   {current?<>
-   {design(current)}
-   {!editing&&<details><summary>Ask Anka to refine this version</summary>
-    <p>Only this page’s saved copy, assigned targets, Search Console evidence and original approved brand sources are included. Manually edited sections stay protected.</p>
-    {user?.id&&<ProjectSharedAiAction key={current.id} scope={scope} actorId={user.id} input={{...current.evidence.input,base_version_id:current.id,expected_revision:page.revision}} requestKey={'page-design-edit:'+current.id} requestLabel="Refine this page design. Manual sections will be preserved." onAnswer={()=>setRefresh(n=>n+1)}/>}
-   </details>}
+   <WebsiteDesignStudio key={current.id} project={project} page={page} row={current} initialSection={activeSection} onSectionChange={selectSection} onSaved={()=>setRefresh(n=>n+1)}/>
    {!editing&&<details><summary>Start another design</summary>{inputs}</details>}
   </>:inputs}
   {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
  </section>
 }
+

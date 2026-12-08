@@ -128,8 +128,8 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  const source=readFileSync(new URL('../components/WebsiteInventoryViews.jsx',import.meta.url),'utf8')
  const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  const module={exports:{}}
- new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:{},module,module.exports,React)
- for(const [view,title] of [['structure','Product structure'],['designs','Page design']]){
+ new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:name.includes('WebsiteDesignCanvas')?{__esModule:true,default:()=>React.createElement('h2',null,'Website canvas')}:{},module,module.exports,React)
+ for(const [view,title] of [['structure','Product structure'],['designs','Website canvas']]){
   const output=renderToStaticMarkup(React.createElement(module.exports.default,{view,workspace:{project:{id:'project',organization_id:'org'}}}))
   assert.ok(output.includes('<h2>'+title+'</h2>'))
  }

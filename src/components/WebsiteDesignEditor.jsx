@@ -3,10 +3,10 @@ import {supabase} from '../lib/supabase.js'
 import {updateWebsiteDesignSection} from '../../supabase/functions/_shared/websiteDesignVersions.js'
 import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 
-export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyChange=()=>{}}) {
+export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyChange=()=>{},initialSection,images={}}) {
  const original=row.evidence.design.proposal
- const [key,setKey]=useState(original.layout.sections[0].source_key)
- const [paragraphText,setParagraphText]=useState(original.content.sections.find(s=>s.key===original.layout.sections[0].source_key).paragraphs.join('\n'))
+ const [key,setKey]=useState(initialSection||original.layout.sections[0].source_key)
+ const [paragraphText,setParagraphText]=useState(original.content.sections.find(s=>s.key===(initialSection||original.layout.sections[0].source_key)).paragraphs.join('\n'))
  const [patch,setPatch]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [request,setRequest]=useState(()=>crypto.randomUUID())
  const draft=updateWebsiteDesignSection(original,key,patch)
@@ -40,9 +40,10 @@ export default function WebsiteDesignEditor({project,page,row,onSaved,onDirtyCha
    </fieldset>)}
   </fieldset>
   {dirty&&<p role="status">Unsaved preview. Save before approving or executing this version.</p>}
-  <WebsiteNativeDesignPreview proposal={draft}/>
+  <WebsiteNativeDesignPreview proposal={draft} images={images}/>
   <button className="workspace-button" disabled={busy||!dirty||!section.heading.trim()} onClick={save}>Save section as new version</button>
   <button className="workspace-button" disabled={busy||!dirty} onClick={()=>{setPatch({});setParagraphText(original.content.sections.find(s=>s.key===key).paragraphs.join('\n'));setError('');onDirtyChange(false)}}>Discard unsaved changes</button>
   {error&&<p role="alert">{error}</p>}
  </section>
 }
+

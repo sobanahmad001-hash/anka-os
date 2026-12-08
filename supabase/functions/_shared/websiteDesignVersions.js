@@ -1,7 +1,20 @@
 // Protected sections include copy, layout and referenced media, never only text.
-export function mergeWebsiteDesignEdit(proposal, base, protectedKeys = []) {
+export function mergeWebsiteDesignEdit(proposal, base, protectedKeys = [], edit = null) {
   const next = structuredClone(proposal)
   if (!base) return next
+  if (edit?.mode === 'visual') {
+    if (!base.layout.sections.some(s=>s.source_key===edit.section)) throw Error('Unknown selected section')
+    const result=structuredClone(base)
+    // Copy, URLs, brand tokens, other sections and approved media remain exact.
+    // Only the selected section's supported layout controls can be proposed.
+    if (!protectedKeys.includes(edit.section)) {
+      const generated=next.layout.sections.find(s=>s.source_key===edit.section)
+      if(!generated)throw Error('Selected section missing from response')
+      const target=result.layout.sections.find(s=>s.source_key===edit.section)
+      for(const key of ['component','surface','desktop','mobile','effects'])if(Object.hasOwn(generated,key))target[key]=structuredClone(generated[key])
+    }
+    return result
+  }
   const keys = new Set(protectedKeys)
   if (keys.size !== protectedKeys.length || [...keys].some(key => !base.content.sections.some(s => s.key === key))) throw Error('Unknown protected section')
   const content = new Map(next.content.sections.map(s => [s.key, s]))
@@ -30,3 +43,4 @@ export function updateWebsiteDesignSection(proposal, key, changes) {
   for (const field of ['component','surface','media_key','desktop','mobile','effects']) if (Object.hasOwn(changes, field)) plan[field] = structuredClone(changes[field])
   return next
 }
+

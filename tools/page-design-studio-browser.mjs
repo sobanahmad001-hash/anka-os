@@ -1,0 +1,48 @@
+import {createRequire} from 'node:module'
+import {mkdirSync} from 'node:fs'
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright')
+const output=process.env.QA_OUTPUT||'tmp/page-design-studio'
+mkdirSync(output,{recursive:true})
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true})
+try{for(const width of [1440,390]){
+ const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'}),errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.goto((process.env.QA_URL||'http://127.0.0.1:5397/tools/page-design-studio.fixture.html'))
+ await page.getByRole('heading',{name:'Website canvas',exact:true}).waitFor()
+ assert.equal(await page.locator('.design-canvas-page').count(),8)
+ assert.equal(await page.locator('.design-canvas-page').filter({hasText:'Buyer / Financing'}).count(),1)
+ await page.getByRole('navigation',{name:'Canvas page navigation'}).getByRole('button',{name:'Seller',exact:true}).click()
+ const position=await page.locator('.design-canvas-scroll').evaluate(el=>el.scrollLeft)
+ await page.locator('.design-canvas-page').filter({has:page.getByRole('heading',{name:'Seller',exact:true})}).getByRole('button',{name:'Seller',exact:true}).click()
+ await page.getByRole('region',{name:'Page design studio'}).waitFor()
+ const tree=page.getByRole('navigation',{name:'Page sections'}),buttons=tree.getByRole('button'),label=await buttons.nth(1).textContent()
+ await buttons.nth(1).click()
+ if(width===390)await page.getByRole('button',{name:'Chat',exact:true}).click()
+ await page.getByLabel('Fixture Anka request').fill('Keep the wording; make this section quieter.')
+ if(width===390){await page.getByRole('button',{name:'Preview',exact:true}).click();await page.getByRole('button',{name:'Chat',exact:true}).click();assert.equal(await page.getByLabel('Fixture Anka request').inputValue(),'Keep the wording; make this section quieter.')}
+ await page.getByRole('button',{name:'Send fixture request'}).click()
+ const chat=await page.evaluate(()=>window.fixture.calls.find(c=>c.name==='fixture-chat'))
+ assert.equal(chat.input.page_id,'page-2');assert.equal(chat.input.edit_mode,'visual');assert.ok(chat.input.section_key)
+ if(width===390)await page.getByRole('button',{name:'Preview',exact:true}).click()
+ await page.getByLabel('Compare desktop and mobile').check()
+ assert.equal(await page.locator('.design-comparison iframe').count(),2)
+ const before=await page.evaluate(()=>structuredClone(window.fixture.rows['page-2'][0].evidence.design.proposal))
+ await page.getByRole('button',{name:'contrast',exact:true}).click()
+ await page.getByRole('button',{name:'Apply chosen section',exact:true}).click()
+ await page.waitForFunction(()=>window.fixture.rows['page-2'].length===2)
+ const after=await page.evaluate(()=>window.fixture.rows['page-2'][0].evidence.design.proposal)
+ assert.deepEqual(after.content,before.content);assert.deepEqual(after.site,before.site)
+ assert.equal(after.layout.sections.find(s=>s.source_key===chat.input.section_key).surface,'ink')
+ await page.getByRole('button',{name:'Back to website canvas',exact:true}).click()
+ assert.ok(Math.abs((await page.locator('.design-canvas-scroll').evaluate(el=>el.scrollLeft))-position)<3)
+ await page.locator('.design-canvas-page').filter({has:page.getByRole('heading',{name:'Seller',exact:true})}).getByRole('button',{name:'Seller',exact:true}).click()
+ await page.getByRole('region',{name:'Page design studio'}).waitFor()
+ await page.evaluate(()=>window.fixture.stale=true)
+ await page.getByRole('button',{name:'contrast',exact:true}).click();await page.getByRole('button',{name:'Apply chosen section',exact:true}).click()
+ await page.getByRole('alert').filter({hasText:'newer version'}).waitFor()
+ await page.screenshot({path:output+'/studio-'+width+'.png',fullPage:true})
+ assert.deepEqual(errors,[])
+ console.log(JSON.stringify({width,pages:8,scopedChat:true,selectionRetained:label,copyAndUrlsPreserved:true,saveReopen:true,staleRejected:true,canvasPositionRetained:true,errors}))
+ await page.close()
+}}finally{await browser.close()}

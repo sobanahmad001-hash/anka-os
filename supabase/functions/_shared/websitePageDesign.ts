@@ -17,7 +17,7 @@ export function pageDesignCeiling(price:PipelineModelRate,prompt:string){
 export async function pageDesignAudit(output:string,binding:Record<string,any>){
  try{
   const proposed=validateWebsitePageDesign(JSON.parse(output),binding.allowed_paths)
-  const proposal=validateWebsitePageDesign(mergeWebsiteDesignEdit(proposed,binding.base_design?.proposal,binding.base_design?.protected_sections||[]),binding.allowed_paths)
+  const proposal=validateWebsitePageDesign(mergeWebsiteDesignEdit(proposed,binding.base_design?.proposal,binding.base_design?.protected_sections||[],binding.edit),binding.allowed_paths)
   const board=JSON.parse(binding.moodboard_body.slice(binding.moodboard_body.indexOf('\n')+1))
   const native=binding.sources?.moodboard?.source_mode==='native'
   if(!native&&proposal.media.some((media:{kind:string})=>media.kind!=='threshold_vector'))throw Error('Figma design requires supported vector media')
@@ -29,3 +29,4 @@ export async function pageDesignAudit(output:string,binding:Record<string,any>){
   return {manifest:{website_page_design:{schema:'website_page_design_proposal',schema_version:1,status:'failed_validation',scope:binding.scope,sources:binding.sources,validation_error:reason,rejected_output:output.slice(0,60000)}},text:'The model response did not satisfy the Website design contract: '+reason+' No renderable design was saved. The original response is retained for diagnosis.'}
  }
 }
+
