@@ -390,10 +390,11 @@ export default function Settings() {
         <section aria-label="Connection providers" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {Object.entries(CONNECTOR_CATALOG).map(([id, connector]) => {
             const providerConnections = configuredConnections.filter((connection) => connection.provider === id)
-            const verified = providerConnections.filter((connection) => connection.status === 'verified').length
+            const providerStatus = ['verified', 'error', 'configured', 'authorizing'].find(status =>
+              providerConnections.some(connection => connection.status === status)) || 'disconnected'
             return (
               <button key={id} type="button" onClick={() => chooseProvider(id)} className={`rounded-2xl border p-5 text-left transition ${form.provider === id ? 'border-[var(--anka-violet)] bg-[var(--anka-violet-soft)]' : 'border-[var(--anka-line)] bg-[var(--anka-surface)] hover:border-[var(--anka-line)]'}`}>
-                <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--anka-muted)]">{connector.category}</p><h2 className="mt-1 font-semibold">{connector.label}</h2></div><Status value={connector.availability === 'available' ? (loading ? 'checking' : readFailed ? 'unavailable' : verified ? 'verified' : providerConnections.length ? 'configured' : 'disconnected') : connector.availability} /></div>
+                <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--anka-muted)]">{connector.category}</p><h2 className="mt-1 font-semibold">{connector.label}</h2></div><Status value={connector.availability === 'available' ? (loading ? 'checking' : readFailed ? 'unavailable' : providerStatus) : connector.availability} /></div>
                 <p className="mt-3 text-sm leading-6 text-[var(--anka-muted)]">{connector.description}</p>
               </button>
             )
