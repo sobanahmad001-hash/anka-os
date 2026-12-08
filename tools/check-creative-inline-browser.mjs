@@ -64,6 +64,12 @@ try{for(const width of [1440,390]){
  assert.equal(await page.evaluate(()=>fixture.compositions.length),2)
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
  await page.screenshot({path:out+'/reel-'+width+'.png',fullPage:true})
- results.push({width,scope:'synthetic localhost adapter; no hosted or provider writes',inlineReelFromRetainedImage:true,reelRetryUnique:true,inlinePreview:true,onlySelectedEditor:true,reopenedCompositionCount:1,responseLossLinkCount:1,unscheduledPost:true,noOverflow:true})
+ const exactId=await page.evaluate(()=>fixture.compositions.find(c=>c.format==='still').id)
+ await page.evaluate(id=>{history.replaceState(null,'','?creativeSource='+encodeURIComponent('composition:'+id));fixture.remount()},exactId)
+ await page.getByLabel('Title',{exact:true}).waitFor()
+ assert.equal(await page.getByLabel('Title',{exact:true}).inputValue(),'Launch still')
+ assert.equal(await page.evaluate(()=>fixture.compositions.length),2)
+ assert.equal(await page.evaluate(()=>fixture.links.length),1)
+ results.push({width,scope:'synthetic localhost adapter; no hosted or provider writes',exactCalendarReopen:true,inlineReelFromRetainedImage:true,reelRetryUnique:true,inlinePreview:true,onlySelectedEditor:true,reopenedCompositionCount:1,responseLossLinkCount:1,unscheduledPost:true,noOverflow:true})
  await context.close()
 }await writeFile(`${out}/results.json`,JSON.stringify(results,null,2));console.log(JSON.stringify(results))}catch(error){if(lastPage&&!lastPage.isClosed()){await lastPage.screenshot({path:out+'/failure.png',fullPage:true});console.log((await lastPage.locator('body').innerText()).slice(-6000))}throw error}finally{await browser.close()}

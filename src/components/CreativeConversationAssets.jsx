@@ -7,7 +7,7 @@ import ReelAssembly from './ReelAssembly.jsx'
 import DesignGeneratedMediaResult from './DesignGeneratedMediaResult.jsx'
 const repository=createCreativeWorkRepository(supabase)
 const originalSource=(job,output)=>({kind:'original',job_id:job.id,output_id:output.id,checksum:output.checksum})
-export default function CreativeConversationAssets({studio,access,organizationId,projectId,engagementId,serviceId,actorId,signal,canEdit,mode,selectedJob,onSelect}){
+export default function CreativeConversationAssets({studio,access,organizationId,projectId,engagementId,serviceId,actorId,signal,canEdit,mode,selectedJob,onSelect,requestedSource=null}){
  const scope=useMemo(()=>({organizationId,projectId,engagementId,serviceId}),[organizationId,projectId,engagementId,serviceId])
  const key=JSON.stringify([organizationId,projectId,engagementId,serviceId,actorId,mode])
  const [open,setOpen]=useState(false),[rows,setRows]=useState([]),[saved,setSaved]=useState([]),[campaigns,setCampaigns]=useState([]),[campaign,setCampaign]=useState(''),[cursor,setCursor]=useState(null)
@@ -15,7 +15,7 @@ export default function CreativeConversationAssets({studio,access,organizationId
  const alive=useRef(true),flight=useRef(false),pending=useRef(null)
  const recoveryKey='anka:creative-work-link:'+key
  const editorKey='anka:creative-inline-editor:'+key
- useEffect(()=>{try{const stored=JSON.parse(sessionStorage.getItem(editorKey)||'null');if(stored){setEditor(stored.editor);setCampaign(stored.campaign||'');run(()=>reopen({...stored.editor,campaign_id:stored.campaign}))}}catch{setNotice('Editor recovery unavailable')}},[editorKey])
+ useEffect(()=>{if(requestedSource)return;try{const stored=JSON.parse(sessionStorage.getItem(editorKey)||'null');if(stored){setEditor(stored.editor);setCampaign(stored.campaign||'');run(()=>reopen({...stored.editor,campaign_id:stored.campaign}))}}catch{setNotice('Editor recovery unavailable')}},[editorKey,requestedSource])
  useEffect(()=>{if(editor)sessionStorage.setItem(editorKey,JSON.stringify({editor,campaign}))},[editor, campaign,editorKey])
  useEffect(()=>{alive.current=true;try{pending.current=JSON.parse(sessionStorage.getItem(recoveryKey)||'null');if(pending.current){setSource(pending.current.source);setTarget(pending.current.targetKind+':'+pending.current.targetId);setLinkOpen(true);setNotice('A link request needs recovery. Retry it unchanged.')}}catch{setNotice('Link recovery storage unavailable')};return()=>{alive.current=false}},[recoveryKey])
  const valid=()=>alive.current&&!signal?.aborted
@@ -33,10 +33,10 @@ export default function CreativeConversationAssets({studio,access,organizationId
    setSaved(compositions.data.filter(r=>r.engagement_id===engagementId&&r.service_id===serviceId));setCampaigns(campaignResult.data);setTargets(posts);setLinks(bindings)
   }
  }
- useEffect(()=>{const requested=new URLSearchParams(globalThis.location?.search||'').get('creativeSource');if(!requested)return;run(async()=>{
+ useEffect(()=>{const requested=requestedSource;if(!requested)return;run(async()=>{
   if(requested.startsWith('composition:')){const {data,error}=await supabase.rpc('list_marketing_creative_compositions',{p_org:organizationId,p_project:projectId});if(!valid())return;if(error)throw error;const item=data.find(r=>r.organization_id===organizationId&&r.project_id===projectId&&r.engagement_id===engagementId&&r.service_id===serviceId&&'composition:'+r.id===requested);if(!item)throw Error('This exact saved creative is unavailable in this project service');await reopen(item);return}
   let page=await studio.listMediaGenerations({context:{kind:'engagement',id:engagementId,service_id:serviceId}});while(valid()){const checked=scopedCreativeRows(page.items,{organizationId,engagementId,serviceId});for(const job of checked){const output=job.outputs?.find(o=>creativeSourceKey(originalSource(job,o))===requested);if(output){await load();if(valid()){onSelect(job);setSource(originalSource(job,output));setLinkOpen(true)}return}}if(!page.next)break;page=await studio.listMediaGenerations({context:{kind:'engagement',id:engagementId,service_id:serviceId},before_created_at:page.next.created_at,before_id:page.next.id})}throw Error('This exact retained original is unavailable')
- })},[key])
+ })},[key,requestedSource])
  const jobs=[...rows,...(selectedJob&&!rows.some(r=>r.id===selectedJob.id)?[selectedJob]:[])]
  async function editOriginal(format){await load();if(!valid())return;const outputs=selectedJob?.outputs?.filter(o=>format==='reel'?['image/png','image/jpeg','video/mp4','video/quicktime'].includes(o.mime_type):o.mime_type.startsWith('image/'))||[];const frames=outputs.slice(0,1).map(o=>({job_id:selectedJob.id,output_id:o.id,checksum:o.checksum,...(format==='reel'?{aspect:'9:16',audio:'preserve',fit:'cover',duration_ms:3000,start_ms:0,caption:''}:{})}));setEditor({key:crypto.randomUUID(),title:'',format,frames,delay_ms:1000});setOpen(false);setLinkOpen(false)}
  async function reopen(item){
