@@ -322,7 +322,7 @@ export default function ProjectEngagementWorkspace() {
           <Metric title="Progress" value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
         </Navigation>
-        <div id="project-workspace-panel" role={hasTreeNavigation ? "region" : "tabpanel"} aria-label={hasTreeNavigation ? "Project workspace" : undefined} aria-labelledby={hasTreeNavigation ? undefined : `project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
+        <div id="project-workspace-panel" role="tabpanel" aria-labelledby={`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
           {treeWorkspace
             ? <SharedProjectWork key={navigationOwner} workspace={workspace} onOpenService={selectTab} searchParams={searchParams} setSearchParams={setSearchParams} allowLeaving={allowLeavingCurrentView} section={tab}>{tab==='work'?null:panel}</SharedProjectWork>
             : panel}
