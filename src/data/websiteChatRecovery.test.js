@@ -24,8 +24,14 @@ test('signed-in cross-tab recovery uses only the saved reply RPC, with the origi
 })
 test('rejects another channel or an unexpected recovered reply',async()=>{
  const {repo,calls}=makeRepository({...answer,evidence:{action:'ai_reply',request_id:'other'}})
- await assert.rejects(repo.recoverReply({...scope,channel:'branding'},original))
+ await assert.rejects(repo.recoverReply({...scope,channel:'marketing'},original))
  assert.equal(calls.length,0)
  await assert.rejects(repo.recoverReply(scope,original),/did not match/)
  await assert.rejects(makeRepository({...answer,project_id:'other'}).repo.recoverReply(scope,original),/selected project channel/)
+})
+
+test('Branding recovers the original durable message without invoking a provider',async()=>{
+ const {repo,calls}=makeRepository({...answer,channel:'branding'})
+ assert.equal((await repo.recoverReply({...scope,channel:'branding'},original)).id,answer.id)
+ assert.deepEqual(calls.map(c=>c.name),['finish_project_shared_ai'])
 })

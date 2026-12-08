@@ -16,7 +16,7 @@ export function createProjectSharedChatRepository(client) {
  }
  return {
   async recoverReply(scope,original,{signal}={}){
-   if(scope.channel!=='website'||original?.role!=='user'||!original.id)throw Error('Choose an original Website message.')
+   if(!['website','branding'].includes(scope.channel)||original?.role!=='user'||!original.id)throw Error('Choose an original channel message.')
    const reply=await invoke('finish_project_shared_ai',scope,{p_request:original.id},signal)
    if(reply.role!=='assistant'||reply.evidence?.action!=='ai_reply'||reply.evidence.request_id!==original.id)throw Error('The saved reply did not match the original message.')
    return reply
