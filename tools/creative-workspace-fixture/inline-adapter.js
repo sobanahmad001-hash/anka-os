@@ -1,0 +1,21 @@
+export function installInlineFixture(f,studio){
+ const retained=JSON.parse(sessionStorage.getItem('inline-fixture-data')||'null')
+ if(retained){for(const key of ['rows','briefs','versions'])f[key].push(...retained[key])}
+ f.jobs=retained?.jobs||[];f.compositions=retained?.compositions||[];f.links=retained?.links||[]
+ const save=()=>sessionStorage.setItem('inline-fixture-data',JSON.stringify({rows:f.rows,briefs:f.briefs,versions:f.versions,jobs:f.jobs,compositions:f.compositions,links:f.links}))
+ const originalSave=studio.saveCreativeBrief;studio.saveCreativeBrief=async input=>{try{return await originalSave(input)}finally{save()}}
+ const originalFreeze=studio.freezeCreativeBrief;studio.freezeCreativeBrief=async input=>{await originalFreeze(input);save()}
+ studio.listMediaGenerations=async()=>({items:f.jobs,next:null})
+ f.rpc=async(name,a)=>{
+  if(name==='list_marketing_creative_conversations')return {data:f.rows.filter(r=>r.mode===a.p_mode)}
+  if(name==='create_marketing_creative_conversation'){let row=f.rows.find(r=>r.id===a.p_request);if(!row){row={id:a.p_request,organization_id:a.p_org,project_id:a.p_project,engagement_id:a.p_engagement,service_id:a.p_service,actor_id:'actor',mode:a.p_mode,title:a.p_title,source:a.p_source,brief_id:crypto.randomUUID(),created_at:new Date().toISOString()};f.rows.push(row);f.briefs.push({id:row.brief_id,marketing_conversation_id:row.id,revision:0})}save();return {data:row}}
+  if(name==='list_marketing_creative_compositions')return {data:f.compositions}
+  if(name==='list_marketing_creative_work_links')return {data:f.links}
+  if(name==='save_marketing_creative_composition'){let row=f.compositions.find(c=>c.id===a.p_request);if(!row){row={id:a.p_request,organization_id:a.p_org,project_id:a.p_project,engagement_id:a.p_engagement,service_id:a.p_service,campaign_id:a.p_campaign,title:a.p_title,format:a.p_format,frames:a.p_frames,delay_ms:a.p_delay,created_at:new Date().toISOString()};f.compositions.push(row)}save();if(f.loseComposition){f.loseComposition=false;throw Error('Simulated composition response loss')}return {data:row}}
+  if(name==='link_marketing_creative_to_work'){const sourceKey=a.p_source.kind==='composition'?'composition:'+a.p_source.id:'original:'+a.p_source.job_id+':'+a.p_source.output_id;let row=f.links.find(l=>l.source_key===sourceKey&&l.target_id===a.p_target_id);if(!row){row={id:a.p_request,organization_id:a.p_org,project_id:a.p_project,engagement_id:'eng',service_id:'service',target_kind:a.p_target_kind,target_id:a.p_target_id,source_key:sourceKey,source:a.p_source};f.links.push(row)}save();if(f.loseLink){f.loseLink=false;throw Error('Simulated link response loss')}return {data:row}}
+  throw Error('Unexpected fixture RPC '+name)
+ }
+ f.from=table=>{const filters=[];const query={select(){return query},eq(k,v){filters.push([k,v]);return query},is(){return query},order(){return query},limit(){return query},abortSignal(){return query},then(resolve,reject){let rows=table==='marketing_campaigns'?[{id:'campaign',name:'Review campaign',organization_id:'org',engagement_id:'eng'}]:table==='tasks'?[{id:'post',title:'Unscheduled launch post',organization_id:'org',project_id:'project',department_id:'marketing',due_date:null}]:[];rows=rows.filter(r=>filters.every(([k,v])=>r[k]===v));return Promise.resolve({data:rows}).then(resolve,reject)}};return query}
+ f.seedOriginal=async()=>{const canvas=document.createElement('canvas');canvas.width=320;canvas.height=200;const ctx=canvas.getContext('2d');ctx.fillStyle='#d1ad83';ctx.fillRect(0,0,320,200);ctx.fillStyle='#52655e';ctx.fillRect(40,60,240,100);const url=canvas.toDataURL('image/png'),bytes=new Uint8Array(await(await fetch(url)).arrayBuffer()),checksum=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');const version=f.versions[0];f.jobs.push({id:'job',status:'ready',operation_key:'operation',created_at:new Date().toISOString(),request:{organization_id:'org',creative_brief_version_id:version.id,context:{kind:'engagement',id:'eng',service_id:'service'}},outputs:[{id:'image:0',checksum,mime_type:'image/png',signed_url:url,download_url:url,byte_length:bytes.length,filename:'fixture.png'}]});save()}
+ f.access={read:async job=>({outputs:job.outputs})}
+}

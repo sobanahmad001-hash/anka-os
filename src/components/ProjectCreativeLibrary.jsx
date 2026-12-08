@@ -15,7 +15,7 @@ export default function ProjectCreativeLibrary({workspace,actorId,signal}) {
    if(!active||signal?.aborted)return
    if(data.engagement?.id!==engagement.id||data.engagement?.organization_id!==project.organization_id)throw Error('Project scope changed')
    const eligible=(data.designServices||[]).filter(s=>s.status==='active'&&(Array.isArray(s.service_catalog)?s.service_catalog[0]:s.service_catalog)?.department_id==='design')
-   setServices(eligible);if(eligible.length===1)setServiceId(eligible[0].id)
+   setServices(eligible);const requested=new URLSearchParams(globalThis.location?.search||'').get('creativeService');if(eligible.some(s=>s.id===requested))setServiceId(requested);else if(eligible.length===1)setServiceId(eligible[0].id)
   }).catch(()=>{if(active)setError('Design library access is unavailable for this project.')})
   return()=>{active=false}
  },[studio,engagement?.id,engagement?.project_id,project.id,project.organization_id,signal])

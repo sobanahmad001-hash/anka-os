@@ -1,3 +1,4 @@
+import {creativeAssetsHref,createCreativeWorkRepository} from './creativeWorkLinks.js'
 import { supabase } from '../lib/supabase.js'
 import { buildMarketingCalendar } from './marketingCalendar.js'
 
@@ -48,6 +49,8 @@ export function createMarketingCalendarRepository(organizationId, { signal, clie
       dependencyTaskIds.length ? dataOrThrow(client.from('tasks').select('id, organization_id, project_id, status').eq('organization_id', organizationId).eq('project_id', project.id).in('id', dependencyTaskIds), options) : [],
       dependencyWorkItemIds.length ? dataOrThrow(client.from('work_items').select('id, organization_id, project_id, engagement_id, status').eq('organization_id', organizationId).eq('project_id', project.id).eq('engagement_id', engagement.id).is('deleted_at', null).in('id', dependencyWorkItemIds), options) : [],
     ])
-    return buildMarketingCalendar({ organizationId, engagement, project, client: clientRecord, tasks, workItems, taskDependencies, workItemDependencies, dependencyTasks, dependencyWorkItems, campaigns, planVersions, campaignLinks, memberships, profiles })
+    const links=await createCreativeWorkRepository(client).links({organizationId,projectId:project.id},signal)
+    const snapshot=buildMarketingCalendar({ organizationId, engagement, project, client: clientRecord, tasks, workItems, taskDependencies, workItemDependencies, dependencyTasks, dependencyWorkItems, campaigns, planVersions, campaignLinks, memberships, profiles })
+    return {...snapshot,entries:snapshot.entries.map(entry=>({...entry,creativeLinks:links.filter(link=>link.target_kind===entry.recordKind&&link.target_id===entry.recordId).map(link=>({...link,href:creativeAssetsHref(project.id,link.source,link.service_id)}))}))}
   } })
 }
