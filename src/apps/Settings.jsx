@@ -58,6 +58,7 @@ export default function Settings() {
   const [brands, setBrands] = useState([])
   const [canManage, setCanManage] = useState(false)
   const [form, setForm] = useState(() => initialForm(searchParams.get('configure') === 'wordpress' ? 'wordpress' : 'openai'))
+  const [readFailed, setReadFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const saveInFlight = useRef(false)
@@ -68,6 +69,8 @@ export default function Settings() {
   const [error, setError] = useState('')
 
   async function loadConnections() {
+    setReadFailed(false)
+    setLoading(true)
     setError('')
     const organizationId = activeOrganizationId
     const revision = scopeRevision
@@ -90,7 +93,7 @@ export default function Settings() {
       }])))
       setCanManage(Boolean(result.can_manage))
     } catch (loadError) {
-      if (stillCurrent()) setError(loadError.message)
+      if (stillCurrent()) { setReadFailed(true); setError(loadError.message) }
     } finally {
       if (stillCurrent()) setLoading(false)
     }
@@ -390,7 +393,7 @@ export default function Settings() {
             const verified = providerConnections.filter((connection) => connection.status === 'verified').length
             return (
               <button key={id} type="button" onClick={() => chooseProvider(id)} className={`rounded-2xl border p-5 text-left transition ${form.provider === id ? 'border-[var(--anka-violet)] bg-[var(--anka-violet-soft)]' : 'border-[var(--anka-line)] bg-[var(--anka-surface)] hover:border-[var(--anka-line)]'}`}>
-                <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--anka-muted)]">{connector.category}</p><h2 className="mt-1 font-semibold">{connector.label}</h2></div><Status value={connector.availability === 'available' ? (verified ? 'verified' : 'disconnected') : connector.availability} /></div>
+                <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--anka-muted)]">{connector.category}</p><h2 className="mt-1 font-semibold">{connector.label}</h2></div><Status value={connector.availability === 'available' ? (loading ? 'checking' : readFailed ? 'unavailable' : verified ? 'verified' : providerConnections.length ? 'configured' : 'disconnected') : connector.availability} /></div>
                 <p className="mt-3 text-sm leading-6 text-[var(--anka-muted)]">{connector.description}</p>
               </button>
             )
@@ -409,9 +412,9 @@ export default function Settings() {
 
         <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
           <section className="workspace-card p-5" id="configured-connections">
-            <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Configured connections</h2><p className="mt-1 text-sm text-[var(--anka-muted)]">Department mappings are visible; credentials and provider response bodies are never returned.</p></div><span className="text-xs text-[var(--anka-muted)]">{configuredConnections.length} configured · {retainedConnections.length} retained</span></div>
+            <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Configured connections</h2><p className="mt-1 text-sm text-[var(--anka-muted)]">Department mappings are visible; credentials and provider response bodies are never returned.</p></div><span className="text-xs text-[var(--anka-muted)]">{loading ? 'Checking connections…' : readFailed ? 'Status unavailable' : `${configuredConnections.length} configured · ${retainedConnections.length} retained`}</span></div>
             <div className="mt-5 space-y-3">
-              {loading ? <p className="text-sm text-[var(--anka-muted)]">Loading connectors…</p> : configuredConnections.length === 0 ? (
+              {loading ? <p className="text-sm text-[var(--anka-muted)]">Loading connectors…</p> : readFailed ? <p>Could not load saved connections. <button type="button" className={BUTTON} onClick={loadConnections}>Retry</button></p> : configuredConnections.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--anka-line)] px-5 py-10 text-center text-sm text-[var(--anka-muted)]">No connectors configured yet.</div>
               ) : connections.map((connection) => {
                 const connector = CONNECTOR_CATALOG[connection.provider]
