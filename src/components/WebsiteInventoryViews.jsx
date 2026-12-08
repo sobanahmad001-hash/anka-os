@@ -34,7 +34,7 @@ export function WebsiteStructureDiagram({ project, groups, rows, onOpenPage }) {
       </div>
 }
 
-function ProductStructure({ pages, project, onOpenPage, onManageInventory }) {
+function ProductStructure({ title, pages, project, onOpenPage, onManageInventory }) {
   const [plan, setPlan] = useState(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,7 +66,7 @@ function ProductStructure({ pages, project, onOpenPage, onManageInventory }) {
   const placements = plan?.placements || {}
   const pageRows = pages.map(p => ({ kind: 'page', key: p.id, label: displayPageTitle(p.title) || p.path, path: p.path, parent: placements[p.id] || root }))
   const rows = [...groups, ...pageRows]
-  return <section className="website-inventory-view" aria-label="Product structure"><h2>Product structure</h2>
+  return <section className="website-inventory-view" aria-label={title}><h2>{title}</h2>
     {message && <p role="status">{message} <button onClick={() => setReload(n => n + 1)}>Reload structure</button></p>}
     {plan ? <>      <details><summary>Edit structure</summary>
         <label>Parent <select value={parent} onChange={e => setParent(e.target.value)}>
@@ -86,7 +86,7 @@ export default function WebsiteInventoryViews({ view, pages = [], workspace, loa
   const [limit, setLimit] = useState(50)
   if (loading) return <p role="status">Loading website pages…</p>
   if (error) return <p role="alert">{String(error.message || error)}</p>
-  if (view === 'structure' || view === 'designs') return <ProductStructure key={workspace.project.id} project={workspace.project} pages={pages} onOpenPage={onOpenPage} onManageInventory={onManageInventory}/>
+  if (view === 'structure' || view === 'designs') return <ProductStructure title={view === 'designs' ? 'Page design' : 'Product structure'} key={workspace.project.id} project={workspace.project} pages={pages} onOpenPage={onOpenPage} onManageInventory={onManageInventory}/>
   const visible = pages.filter(p => [displayPageTitle(p.title), p.path].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
   return <section className="website-inventory-view" aria-label="Web pages"><h2>Web pages</h2><label>Find a page <input type="search" value={search} onChange={e => { setSearch(e.target.value); setLimit(50) }}/></label>
     <button onClick={onManageInventory}>Manage inventory</button><p>{visible.length} pages</p>
