@@ -152,7 +152,7 @@ export function normalizeQuickTaskChatInput(input: Json) {
   if (!SANDBOX_DEPARTMENTS.has(departmentId)) throw new Error('Unsupported sandbox department')
   if (!prompt) throw new Error('A sandbox prompt is required')
   if (input.promptSafeForAi !== true) throw new Error('Confirm the prompt is safe to send to the configured model')
-  return { quickTaskId, expectedRevisionId, departmentId, prompt }
+  return { quickTaskId, expectedRevisionId, departmentId, prompt, ...(input.expectedModel?{expectedModel:text(input.expectedModel,120)}:{}) }
 }
 
 export function hasSandboxDepartmentAuthority(membership: Json, departmentId: string) {
@@ -331,6 +331,7 @@ export async function sandboxChat(
   const startedAt = Date.now()
   const input = normalizeQuickTaskChatInput(body)
   const { task, revision, messages, provider } = await (dependencies.loadSandboxContext || loadSandboxContext)(admin, actorId, input)
+  if(input.expectedModel && input.expectedModel!==provider.model)throw Object.assign(new Error('The effective sandbox model changed. Refresh the model and confirm before sending.'),{status:409})
   try {
     await (dependencies.enforceUsageLimits || enforceUsageLimits)(admin, task.organization_id, actorId)
   } catch (error) {
@@ -423,6 +424,11 @@ export async function handleRequest(request: Request) {
     const action = text(body.action, 20)
     const { admin, user } = await requireContext(request)
     if (action === 'copy_general') return response({ data: await copyGeneralRequest(admin, user.id, body) })
+    if (action === 'chat_model') {
+      const input=normalizeQuickTaskChatInput({...body,prompt:'Read effective model',promptSafeForAi:true})
+      const {provider}=await loadSandboxContext(admin,user.id,input)
+      return response({data:{provider:'openai',model_id:provider.model,connector_connection_id:provider.connectorId}})
+    }
     if (action === 'chat') return response({ data: await sandboxChat(admin, user.id, body) })
     if (action === 'promote') {
       const input = normalizeQuickTaskPromotionInput(body)
