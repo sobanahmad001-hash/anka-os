@@ -39,7 +39,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  const selected=selectedServices(searchParams)
  const brandRoute=section==='branding-work'||section==='project-chat'&&searchParams.get('channel')==='branding'
  const website=websiteView(section,searchParams)
- const track=website==='designs'?'branding':website?'website':brandRoute?'branding':selected.includes(searchParams.get('pipelineService'))?searchParams.get('pipelineService'):selected.includes('website')?'website':selected[0]
+ const track=section==='marketing-work'?'marketing':website==='designs'?'branding':website?'website':brandRoute?'branding':selected.includes(searchParams.get('pipelineService'))?searchParams.get('pipelineService'):selected.includes('website')?'website':selected[0]
  const unique=[...new Map((rows||[]).map(row=>[row.key,row])).values()]
  const {byPhase,byService}=groupPipelineCards(unique)
  const pages=unique.filter(row=>row.key.startsWith('page:'))
@@ -51,6 +51,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function navigate(values){const next=new URLSearchParams(searchParams);for(const [key,value] of Object.entries(values)){if(value===null)next.delete(key);else next.set(key,value)}setSearchParams(next);}
  function show(next){setScreen(next);requestAnimationFrame(()=>heading.current?.focus())}
  function openCard(row){navigate({brandView:null,pipelineCard:row.key});requestAnimationFrame(()=>heading.current?.focus())}
+ function visitMarketing(){if(allowLeaving&&!allowLeaving())return;navigate({tab:'marketing-work',pipelineService:'marketing',pipelineCard:null});show('pipeline')}
  function visitWebsite(view,extra={}){
   if(allowLeaving&&!allowLeaving())return
   navigate({...websiteDestination(view),...extra});show('pipeline')
@@ -97,7 +98,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    return <details key={label} className="pipeline-tree-branch"><summary>{label} <small>{items.length}</small></summary>
     <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button></li>)}</ul></details>
   }
-  return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={!external&&active} onClick={()=>key==='branding'?openBranding('guidelines'):key==='website'?visitWebsite('chat'):returnToWork({pipelineService:key,pipelineCard:null})}>{services[key]}</button>
+  return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={active&&(!external||section==='marketing-work')} onClick={()=>key==='branding'?openBranding('guidelines'):key==='website'?visitWebsite('chat'):onSection?onSection('marketing-work'):visitMarketing()}>{services[key]}</button>
    {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='guidelines'?'page':undefined} onClick={()=>openBranding('guidelines')}>Brand guidelines</button><button type="button" aria-current={website==='designs'?'page':undefined} onClick={()=>visitWebsite('designs')}>Page design</button><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='marketing'?'page':undefined} onClick={()=>openBranding('marketing')}>Marketing creatives</button></div>}{key==='website'&&<div className="brand-tree-links">{websiteEntries.map(([id,label])=><button type="button" key={id} aria-current={(website==='inventory'?'pages':website)===id?'page':undefined} onClick={()=>visitWebsite(id)}>{label}</button>)}</div>}{key==='marketing'&&stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
     {key==='marketing'&&branch('Other service cards',other)}
     {key!=='website'&&!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
@@ -107,7 +108,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
    <p className="pipeline-pilot-crumb">{external?project.name:card&&website==='designs'?'Branding & Design / Page design':card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':brandingChat?(searchParams.get('designBranch')==='guidelines'?'Brand guidelines':searchParams.get('designBranch')==='marketing'?'Marketing creatives':'Branding chat'):card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):external?destinations.find(([id])=>id===destination)?.[1]:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
+   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':brandingChat?(searchParams.get('designBranch')==='guidelines'?'Brand guidelines':searchParams.get('designBranch')==='marketing'?'Marketing creatives':'Branding chat'):card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):section==='marketing-work'?'Marketing':external?destinations.find(([id])=>id===destination)?.[1]:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
