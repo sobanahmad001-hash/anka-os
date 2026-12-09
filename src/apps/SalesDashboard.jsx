@@ -39,7 +39,10 @@ export default function SalesDashboard({org,catalog,onOpen}){
   const group=currencies.get(currency)||{total:0,rows:[]};group.total+=Number(amount);group.rows.push({r,label:r.name});currencies.set(currency,group)
  }
  for(const [c,g] of currencies)groups['Pipeline value · '+c]=g.rows
- const hits=find.trim()?source.records.filter(r=>r.name.toLowerCase().includes(find.trim().toLowerCase())).map(r=>({r,label:r.kind+' · '+r.name})):groups[selection]||[]
+ const searching=Boolean(find.trim())
+ const filtered=Boolean(mine||pipeline||since||through)
+ function clearFilters(){setMine('');setPipeline('');setSince('');setThrough('')}
+ const hits=searching?source.records.filter(r=>r.name.toLowerCase().includes(find.trim().toLowerCase())).map(r=>({r,label:r.kind+' · '+r.name})):groups[selection]||[]
  return <section className="space-y-4"><h2 className="text-xl">Dashboard</h2>
  <label>Search contacts, companies and deals<input value={find} onChange={e=>setFind(e.target.value)}/></label>
  <div className="flex flex-wrap gap-2"><label>Record owner<select value={mine} onChange={e=>setMine(e.target.value)}><option value="">All owners</option>{[...new Set(source.records.map(r=>r.owner_id))].map(id=><option key={id}>{id}</option>)}</select></label>
@@ -47,5 +50,7 @@ export default function SalesDashboard({org,catalog,onOpen}){
  <label>From<input type="date" value={since} onChange={e=>setSince(e.target.value)}/></label><label>Through<input type="date" value={through} onChange={e=>setThrough(e.target.value)}/></label></div>
  <p>{since||'Earliest record'} – {through||'Latest record'}. Deals use creation date, tasks use due date, and activities use occurrence date.</p>
  <div className="grid grid-cols-2 gap-2 md:grid-cols-3">{Object.entries(groups).map(([title,rows])=><button key={title} className="rounded-xl border p-3 text-left" onClick={()=>{setFind('');setSelection(title)}}>{title}<strong className="block text-xl">{title.startsWith('Pipeline value')?currencies.get(title.split(' · ')[1]).total.toLocaleString():rows.length}</strong></button>)}</div>
- <h3>{find?'Search results':selection}</h3><ul>{hits.map(({r,label},i)=><li key={r.id+':'+i}><button className="underline" onClick={()=>onOpen(r)}>{label}</button></li>)}</ul>{!hits.length&&<p>No matching records.</p>}</section>
+ <h3>{searching?'Search results':selection}</h3><ul>{hits.map(({r,label},i)=><li key={r.id+':'+i}><button className="underline" onClick={()=>onOpen(r)}>{label}</button></li>)}</ul>{!hits.length&&<div role="status">
+  {!source.records.length?<p>No active sales records are visible to you.</p>:searching?<><p>No records match your search.</p><button type="button" onClick={()=>setFind('')}>Clear search</button></>:filtered?<><p>No items in {selection.toLowerCase()} match these filters.</p><button type="button" onClick={clearFilters}>Clear filters</button></>:<p>No items in {selection.toLowerCase()}.</p>}
+ </div>}</section>
 }

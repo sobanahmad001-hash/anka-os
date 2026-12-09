@@ -190,4 +190,22 @@ do $$begin
 end$$;
 insert into public.sales_workshop_references(record_id,project_id) select r.id,p.id from public.sales_records r cross join public.projects p where r.name='Test company';
 do $$begin if (select count(*) from public.sales_workshop_references)<>1 or (select count(*) from public.projects)<>1 then raise exception 'existing project link failed';end if;end$$;
+reset role;
+create role service_role;
+create table public.integration_connections(id uuid primary key);
+\ir ../../supabase/migrations/20261209153000_sales_research.sql
+\ir ../../supabase/migrations/20261209153100_sales_research_provider.sql
+set local role authenticated;
+do $$declare company uuid;brief uuid=gen_random_uuid(); logged uuid=gen_random_uuid(); draft uuid=gen_random_uuid(); answer jsonb;
+begin
+ select id into strict company from public.sales_records where name='Test company';
+ perform public.sales_research_save(brief,company,'brief','{"playbook":"hvac","match":"confirmed","evidence":[{"role":"strength","text":"Warranty intake","date":"2025-01-01","url":"https://example.invalid/warranty"}]}');
+ answer=jsonb_build_object('at',now(),'outcome','Appointment','speaker','Fixture rep','answer','Dispatch handles requests','next','Review intake','due',now()+interval '1 day');
+ perform public.sales_research_save(logged,company,'call',answer);
+ perform public.sales_research_save(logged,company,'call',answer);
+ perform public.sales_research_save(gen_random_uuid(),company,'handoff',jsonb_build_object('brief_id',brief,'call_id',logged,'appointment','Tuesday'));
+ perform public.sales_research_save(draft,company,'audit',jsonb_build_object('brief_id',brief,'call_id',logged,'draft','Review dispatch with the owner'));
+ if (select payload->'saved_call'->>'answer' from public.sales_research_entries where id=draft) is distinct from 'Dispatch handles requests' then raise exception 'Lost answer';end if;
+end$$;
 rollback;
+

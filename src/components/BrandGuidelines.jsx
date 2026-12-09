@@ -23,11 +23,12 @@ function GuidelineSection({section,rows,project,records}) {
     <summary>{label}</summary>
     {open&&<div className="space-y-3 p-3">
       {matches.map(row=><article key={row.key}>
-        <Link to={row.href}>{row.title}</Link> <small>{row.workStatus||row.status}</small>
+        <Link to={row.href}>{row.title}</Link> <small>Work status · {row.workStatus||row.status||'Unrecorded'}</small>
         {view!=='logo-suite'&&<BrandWorksheet project={project} cardKey={row.key} kind={view==='mood-board'?'mood':view} positioning={records.get(row.key)?.description}/>}
         {row.key.startsWith('engagement_work_item:')&&<PipelineBrandPreviews project={project} workItemId={row.key.split(':')[1]}/>}
         <WorkCardAssets project={project} cardKey={row.key}/>
-        {row.deliverableId&&<Link to={'?tab=branding-work&deliverable='+encodeURIComponent(row.deliverableId)}>Versions and review</Link>}
+        {row.deliverableId&&<Link to={'?tab=branding-work&deliverable='+encodeURIComponent(row.deliverableId)}>Versions and approval history</Link>}
+        {!row.deliverableId&&<p>No deliverable is linked to this work card for version review.</p>}
       </article>)}
       <Link to={editor}>Open {label} editor</Link>
     </div>}

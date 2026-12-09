@@ -68,7 +68,8 @@ export default function SalesTasks({org,record,userId,access,onOpen}){
    setDraft(null);refresh(v=>v+1)
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
- return <section className="space-y-3"><h2 className="text-xl">Tasks</h2>{error&&<p role="alert">{error}</p>}
+ const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone
+ return <section className="space-y-3"><h2 className="text-xl">Tasks</h2><p>Task times are shown in {timeZone}.</p>{error&&<p role="alert">{error}</p>}
   <label>Show <select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}>{['all','overdue','upcoming','completed'].map(v=><option key={v}>{v}</option>)}</select></label>
   {record&&(access==='admin'||(access==='rep'&&record.owner_id===userId))&&<button onClick={()=>setDraft({record_id:record.id,title:'',due:'',assignee_id:userId,priority:'Normal'})}>Add task</button>}
   {draft&&<form onSubmit={save} className="grid gap-2 sm:grid-cols-2"><label>Task title<input required value={draft.title} onChange={e=>edit('title',e.target.value)}/></label><label>Due<input required name="due" type="datetime-local" value={draft.due} onChange={e=>edit('due',e.target.value)}/></label>
