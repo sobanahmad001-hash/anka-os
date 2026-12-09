@@ -3,11 +3,11 @@ import {ACTIVITY_FIELDS,previewActivities,mapActivityColumns} from '../data/mark
 import {parseImportCsv,parseImportXlsx} from '../data/projectSpreadsheetSource.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 const names={key:'Stable activity key',title:'Title',channel:'Channel',platform:'Platform',publish_date:'Publish / send date',draft_deadline:'Draft deadline',campaign_id:'Campaign',record_kind:'Card kind',record_id:'Card ID'}
-export default function MarketingActivityEditor({scope,actorId,state,repository,defaults={},initial,onSaved,onClose,signal}){
+export default function MarketingActivityEditor({scope,actorId,state,repository,defaults={},initial,initialMode='manual',onSaved,onClose,signal}){
  const recoveryKey=`anka:calendar-batch:${scope.organizationId}:${scope.projectId}:${scope.engagementId}:${actorId}`
  const [pending,setPending]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(recoveryKey)||'null')}catch{return null}})
  const [rows,setRows]=useState(()=>[initial||{...defaults,key:crypto.randomUUID(),title:'',channel:defaults.channel||'content'}])
- const [mode,setMode]=useState('manual'),[review,setReview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[sheets,setSheets]=useState([]),[sheet,setSheet]=useState(0),[mapping,setMapping]=useState({}),[mappingIssues,setMappingIssues]=useState([])
+ const [mode,setMode]=useState(initialMode),[review,setReview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[sheets,setSheets]=useState([]),[sheet,setSheet]=useState(0),[mapping,setMapping]=useState({}),[mappingIssues,setMappingIssues]=useState([])
  const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
  const locked=busy||Boolean(pending)
  function change(index,field,value){setRows(r=>r.map((x,i)=>i===index?{...x,[field]:value}:x));setReview(null)}
