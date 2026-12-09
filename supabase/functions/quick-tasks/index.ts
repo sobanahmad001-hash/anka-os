@@ -1,3 +1,4 @@
+import {automaticTextConnection} from '../_shared/automaticTextRouting.js'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { openAiTextOptions, requireAutomaticTextModel } from '../_shared/openaiModelPolicy.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
@@ -166,8 +167,9 @@ export function selectSingleSandboxOpenAiModel(
   credentialFor: (secretName: string) => string | undefined = secretName => Deno.env.get(secretName),
 ) {
   if (!connections?.length) throw new Error(`No verified OpenAI connector is mapped to ${departmentId}`)
-  if (connections.length !== 1) throw new Error(`Exactly one verified OpenAI connector must be mapped to ${departmentId}`)
-  const connection = connections[0]
+  const connection = automaticTextConnection(connections)
+
+  if (!connection) throw new Error(`No eligible automatic OpenAI model is mapped to ${departmentId}`)
   const connectorId = text(connection.id, 80)
   if (!connectorId) throw new Error('The verified OpenAI connector has no valid identifier')
   const secretName = text(connection.secret_name, 200)
