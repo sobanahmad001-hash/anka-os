@@ -14,6 +14,16 @@ import * as stages from './projectStagePlan.js'
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
 const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]||{}
 const nodes=node=>[node,...node.childNodes.flatMap(nodes)]
+test('Marketing sidebar opens and reopens the unified workspace with its heading and active state',async t=>{
+ const ui=await mount(t)
+ await ui.click('Marketing')
+ assert.equal(ui.params().get('tab'),'marketing-work')
+ assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
+ assert.ok(nodes(ui.env.container).some(node=>node.tagName==='H2'&&node.textContent==='Marketing'))
+ assert.match(ui.env.container.textContent,/Conversation fixture/)
+ await act(async()=>ui.render())
+ assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
+})
 async function mount(t,{canManage=false,deferred=false,extraRows=[],query="tab=work&workView=pipeline"}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
