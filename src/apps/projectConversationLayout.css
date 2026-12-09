@@ -194,3 +194,13 @@
   .studio-chat-page .project-chat-ask span:first-child { display:none; }
   .anka-shell:has(.studio-chat-page .project-chat-ask) > .assistant-launcher { display:none; }
 }
+
+/* Keep shared channels usable when mobile navigation and the virtual keyboard consume height. */
+@media(max-width:640px){
+ .studio-project:has(.shared-conversation) .project-primary-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+ .studio-project:has(.shared-conversation) .project-primary-tabs button{flex:0 0 auto}
+ .studio-project:has(.shared-conversation) .brand-tree-links{display:flex;overflow-x:auto;white-space:nowrap;padding-block:.35rem;max-height:3.5rem}
+ .studio-project:has(.shared-conversation) .brand-tree-links button{flex:0 0 auto;min-height:2.75rem}
+ .studio-project:has(.shared-conversation) .studio-project-header{margin-block:.35rem}
+ .studio-project:has(.shared-conversation) .shared-conversation{scroll-margin-top:1rem}
+}
