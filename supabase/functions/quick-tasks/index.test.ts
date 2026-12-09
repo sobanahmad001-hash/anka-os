@@ -173,13 +173,13 @@ Deno.test('sandbox chat uses only the approved model endpoint', () => {
   equal(quickTaskChatExternalEndpoint(), 'https://api.openai.com/v1/responses')
 })
 
-Deno.test('sandbox chat rejects zero, multiple, and model-less connectors before any provider call', async () => {
+Deno.test('sandbox chat rejects zero and ineligible connectors before any provider call', async () => {
   const cases = [
     { connections: [], message: /No verified OpenAI connector/ },
-    { connections: [{ id: 'one' }, { id: 'two' }], message: /Exactly one verified OpenAI connector/ },
+    { connections: [{ id: 'one' }, { id: 'two' }], message: /No eligible automatic OpenAI model/ },
     {
       connections: [{ id: 'one', secret_name: 'OPENAI_KEY', public_config: {} }],
-      message: /requires an explicit model_id/,
+      message: /No eligible automatic OpenAI model/,
     },
   ]
   let providerCalls = 0
