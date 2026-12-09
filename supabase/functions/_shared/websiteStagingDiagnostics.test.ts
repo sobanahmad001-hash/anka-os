@@ -36,9 +36,9 @@ Deno.test('oversized receiver diagnostics are cancelled at four KiB and never re
 })
 
 Deno.test('identity keeps explicit reviewed runtime and exact staging scope',()=>{
- const identity={protocol:'anka-stage-v1',wordpress_version:'7.1.4',php_version:'8.3.36',compiler:'anka-native-block-v1',environment:'staging',site_id:'a0000000-0000-4000-8000-000000000009',base_url:origin,published:false}
- for(const wordpress_version of ['7.1.3','7.1.4'])assertEquals(verifyIdentity({...identity,wordpress_version},origin,identity.site_id).wordpress_version,wordpress_version)
- for(const wordpress_version of ['7.1.2','7.1.5','7.2','7.1.4-RC1','7.1.4 '])assertThrows(()=>verifyIdentity({...identity,wordpress_version},origin,identity.site_id))
+ const identity={protocol:'anka-stage-v1',wordpress_version:'7.1.5',php_version:'8.3.37',compiler:'anka-native-block-v1',environment:'staging',site_id:'a0000000-0000-4000-8000-000000000009',base_url:origin,published:false}
+ for(const wordpress_version of ['7.1.3','7.1.4','7.1.5'])assertEquals(verifyIdentity({...identity,wordpress_version},origin,identity.site_id).wordpress_version,wordpress_version)
+ for(const wordpress_version of ['7.1.2','7.1.6','7.2','7.1.5-RC1','7.1.5 '])assertThrows(()=>verifyIdentity({...identity,wordpress_version},origin,identity.site_id))
  for(const php_version of ['8.2.36','8.4.1','8.3','8.3.36-dev'])assertThrows(()=>verifyIdentity({...identity,php_version},origin,identity.site_id))
  for(const change of [{environment:'production'},{site_id:'a0000000-0000-4000-8000-000000000010'},{base_url:'https://other.example.test'},{published:true}])assertThrows(()=>verifyIdentity({...identity,...change},origin,identity.site_id))
 })

@@ -102,7 +102,15 @@ Deno.test('elapsed time alone never turns a missing remote receipt into a failed
 
 Deno.test('public DNS checks deny private reserved documentation and IPv6 relay addresses',()=>{for(const ip of ['127.0.0.1','10.1.2.3','169.254.169.254','172.16.0.1','192.168.1.1','100.64.0.1','198.18.0.1','224.0.0.1','1..2.3','0177.0.0.1','::1','fc00::1','fe80::1','2001:db8::1','2001::1','2002:7f00:1::1','3fff::1'])assert(!publicAddress(ip),ip);for(const ip of ['93.184.216.34','2606:4700:4700::1111','2001:4860:4860::8888'])assert(publicAddress(ip),ip)})
 
-Deno.test('reviewed WordPress 7.1.4 can inspect and dry run while unreviewed versions fail before staging',async()=>{for(const version of ['7.1.4','7.1.5','7.2']){const f=await fixture();f.state.wordpress=version;const r=await f.call('dry-run',{target_id:id(8),job_id:id(6)});assert(version==='7.1.4'?r.status===200:r.status===400);assert(!f.state.run&&f.state.requests.every((x:any)=>x.method==='GET'))}})
+Deno.test('reviewed WordPress patches can dry run while unreviewed versions fail before staging', async () => {
+ for (const [version, expectedStatus] of [['7.1.3',200], ['7.1.4',200], ['7.1.5',200], ['7.1.6',400], ['7.2',400]] as const) {
+  const f = await fixture()
+  f.state.wordpress = version
+  const response = await f.call('dry-run', {target_id:id(8), job_id:id(6)})
+  assert(response.status === expectedStatus)
+  assert(!f.state.run && f.state.requests.every((request:any) => request.method === 'GET'))
+ }
+})
 
 async function chatFixture(){
  const f=await fixture(),ctx=await f.dependencies.resolveContext(),nativeRpc=ctx.admin.rpc
