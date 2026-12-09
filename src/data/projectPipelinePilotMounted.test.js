@@ -187,3 +187,13 @@ test('legacy Website editor links open the same page design and return to its Br
  assert.equal(ui.params().get('pipelineService'),'branding')
  assert.equal(ui.params().get('websiteView'),'designs')
 })
+test('page-card design returns to the same Website page and originating area',async t=>{
+ const page={id:'direct-page',title:'Direct design fixture'}
+ const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineCard=page:direct-page&returnWebsitePage=direct-page&returnPageArea=technical',extraRows:[{key:'page:'+page.id,title:page.title,group:'Website',page}]})
+ assert.match(ui.env.container.textContent,/Direct design fixture/)
+ await ui.click('Back to page card')
+ assert.equal(ui.params().get('pipelineCard'),'page:direct-page')
+ assert.equal(ui.params().get('websiteView'),'pages')
+ assert.equal(ui.params().get('pageArea'),'technical')
+ assert.equal(ui.params().get('returnWebsitePage'),null)
+})
