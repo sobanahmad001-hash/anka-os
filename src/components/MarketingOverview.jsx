@@ -10,7 +10,7 @@ const INPUT = 'rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-
 const BUTTON = 'rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-emerald-500 hover:text-white disabled:opacity-50'
 const FACETS = Object.freeze([['due_work', 'Due work'], ['blockers', 'Blockers'], ['awaiting_review', 'Awaiting review'], ['available_sources', 'Available sources']])
 const label = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
-const dueLabel = value => value ? new Date(`${value}T00:00:00Z`).toLocaleDateString() : 'No due date'
+const dueLabel = value => value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC' }) : 'No due date'
 
 export default function MarketingOverview({ organizationId, scopeRevision, signal, onAccessError, engagement, serviceId, onOpenBrief, onOpenPrivate, onOpenConnections, onRefresh }) {
   const [work, setWork] = useState(null)
@@ -59,7 +59,7 @@ export default function MarketingOverview({ organizationId, scopeRevision, signa
   if (loading && !work) return <OverviewSkeleton />
   return <section className="marketing-workshop-surface space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-emerald-900/50 bg-emerald-950/20 p-5">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-300">Engagement overview</p><h2 className="mt-1 text-xl font-semibold">{engagement.name}</h2><p className="mt-2 text-sm text-slate-400">Work and review for this engagement.</p><p className="mt-1 text-xs text-slate-500">Dates use your browser display timezone; stored due dates remain unchanged.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-300">Engagement overview</p><h2 className="mt-1 text-xl font-semibold">{engagement.name}</h2><p className="mt-2 text-sm text-slate-400">Work and review for this engagement.</p><p className="mt-1 text-xs text-slate-500">Due dates use the calendar day assigned to the work.</p></div>
       <div className="flex flex-wrap gap-2"><button type="button" className={BUTTON} onClick={onOpenBrief}>New marketing brief</button><button type="button" className={BUTTON} onClick={onOpenConnections}>View connection issues</button><button type="button" disabled={loading} className={BUTTON} onClick={refresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
     </div>
     {workError && <div role="alert" className="rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-200">Overview load failed. {stale ? 'Previously verified rows are shown below and are explicitly stale.' : 'No current Overview rows are available.'} {workError}</div>}

@@ -114,11 +114,11 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
   </li>
  }
  return <fieldset disabled={busy} className="workspace-card min-w-0 max-w-full space-y-3 p-3 [&_input]:max-w-full [&_button]:whitespace-normal">
- {cardKey&&<nav aria-label="Card asset actions" className="flex flex-wrap gap-1">{[['attached','Attached assets'],['choose','Choose project asset'],['upload','Upload file'],['link','Paste link']].map(([v,label])=><button className="workspace-button" type="button" key={v} aria-pressed={v===mode} onClick={()=>{setMode(v);setUsage(null)}}>{label}</button>)}</nav>}
- {cardKey&&<ProjectFigma project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
- {cardKey&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
+ {cardKey&&mode!=='write'&&<nav aria-label="Card asset actions" className="flex flex-wrap gap-1">{[['attached','Attached assets'],['choose','Choose project asset'],['upload','Upload file'],['link','Paste link']].map(([v,label])=><button className="workspace-button" type="button" key={v} aria-pressed={v===mode} onClick={()=>{setMode(v);setUsage(null)}}>{label}</button>)}</nav>}
+ {cardKey&&mode!=='write'&&<ProjectFigma project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
+ {cardKey&&mode!=='write'&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
  {pendingSave&&<section role="status"><p>The original save request is retained. Retry without changing its text.</p><button type="button" onClick={()=>act(saveDraft)}>Retry same save</button></section>}
- {mode==='write'&&<section><label>Title <input disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>
+ {mode==='write'&&<section><label>Title <input autoFocus disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>
  <label>Content <textarea aria-label="Content" disabled={pendingSave} className="block w-full" rows={7} maxLength={100000} value={draft.body} onChange={e=>changeDraft({body:e.target.value})}/></label>
  <button type="button" disabled={pendingSave||!draft.title.trim()||!draft.body.trim()} onClick={()=>act(saveDraft)}>Save draft version</button></section>}
  {view&&<section><h4>{view.title} · draft v{view.version}</h4><p className="whitespace-pre-wrap">{view.body}</p>

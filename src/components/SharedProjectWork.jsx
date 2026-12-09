@@ -41,5 +41,9 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
  {error?<p role="alert">{error}</p>:!rows?<p role="status">Loading Work…</p>:view==='list'?<ul className="space-y-2">{cards.map(entry)}</ul>:
  <div className={view==='calendar'?'space-y-3':'grid gap-3 md:grid-cols-3'}>{[...buckets].sort(([a],[b])=>String(a).localeCompare(String(b))).map(([key,items])=><section className="min-w-0" key={key}><h3>{key}</h3><ul>{items.map(entry)}</ul></section>)}</div>}
  {rows&&!error&&<div className="flex flex-wrap gap-3"><p>{matching.length ? offset+1 : 0}–{Math.min(offset+30,matching.length)} of {matching.length} matching Work · {rows.length} project Work records</p><button className="workspace-button" disabled={!offset} onClick={()=>change('workOffset',String(Math.max(0,offset-30)))}>Previous Work</button><button className="workspace-button" disabled={offset+30>=matching.length} onClick={()=>change('workOffset',String(offset+30))}>Next Work</button></div>}
- {rows&&!error&&(view==='calendar'?!buckets.size:!cards.length)&&<p>No matching Work.</p>}</section>
+ {rows&&!error&&(view==='calendar'?!buckets.size:!cards.length)&&<p>{view === 'calendar' ? 'No work scheduled for this month.' : 'No matching Work.'}</p>}
+ {rows && !error && view === 'calendar' && <section aria-label="Calendar coverage">
+   <p>{rows.filter(c => (!group || c.group === group) && !c.day).length} unscheduled · {rows.filter(c => (!group || c.group === group) && c.day && !c.day.startsWith(month+'-')).length} outside this month</p>
+   <button type="button" className="workspace-button" onClick={() => change('workView','list')}>View work across all dates</button>
+ </section>}</section>
 }
