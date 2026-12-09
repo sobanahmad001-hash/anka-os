@@ -24,6 +24,6 @@ export function websiteDestination(view) {
     channel: view === 'chat' ? 'website' : null,
     websiteView: view, workView:'pipeline', pipelineService:view === 'designs' ? 'branding' : 'website',
     guideView:null, designBranch:view === 'designs' ? 'pages' : null, brandView:null, cardKind:null, cardId:null, page:null, pipelineCard:null,
-    websiteSetup:null, websiteInventory:null, deliverable:null,
+    designPage:null, designSection:null, returnWebsitePage:null, returnPageArea:null, pageArea:null, contentVersion:null, websiteSetup:null, websiteInventory:null, deliverable:null,
   }
 }

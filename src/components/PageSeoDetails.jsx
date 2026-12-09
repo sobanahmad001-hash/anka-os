@@ -24,7 +24,7 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
  const [area,setArea]=useState(areas[initialArea]?initialArea:'content'),[visited,setVisited]=useState({content:true,[initialArea]:true})
  const [content,setContent]=useState({row:null,loading:true,error:''}),[revision,reload]=useState(0)
  const page=loaded&&(!provided||(loaded.revision??0)>=(provided.revision??0))?loaded:provided
- const choose=key=>{if(key==='design'){globalThis.location.assign(pageWorkspacePath(project.id,pageId,'design'));return}setArea(key);setVisited(previous=>({...previous,[key]:true}));if(globalThis.location&&globalThis.history){const url=new URL(globalThis.location.href);url.searchParams.set('pageArea',key);globalThis.history.replaceState(null,'',url)}}
+ const choose=key=>{if(key==='design'){globalThis.location.assign(pageWorkspacePath(project.id,pageId,'design')+'&returnPageArea='+encodeURIComponent(area));return}setArea(key);setVisited(previous=>({...previous,[key]:true}));if(globalThis.location&&globalThis.history){const url=new URL(globalThis.location.href);url.searchParams.set('pageArea',key);globalThis.history.replaceState(null,'',url)}}
  const onSaved=()=>reload(n=>n+1)
  const health=usePageHealth(project,[pageId],String(refresh)+':'+revision)
  useEffect(()=>{
@@ -49,7 +49,7 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
   {error&&<p role="alert">{error}</p>}
   {!page?<p>{loading?'Loading page evidence…':'Page evidence unavailable.'}</p>:<>
    <p>Intended URL: {page.url||'Not recorded'}</p>
-   <nav aria-label="Page workspace" className="flex flex-wrap gap-2">{Object.entries(areas).map(([key,label])=><button key={key} type="button" className={area===key?'workspace-button workspace-button-primary':'workspace-button'} aria-pressed={area===key} onClick={()=>choose(key)}>{label}</button>)}</nav>
+   <nav aria-label="Page workspace" className="flex flex-wrap gap-2">{Object.entries(areas).map(([key,label])=><button key={key} type="button" className={area===key?'workspace-button workspace-button-primary':'workspace-button'} aria-pressed={area===key} onClick={()=>choose(key)}>{key==='design'?'Design this page':label}</button>)}</nav>
    <div hidden={area!=='content'}><WebsitePageContent project={project} page={page} design={content.row} designLoading={content.loading} designError={content.error}/></div>
    <div hidden><WebsitePageDesign project={project} page={page} onContentChange={setContent} renderDesign={false}/></div>
    {area==='brand'&&<section><h4>Brand context</h4><p>Use the project’s saved brand guidance and approvals. A design proposal does not approve its wording.</p><a href={'?tab=project-chat&workView=pipeline&pipelineService=branding&channel=branding&designBranch=guidelines'}>Open saved brand guidelines</a><p className="whitespace-pre-wrap">{page.brief||'No page brief recorded.'}</p></section>}

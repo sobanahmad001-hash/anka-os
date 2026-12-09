@@ -18,7 +18,7 @@ async function mount(t,{canManage=false,deferred=false,extraRows=[],query="tab=w
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
- const modules={'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ const modules={'./PageSeoDetails.jsx':{__esModule:true,default:({pageId})=>React.createElement('p',null,pageId)},'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
@@ -186,4 +186,14 @@ test('legacy Website editor links open the same page design and return to its Br
  assert.equal(ui.params().get('pipelineCard'),null)
  assert.equal(ui.params().get('pipelineService'),'branding')
  assert.equal(ui.params().get('websiteView'),'designs')
+})
+test('page-card design returns to the same Website page and originating area',async t=>{
+ const page={id:'direct-page',title:'Direct design fixture'}
+ const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineCard=page:direct-page&returnWebsitePage=direct-page&returnPageArea=technical',extraRows:[{key:'page:'+page.id,title:page.title,group:'Website',page}]})
+ assert.match(ui.env.container.textContent,/Direct design fixture/)
+ await ui.click('Back to page card')
+ assert.equal(ui.params().get('pipelineCard'),'page:direct-page')
+ assert.equal(ui.params().get('websiteView'),'pages')
+ assert.equal(ui.params().get('pageArea'),'technical')
+ assert.equal(ui.params().get('returnWebsitePage'),null)
 })

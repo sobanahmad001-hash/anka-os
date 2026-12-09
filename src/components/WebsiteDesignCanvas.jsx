@@ -1,47 +1,116 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
-import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
+import {buildWebsitePreviewDocument} from './WebsiteNativeDesignPreview.jsx'
 import WebsitePageDesign from './WebsitePageDesign.jsx'
 import WebsiteChildPages from './WebsiteChildPages.jsx'
 import WebsiteImagePlacements from './WebsiteImagePlacements.jsx'
 import {displayPageTitle} from '../data/projectWorkPipeline.js'
 import './pageDesignStudio.css'
 
-function CanvasPage({project,page,parent,onSelect}){
- const host=useRef(null),[visible,setVisible]=useState(false),[row,setRow]=useState(null),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[images,setImages]=useState({})
- useEffect(()=>{const observer=new IntersectionObserver(entries=>setVisible(entries.some(e=>e.isIntersecting)),{rootMargin:'300px'});observer.observe(host.current);return()=>observer.disconnect()},[])
- useEffect(()=>{if(!visible||loaded)return;let active=true
-  supabase.rpc('read_website_page_design',{p_org:project.organization_id,p_project:project.id,p_page:page.id}).then(({data,error})=>{if(!active)return;if(error)throw error;setRow((data||[]).find(r=>r.evidence?.design?.proposal)||null);setLoaded(true)}).catch(e=>{if(active)setError(e.message)})
-  return()=>{active=false}
- },[visible,loaded,project.id,project.organization_id,page.id])
- return <article ref={host} className="design-canvas-page" aria-label={'Canvas page '+page.title}>
-  <p>{parent||'Website root'} / {page.title}</p><h3><button onClick={()=>onSelect(page.id)}>{page.title||page.path}</button></h3><p>{page.path}</p>
-  {error?<p role="alert">{error}</p>:!loaded?<p>Design loads when this page comes into view.</p>:!row?<p>No saved design yet. <button onClick={()=>onSelect(page.id)}>Prepare this page’s design</button></p>:<>{visible&&row.evidence.design.proposal.media.some(m=>m.kind==='photo_placement')&&<WebsiteImagePlacements project={project} page={page} row={row} renderPreview={false} controls={false} onImagesChange={setImages}/>}<p>One saved version · {row.id.slice(0,8)}</p>{visible?<div className="design-canvas-frames">{['desktop','mobile'].map(mode=><div key={mode}><button onClick={()=>onSelect(page.id)}>{mode==='desktop'?'Desktop':'Mobile'}</button><WebsiteNativeDesignPreview proposal={row.evidence.design.proposal} images={images} fixedMode={mode} onSelectSection={section=>onSelect(page.id,section)}/></div>)}</div>:<div style={{height:640}}>Responsive frames paused outside the viewport.</div>}</>}
- </article>
+import {keywordMapGroups} from '../data/websitePageWorkspace.js'
+import {useSearchParams,useNavigate,useLocation} from 'react-router-dom'
+
+function CanvasPage({project,page,onSelect,revision}){
+ const [result,setResult]=useState(null),[images,setImages]=useState({})
+ useEffect(()=>{
+  let active=true
+  supabase.rpc('read_website_page_design',{p_org:project.organization_id,p_project:project.id,p_page:page.id}).then(({data,error})=>{
+   if(active)setResult(error?{error:true}:{row:data?.find(row=>row.evidence?.design?.proposal)})
+  }).catch(()=>{if(active)setResult({error:true})})
+  return ()=>{active=false}
+ },[project.organization_id,project.id,page.id,revision])
+ const row=result?.row,proposal=row?.evidence.design.proposal
+ const preview=useMemo(()=>proposal&&buildWebsitePreviewDocument(proposal,'desktop',images,true),[proposal,images])
+ return <article className="site-map-card">
+  {proposal?.media.some(item=>item.kind==='photo_placement')&&<WebsiteImagePlacements project={project} page={page} row={row} controls={false} renderPreview={false} onImagesChange={setImages}/>}
+  <button type="button" onClick={()=>onSelect(page.id)} aria-label={'Edit '+page.title} data-canvas-page={page.id}>
+   <span className="site-map-thumb" aria-hidden="true">{proposal?<iframe title={page.title+' thumbnail'} tabIndex={-1} sandbox="" srcDoc={preview} style={{width:proposal.layout.desktop.width,height:proposal.layout.desktop.width/2,transform:'scale('+144/proposal.layout.desktop.width+')'}}/>:
+    <span>{!result?'Loading…':result.error?'Preview unavailable':'No saved design'}</span>}</span>
+   <strong>{page.title}</strong><small>{page.path}</small>
+  </button></article>
 }
 
 export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
- const [tree,setTree]=useState(null),[error,setError]=useState(''),[selection,setSelection]=useState(()=>{const q=new URLSearchParams(globalThis.location?.search||'');return q.get('designPage')?{page:q.get('designPage'),section:q.get('designSection')||undefined}:null}),[zoom,setZoom]=useState(0.65),[refresh,setRefresh]=useState(0)
- function selectPage(value){setSelection(value);if(globalThis.location&&globalThis.history){const url=new URL(globalThis.location.href);for(const key of ['designPage','designSection'])url.searchParams.delete(key);if(value){url.searchParams.set('designPage',value.page);if(value.section)url.searchParams.set('designSection',value.section)}globalThis.history.pushState(null,'',url)}}
- useEffect(()=>{const back=()=>{const q=new URLSearchParams(globalThis.location.search);setSelection(q.get('designPage')?{page:q.get('designPage'),section:q.get('designSection')||undefined}:null)};globalThis.addEventListener?.('popstate',back);return()=>globalThis.removeEventListener?.('popstate',back)},[])
+ const [params,setParams]=useSearchParams(),navigate=useNavigate(),location=useLocation(),pageId=params.get('designPage')
+ const [tree,setTree]=useState(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
+ const restored=useRef(location.state?.fromWebsiteCanvas===project.id?location.state.canvasView:null)
+ const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(restored.current?.zoom??null),[columns,setColumns]=useState(3)
+ const board=useRef(null),position=useRef(restored.current),drag=useRef(null),moved=useRef(false),previous=useRef(pageId)
+ const zoom=manualZoom??fit
+ function open(id){
+  position.current={x:scroll.current.scrollLeft,y:scroll.current.scrollTop}
+  const next=new URLSearchParams(params)
+  next.set('designPage',id);next.delete('designSection')
+  setParams(next,{state:{fromWebsiteCanvas:project.id,canvasView:{...position.current,zoom:manualZoom}}})
+ }
+ function back(){
+  if(location.state?.fromWebsiteCanvas===project.id){navigate(-1);return}
+  const next=new URLSearchParams(params);next.delete('designPage');next.delete('designSection');setParams(next,{replace:true})
+ }
  const scroll=useRef(null),[addedPages,setAddedPages]=useState([])
  const allPages=[...new Map([...pages,...addedPages].map(p=>[p.id,p])).values()].map(p=>({...p,title:displayPageTitle(p.title)||p.path}))
  async function reloadPages(){const {data,error}=await supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id});if(error)throw error;setAddedPages(data||[]);setRefresh(n=>n+1)}
  useEffect(()=>{let active=true;supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id}).then(({data,error})=>{if(!active)return;if(error)throw error;setAddedPages(data||[])}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[project.id,project.organization_id])
  useEffect(()=>{let active=true;supabase.rpc('read_website_product_tree',{p_org:project.organization_id,p_project:project.id}).then(({data,error})=>{if(active){if(error)throw error;setTree(data)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[project.id,project.organization_id,refresh])
- const selected=allPages.find(p=>p.id===selection?.page)
- const labels=new Map([...allPages.map(p=>[p.id,p.title||p.path]),...(tree?.groups||[]).map(g=>[g.key,g.label])])
- const ordered=[...allPages].sort((a,b)=>(tree?.placements?.[a.id]||'').localeCompare(tree?.placements?.[b.id]||'')||a.path.localeCompare(b.path))
- return <section aria-label="Website design canvas">
-  {selected&&<div><button onClick={()=>{selectPage(null);setRefresh(n=>n+1)}}>Back to website canvas</button><WebsitePageDesign key={selected.id} project={project} page={selected} designOnly initialSection={selection.section}/></div>}
-  <div hidden={Boolean(selected)}>
-   <div className="design-canvas-toolbar"><h2>Website canvas</h2><label>Zoom <input aria-label="Canvas zoom" type="range" min="0.2" max="1" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/>{Math.round(zoom*100)}%</label><button onClick={()=>{setZoom(Math.max(.2,Math.min(1,(scroll.current?.clientWidth||680)/720)));scroll.current?.scrollTo({left:0,top:0})}}>Fit page</button><button onClick={onManageInventory}>Create or import page</button></div>
-   <WebsiteChildPages project={project} pages={allPages} onSaved={reloadPages}/>
-   <p>All {allPages.length} inventory pages · actual saved desktop and mobile designs · scroll horizontally to explore. Select a frame or section to edit its page.</p>
+ const selected=allPages.find(page=>page.id===pageId)
+ const groups=keywordMapGroups(allPages,tree)
+ const largestGroup=Math.max(1,...groups.map(group=>group.pages.length))
+ useLayoutEffect(()=>{
+  if(pageId||!scroll.current||!board.current)return
+  const surface=scroll.current,content=board.current
+  function measure(){
+   const width=surface.clientWidth,height=surface.clientHeight
+   if(!width||!height||!content.offsetWidth||!content.offsetHeight)return
+   setColumns(Math.min(largestGroup,Math.max(1,Math.round(Math.sqrt(allPages.length*width/height*.75)))))
+   setFit(Math.min(1,width/content.offsetWidth,height/content.offsetHeight))
+  }
+  measure()
+  const observer=new ResizeObserver(measure)
+  observer.observe(surface);observer.observe(content)
+  return ()=>observer.disconnect()
+ },[pageId,largestGroup,allPages.length])
+ useLayoutEffect(()=>{
+  if(!pageId&&previous.current&&scroll.current){
+   const last=previous.current
+   if(position.current)scroll.current.scrollTo(position.current.x,position.current.y)
+   Array.from(scroll.current.querySelectorAll('[data-canvas-page]')).find(el=>el.dataset.canvasPage===last)?.focus({preventScroll:true})
+   setRefresh(n=>n+1)
+  }
+  previous.current=pageId
+ },[pageId])
+ function startPan(event){
+  moved.current=false
+  if(event.pointerType==='mouse'&&event.button===0)drag.current={x:event.clientX,y:event.clientY,left:event.currentTarget.scrollLeft,top:event.currentTarget.scrollTop}
+ }
+ function pan(event){
+  const start=drag.current
+  if(!start||!event.buttons)return
+  const dx=event.clientX-start.x,dy=event.clientY-start.y
+  if(!moved.current&&Math.hypot(dx,dy)<5)return
+  moved.current=true;event.currentTarget.setPointerCapture(event.pointerId)
+  event.currentTarget.scrollTo(start.left-dx,start.top-dy)
+ }
+ return <section className="site-map" aria-label="Website design canvas">
+  {pageId&&<div><button type="button" onClick={back}>Back to website canvas</button>
+   {selected?<WebsitePageDesign key={selected.id} project={project} page={selected} designOnly initialSection={params.get('designSection')}/>:<p role="status">{error||(tree?'Page unavailable in this project.':'Loading page…')}</p>}</div>}
+  <div hidden={Boolean(pageId)}>
+   <div className="design-canvas-toolbar"><h3>Website canvas</h3><span>{allPages.length} pages</span>
+    <button type="button" onClick={()=>{setManualZoom(null);scroll.current?.scrollTo(0,0)}}>Fit website</button>
+    <label>Zoom <input aria-label="Canvas zoom" type="range" min={Math.min(fit,.25)} max="2" step=".01" value={zoom} onChange={e=>setManualZoom(Number(e.target.value))}/> {Math.round(zoom*100)}%</label>
+   </div>
    {error&&<p role="alert">{error}</p>}
-   <nav aria-label="Canvas page navigation" className="design-canvas-toolbar">{ordered.map(p=><button key={p.id} onClick={()=>{const element=scroll.current?.querySelector('[data-page="'+p.id+'"]');element?.scrollIntoView({block:'nearest',inline:'start'})}}>{p.title||p.path}</button>)}</nav>
-   <div className="design-canvas-scroll" ref={scroll}><div className="design-canvas-pages" style={{zoom}}>{ordered.map(page=><div key={page.id+':'+refresh} data-page={page.id}><CanvasPage project={project} page={page} parent={labels.get(tree?.placements?.[page.id])} onSelect={(id,section)=>selectPage({page:id,section})}/></div>)}</div></div>
-   {!allPages.length&&<p>No inventory pages yet. Create a page to begin the website canvas.</p>}
+   <div className="site-map-window" ref={scroll} tabIndex={0} role="region" aria-label="Scrollable website overview"
+     onPointerDown={startPan} onPointerMove={pan} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}
+     onClickCapture={event=>{if(moved.current&&event.detail){event.preventDefault();event.stopPropagation();moved.current=false}}}>
+    <div ref={board} className="site-map-board" style={{zoom}}>
+     {groups.map(group=><section key={group.id} aria-label={group.label}><h4>{group.label}</h4>
+      <div className="site-map-grid" style={{gridTemplateColumns:'repeat('+Math.min(columns,group.pages.length)+', 160px)'}}>
+       {group.pages.map(page=><CanvasPage key={page.id} project={project} page={page} revision={refresh} onSelect={open}/>)}
+      </div></section>)}
+    </div>
+    {!allPages.length&&<p>{tree?'No inventory pages yet.':'Loading pages…'}</p>}
+   </div>
+   <details><summary>Manage pages</summary><button type="button" onClick={onManageInventory}>Create or import page</button><WebsiteChildPages project={project} pages={allPages} onSaved={reloadPages}/></details>
   </div>
  </section>
 }
