@@ -24,6 +24,7 @@ export default function QuickTasks({ organizationId, defaultDepartment = 'conten
   const [sourceRevision, setSourceRevision] = useState(null)
   const [chatPrompt, setChatPrompt] = useState('')
   const [chatDepartment, setChatDepartment] = useState(departments.includes(defaultDepartment) ? defaultDepartment : 'content')
+  const [effectiveModel,setEffectiveModel]=useState(null),[modelNotice,setModelNotice]=useState('')
   const [promptSafeForAi, setPromptSafeForAi] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -31,6 +32,12 @@ export default function QuickTasks({ organizationId, defaultDepartment = 'conten
   const [error, setError] = useState('')
 
   const selected = useMemo(() => items.find(item => item.id === selectedId) || null, [items, selectedId])
+  useEffect(()=>{
+    let current=true;setEffectiveModel(null);setPromptSafeForAi(false);setModelNotice('Checking effective model…')
+    if(!selectedId||!selected?.current_revision_id||selected.state!=='active')return()=>{current=false}
+    quickTasks.chatModel({quickTaskId:selectedId,expectedRevisionId:selected.current_revision_id,departmentId:chatDepartment}).then(model=>{if(current){setEffectiveModel(model);setModelNotice('')}}).catch(reason=>{if(current)setModelNotice(reason.message)})
+    return()=>{current=false}
+  },[organizationId,selectedId,selected?.current_revision_id,selected?.state,chatDepartment])
   const isPurged = Boolean(selected?.purged_at)
   const isActive = selected?.state === 'active' && !isPurged
   const recoveryOpen = Boolean(
@@ -119,7 +126,7 @@ export default function QuickTasks({ organizationId, defaultDepartment = 'conten
     try {
       const result = await quickTasks.chat({
         quickTaskId: selected.id, expectedRevisionId: selected.current_revision_id,
-        departmentId: chatDepartment, prompt: chatPrompt, promptSafeForAi,
+        departmentId: chatDepartment, prompt: chatPrompt, promptSafeForAi, expectedModel:effectiveModel?.model_id,
       })
       setDraft({ title: result.task.title, notes: String(result.revision?.content?.notes || '') })
       setSourceRevision(result.revision)
@@ -170,9 +177,9 @@ export default function QuickTasks({ organizationId, defaultDepartment = 'conten
           {!messages.length && <p className="mt-4 text-sm text-slate-500">No sandbox messages yet.</p>}
           {isActive ? <form onSubmit={chat} className="mt-5 space-y-3">
             <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Department<select className={inputClass + ' mt-2 capitalize'} value={chatDepartment} onChange={event => setChatDepartment(event.target.value)}>{departments.map(department => <option key={department} value={department}>{department}</option>)}</select></label>
-            <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Prompt<textarea required maxLength="8000" rows="4" className={inputClass + ' mt-2 resize-y'} value={chatPrompt} onChange={event => setChatPrompt(event.target.value)} /></label>
+            <p role="status">Effective model: {effectiveModel?`${effectiveModel.provider} · ${effectiveModel.model_id}`:modelNotice}</p>\n            <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Prompt<textarea required maxLength="8000" rows="4" className={inputClass + ' mt-2 resize-y'} value={chatPrompt} onChange={event => setChatPrompt(event.target.value)} /></label>
             <label className="flex items-start gap-2 text-xs text-slate-400"><input type="checkbox" className="mt-0.5" checked={promptSafeForAi} onChange={event => setPromptSafeForAi(event.target.checked)} /><span>I confirm this prompt is safe to send to the configured model.</span></label>
-            <div className="flex justify-end"><button disabled={chatting || !promptSafeForAi || !chatPrompt.trim()} className="rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{chatting ? 'Thinking…' : 'Create sandbox revision'}</button></div>
+            <div className="flex justify-end"><button disabled={chatting || !effectiveModel || !promptSafeForAi || !chatPrompt.trim()} className="rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{chatting ? 'Thinking…' : 'Create sandbox revision'}</button></div>
           </form> : <p className="mt-5 text-xs text-slate-500">{selected.state === 'promoted' ? 'This source is terminal after promotion.' : 'Restore or resume this task before starting another sandbox chat.'}</p>}
         </section>}
       </div>

@@ -1,3 +1,4 @@
+import {automaticTextConnection} from '../_shared/automaticTextRouting.js'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { openAiTextOptions, requireAutomaticTextModel } from '../_shared/openaiModelPolicy.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
@@ -151,7 +152,7 @@ export function normalizeQuickTaskChatInput(input: Json) {
   if (!SANDBOX_DEPARTMENTS.has(departmentId)) throw new Error('Unsupported sandbox department')
   if (!prompt) throw new Error('A sandbox prompt is required')
   if (input.promptSafeForAi !== true) throw new Error('Confirm the prompt is safe to send to the configured model')
-  return { quickTaskId, expectedRevisionId, departmentId, prompt }
+  return { quickTaskId, expectedRevisionId, departmentId, prompt, ...(input.expectedModel?{expectedModel:text(input.expectedModel,120)}:{}) }
 }
 
 export function hasSandboxDepartmentAuthority(membership: Json, departmentId: string) {
@@ -166,8 +167,9 @@ export function selectSingleSandboxOpenAiModel(
   credentialFor: (secretName: string) => string | undefined = secretName => Deno.env.get(secretName),
 ) {
   if (!connections?.length) throw new Error(`No verified OpenAI connector is mapped to ${departmentId}`)
-  if (connections.length !== 1) throw new Error(`Exactly one verified OpenAI connector must be mapped to ${departmentId}`)
-  const connection = connections[0]
+  const connection = automaticTextConnection(connections)
+
+  if (!connection) throw new Error(`No eligible automatic OpenAI model is mapped to ${departmentId}`)
   const connectorId = text(connection.id, 80)
   if (!connectorId) throw new Error('The verified OpenAI connector has no valid identifier')
   const secretName = text(connection.secret_name, 200)
@@ -329,6 +331,7 @@ export async function sandboxChat(
   const startedAt = Date.now()
   const input = normalizeQuickTaskChatInput(body)
   const { task, revision, messages, provider } = await (dependencies.loadSandboxContext || loadSandboxContext)(admin, actorId, input)
+  if(input.expectedModel && input.expectedModel!==provider.model)throw Object.assign(new Error('The effective sandbox model changed. Refresh the model and confirm before sending.'),{status:409})
   try {
     await (dependencies.enforceUsageLimits || enforceUsageLimits)(admin, task.organization_id, actorId)
   } catch (error) {
@@ -421,6 +424,11 @@ export async function handleRequest(request: Request) {
     const action = text(body.action, 20)
     const { admin, user } = await requireContext(request)
     if (action === 'copy_general') return response({ data: await copyGeneralRequest(admin, user.id, body) })
+    if (action === 'chat_model') {
+      const input=normalizeQuickTaskChatInput({...body,prompt:'Read effective model',promptSafeForAi:true})
+      const {provider}=await loadSandboxContext(admin,user.id,input)
+      return response({data:{provider:'openai',model_id:provider.model,connector_connection_id:provider.connectorId}})
+    }
     if (action === 'chat') return response({ data: await sandboxChat(admin, user.id, body) })
     if (action === 'promote') {
       const input = normalizeQuickTaskPromotionInput(body)

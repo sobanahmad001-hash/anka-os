@@ -21,10 +21,10 @@ test('conversation brief preserves media lock and requires clean latest confirme
  const render=()=>React.act(async()=>root.render(React.createElement(C,{},bridge=>React.createElement('div',{},bridge.toolbar,bridge.starters,React.createElement('button',{onClick:()=>bridge.onConversationChange({id:'saved-chat',organization_id:'org',owner_id:'actor',department_id:'design',context_kind:'department_private',state:'active'},()=>{})},'Choose saved chat fixture')))))
  const buttons=()=>all(env.container).filter(n=>n.tagName==='BUTTON'),button=text=>buttons().find(n=>n.textContent===text)
  await render();await React.act(async()=>props(button('Choose saved chat fixture')).onClick());const existing=all(env.container).find(n=>props(n)?.['aria-label']==='Existing private brief');await React.act(async()=>props(existing).onChange({target:{value:'brief'}}))
- assert.equal(props(button('Prepare generation')).disabled,false)
- await React.act(async()=>props(button('Prepare generation')).onClick());let pending;await React.act(async()=>{pending=props(button('Start pending fixture')).onClick()})
+ assert.ok(button('Start pending fixture'))
+ let pending;await React.act(async()=>{pending=props(button('Start pending fixture')).onClick()})
  for(const label of ['Edit brief','Start with the editable brief']){assert.equal(props(button(label)).disabled,true);await React.act(async()=>props(button(label)).onClick());assert.ok(button('Start pending fixture'))}
- await React.act(async()=>{finish();await pending});await React.act(async()=>props(button('Back to editable brief')).onClick());await React.act(async()=>props(button('Edit draft fixture')).onClick());assert.equal(props(button('Prepare generation')).disabled,true)
+ await React.act(async()=>{finish();await pending});await React.act(async()=>props(button('Edit draft fixture')).onClick());assert.equal(button('Start pending fixture'),undefined)
 })
 
 

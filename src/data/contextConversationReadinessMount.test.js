@@ -273,7 +273,7 @@ for (const [contextKind, models, expected] of [
   ['project_team', ['gpt-6-luna', 'gpt-6-astra', 'gpt-6.1-sol'], 'gpt-6.1-sol'],
   ['organization', ['gpt-6.1-sol', 'gpt-6-luna'], 'gpt-6-luna'],
   ['department_private', ['gpt-6-luna', 'gpt-6.1-sol'], 'gpt-6.1-sol'],
-  ['project_team', ['gpt-6-astra', 'gpt-4.1'], 'gpt-4.1'],
+  ['project_team', ['gpt-6-astra', 'gpt-4.1'], ''],
   ['project_team', ['gpt-6-astra'], ''],
 ]) test(`conversation panel ${contextKind} chooses eligible preference ${expected || 'none'}`, async t => {
   const panelProps = { contextKind, projectId: contextKind === 'project_team' ? 'project' : '', departmentId: contextKind === 'department_private' ? 'content' : '' }

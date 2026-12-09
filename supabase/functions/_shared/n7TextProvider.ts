@@ -1,4 +1,4 @@
-import { isApprovedOpenAiModel, openAiTextOptions } from './openaiModelPolicy.js'
+import { isApprovedOpenAiModel, openAiTextOptions, requireNewTextModel } from './openaiModelPolicy.js'
 export type N7TextProvider = 'openai' | 'anthropic' | 'google_gemini'
 export type N7TextRoute = { provider: N7TextProvider; model_id: string }
 export type N7TextResult = {
@@ -25,6 +25,7 @@ export function buildN7TextRequest(route: N7TextRoute, credential: string, promp
     || !bounded(instruction, 2000)) {
     throw new Error('Pinned N7 text route is incomplete')
   }
+  requireNewTextModel(route.provider, route.model_id)
   if (route.provider === 'openai') return {
     url: 'https://api.openai.com/v1/responses',
     init: { method: 'POST', headers: { 'Content-Type': 'application/json',

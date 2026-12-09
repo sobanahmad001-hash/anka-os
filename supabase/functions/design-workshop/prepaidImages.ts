@@ -5,10 +5,13 @@ export function isHiggsfieldStill(request:Record<string,any>){
  return request.provider==='higgsfield'&&request.output_count===1&&mediaKind(request.model_id)==='image'
 }
 export function prepaidConfigurations(request:Record<string,any>){
- const settings=request.settings
- const shapes=['1:1','4:3','16:9','9:16']
- const ratios=Array.from(new Set([settings.aspect_ratio,...shapes]))
- return ratios.map(aspect_ratio=>({provider_prepaid:true,request:{...request,settings:{...settings,aspect_ratio}}}))
+ const spec=LINEUP_CONTRACTS[request.model_id]
+ const fields=spec?Object.entries(spec.fields).map(([key,field])=>[key,field.options||[request.settings[key]]]):[
+  ['resolution',['720p','1080p']],['aspect_ratio',['9:16','16:9','4:3','3:4','1:1','2:3','3:2']],['enhance_prompt',request.model_id.includes('image-to-image')?[true]:[false,true]]
+ ]
+ let settings:Record<string,any>[]=[{}]
+ for(const [key,values] of fields)settings=settings.flatMap(previous=>(values as any[]).map(value=>({...previous,[key as string]:value})))
+ return settings.map(value=>({provider_prepaid:true,request:{...request,settings:value}}))
 }
 export const rejectionMessages:Record<number,string>={400:'Higgsfield rejected the image request.',401:'Higgsfield rejected the API credential.',402:'Higgsfield reported insufficient API balance.',403:'Higgsfield denied this request for the connected account.',404:'Higgsfield did not find this model.',422:'Higgsfield rejected the chosen settings or prompt.',429:'Higgsfield declined this request at its rate limit.'}
 export async function submitPrepaidStill(request:Record<string,any>,prompt:string,source:string|null,credential:string,reader:typeof fetch){

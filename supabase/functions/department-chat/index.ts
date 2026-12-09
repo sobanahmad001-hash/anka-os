@@ -5,7 +5,7 @@ import { PROJECT_DOCUMENT_ATTACHMENT_ACTIONS, projectDocumentAttachmentAction } 
 import { DESIGN_PRIVATE_ATTACHMENT_ACTIONS, designPrivateAttachmentAction } from './designPrivateAttachments.ts'
 import { prepareDesignBrief, recoverAuditedDesignBrief } from '../_shared/designChatBriefIntegration.ts'
 import { workshopExecutionEnabled } from './workshopExecutionGate.ts'
-import { openAiTextOptions, preferredApprovedModel, OPENAI_PREMIUM_MODEL } from '../_shared/openaiModelPolicy.js'
+import { openAiTextOptions, preferredApprovedModel, OPENAI_PREMIUM_MODEL, isNewTextModelAllowed } from '../_shared/openaiModelPolicy.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { contextChatAction } from './contextChatActions.ts'
 import {
@@ -393,7 +393,7 @@ export async function resolveApprovedWorkshopModel(
   }
   const available = (configurations || []).flatMap(configuration => {
     const connection = (connections || []).find(item => item.id === configuration.connector_connection_id)
-    if (!connection || !['openai', 'anthropic', 'google_gemini'].includes(connection.provider)) return []
+    if (!connection || !['openai', 'anthropic', 'google_gemini'].includes(connection.provider) || !isNewTextModelAllowed(connection.provider, configuration.model_id)) return []
     const config = connection.public_config && typeof connection.public_config === 'object'
       ? connection.public_config as Json : {}
     const model = text(configuration.model_id, 120)
@@ -458,7 +458,7 @@ export function selectApprovedModelConfiguration(
 ) {
   const verified = new Set(verifiedModelIds.map(model => text(model, 120)).filter(Boolean))
   const approvedModels = (configurations || []).filter(configuration =>
-    text(configuration.id, 80) && verified.has(text(configuration.model_id, 120)))
+    text(configuration.id, 80) && verified.has(text(configuration.model_id, 120)) && isNewTextModelAllowed('openai', configuration.model_id))
   if (!approvedModels.length) throw new Error(`No administrator-approved model is available for this ${departmentId} connector`)
   const requestedId = text(selectedConfigurationId, 80)
   const selected = requestedId

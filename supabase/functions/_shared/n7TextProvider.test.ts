@@ -116,3 +116,9 @@ Deno.test('GPT-6 cache writes are retained and missing/invalid counters or tiers
   assertThrows(() => normalizeN7TextResult('openai', { ...result, usage: { ...result.usage, input_tokens_details: { cached_tokens: 30 } } }))
   assertThrows(() => normalizeN7TextResult('openai', { ...result, usage: { ...result.usage, input_tokens_details: { cached_tokens: 30, cache_write_tokens: 80 } } }))
 })
+
+Deno.test('retired GPT-4.1 cannot build a new request; no provider fallback is synthesized',()=>{
+ for(const model_id of ['gpt-4.1','gpt-4.1-2025-04-14','gpt-4.1-mini']){
+  assertThrows(()=>buildN7TextRequest({provider:'openai',model_id},'fixture-only','Prompt','claim','actor'),Error,'retired')
+ }
+})

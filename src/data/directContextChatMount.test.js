@@ -388,7 +388,7 @@ for (const [surface, models, expected] of [
   ['project', ['gpt-6-luna', 'gpt-6-astra', 'gpt-6.1-sol'], 'gpt-6.1-sol'],
   ['organization', ['gpt-6.1-sol', 'gpt-6-luna'], 'gpt-6-luna'],
   ['content', ['gpt-6-luna', 'gpt-6.1-sol'], 'gpt-6.1-sol'],
-  ['project', ['gpt-6-astra', 'gpt-4.1'], 'gpt-4.1'],
+  ['project', ['gpt-6-astra', 'gpt-4.1'], ''],
   ['project', ['gpt-6-astra'], ''],
 ]) test(`direct ${surface} chooses eligible preference ${expected || 'none'}`, async t => {
   const ui = await mount(t, { surface, allowlist: approvedPreferenceModels(models) })

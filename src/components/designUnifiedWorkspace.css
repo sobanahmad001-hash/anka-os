@@ -226,3 +226,15 @@
 
 .design-unified-workspace.design-conversation-workspace>.design-unified-chat{max-width:none}
 .design-brief-float{padding:0}
+
+.design-media-advanced fieldset{display:flex;flex-wrap:wrap;gap:.75rem;min-width:0;border:1px solid var(--anka-line);padding:.75rem;border-radius:.6rem}
+.design-media-advanced label{display:grid;gap:.35rem;flex:1 1 11rem;min-width:0}
+.design-media-advanced select,.design-media-model select{max-width:100%;min-height:2.75rem}
+.design-media-advanced output{display:block;padding:.6rem;background:var(--anka-surface-raised)}
+.design-media-advanced p{flex-basis:100%;overflow-wrap:anywhere}
+@media(max-width:640px){.design-media-advanced select{font-size:1rem}.design-media-advanced label{flex-basis:100%}}
+
+@media(max-width:640px){
+ .design-unified-workspace .direct-chat-composer,.design-unified-workspace .department-chat-composer{position:sticky;bottom:0;background:var(--anka-surface);z-index:3;padding-bottom:max(.6rem,env(safe-area-inset-bottom))}
+ .design-unified-workspace textarea{font-size:1rem;scroll-margin-block:4rem}
+}

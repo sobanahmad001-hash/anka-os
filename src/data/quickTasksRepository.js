@@ -39,6 +39,7 @@ export const quickTasks = Object.freeze({
   append: input => invoke('append', input),
   fork: input => invoke('fork', input),
   chat: input => invoke('chat', input),
+  chatModel: input => invoke('chat_model', input),
   promotionOptions: async organizationId => {
     const [clients, engagements, services, artifacts, memberships, profiles] = await Promise.all([
       dataOrThrow(supabase.from('clients').select('id, name, status').eq('organization_id', organizationId).order('name')),

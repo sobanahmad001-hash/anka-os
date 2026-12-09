@@ -1,5 +1,5 @@
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
-import { OPENAI_ROUTINE_MODEL } from '../_shared/openaiModelPolicy.js'
+import { OPENAI_ROUTINE_MODEL, isNewTextModelAllowed } from '../_shared/openaiModelPolicy.js'
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 
@@ -436,10 +436,10 @@ export async function handleRequest(req: Request, dependencies: {
           department_ids: mappings.map(mapping => mapping.department_id),
           organization_level: !engagementConnectionIds.has(connection.id) && mappings.length === 0,
           context_model_configurations: (contextConfigurations || []).filter((configuration: Record<string, unknown>) =>
-            configuration.connector_connection_id === connection.id && !configuration.revoked_at),
+            configuration.connector_connection_id === connection.id && !configuration.revoked_at && isNewTextModelAllowed(connection.provider, String(configuration.model_id))),
           verified_model_ids: connection.status === 'verified' ? verifiedModelIds(connection) : [],
           model_configurations: (modelConfigurations || []).filter((configuration: Record<string, unknown>) =>
-            configuration.connector_connection_id === connection.id && !configuration.revoked_at),
+            configuration.connector_connection_id === connection.id && !configuration.revoked_at && isNewTextModelAllowed(connection.provider, String(configuration.model_id))),
         }
       })
       return json({ organization_id: selectedOrganizationId, connections, can_manage: isLeader })
