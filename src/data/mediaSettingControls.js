@@ -1,7 +1,7 @@
 import {configurationKey} from './designMediaReadiness.js'
 
 const names={aspect_ratio:'Size / aspect ratio',size:'Size / aspect ratio',resolution:'Resolution',quality:'Quality',duration:'Duration (seconds)',duration_seconds:'Duration (seconds)',generate_audio:'Audio',sound:'Audio',output_count:'Outputs'}
-const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const equal=(a,b)=>configurationKey({settings:a,output_count:1})===configurationKey({settings:b,output_count:1})
 export function mediaSettingFields(configurations,selection){
  const fields=[...new Set(configurations.flatMap(c=>Object.keys(c.request.settings)))].filter(k=>names[k])
  return fields.map(key=>({key,label:names[key],value:selection?.settings?.[key],options:[...new Set(configurations.map(c=>c.request.settings[key]))].filter(v=>v!==undefined).map(value=>({value,compatible:configurations.some(c=>equal(c.request.settings,{...selection.settings,[key]:value})&&c.request.output_count===selection.output_count)}))}))
