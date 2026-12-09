@@ -233,3 +233,8 @@
 .design-media-advanced output{display:block;padding:.6rem;background:var(--anka-surface-raised)}
 .design-media-advanced p{flex-basis:100%;overflow-wrap:anywhere}
 @media(max-width:640px){.design-media-advanced select{font-size:1rem}.design-media-advanced label{flex-basis:100%}}
+
+@media(max-width:640px){
+ .design-unified-workspace .direct-chat-composer,.design-unified-workspace .department-chat-composer{position:sticky;bottom:0;background:var(--anka-surface);z-index:3;padding-bottom:max(.6rem,env(safe-area-inset-bottom))}
+ .design-unified-workspace textarea{font-size:1rem;scroll-margin-block:4rem}
+}
