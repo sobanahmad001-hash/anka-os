@@ -35,7 +35,7 @@
 .pipeline-pilot-review strong{font-size:19px}.pipeline-pilot-review span{font-size:14px}
 .pipeline-pilot-detail{max-width:680px}.pipeline-pilot-badge{display:inline-block;padding:6px 21px;border-radius:30px;background:var(--anka-success-soft);margin:4px 0 24px;font-size:14px}
 .pipeline-pilot-detail h3{font-size:19px;margin:8px 0 12px}.pipeline-pilot-detail p{margin:12px 0 24px}
-.pipeline-pilot-detail a{color:var(--anka-violet);text-decoration:underline}.pipeline-pilot-detail>button{margin-top:22px}
+.pipeline-pilot-detail a{color:var(--anka-info);text-decoration:underline}.pipeline-pilot-detail>button{margin-top:22px}
 .pipeline-pilot-evidence{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .pipeline-pilot-advanced{margin-top:20px;font-size:14px}.pipeline-pilot-advanced>button{margin:8px 8px 8px 0}
 @media(max-width:640px){.pipeline-pilot-content{padding:20px 20px 32px}.pipeline-pilot h2{font-size:32px}.pipeline-pilot header{align-items:flex-start;flex-wrap:wrap}.pipeline-pilot-layout{grid-template-columns:1fr}.pipeline-pilot-layout>nav{flex-direction:row;flex-wrap:wrap;padding:10px}.pipeline-pilot-stages{padding:18px 14px}.pipeline-pilot-stage{padding:12px}.pipeline-pilot .pipeline-pilot-row{align-items:flex-start;flex-wrap:wrap;gap:4px}.pipeline-pilot-review li{grid-template-columns:1fr auto}.pipeline-pilot-review li>span:first-of-type{grid-row:2;grid-column:1/-1}.pipeline-pilot-detail h3{margin-top:24px}.pipeline-pilot-stage summary{flex-wrap:wrap}.pipeline-pilot-top{padding:0 20px}}

@@ -6,7 +6,7 @@
 .anka-shell .shell-ink { color: var(--anka-ink); }
 .anka-shell .shell-muted { color: var(--anka-muted); }
 .anka-shell .shell-line { border-color: var(--anka-line); }
-.anka-shell .shell-brand-fill { background: var(--anka-violet-soft); color: var(--anka-violet); }
+.anka-shell .shell-brand-fill { background: var(--anka-info-soft); color: var(--anka-info); }
 .anka-shell .shell-brand-fill svg { stroke: currentColor; }
 .anka-shell .shell-unread-badge { background: var(--anka-violet); color: var(--anka-on-violet); }
 .anka-shell .shell-popover { background: var(--anka-surface-raised); border-color: var(--anka-line); color: var(--anka-ink); }
@@ -15,11 +15,11 @@
 .anka-shell .shell-header .anka-appearance-compact { display: block; }
 .anka-shell .shell-header select { background: var(--anka-surface); color: var(--anka-ink); border-color: var(--anka-line); max-width: 13rem; }
 .anka-shell .shell-header button, .anka-shell .shell-sidebar a { cursor: pointer; }
-.anka-shell .shell-header button:hover, .anka-shell .shell-sidebar a:hover { background: var(--anka-violet-soft); color: var(--anka-violet); }
+.anka-shell .shell-header button:hover, .anka-shell .shell-sidebar a:hover { background: var(--anka-info-soft); color: var(--anka-info); }
 .anka-shell .shell-header [aria-current="page"], .anka-shell .shell-sidebar [aria-current="page"] { background: var(--anka-violet-soft); color: var(--anka-violet); border-color: transparent; box-shadow: none; }
 .anka-shell .shell-sidebar a svg { color: currentColor; }
-.anka-shell .shell-sidebar > div:first-child > div > div:first-child { background: var(--anka-violet-soft); color: var(--anka-violet); border-color: var(--anka-line); }
-.anka-shell .shell-sidebar span[class*="rounded-full"] { background: var(--anka-violet-soft); color: var(--anka-violet); border-color: var(--anka-line); text-transform: none; letter-spacing: normal; }
+.anka-shell .shell-sidebar > div:first-child > div > div:first-child { background: var(--anka-info-soft); color: var(--anka-info); border-color: var(--anka-line); }
+.anka-shell .shell-sidebar span[class*="rounded-full"] { background: var(--anka-info-soft); color: var(--anka-info); border-color: var(--anka-line); text-transform: none; letter-spacing: normal; }
 .anka-shell .shell-environment-link { padding: 10px 12px; font-size: 13px; border-radius: 8px; }
 .anka-shell .shell-header :is(button, select, a):focus-visible,
 .anka-shell .shell-sidebar a:focus-visible,
