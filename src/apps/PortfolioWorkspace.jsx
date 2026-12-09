@@ -68,7 +68,7 @@ export default function PortfolioWorkspace({ initialOwnerKind = 'all' }) {
   const metrics = snapshot ? [
     metric('Active projects', snapshot.summary.activeProjects, 'Canonical project records'),
     metric('Client Work', snapshot.summary.clientWork, 'Non-internal projects'),
-    metric('Internal Work', snapshot.summary.internalWork, "engagement_type = 'internal'"),
+    metric('Internal Work', snapshot.summary.internalWork, 'Projects designated for internal work'),
     metric('Project Tasks', snapshot.summary.openProjectTasks, 'Open project-level tasks'),
     metric('Engagement Work Items', snapshot.summary.openEngagementWorkItems, 'Open delivery work items'),
     metric('Awaiting review', snapshot.summary.awaitingReview, 'Deliverable versions'),

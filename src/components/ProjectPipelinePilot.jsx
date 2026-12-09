@@ -120,7 +120,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     {card.key.startsWith('page:')&&<PageSeoDetails project={project} pageId={card.key.slice(5)} initialArea={searchParams.get('pageArea')||'content'}/>}
     {!card.key.startsWith('page:')&&<WorkCardAssets key={card.key} project={project} cardKey={card.key}/>}
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
-    <h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p>
+    {!card.key.startsWith('page:')&&<><h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p></>}
     <button type="button" className="pipeline-pilot-primary" onClick={back}>{card.key.startsWith('page:')&&searchParams.get('websiteView')?(website==='designs'?'Back to page designs':website==='structure'?'Back to product structure':'Back to web pages'):'Back to pipeline'}</button>
    </article></div>:screen==='services'?<>
     <p className="pipeline-pilot-subtitle">Each service includes its standard stages.</p><p>Choose services to show in this preview. Saved project scope stays unchanged.</p>
