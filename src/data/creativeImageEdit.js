@@ -1,5 +1,10 @@
 export const IMAGE_ASPECTS={'1:1':[1080,1080],'4:5':[864,1080],'9:16':[608,1080],'16:9':[1080,608]}
 export const CAROUSEL_CANVASES={'1:1':[1080,1080],'4:5':[1080,1350],'9:16':[1080,1920],'16:9':[1920,1080]}
+export function carouselDimensions(aspect,scale){
+ const dimensions=CAROUSEL_CANVASES[aspect]
+ if(!dimensions||![.5,1].includes(scale))throw Error('Choose a supported carousel resolution')
+ return dimensions.map(value=>value*scale)
+}
 export function validateImageEdit(edit){
  if(!edit||!IMAGE_ASPECTS[edit.aspect]||![edit.x,edit.y,edit.zoom].every(Number.isFinite)||edit.x<0||edit.x>1||edit.y<0||edit.y>1||edit.zoom<1||edit.zoom>4)throw Error('Choose a valid image crop')
  return edit
