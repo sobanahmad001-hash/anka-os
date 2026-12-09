@@ -34,14 +34,14 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
  const [params,setParams]=useSearchParams(),location=useLocation(),pageId=params.get('designPage')
  const [tree,setTree]=useState(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const restored=useRef(location.state?.fromWebsiteCanvas===project.id?location.state.canvasView:null)
- const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(restored.current?.zoom??null),[columns,setColumns]=useState(3)
+ const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(restored.current?.zoom??null),[columns,setColumns]=useState(restored.current?.columns??3)
  const board=useRef(null),position=useRef(restored.current),drag=useRef(null),moved=useRef(false),previous=useRef(pageId)
  const zoom=manualZoom??fit
  function open(id){
   position.current={x:scroll.current.scrollLeft,y:scroll.current.scrollTop}
   const next=new URLSearchParams(params)
   next.set('designPage',id);next.delete('designSection')
-  setParams(next,{state:{fromWebsiteCanvas:project.id,canvasView:{...position.current,zoom:manualZoom}}})
+  setParams(next,{state:{fromWebsiteCanvas:project.id,canvasView:{...position.current,zoom:manualZoom,columns}}})
  }
  function back(){
   const next=new URLSearchParams(params)
@@ -49,6 +49,7 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
   next.delete('designSection')
   setParams(next,{replace:true,state:location.state})
  }
+ const pendingPosition=useRef(null)
  const scroll=useRef(null),[addedPages,setAddedPages]=useState([])
  const allPages=[...new Map([...pages,...addedPages].map(p=>[p.id,p])).values()].map(p=>({...p,title:displayPageTitle(p.title)||p.path}))
  async function reloadPages(){const {data,error}=await supabase.rpc('website_manual_inventory',{p_org:project.organization_id,p_project:project.id});if(error)throw error;setAddedPages(data||[]);setRefresh(n=>n+1)}
@@ -74,12 +75,18 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
  useLayoutEffect(()=>{
   if(!pageId&&previous.current&&scroll.current){
    const last=previous.current
-   if(position.current)scroll.current.scrollTo(position.current.x,position.current.y)
+   pendingPosition.current=position.current
    Array.from(scroll.current.querySelectorAll('[data-canvas-page]')).find(el=>el.dataset.canvasPage===last)?.focus({preventScroll:true})
    setRefresh(n=>n+1)
   }
   previous.current=pageId
  },[pageId])
+ useLayoutEffect(()=>{
+  const target=pendingPosition.current,surface=scroll.current
+  if(pageId||!surface||!target)return
+  surface.scrollTo({left:target.x,top:target.y,behavior:'instant'})
+  if(Math.abs(surface.scrollLeft-target.x)<1&&Math.abs(surface.scrollTop-target.y)<1)pendingPosition.current=null
+ },[pageId,columns,allPages.length,tree,zoom])
  function startPan(event){
   moved.current=false
   if(event.pointerType==='mouse'&&event.button===0)drag.current={x:event.clientX,y:event.clientY,left:event.currentTarget.scrollLeft,top:event.currentTarget.scrollTop}
