@@ -7,8 +7,7 @@ import WorkCardAssets from '../components/WorkCardAssets.jsx'
 import {useExecutionNavigation} from '../config/executionNavigation.js'
 import SharedProjectWork from '../components/SharedProjectWork.jsx'
 import MarketingServiceDelivery from '../components/MarketingServiceDelivery.jsx'
-import { deliveryServices } from '../data/marketingServiceDelivery.js'
-import { organicServices, seoServices } from '../data/manualMarketingWork.js'
+import ProjectMarketingWorkspace from '../components/ProjectMarketingWorkspace.jsx'
 import ManualSeoWork from '../components/ManualSeoWork.jsx'
 import OrganicSocialWork from '../components/OrganicSocialWork.jsx'
 import WebsiteManagement from '../components/WebsiteManagement.jsx'
@@ -209,7 +208,7 @@ export default function ProjectEngagementWorkspace() {
   const tabs = execution ? TABS : [['work','Work'],['project-chat','Project chats'],['dashboard','Dashboard'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = !execution && tab==='website-work' ? 'website-work' : primaryTab(tab)
-  const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS.filter(([id])=>id!=='marketing-work'||deliveryServices(workspace).length>0||organicServices(workspace).length>0||seoServices(workspace).length>0||(workspace.pipelineGroups||[]).some(group=>group.kind==='marketing')), ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
+  const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS, ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
   const isNavigationBusy=navigationBusy.owner===navigationOwner&&navigationBusy.value
   const onTabKeyDown = (event, index) => {
     if(isNavigationBusy)return
@@ -226,7 +225,7 @@ export default function ProjectEngagementWorkspace() {
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
   const websiteSection=websiteView(tab,searchParams)
-  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','outputs','overview','services','resources'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
   const hasTreeNavigation = treeWorkspace && (tab !== "work" || !["board","list","calendar"].includes(searchParams.get("workView")))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
@@ -236,11 +235,10 @@ export default function ProjectEngagementWorkspace() {
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
           {tab==='website-work'&&websiteSection==='connectors'&&<WebsiteConnectors key={navigationOwner} workspace={workspace} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpenWordPress={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
           {tab==='website-work'&&websiteSection==='inventory'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
-          {tab==='marketing-work' && <MarketingServiceDelivery focus={focus.source==='delivery'?focus:undefined} key={navigationOwner+'-delivery'} workspace={workspace}/>}
-          {tab==='marketing-work' && <ManualSeoWork focus={focus.source==='seo'?focus:undefined} key={navigationOwner+'-seo'} workspace={workspace}/>}
-          {tab==='marketing-work' && <OrganicSocialWork focus={focus.source==='social'?focus:undefined} key={navigationOwner+'-social'} workspace={workspace}/>}
-          {(execution||tab==='resources')&&['website-work','marketing-work','resources'].includes(tab)&&<_ProjectScopedPipelineView key={[navigationOwner,tab,searchParams.get('resourceGroupId')||''].join(':')} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind={tab==='website-work'?'website':tab==='marketing-work'?'marketing':undefined} resources={tab==='resources'} initialGroupId={tab==='resources'?searchParams.get('resourceGroupId')||'':''} onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/>}
-          {execution && ['website-work','marketing-work'].includes(tab) && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
+          {tab==='marketing-work' && <><ProjectMarketingWorkspace key={navigationOwner+'-marketing'} workspace={workspace} actorId={user.id} signal={requestSignal} scopeRevision={scopeRevision} onSetup={()=>selectTab('services')} onAccessError={handleOrganizationAccessError}/><details className="workspace-card mt-4 p-4" open={Boolean(focus.source)}><summary>Service delivery tools</summary><MarketingServiceDelivery focus={focus.source==='delivery'?focus:undefined} key={navigationOwner+'-delivery'} workspace={workspace}/><ManualSeoWork focus={focus.source==='seo'?focus:undefined} key={navigationOwner+'-seo'} workspace={workspace}/><OrganicSocialWork focus={focus.source==='social'?focus:undefined} key={navigationOwner+'-social'} workspace={workspace}/></details></>}
+          {(execution||tab==='resources')&&['website-work','resources'].includes(tab)&&<_ProjectScopedPipelineView key={[navigationOwner,tab,searchParams.get('resourceGroupId')||''].join(':')} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind={tab==='website-work'?'website':undefined} resources={tab==='resources'} initialGroupId={tab==='resources'?searchParams.get('resourceGroupId')||'':''} onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/>}
+          {execution && tab==='website-work' && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
+          {execution && tab==='marketing-work' && <details className="workspace-card mt-4 p-4"><summary>Pipeline resources & existing library</summary><_ProjectScopedPipelineView key={navigationOwner+'-marketing-pipeline'} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind="marketing" onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/><BrandingLibrary key={navigationOwner} workspace={workspace}/></details>}
           {tab === 'branding-work' && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
           {tab==='overview'&&<SearchConsoleSettings key={navigationOwner+'-gsc'} workspace={workspace} membership={activeMembership} signal={requestSignal} onNavigationBusyChange={reportNavigationBusy}/>}
           {tab==='overview'&&<ProjectFigma key={navigationOwner+'-figma'} project={workspace.project}/>}
