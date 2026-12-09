@@ -25,15 +25,16 @@ export async function verifiedFrameBytes(frame,fetcher=fetch,signal){
  if(hash!==frame.checksum||!valid)throw Error('Original checksum or file type changed')
  return bytes
 }
-export function carouselArchive(frames){
+export function carouselArchive(frames,canvas){
  validateFrames(frames)
  const files={},manifest=[]
  for(const [index,frame] of frames.entries()){
   if(!(frame.bytes instanceof Uint8Array))throw Error('Verified original bytes required')
+  if(canvas&&(frame.width!==canvas.width||frame.height!==canvas.height||!frame.source_width||!frame.source_height))throw Error('Carousel slide dimensions do not match the canvas')
   const name=`${String(index+1).padStart(2,'0')}.${frame.mime_type==='image/png'?'png':'jpg'}`
-  files[name]=frame.bytes;manifest.push({order:index+1,filename:name,output_id:frame.id,checksum:frame.checksum,...(frame.crop?{source_checksum:frame.source_checksum,crop:frame.crop}:{})})
+  files[name]=frame.bytes;manifest.push({order:index+1,filename:name,output_id:frame.id,checksum:frame.checksum,...(canvas?{source_width:frame.source_width,source_height:frame.source_height,export_width:frame.width,export_height:frame.height}:{}),...(frame.crop?{source_checksum:frame.source_checksum,crop:frame.crop}:{})})
  }
- files['manifest.json']=strToU8(JSON.stringify({schema:'anka_creative_carousel',version:1,slides:manifest},null,2))
+ files['manifest.json']=strToU8(JSON.stringify({schema:'anka_creative_carousel',version:canvas?2:1,...(canvas?{canvas}:{}),slides:manifest},null,2))
  return zipSync(files,{level:0})
 }
 export function animatedGif(frames,{width,height,delay=1000}){

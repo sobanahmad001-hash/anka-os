@@ -24,3 +24,14 @@ test('campaign links accept one still or video and reject relabelled or multiple
  assert.throws(()=>compositionFrames([still,still],'still'))
  assert.throws(()=>compositionFrames([undefined],'still'))
 })
+
+test('carousel manifest records one export canvas and both original dimensions',()=>{
+ const originals=frames()
+ const rows=originals.map((frame,index)=>({...frame,source_checksum:frame.checksum,crop:{aspect:'4:5',x:.5,y:.5,zoom:1},source_width:index?90:140,source_height:index?140:90,width:1080,height:1350}))
+ const canvas={width:1080,height:1350}
+ const manifest=JSON.parse(strFromU8(unzipSync(carouselArchive(rows,canvas))['manifest.json']))
+ assert.equal(manifest.version,2)
+ assert.deepEqual(manifest.canvas,canvas)
+ assert.deepEqual(manifest.slides.map(s=>[s.source_width,s.source_height,s.export_width,s.export_height]),[[140,90,1080,1350],[90,140,1080,1350]])
+ assert.throws(()=>carouselArchive([{...rows[0],height:900},rows[1]],canvas))
+})
