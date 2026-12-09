@@ -1127,7 +1127,7 @@ export function ScopedDepartmentChat({
   const ChatComposer=compactConversation?'form':'div'
   const SourcePanel = presentation === 'workbench' ? 'details' : 'section'
   const modelControl = supportsSavedConversations && capabilities && <label className="department-chat-model block text-xs font-semibold uppercase tracking-[0.12em] text-[var(--anka-muted)]"><span className={compactWorkbench ? 'sr-only' : undefined}>Approved model</span>
-          {(capabilities.approved_models || []).length===1?<output>{openAiModelLabel(capabilities.approved_models[0].model_id)}</output>:<select
+          {(capabilities.approved_models || []).length===1&&modelConfigurationId===capabilities.approved_models[0].configuration_id?<output>{openAiModelLabel(capabilities.approved_models[0].model_id)}</output>:<select
             className={`${INPUT} mt-2 normal-case tracking-normal`}
             value={modelConfigurationId}
             disabled={Boolean(consent.dialog) || busy || historyBusy || !(capabilities.approved_models || []).length}
