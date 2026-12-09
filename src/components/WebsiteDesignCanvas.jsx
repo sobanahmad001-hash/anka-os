@@ -8,7 +8,7 @@ import {displayPageTitle} from '../data/projectWorkPipeline.js'
 import './pageDesignStudio.css'
 
 import {keywordMapGroups} from '../data/websitePageWorkspace.js'
-import {useSearchParams,useNavigate,useLocation} from 'react-router-dom'
+import {useSearchParams,useLocation} from 'react-router-dom'
 
 function CanvasPage({project,page,onSelect,revision}){
  const [result,setResult]=useState(null),[images,setImages]=useState({})
@@ -31,7 +31,7 @@ function CanvasPage({project,page,onSelect,revision}){
 }
 
 export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
- const [params,setParams]=useSearchParams(),navigate=useNavigate(),location=useLocation(),pageId=params.get('designPage')
+ const [params,setParams]=useSearchParams(),location=useLocation(),pageId=params.get('designPage')
  const [tree,setTree]=useState(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const restored=useRef(location.state?.fromWebsiteCanvas===project.id?location.state.canvasView:null)
  const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(restored.current?.zoom??null),[columns,setColumns]=useState(3)
@@ -44,8 +44,10 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
   setParams(next,{state:{fromWebsiteCanvas:project.id,canvasView:{...position.current,zoom:manualZoom}}})
  }
  function back(){
-  if(location.state?.fromWebsiteCanvas===project.id){navigate(-1);return}
-  const next=new URLSearchParams(params);next.delete('designPage');next.delete('designSection');setParams(next,{replace:true})
+  const next=new URLSearchParams(params)
+  next.delete('designPage')
+  next.delete('designSection')
+  setParams(next,{replace:true,state:location.state})
  }
  const scroll=useRef(null),[addedPages,setAddedPages]=useState([])
  const allPages=[...new Map([...pages,...addedPages].map(p=>[p.id,p])).values()].map(p=>({...p,title:displayPageTitle(p.title)||p.path}))
