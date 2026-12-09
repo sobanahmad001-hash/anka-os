@@ -33,14 +33,15 @@ function CanvasPage({project,page,onSelect,revision}){
 export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
  const [params,setParams]=useSearchParams(),navigate=useNavigate(),location=useLocation(),pageId=params.get('designPage')
  const [tree,setTree]=useState(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
- const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(null),[columns,setColumns]=useState(3)
- const board=useRef(null),position=useRef(null),drag=useRef(null),moved=useRef(false),previous=useRef(pageId)
+ const restored=useRef(location.state?.fromWebsiteCanvas===project.id?location.state.canvasView:null)
+ const [fit,setFit]=useState(1),[manualZoom,setManualZoom]=useState(restored.current?.zoom??null),[columns,setColumns]=useState(3)
+ const board=useRef(null),position=useRef(restored.current),drag=useRef(null),moved=useRef(false),previous=useRef(pageId)
  const zoom=manualZoom??fit
  function open(id){
   position.current={x:scroll.current.scrollLeft,y:scroll.current.scrollTop}
   const next=new URLSearchParams(params)
   next.set('designPage',id);next.delete('designSection')
-  setParams(next,{state:{fromWebsiteCanvas:project.id}})
+  setParams(next,{state:{fromWebsiteCanvas:project.id,canvasView:{...position.current,zoom:manualZoom}}})
  }
  function back(){
   if(location.state?.fromWebsiteCanvas===project.id){navigate(-1);return}
