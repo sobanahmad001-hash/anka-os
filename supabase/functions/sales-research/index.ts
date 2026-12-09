@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {selectFreshPipelineRate,conservativePipelineCeiling,measuredPipelineTokenCost} from '../_shared/n6PipelineCost.ts'
 import {livePage} from './liveSource.ts'
@@ -5,7 +6,7 @@ import {archivedPage} from './source.ts'
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Content-Type':'application/json'}
 const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:cors})
 function key(name:string,fallback:string){const raw=Deno.env.get(name);return (raw?JSON.parse(raw).default:'')||Deno.env.get(fallback)||''}
-Deno.serve(async req=>{
+Deno.serve(rejectOAuthClients(async req=>{
  if(req.method==='OPTIONS')return reply({})
  if(req.method!=='POST')return reply({error:'POST required'},405)
  try{
@@ -77,4 +78,4 @@ Deno.serve(async req=>{
  return reply({error:message,status:actual===null?'charge_unknown':'failed',actual})
  }
  }catch(e){return reply({error:e instanceof Error?e.message:'Sales research unavailable'},400)}
-})
+}))
