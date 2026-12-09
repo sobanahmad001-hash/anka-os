@@ -1,5 +1,11 @@
 begin;
 set local lock_timeout='5s';
+do $$
+begin
+ if md5(pg_get_functiondef('public.save_hybrid_work_draft(uuid,uuid,text,uuid,uuid,uuid,text,text)'::regprocedure)) <> '12308a4580f5235b568d4f7c8ec3bd5e' then
+  raise exception 'Draft save function changed since review; re-review before applying this repair';
+ end if;
+end;$$;
 
 -- Preserve the existing RPC, grants, project authorization, immutable versions,
 -- request identity and locks. Native Website Content uses card_kind='page'.

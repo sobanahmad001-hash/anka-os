@@ -12,11 +12,12 @@ The rest of the function is unchanged: project/card authorization, immutable ver
 - Patch whitespace check passed.
 - `supabase/tests/website_page_hybrid_draft.behavior.sql` exercises native page save/reopen/retry/versioning, denial paths, a valid OAuth grant still rejecting pages, both existing OAuth card kinds, pins, and absence of approval side effects. It requires disposable fixture records and a live fixture OAuth session; it rolls back.
 - The SQL behavior suite was not executed in the preparation environment because PostgreSQL/psql are unavailable. Run it in a disposable fully migrated database before treating the full contract as runtime-verified.
-- Deployment/native UI verification is a separate maintainer step. Retain the original failed request ID and unchanged payload, retry once, and verify the receipt and exact reopened content.
+- Maintainer applied migration `20261209171128` (`native_website_page_content_drafts`) with the expected-definition MD5 precondition. The retained native **Retry same save** succeeded, producing homepage draft v1 with version ID `0579e3c4-6156-4464-997a-c344bc3ea5f3`. The native approval UI then separately approved that exact version for Page design. This is runtime verification of the native page flow, not of every SQL test case.
+- Post-deployment definition MD5 is `78bd96bf530eef880ff8b7cf831bb1d7`. Read-only verification confirmed unchanged owner, ACL, SECURITY DEFINER, and empty search_path. No merge or deployment was performed by the patch-preparation task.
 
 ## Deployment verification
 
-Recheck the deployed definition before applying: the inspected definition's MD5 was `12308a4580f5235b568d4f7c8ec3bd5e`. Stop and review any unexpected drift. Owner must remain `postgres`, SECURITY DEFINER true, `search_path=""`, and execute grants unchanged for `authenticated`/`hybrid_mcp` with no anonymous/service-role grant.
+The migration checks the inspected pre-repair definition's MD5, `12308a4580f5235b568d4f7c8ec3bd5e`, before replacing it. Unexpected drift stops the transaction. The recorded filename matches the deployed migration version, so normal migration replay must not execute it again on the already-repaired database. Owner must remain `postgres`, SECURITY DEFINER true, `search_path=""`, and execute grants unchanged for `authenticated`/`hybrid_mcp` with no anonymous/service-role grant.
 
 Confirm the native save remains an unapproved draft. Exact content approval, design, and publication stay separate.
 
