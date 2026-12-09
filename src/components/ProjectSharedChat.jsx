@@ -30,11 +30,12 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
  const [imageReply,setImageReply]=useState(null)
  const initial=useRef(recovery.read()).current
- const [page,setPage]=useState(null),[text,setText]=useState(initial.text),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [page,setPage]=useState(null),[text,setText]=useState(initial.text),[error,setError]=useState(''),[busy,setBusy]=useState(false),[aiBusy,setAiBusy]=useState(false),[aiDirty,setAiDirty]=useState(false)
+ const followLatest=useRef(true)
  const request=useRef(initial.request),lock=useRef(false),alive=useRef(true)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
- useEffect(()=>{onBusy?.(busy);return()=>onBusy?.(false)},[busy,onBusy])
- useEffect(()=>{onDirty?.(Boolean(text.trim()||request.current));return()=>onDirty?.(false)},[text,busy,onDirty])
+ useEffect(()=>{onBusy?.(busy||aiBusy);return()=>onBusy?.(false)},[busy,aiBusy,onBusy])
+ useEffect(()=>{onDirty?.(Boolean(text.trim()||request.current||aiDirty));return()=>onDirty?.(false)},[text,busy,aiDirty,onDirty])
  const context=projectDeliveryContext(workspace)
  const selected=selection?.cardId?context.records.find(row=>row.id===selection.cardId&&row.kind===selection.cardKind):null
  const selectedRow=selected?(selected.kind==='project_task'?workspace.projectTasks:workspace.engagementWorkItems)?.find(row=>row.id===selected.id&&row.organization_id===scope.organizationId&&row.project_id===scope.projectId):null
@@ -77,7 +78,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
  }
  const thread=useRef(null)
  const lastMessage=page?.messages.at(-1)?.id
- useEffect(()=>{if(thread.current)thread.current.scrollTop=thread.current.scrollHeight},[lastMessage])
+ useEffect(()=>{if(thread.current&&followLatest.current)thread.current.scrollTop=thread.current.scrollHeight},[lastMessage])
  const branding=channel==='branding'
  const brandContext=branding?{
   project:workspace.project.name,
@@ -88,7 +89,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
  }:null
  return <section className="shared-conversation" aria-label="Shared project chats">
   {!branding&&<nav className="flex flex-wrap gap-2" aria-label="Project chat channels">{PROJECT_CHAT_CHANNELS.map(item=><button key={item.id} className="workspace-button" aria-pressed={channel===item.id} disabled={busy} onClick={()=>onChannel(item.id)}>{item.label}</button>)}</nav>}
-  <div ref={thread} className="shared-thread" aria-label="Conversation">
+  <div ref={thread} className="shared-thread" onScroll={event=>{const el=event.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0} aria-label="Conversation">
   {error&&<p role="alert">{error}</p>}
   {!page&&!error&&<p>Loading messages…</p>}
   {page?.has_older&&<button disabled={busy} onClick={()=>reload(true)}>Earlier messages</button>}
@@ -106,15 +107,15 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
    const structured=branding&&(/^(Raahbaan mood board proposal|Propose a distinct visual revision)/.test(body)||(body.trim().startsWith('{')||body.trim().startsWith('```json')))
    return <article key={row.id} className={row.role==='assistant'?'shared-answer':'shared-question'}><small>{row.role==='assistant'?'Anka':'Project member'}</small>
     {guideline?<BrandingGuidelineReview workspace={workspace} actorId={actorId} replyId={row.id} proposal={guideline}/>:assetDraft?<section><h3>{assetGroup.label}</h3><BrandWorksheetPreview kind={assetGroup.key} fields={assetDraft} name={workspace.project.name}/><dl>{assetGroup.fields.map(([key])=><div key={key}><dt>{key}</dt><dd>{assetDraft[key]||'Undecided'}</dd></div>)}</dl><Link to={'?tab=branding-work&workView=pipeline&pipelineService=branding&brandView='+assetGroup.key}>Open {assetGroup.label}</Link></section>:logos?<LogoChoices project={workspace.project} concepts={logos} name={logoName} replyId={row.id}/>:logoName?<p>The reply did not contain three usable vector concepts. Request new logo options in Branding chat.</p>:directions?<BrandDirections scope={scope} selectedId={selection?.cardId} directions={directions} replyId={row.id}/>:structured?<details><summary>Saved mood board record</summary><pre>{body}</pre></details>:row.role==='assistant'?<><AssistantReplyMarkdown text={body}/>{branding&&<BrandWorksheetPreview kind="brand_graphics" fields={{'Example icon path':replyIconPath(body)}}/>}</>:<p>{body.startsWith('Logo options for ')?body.split('\n')[0]:body}</p>}
-    {branding&&actorId===workspace.project.owner_id&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&(logos||/\b(image|imagery|photograph|photography|logo)\b/i.test(body))&&<button type="button" className="workspace-button" disabled={Boolean(imageReply)} onClick={()=>setImageReply({id:row.id,body:logos?logos.map(c=>logoName+' logo: '+c.title+'. '+c.reason).join('\n'):body,kind:logos||/\blogo\b/i.test(body)?'logo_suite':'mood_board'})}>{logos?'Explore logos with Higgsfield':'Create image from this reply'}</button>}
+    {branding&&actorId===workspace.project.owner_id&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&(logos||/\b(create|generate|design|explore|make)\b[\s\S]{0,100}\b(image|imagery|photograph|logo)\b/i.test(ownerRequest||''))&&<button type="button" className="workspace-button" disabled={Boolean(imageReply)} onClick={()=>setImageReply({id:row.id,body:logos?logos.map(c=>logoName+' logo: '+c.title+'. '+c.reason).join('\n'):body,kind:logos||/\blogo\b/i.test(body)?'logo_suite':'mood_board'})}>{logos?'Explore logos with Higgsfield':'Create image from this reply'}</button>}
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
-    {(channel==='website'||branding)&&row.role==='user'&&row.author_id===actorId&&!page.messages.some(m=>m.evidence?.request_id===row.id)&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>recoverReply(row)}>Recover saved AI reply</button>}
+    {(channel==='website'||branding)&&row.role==='user'&&row.author_id===actorId&&row.reply_recovery_available===true&&!page.messages.some(m=>m.evidence?.request_id===row.id)&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>recoverReply(row)}>Recover saved AI reply</button>}
     {channel==='website'&&/^[a-f0-9-]{36}$/i.test(row.evidence?.input?.page_id||row.evidence?.page_id||'')&&<a href={pageWorkspacePath(workspace.project.id,row.evidence?.input?.page_id||row.evidence.page_id,'content')}>Open this page’s Content</a>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>
   {branding&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
-  <ProjectSharedAiAction requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
+  <ProjectSharedAiAction onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
   {branding&&creativeMode&&<ProjectCreativeLibrary key={scope.projectId} workspace={workspace} actorId={actorId} signal={signal}/>}
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
@@ -123,7 +124,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
   {!branding&&<details className="workspace-card p-4"><summary>Shared project work · {context.counts.complete}/{context.counts.total} complete</summary><button className="workspace-button" disabled={busy} onClick={onRefresh}>Refresh project records</button>{context.records.map(row=><p key={row.kind+row.id}><Link to={row.recordPath}>{row.title}</Link> · {row.status} · {row.department||'Project'} · {row.linkedVersionId||'No linked version'}</p>)}</details>
   }
   {page&&!branding&&<><button disabled={busy} onClick={()=>reload()}>Refresh shared chat</button>{!branding&&<button disabled={busy||Boolean(text.trim())||Boolean(request.current)} onClick={()=>send(null,'status')}>Ask for project status</button>}
-  <form onSubmit={send}><label className="block">Message this project channel<textarea className="block w-full min-h-28" maxLength={8000} value={text} disabled={busy||Boolean(request.current)} onChange={event=>{try{recovery.write({text:event.target.value,request:null});setText(event.target.value)}catch{setError('Browser recovery storage is unavailable. No message was sent.')}}}/></label><button className="workspace-button" disabled={busy||(!text.trim()&&!request.current)}>{busy?'Saving…':request.current?'Retry same request':'Send message'}</button></form></>}
+  <form onSubmit={send}><label className="block">Message this project channel<textarea className="block w-full min-h-28" maxLength={8000} value={text} disabled={busy||Boolean(request.current)} onChange={event=>{try{recovery.write({text:event.target.value,request:null});setText(event.target.value)}catch{setError('Browser recovery storage is unavailable. No message was sent.')}}}/></label><button className="workspace-button" disabled={busy||(!text.trim()&&!request.current)}>{busy?'Saving…':request.current?'Retry same request':'Post to project · no AI'}</button></form></>}
   </details>
  </section>
 }
