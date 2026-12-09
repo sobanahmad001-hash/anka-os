@@ -204,3 +204,12 @@
  .studio-project:has(.shared-conversation) .studio-project-header{margin-block:.35rem}
  .studio-project:has(.shared-conversation) .shared-conversation{scroll-margin-top:1rem}
 }
+
+@media(max-width:640px){
+ .pipeline-pilot-layout:has(.shared-conversation)>nav[aria-label="Project work tree"]{max-height:8rem;overflow:auto;overscroll-behavior:contain;padding:.4rem}
+ .pipeline-pilot-layout:has(.shared-conversation)>nav[aria-label="Project work tree"] button{min-height:2.75rem}
+}
+@media(max-width:640px) and (max-height:620px){
+ .pipeline-pilot-layout:has(.shared-conversation)>nav[aria-label="Project work tree"]{max-height:4rem}
+ .shared-thread{height:25dvh;min-height:5rem}
+}
