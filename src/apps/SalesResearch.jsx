@@ -39,13 +39,22 @@ export default function SalesResearch({org,userId,access,selected,onClose}){
   return ()=>{alive=false}
  },[org,selected,userId,access])
  const [revision,refresh]=useState(0)
- async function prepare(){
+ const [tickets]=useState(()=>new Map())
+ async function prepare(paid=false){
   setBusy(true);const report=[]
   for(const row of companies.filter(r=>batch.includes(r.id))){
    try{
-    const {data,error}=await supabase.from('sales_research_entries').select('id').eq('company_id',row.id).eq('kind','brief').limit(1)
+    const {data,error}=await supabase.from('sales_research_entries').select('id,payload').eq('company_id',row.id).eq('kind','brief').order('created_at',{ascending:false}).limit(1)
     if(error)throw error
     if(!data.length)await saveEntry(row.id,'brief',prepareBrief(row))
+    if(paid){
+     if(data[0]?.payload?.match!=='confirmed'||!row.details?.website){report.push(row.name+' · confirm company identity and save its website first');continue}
+     const fingerprint=JSON.stringify([row.id,row.details.website,data[0].id])
+     if(!tickets.has(fingerprint))tickets.set(fingerprint,crypto.randomUUID())
+     const response=await provider(row.id,'research',{request_id:tickets.get(fingerprint),confirmed_site:row.details.website,playbook:data[0].payload.playbook})
+     report.push(row.name+' · '+response.status+(response.status==='complete'?' · open the company to review source matches':''))
+     continue
+    }
     report.push(row.name+(data.length?' · reopened existing brief':' · prepared; confirm identity and review evidence'))
    }catch(e){report.push(row.name+' · '+e.message)}
   }
@@ -53,7 +62,7 @@ export default function SalesResearch({org,userId,access,selected,onClose}){
  }
  return <section className="sales-workspace mx-auto max-w-5xl space-y-4 p-4 md:p-8"><button onClick={onClose}>Back to Sales</button><h1 className="text-3xl font-semibold">Sales Research</h1>
  {notes.map(n=><p key={n}>{n}</p>)}{companies.length>0&&<><fieldset><legend>Selected companies</legend>{companies.map(r=><label key={r.id}><input type="checkbox" checked={batch.includes(r.id)} onChange={e=>setBatch(e.target.checked?[...batch,r.id]:batch.filter(id=>id!==r.id))}/>{r.name}</label>)}
- <button disabled={busy||!batch.length} onClick={prepare}>Prepare or reopen {batch.length} call brief{batch.length===1?'':'s'}</button></fieldset>
+ <button disabled={busy||!batch.length} onClick={()=>prepare()}>Prepare or reopen {batch.length} call brief{batch.length===1?'':'s'}</button><button disabled={busy||!batch.length} onClick={()=>prepare(true)}>Research confirmed companies · up to $0.25 each, $2 daily total</button></fieldset>
  <label>Company workspace<select value={active} onChange={e=>setActive(e.target.value)}>{companies.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></>}
  {status&&<p role="status" className="whitespace-pre-wrap">{status}</p>}
  {companies.find(r=>r.id===active)&&<CompanyResearch key={active+':'+revision} company={companies.find(r=>r.id===active)}/>}</section>
