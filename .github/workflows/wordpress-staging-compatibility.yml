@@ -1,0 +1,42 @@
+name: WordPress staging compatibility
+on:
+  pull_request:
+    paths:
+      - 'wordpress/anka-staging/**'
+      - 'supabase/functions/_shared/websiteStaging*'
+      - 'tools/check-website-staging-wordpress.mjs'
+      - '.github/workflows/wordpress-staging-compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --frozen supabase/functions/_shared/websiteStagingDiagnostics.test.ts
+      - name: Install isolated test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/staging-runtime" @wp-playground/cli@3.1.61 playwright@1.55.0
+          "$RUNNER_TEMP/staging-runtime/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise the receiver on WordPress 7.1.5 and PHP 8.3
+        run: |
+          runtime="$RUNNER_TEMP/staging-runtime"
+          browser=$(node -p "require('$runtime/node_modules/playwright').chromium.executablePath()")
+          node --experimental-wasm-jspi tools/check-website-staging-wordpress.mjs "$runtime" "$RUNNER_TEMP/staging-result" "$runtime/node_modules/playwright/index.mjs" "$browser" 7.1.5 5210
+      - name: Package the tested receiver
+        run: |
+          cd wordpress
+          zip -X "$RUNNER_TEMP/anka-staging-1.0.3.zip" anka-staging/anka-staging.php anka-staging/README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anka-staging-1.0.3
+          path: |
+            ${{ runner.temp }}/anka-staging-1.0.3.zip
+            ${{ runner.temp }}/staging-result/runtime-receipt.json
