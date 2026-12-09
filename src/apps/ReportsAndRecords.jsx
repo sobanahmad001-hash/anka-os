@@ -222,7 +222,7 @@ export default function ReportsAndRecords() {
           <div>
             <p className="workspace-eyebrow">Delivery intelligence</p>
             <h1 className="workspace-title">Reports & Living Records</h1>
-            <p className="workspace-description mt-2">Versioned project truth generated from canonical work. Client records contain released information only. Recent activity is a bounded feed, not a complete event record.</p>
+            <p className="workspace-description mt-2">Review saved project records. The client view shows released information only. Recent activity covers a limited set of updates.</p>
           </div>
           <label className="w-full min-w-0 text-xs sm:w-auto sm:min-w-64 font-semibold uppercase tracking-[0.12em] text-[var(--anka-muted)]">
             Project
@@ -275,9 +275,9 @@ export default function ReportsAndRecords() {
             </section>
 
             <div className="grid gap-5 lg:grid-cols-2">
-              <RecordSection title="Milestones"><StatusRows items={projection.milestones || []} empty="No milestones are available in this projection." titleKey="name" /></RecordSection>
-              <RecordSection title="Deliverables"><StatusRows items={projection.deliverables || []} empty="No deliverables are available in this projection." /></RecordSection>
-              <RecordSection title="Requests"><StatusRows items={projection.requests || []} empty="No requests are available in this projection." /></RecordSection>
+              <RecordSection title="Milestones"><StatusRows items={projection.milestones || []} empty="No milestones are available in this view." titleKey="name" /></RecordSection>
+              <RecordSection title="Deliverables"><StatusRows items={projection.deliverables || []} empty="No deliverables are available in this view." /></RecordSection>
+              <RecordSection title="Requests"><StatusRows items={projection.requests || []} empty="No requests are available in this view." /></RecordSection>
               <RecordSection title="Snapshot history">
                 <StatusRows
                   items={workspace.snapshots.map((snapshot) => ({
@@ -285,7 +285,7 @@ export default function ReportsAndRecords() {
                     title: `${labelize(snapshot.projection_kind)} snapshot v${snapshot.source_version}`,
                     status: new Date(snapshot.generated_at).toLocaleDateString(),
                   }))}
-                  empty="No immutable checkpoints have been preserved yet."
+                  empty="No snapshots have been saved yet."
                 />
               </RecordSection>
             </div>

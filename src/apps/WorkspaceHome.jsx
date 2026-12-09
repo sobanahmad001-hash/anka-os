@@ -57,7 +57,7 @@ export default function WorkspaceHome() {
           <div className="max-w-3xl">
             <p className="workspace-eyebrow">Workspace</p>
             <h1 className="workspace-title">Good to see you{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}.</h1>
-            <p className="workspace-description">The work that needs attention across {activeOrganization?.name || 'your organization'}, with every signal linked back to its canonical record.</p>
+            <p className="workspace-description">The work that needs attention across {activeOrganization?.name || 'your organization'}, with links to each item that needs attention.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {featureFlags.aiAssistance && <button type="button" onClick={() => navigate('/assistant')} className="workspace-button workspace-button-primary">Open organization chat</button>}<button type="button" onClick={() => navigate('/sphere/my-work')} className="workspace-button">Open My Work</button>
@@ -92,7 +92,7 @@ export default function WorkspaceHome() {
           <DepartmentSummary rows={snapshot.departments} navigate={navigate} />
 
           <section className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[1.15fr_0.85fr]">
-            <Panel title="Recent activity" description="Recent internal activity from canonical project records." action="Reports & Records" onAction={() => navigate('/sphere/reports')}>
+            <Panel title="Recent activity" description="Recent activity recorded by your project teams." action="Reports & Records" onAction={() => navigate('/sphere/reports')}>
               <ActivityList rows={snapshot.activities.slice(0, 9)} navigate={navigate} />
             </Panel>
             <QuickLinks navigate={navigate} />
@@ -106,7 +106,7 @@ export default function WorkspaceHome() {
 function Summary({ snapshot, navigate }) {
   const cards = [
     ['Active projects', snapshot.summary.activeProjects, 'Portfolio', '/sphere/portfolio', 'violet'],
-    ['Project Tasks', snapshot.summary.projectTasks, 'Open canonical tasks', '/sphere/portfolio', 'sky'],
+    ['Project Tasks', snapshot.summary.projectTasks, 'Open tasks across projects', '/sphere/portfolio', 'sky'],
     ['Engagement Work Items', snapshot.summary.engagementWorkItems, 'Open delivery items', '/sphere/portfolio', 'indigo'],
     ['Due in 14 days', snapshot.summary.dueSoon, `${snapshot.summary.overdue} overdue`, '/sphere/my-work', snapshot.summary.overdue ? 'rose' : 'emerald'],
     ['Blocked', snapshot.summary.blocked, 'Explicit blocked state', '/sphere/portfolio', snapshot.summary.blocked ? 'amber' : 'emerald'],
@@ -137,7 +137,7 @@ function ActivityList({ rows, navigate }) {
 
 function QuickLinks({ navigate }) {
   const links = [
-    ['Portfolio', 'Filter and inspect every canonical project.', '/sphere/portfolio'],
+    ['Portfolio', 'Find projects and check their progress.', '/sphere/portfolio'],
     ['Client Work', 'Open client relationships and connected projects.', '/sphere/clients'],
     ['Internal Work', 'Coordinate projects classified as internal.', '/sphere/internal'],
     ['Reports & Records', 'Review Living Project Records and snapshots.', '/sphere/reports'],

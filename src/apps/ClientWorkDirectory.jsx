@@ -74,15 +74,15 @@ export default function ClientWorkDirectory() {
   const { summary } = directory
   return <main className="workspace-page"><div className="workspace-container">
     <DirectoryNavigation current="client" />
-    <header className="mt-6 flex flex-wrap items-start justify-between gap-5"><div><p className="workspace-eyebrow">Workspace directory</p><h1 className="workspace-title">Client Work</h1><p className="workspace-description">Clients are canonical company records. Brands and engagement context appear only when their existing relationships are valid.</p></div><button type="button" onClick={load} disabled={loading} className="workspace-button focus-visible:ring-2 focus-visible:ring-[var(--anka-focus)] disabled:opacity-50">{loading ? 'Refreshing...' : 'Refresh'}</button></header>
+    <header className="mt-6 flex flex-wrap items-start justify-between gap-5"><div><p className="workspace-eyebrow">Workspace directory</p><h1 className="workspace-title">Client Work</h1><p className="workspace-description">Find client companies and their linked brands, projects and retainers.</p></div><button type="button" onClick={load} disabled={loading} className="workspace-button focus-visible:ring-2 focus-visible:ring-[var(--anka-focus)] disabled:opacity-50">{loading ? 'Refreshing...' : 'Refresh'}</button></header>
     {failure && <InlineFailure failure={failure} />}
     <section aria-label="Client Work summary" className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Clients" value={summary.clients} /><Metric title="Active projects" value={summary.activeProjects} /><Metric title="Project Tasks" value={summary.openProjectTasks} /><Metric title="Engagement Work Items" value={summary.openEngagementWorkItems} /></section>
     <p className="mt-3 text-xs leading-5 text-[var(--anka-muted)]">Counts cover all authorized, non-archived Client Work in the active organization. Open work excludes completed or cancelled records. Project dates are stored due dates; overdue is evaluated against today.</p>
     <section aria-label="Filter Client Work" className="mt-6 grid gap-3 workspace-card p-4 md:grid-cols-[minmax(0,1fr)_220px_220px]"><label className="text-xs font-semibold text-[var(--anka-muted)]">Search clients, brands, projects, or owners<input className={INPUT + ' mt-2 w-full'} value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder="Search Client Work" /></label><Filter label="Client status" value={status} onChange={setStatus} options={statuses} /><Filter label="Project type" value={workType} onChange={setWorkType} options={['project', 'retainer']} /></section>
     <p className="mt-4 text-sm text-[var(--anka-muted)]" aria-live="polite">Showing {filteredClients.length} of {directory.clients.length} clients.</p>
     <section aria-label="Client Work results" className="mt-4 grid gap-5 xl:grid-cols-2">{filteredClients.map((client) => <ClientCard key={client.id} client={client} />)}</section>
-    {!directory.clients.length && <Empty title="No Client Work yet" note="No authorized canonical clients exist in the active organization." />}
-    {directory.clients.length > 0 && !filteredClients.length && <Empty title="No matching Client Work" note="Clear or change the local filters. The underlying authorized directory was not changed." />}
+    {!directory.clients.length && <Empty title="No Client Work yet" note="There are no client companies visible to you in this organization." />}
+    {directory.clients.length > 0 && !filteredClients.length && <Empty title="No matching Client Work" note="Change the search or filters to see more clients." />}
   </div></main>
 }
 
