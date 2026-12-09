@@ -71,7 +71,7 @@ function Overview({ workspace, navigate }) {
 }
 
 function Projects({ rows, navigate }) {
-  return <Panel title="Projects and retainers" description="Projects and retainers linked to this client."><RecordList rows={rows} empty="No projects belong to this client." render={(project) => <button type="button" key={project.id} onClick={() => navigate(`/sphere/workspace/projects/${project.id}`)} className="w-full text-left"><Record title={project.name} note={`${label(project.engagement_type)} · ${project.brandName || 'No brand'} · ${project.counts.openProjectTasks} Project Tasks · ${project.counts.openEngagementWorkItems} Engagement Work Items`} status={project.status} /></button>} /></Panel>
+  return <Panel title="Projects and retainers" description="Projects and retainers linked to this client. No recurring commitment schedule is inferred."><RecordList rows={rows} empty="No projects belong to this client." render={(project) => <button type="button" key={project.id} onClick={() => navigate(`/sphere/workspace/projects/${project.id}`)} className="w-full text-left"><Record title={project.name} note={`${label(project.engagement_type)} · ${project.brandName || 'No brand'} · ${project.counts.openProjectTasks} Project Tasks · ${project.counts.openEngagementWorkItems} Engagement Work Items`} status={project.status} /></button>} /></Panel>
 }
 
 function DueWork({ rows }) {
