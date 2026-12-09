@@ -273,3 +273,11 @@ Deno.test('failed provider calls route only to the no-activity failure audit', a
   equal(calls.length, 1)
   equal(calls[0], 'record_quick_task_chat_failure')
 })
+
+Deno.test('sandbox rejects a changed effective model before limits, audit or provider execution',async()=>{
+ let outbound=0,blocked=false
+ try{
+  await sandboxChat({} as never,'actor',{quickTaskId:'task',expectedRevisionId:'revision',departmentId:'content',prompt:'Refine',promptSafeForAi:true,expectedModel:'gpt-6-luna'},async()=>{outbound++;return Response.json({})},{loadSandboxContext:async()=>({task:{organization_id:'org'},revision:{},messages:[],provider:{model:'gpt-6.1-sol'}} as never),enforceUsageLimits:async()=>{outbound++}})
+ }catch(error){blocked=error instanceof Error&&/effective sandbox model changed/.test(error.message)}
+ equal(blocked,true);equal(outbound,0)
+})
