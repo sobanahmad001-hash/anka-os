@@ -24,6 +24,8 @@ test('response loss recovers the same composition after remount; a different sco
  const save=()=>elements(env.container,'button').find(n=>n.textContent==='Save composition')
  await act(async()=>props(save()).onClick())
  assert.equal(calls.length,1)
+ assert.deepEqual(calls[0].canvas,{width:1080,height:1080})
+ assert.ok(calls[0].frames.every(frame=>frame.crop.aspect==='1:1'&&frame.checksum==='a'.repeat(64)))
  await act(async()=>root.render(null));await render('actor:project:campaign')
  assert.match(env.container.textContent,/Recovered the original save request/)
  await act(async()=>props(save()).onClick())
