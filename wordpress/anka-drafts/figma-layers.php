@@ -15,7 +15,7 @@ function anka_figma_render($attributes,$content) {
  try{$a=anka_figma_attributes($attributes);}catch(Throwable $e){return '<p>Unsupported Figma layer. Review this block.</p>';}
  $style='';foreach($a['style'] as $key=>$value){$key=preg_replace_callback('/[A-Z]/',static function($m){return '-'.strtolower($m[0]);},$key);$style.=$key.':'.$value.';';}
  $kind=$a['kind'];$tag=$kind==='heading'?'h'.$a['level']:($kind==='paragraph'?'p':'div');
- if(in_array($kind,array('heading','paragraph'),true)){$content=esc_html($a['text']??'');if(isset($a['href']))$content='<a href="'.esc_url($a['href']).'">'.$content.'</a>';}
+ if(in_array($kind,array('heading','paragraph'),true)){$content=esc_html(html_entity_decode($a['text']??'',ENT_QUOTES|ENT_HTML5,'UTF-8'));if(isset($a['href']))$content='<a href="'.esc_url($a['href']).'">'.$content.'</a>';}
  return '<'.$tag.' data-figma-node="'.esc_attr($a['nodeId']).'" style="'.esc_attr($style).'">'.$content.'</'.$tag.'>';
 }
 function anka_figma_register_layers(){

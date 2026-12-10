@@ -32,7 +32,9 @@ def render_build(build, images=None):
         attrs=dict(nodeId=n['id'],kind=kind,style=style)
         inner=''
         if kind in ('paragraph','heading'):
-            attrs['text']=n['text']
+            # WordPress applies KSES to string attributes as well as markup.
+            # Store literal copy as entities; the typed block decodes then escapes it.
+            attrs['text']=html.escape(n['text'],quote=True).replace(':','&#58;').replace('=','&#61;')
             if kind=='heading':
                 if n['level'] not in range(1,7):raise ValueError('Known heading level required')
                 attrs['level']=n['level']
@@ -95,7 +97,7 @@ class FigmaWebsiteDrafts:
                 images[asset['id']]=item
             else:pending.append(asset['id'])
         blocks=None if pending else render_build(build,images)
-        return dict(title=build['frames']['desktop']['name'],blocks=blocks,draft=draft,pending_media=pending,published=False,
+        return dict(title=e.get('page_title') or build['frames']['desktop']['name'],blocks=blocks,draft=draft,pending_media=pending,published=False,
                     render_contract=dict(template=RENDERER,version_id=row['id'],payload_checksum=e['checksum'],blocks_sha256=hashlib.sha256(blocks.encode()).hexdigest() if blocks else None))
 
     async def prepare(self,scope):return await self.render(scope)

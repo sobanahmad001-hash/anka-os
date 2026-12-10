@@ -28,6 +28,16 @@ Deno.serve(async request => {
     const scope = {p_org:body.org,p_project:body.project}
     const {data:settings,error} = await db.rpc('work_figma_settings',scope)
     if (error) return reply({error:'Project access required'},403)
+    if(body.action==='save-build'){
+      if(!Array.isArray(body.mappings)||!body.mappings.length||body.mappings.length>24||body.mappings.some((m:any)=>typeof m.id!=='string'||!/^[0-9a-f-]{36}$/i.test(m.id)))return reply({error:'Original batch request IDs required.'},400)
+      const recovery=await db.rpc('read_website_figma_build_request',{...scope,p_ids:body.mappings.map((m:any)=>m.id)})
+      if(recovery.error)return reply({error:'Import receipt access unavailable.'},403)
+      if(recovery.data?.length){
+        if(recovery.data.length!==body.mappings.length||new Set(body.mappings.map((m:any)=>m.id)).size!==body.mappings.length)return reply({error:'Do not mix an earlier saved request with new page mappings. Reopen the saved versions.'},409)
+        const exact=body.mappings.every((m:any)=>recovery.data.some((r:any)=>r.id===m.id&&r.author_id===user.id&&r.evidence.page_id===m.page_id&&r.evidence.previous===(m.previous||null)&&r.evidence.binding_revision===body.revision&&r.evidence.build.source.file_version===body.version&&r.evidence.build.source.desktop_id===m.desktop&&r.evidence.build.source.mobile_id===m.mobile))
+        return exact?reply({saved:recovery.data,version:body.version,recovered:true}):reply({error:'Original import request differs. Reopen its saved source versions.'},409)
+      }
+    }
     const file = settings.file
     if (!file || settings.revision !== body.revision) return reply({error:'Reopen the picker to load the current project file.'},409)
     const admin = createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)

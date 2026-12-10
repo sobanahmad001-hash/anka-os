@@ -33,7 +33,7 @@ class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
         retry=await self.adapter.save(self.f.scope,request,p['draft']['version'])
         current=await self.adapter.pipeline.read(self.f.scope)
         self.assertEqual(first,retry);self.assertEqual(first['wordpress']['blocks'],current['blocks'])
-        self.assertIn('wp:anka/figma-layer',current['blocks']);self.assertIn('Buyer \\u003cguide\\u003e',current['blocks'])
+        self.assertIn('wp:anka/figma-layer',current['blocks']);self.assertIn('Buyer &lt;guide&gt;',current['blocks'])
         self.assertIn('28px',current['blocks']);self.assertEqual((self.f.writes,len(self.f.work)),(1,1));self.assertFalse(first['published'])
 
     async def test_lost_work_response_recovers_without_second_wp_revision(self):

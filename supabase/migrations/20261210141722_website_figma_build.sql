@@ -27,7 +27,7 @@ begin
   perform private.work_asset_card(p_org,p_project,'engagement_work_item',work,true);
   if s#>>'{build,schema}' is distinct from 'anka.figma-website-build.v1' or s#>>'{build,renderer}' is distinct from 'anka-figma-blocks-v1'
    or s#>>'{build,source,file_key}' is distinct from settings#>>'{file,file_key}' or coalesce(s#>>'{build,source,file_version}','')='' then raise exception 'Provider source required'; end if;
-  payload:=jsonb_build_object('action','website_figma_build','page_id',s->>'page_id','previous',s->'previous','page_revision',page->'revision','page_url',page->>'url','work_item_id',work,'binding_revision',p_revision,'connection_id',settings#>>'{file,id}','build',s->'build');
+  payload:=jsonb_build_object('action','website_figma_build','page_id',s->>'page_id','previous',s->'previous','page_revision',page->'revision','page_url',page->>'url','page_title',coalesce(page->>'title',page->>'path'),'work_item_id',work,'binding_revision',p_revision,'connection_id',settings#>>'{file,id}','build',s->'build');
   payload:=payload||jsonb_build_object('checksum',encode(extensions.digest(payload::text,'sha256'),'hex'));
   select * into saved from private.project_shared_chat_messages where id=(s->>'id')::uuid;
   if found then
@@ -55,6 +55,17 @@ begin
  if p_page is not null then perform private.work_asset_card(p_org,p_project,'page',p_page,false); end if;
  return (select coalesce(jsonb_agg(to_jsonb(m) order by m.created_at desc,m.id desc),'[]') from private.project_shared_chat_messages m where m.organization_id=p_org and m.project_id=p_project and m.channel='website' and m.evidence->>'action' in ('website_figma_build','website_figma_build_approval','website_figma_build_receipt') and (p_page is null or m.evidence->>'page_id'=p_page::text));
 end;$$;
+
+create function public.read_website_figma_build_request(p_org uuid,p_project uuid,p_ids uuid[])
+returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or auth.jwt()->>'client_id' is not null or coalesce(cardinality(p_ids),0) not between 1 and 24 then raise insufficient_privilege; end if;
+ perform private.project_shared_chat_access(p_org,p_project,'website');
+ perform private.website_read_authorized(p_org,p_project);
+ return(select coalesce(jsonb_agg(to_jsonb(m)),'[]') from private.project_shared_chat_messages m where m.organization_id=p_org and m.project_id=p_project and m.channel='website' and m.evidence->>'action'='website_figma_build' and m.id=any(p_ids));
+end;$$;
+revoke all on function public.read_website_figma_build_request(uuid,uuid,uuid[]) from public,anon,authenticated,service_role;
+grant execute on function public.read_website_figma_build_request(uuid,uuid,uuid[]) to authenticated;
 
 create function private.website_figma_source(p_org uuid,p_project uuid,p_page uuid,p_version uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
