@@ -63,7 +63,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
  const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
  const record=card&&records.get(card.key)
- const destinations=[['dashboard','Dashboard'],['project-chat','Project chat'],['outputs','Assets'],['overview','Settings']]
+ const destinations=[['dashboard','Dashboard'],['project-chat','Workshop'],['outputs','Assets'],['overview','Settings']]
  const external=section!=='work'
  const destination=['services','resources'].includes(section)?'overview':section
  function returnToWork(values){

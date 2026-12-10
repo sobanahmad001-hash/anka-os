@@ -1,3 +1,4 @@
+import WorkshopContentTools from './WorkshopContentTools.jsx'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import BrandingGuidelineReview from './BrandingGuidelineReview.jsx'
 import {guidelineProposal} from '../data/brandingGuidelineProposal.js'
@@ -88,6 +89,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
   discussion:(page?.messages||[]).filter(row=>!row.body.startsWith('Raahbaan mood board proposal')&&!row.body.startsWith('Propose a distinct visual revision')).slice(-3).map(row=>({role:row.role,text:brandingQuestion(row.body).slice(0,240)})),
  }:null
  return <section className="shared-conversation" aria-label="Shared project chats">
+  {channel==='project'&&<WorkshopContentTools key={scope.organizationId+scope.projectId} workspace={workspace}/>}
   {!branding&&<nav className="flex flex-wrap gap-2" aria-label="Project chat channels">{PROJECT_CHAT_CHANNELS.map(item=><button key={item.id} className="workspace-button" aria-pressed={channel===item.id} disabled={busy} onClick={()=>onChannel(item.id)}>{item.label}</button>)}</nav>}
   <div ref={thread} className="shared-thread" onScroll={event=>{const el=event.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0} aria-label="Conversation">
   {error&&<p role="alert">{error}</p>}

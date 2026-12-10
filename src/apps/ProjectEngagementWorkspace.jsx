@@ -52,7 +52,7 @@ import { architectureReviewLink } from '../data/projectArchitectureEditor.js'
 import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/workshopNavigation.js'
 
 const TABS = [
-  ['project-chat', 'Project chats'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
+  ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
 ]
 const WORK_TABS = [['work', 'Project plan'], ['branding-work','Branding & Design'], ['reviews','Reviews & delivery'], ['website-work','Website'], ['marketing-work','Marketing'], ['project-tasks', 'Project Tasks'], ['engagement-work', 'Engagement Work Items'], ['planning', 'Schedule & Planning']]
 const SERVICES_TABS = [['services', 'Scope & Services'], ['journey', 'Journey']]
@@ -205,7 +205,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = execution ? TABS : [['work','Work'],['project-chat','Project chats'],['dashboard','Dashboard'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
+  const tabs = execution ? TABS : [['work','Work'],['project-chat','Workshop'],['dashboard','Dashboard'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = !execution && tab==='website-work' ? 'website-work' : primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS, ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
