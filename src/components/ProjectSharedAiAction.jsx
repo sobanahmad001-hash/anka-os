@@ -10,7 +10,7 @@ import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
 import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,unified=false}){
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,onWorkshopCommand,unified=false}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -49,6 +49,14 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
   if(lock.current)return;lock.current=true;setBusy(true);setError('')
   const request=pending.current||{id:crypto.randomUUID(),body:text.trim(),modelId:model,input:structuredClone(input)}
   try{
+   const command=request.workshopPanel||(!pending.current&&unified&&!branding&&/^(?:please\s+)?(?:import|upload|open|connect|research|build|create|make|design|show|review)\b/i.test(request.body)&&suggestedWorkshopAction(request.body)?.panel)
+   if(command&&onWorkshopCommand){
+    request.workshopPanel=command
+    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
+    await onWorkshopCommand(request,command)
+    if(alive.current){sessionStorage.removeItem(key);pending.current=null;setText('')}
+    return
+   }
 
    if(branding&&!pending.current&&!models.some(m=>m.id===request.modelId))throw Error('A verified GPT-6.1 Sol connection is required.')
    if(!request.body||!request.modelId)throw Error('Choose an approved model and enter your request')

@@ -1,4 +1,5 @@
 import {workshopConversation} from '../data/workshopConversation.js'
+import {suggestedWorkshopAction} from '../data/workshopAction.js'
 import WorkshopContentTools from './WorkshopContentTools.jsx'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import BrandingGuidelineReview from './BrandingGuidelineReview.jsx'
@@ -82,6 +83,11 @@ function SharedProjectConversation({unified=false,workspace,actorId,channel='pro
   }catch(reason){if(alive.current&&reason.name!=='AbortError')setError(reason.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  const thread=useRef(null)
+ async function openCommand(request,panel){
+  await repository.send(scope,request,{signal})
+  const updated=await repository.read(scope,{signal})
+  if(alive.current&&!signal?.aborted){setPage(updated);setToolRequest({panel})}
+ }
  const lastMessage=page?.messages.at(-1)?.id
  useEffect(()=>{if(thread.current&&followLatest.current)thread.current.scrollTop=thread.current.scrollHeight},[lastMessage])
  const branding=channel==='branding'
@@ -103,6 +109,7 @@ function SharedProjectConversation({unified=false,workspace,actorId,channel='pro
   {page?.messages.map(row=>{
    const branding=row.channel==='branding'||channel==='branding'
    const body=brandingQuestion(row.body)
+   const action=unified&&row.role==='user'&&suggestedWorkshopAction(body)
    const directions=branding&&row.role==='assistant'&&row.evidence?.action==='ai_reply'&&readDirections(body)
    const ownerRequest=branding&&row.role==='assistant'&&page.messages.find(m=>m.id===row.evidence?.request_id&&m.role==='user')?.body
    const guideline=ownerRequest&&guidelineProposal(ownerRequest,body)
@@ -118,11 +125,12 @@ function SharedProjectConversation({unified=false,workspace,actorId,channel='pro
     {branding&&row.evidence?.research&&<details><summary>Website sources · {row.evidence.research.status==='incomplete'?'Incomplete':'Ready for review'}</summary>{row.evidence.research.sources?.filter(s=>s.url?.startsWith('https://')).map(s=><p key={s.url}><a href={s.url} rel="noreferrer" target="_blank">{s.title||s.url}</a></p>)}</details>}
     {(row.channel==='website'||channel==='website'||branding)&&row.role==='user'&&row.author_id===actorId&&row.reply_recovery_available===true&&!page.messages.some(m=>m.evidence?.request_id===row.id)&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>recoverReply(row)}>Recover saved AI reply</button>}
     {(row.channel==='website'||channel==='website')&&/^[a-f0-9-]{36}$/i.test(row.evidence?.input?.page_id||row.evidence?.page_id||'')&&<a href={pageWorkspacePath(workspace.project.id,row.evidence?.input?.page_id||row.evidence.page_id,'content')}>Open this page’s Content</a>}
+    {action&&<button type="button" className="workspace-button" onClick={()=>setToolRequest({panel:action.panel})}>{action.label}</button>}
     {row.evidence?.records&&<details><summary>Source records</summary>{row.evidence.records.map(record=><p key={record.kind+record.id}>{record.title} · {record.status} · {record.updated_at}{record.content_versions?.map(v=><span key={v.id}> · {v.title} v{v.version}</span>)}</p>)}</details>}</article>
   })}
   </div>
   {(branding||unified)&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
-  <ProjectSharedAiAction unified={unified} onWorkshopAction={channel==='project'?panel=>setToolRequest({panel}):undefined} onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
+  <ProjectSharedAiAction onWorkshopCommand={unified?openCommand:undefined} unified={unified} onWorkshopAction={channel==='project'?panel=>setToolRequest({panel}):undefined} onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
   {branding&&creativeMode&&<ProjectCreativeLibrary key={scope.projectId} workspace={workspace} actorId={actorId} signal={signal}/>}
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
