@@ -35,6 +35,7 @@ async function research(org){
 }
 export default function SalesB2BIntake({org,onChange}){
   const [tabs,setTabs]=useState([]),[rows,setRows]=useState([]),[map,setMap]=useState([]),[batch,setBatch]=useState(''),[over,setOver]=useState({}),[paste,setPaste]=useState('')
+  const [single,setSingle]=useState({contact_name:'',business:'',website:'',email:'',phone:'',industry:''})
   const [preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[page,setPage]=useState(0),[confirmed,setConfirmed]=useState(false)
   function load(data){
     if(data.length<2||data.length>5001)throw Error('Select a header and 1–5,000 contacts.')
@@ -65,6 +66,7 @@ export default function SalesB2BIntake({org,onChange}){
   }
   function invalidate(){setPreview(null);setConfirmed(false)}
   return <details><summary>Import B2B leads and research companies</summary><fieldset disabled={busy} className="space-y-3">
+    <details><summary>Add one contact and business</summary>{Object.keys(targets).filter(k=>k!=='industry').map(k=><label key={k}>{targets[k][0]}<input value={single[k]} onChange={e=>setSingle({...single,[k]:e.target.value})}/></label>)}<label>Industry<select value={single.industry} onChange={e=>setSingle({...single,industry:e.target.value})}><option value="">Select industry</option>{sectors.map(s=><option key={s}>{s}</option>)}</select></label><button onClick={()=>act(()=>{setTabs([]);load([Object.keys(targets).map(k=>targets[k][0]),Object.keys(targets).map(k=>single[k])])})}>Review contact</button></details>
     <label>Excel or CSV file<input type="file" accept=".xlsx,.csv" onChange={e=>{const file=e.target.files[0];act(async()=>{invalidate();setRows([]);setTabs([]);if(!file)return;if(file.size>5*1024*1024)throw Error('Choose a file under 5 MB.');if(/\.xlsx$/i.test(file.name)){const sheets=workbookTabs(new Uint8Array(await file.arrayBuffer()));if(!sheets.length)throw Error('No readable worksheets.');setTabs(sheets);load(sheets[0].read())}else load(parseSalesCsv(await file.text()))})}}/></label>
     {tabs.length>1&&<label>Worksheet<select onChange={e=>act(()=>load(tabs[Number(e.target.value)].read()))}>{tabs.map((t,i)=><option key={i} value={i}>{t.name}</option>)}</select></label>}
     <label>Paste cells from Google Sheets<textarea value={paste} onChange={e=>setPaste(e.target.value)}/></label>
