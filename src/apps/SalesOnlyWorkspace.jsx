@@ -2,22 +2,6 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
-function publicLink(value){
- try{
-  const link=new URL(value)
-  return link.protocol==='https:'&&!link.username&&!link.password?link.href:null
- }catch{return null}
-}
-function CompanyResearch({details}){
- const source=publicLink(details.company_source_url)
- const website=publicLink(details.company_website)
- if(!details.company_name||!source)return <p>Company affiliation needs review.</p>
- return <section aria-label="Company research"><h3>Company research</h3>
-  <p><strong>{details.company_name}</strong>{details.industry&&' · '+details.industry}</p>
-  <p>Verified{details.company_verified_at&&' on '+details.company_verified_at}. {details.company_evidence||''}</p>
-  <p className="flex gap-4">{website&&<a className="underline" href={website} target="_blank" rel="noreferrer">Company website</a>}<a className="underline" href={source} target="_blank" rel="noreferrer">Verification source</a></p>
- </section>
-}
 const pageSize=30
 export default function SalesOnlyWorkspace(){
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
@@ -58,7 +42,6 @@ export default function SalesOnlyWorkspace(){
  <ul>{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>setSelected(c)}>{c.name}</button></li>)}</ul>
  <button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> <button disabled={contacts.length<=pageSize} onClick={()=>setPage(page+1)}>Next</button>
  {selected&&<article className="space-y-3"><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
- <CompanyResearch details={selected.details}/>
  {role==='rep'&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
  <form className="grid gap-2" onSubmit={e=>save(e,'activity')}><label>Activity <select name="kind">{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>
  <label>Outcome <textarea name="summary" required/></label><label>Next task <input name="next"/></label><label>Due <input type="datetime-local" name="due"/></label><button disabled={busy}>Log activity</button></form></>}

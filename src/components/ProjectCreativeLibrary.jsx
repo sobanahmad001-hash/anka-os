@@ -3,9 +3,10 @@ import {useEffect,useMemo,useState} from 'react'
 import {designWorkshop} from '../data/designWorkshopRepository.js'
 import {createGeneratedOriginalAccess} from '../data/designGeneratedOriginal.js'
 import MarketingCreativeWorkspace from './MarketingCreativeWorkspace.jsx'
+import MarketingCreativeLibrary from './MarketingCreativeLibrary.jsx'
 
 
-export default function ProjectCreativeLibrary({workspace,actorId,signal}) {
+export default function ProjectCreativeLibrary({workspace,actorId,signal,recordsOnly=false}) {
  const [params]=useSearchParams();const requestedService=params.get('creativeService'),requestedSource=params.get('creativeSource')
  const {project,engagement}=workspace
  const studio=useMemo(()=>designWorkshop.forOrganization(project.organization_id,{signal}),[project.organization_id,signal])
@@ -25,6 +26,6 @@ export default function ProjectCreativeLibrary({workspace,actorId,signal}) {
  return <section aria-label="Project Marketing creatives">
   {error&&<p role="status">{error}</p>}
   {services.length>1&&<label>Design service<select value={serviceId} onChange={e=>setServiceId(e.target.value)}><option value="">Choose a service</option>{services.map(s=><option key={s.id} value={s.id}>{s.name||s.id}</option>)}</select></label>}
-  <MarketingCreativeWorkspace key={project.id+serviceId} studio={studio} access={access} organizationId={project.organization_id} projectId={project.id} engagementId={engagement.id} serviceId={serviceId} actorId={actorId} signal={signal} requestedSource={requestedSource}/>
+  {recordsOnly?<MarketingCreativeLibrary key={project.id+serviceId} studio={studio} access={access} organizationId={project.organization_id} projectId={project.id} engagementId={engagement.id} serviceId={serviceId} actorId={actorId} signal={signal} canEdit={false}/>:<MarketingCreativeWorkspace key={project.id+serviceId} studio={studio} access={access} organizationId={project.organization_id} projectId={project.id} engagementId={engagement.id} serviceId={serviceId} actorId={actorId} signal={signal} requestedSource={requestedSource}/>}
  </section>
 }

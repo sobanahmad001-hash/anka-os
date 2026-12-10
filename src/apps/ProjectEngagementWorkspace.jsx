@@ -1,7 +1,4 @@
 import ProjectOverview from '../components/ProjectOverview.jsx'
-import {SearchConsoleSettings} from '../components/SearchConsole.jsx'
-import ProjectFigma from '../components/ProjectFigma.jsx'
-import {WebsiteTrackingSettings} from '../components/WebsiteTracking.jsx'
 import ProjectDrive from '../components/ProjectDrive.jsx'
 import WorkCardAssets from '../components/WorkCardAssets.jsx'
 import {useExecutionNavigation} from '../config/executionNavigation.js'
@@ -43,7 +40,7 @@ import ProjectManagerAssignment from './ProjectManagerAssignment.jsx'
 import ProjectDiscussionPanel from './ProjectDiscussionPanel.jsx'
 import ContextConversationPanel from '../components/ContextConversationPanel.jsx'
 import ProjectSharedChat from '../components/ProjectSharedChat.jsx'
-import {PROJECT_CHAT_CHANNELS} from '../data/projectChatChannels.js'
+import ProjectCreativeLibrary from '../components/ProjectCreativeLibrary.jsx'
 import './projectConversationLayout.css'
 import ProjectDeliverySetup from '../components/ProjectDeliverySetup.jsx'
 import { projectWorkCard } from '../data/projectWorkCard.js'
@@ -76,7 +73,13 @@ export default function ProjectEngagementWorkspace() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [execution,toggleExecution]=useExecutionNavigation(user?.id)
-  const requestedTab = searchParams.get('tab') ?? 'work'
+  const originalTab = searchParams.get('tab') ?? 'work'
+  const branch = searchParams.get('designBranch')
+  const legacyWebsite = originalTab === 'website-work' && websiteView(originalTab,searchParams)
+  const requestedTab = legacyWebsite === 'connectors' ? 'overview'
+    : legacyWebsite === 'chat' ? 'project-chat'
+    : originalTab === 'project-chat' && searchParams.get('channel') === 'branding' && searchParams.get('guideView') !== 'chat' && ['guidelines','marketing'].includes(branch) ? 'branding-work'
+    : originalTab
   const focus=Object.fromEntries(searchParams)
   const tab = [...TABS, ...MORE_TABS, ...WORK_TABS, ...SERVICES_TABS, ['retainer-planning'], ['resources'], ['dashboard']].some(([id]) => id === requestedTab) ? requestedTab : 'overview'
   useEffect(()=>{if(tab!=='discussion')setProductEntry(null)},[tab])
@@ -88,7 +91,8 @@ export default function ProjectEngagementWorkspace() {
     if(navCurrent.current.owner===navigationOwner && navCurrent.current.dirty && !globalThis.confirm?.('Leave the current chat draft? Keep working to finish it first.'))return false
     const next = new URLSearchParams(searchParams)
     next.set('tab', id)
-    if(id==='website-work'){for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key);next.set('websiteView','chat');next.set('pipelineService','website')}
+    for(const key of ['channel','designBranch','guideView','brandView','websiteView','websiteSetup','pipelineCard'])next.delete(key)
+    if(id==='website-work'){for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key);next.set('websiteView','structure');next.set('pipelineService','website')}
     if(id==='resources'&&resourceGroupId)next.set('resourceGroupId',resourceGroupId)
     else if(id!=='resources')next.delete('resourceGroupId')
     setSearchParams(next, { replace: true })
@@ -205,7 +209,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = execution ? TABS : [['work','Work'],['project-chat','Workshop'],['dashboard','Dashboard'],['website-work','Website'],['outputs','Assets'],['overview','Settings']]
+  const tabs = [['dashboard','Dashboard'],['project-chat','Workshop'],['work','Work'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = !execution && tab==='website-work' ? 'website-work' : primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS, ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
@@ -224,25 +228,23 @@ export default function ProjectEngagementWorkspace() {
 
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
-  const websiteSection=websiteView(tab,searchParams)
-  const treeWorkspace = Boolean(websiteSection)||!execution && (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const websiteSection=tab==='project-chat'?null:websiteView(tab,searchParams)
+  const treeWorkspace = Boolean(websiteSection)|| (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(['guidelines','marketing'].includes(branch)||['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
   const hasTreeNavigation = treeWorkspace && (tab !== "work" || !["board","list","calendar"].includes(searchParams.get("workView")))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
-          {(tab==='project-chat'||tab==='website-work'&&websiteSection==='chat')&&<ProjectSharedChat creativeMode={searchParams.get('channel')==='branding'&&searchParams.get('designBranch')==='marketing'} key={[navigationOwner,searchParams.get('channel')||'project'].join(':')} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel={tab==='website-work'?'website':PROJECT_CHAT_CHANNELS.some(item=>item.id===searchParams.get('channel'))?searchParams.get('channel'):'project'} selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}} onChannel={channel=>{const next=new URLSearchParams(searchParams);next.set('tab','project-chat');next.set('channel',channel);setSearchParams(next)}}/>}
+          {tab==='project-chat'&&<ProjectSharedChat unified key={navigationOwner} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel="project" selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}}/>}
+          {tab==='branding-work'&&branch==='marketing'&&<ProjectCreativeLibrary recordsOnly workspace={workspace} actorId={user.id} signal={requestSignal}/>}
           {tab === 'overview' && <><ProjectOverviewSummary workspace={workspace} onOpen={selectTab} busy={isNavigationBusy||Boolean(error)}/><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
-          {tab==='website-work'&&websiteSection==='connectors'&&<WebsiteConnectors key={navigationOwner} workspace={workspace} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpenWordPress={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
+          {tab==='overview'&&<WebsiteConnectors key={navigationOwner} workspace={workspace} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpenWordPress={searchParams.get('websiteSetup')==='wordpress'} onLockChange={reportNavigationBusy}/>}
           {tab==='website-work'&&websiteSection==='inventory'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
           {tab==='marketing-work' && <><ProjectMarketingWorkspace key={navigationOwner+'-marketing'} workspace={workspace} actorId={user.id} signal={requestSignal} scopeRevision={scopeRevision} onSetup={()=>selectTab('services')} onAccessError={handleOrganizationAccessError}/><details className="workspace-card mt-4 p-4" open={Boolean(focus.source)}><summary>Service delivery tools</summary><MarketingServiceDelivery focus={focus.source==='delivery'?focus:undefined} key={navigationOwner+'-delivery'} workspace={workspace}/><ManualSeoWork focus={focus.source==='seo'?focus:undefined} key={navigationOwner+'-seo'} workspace={workspace}/><OrganicSocialWork focus={focus.source==='social'?focus:undefined} key={navigationOwner+'-social'} workspace={workspace}/></details></>}
           {(execution||tab==='resources')&&['website-work','resources'].includes(tab)&&<_ProjectScopedPipelineView key={[navigationOwner,tab,searchParams.get('resourceGroupId')||''].join(':')} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind={tab==='website-work'?'website':undefined} resources={tab==='resources'} initialGroupId={tab==='resources'?searchParams.get('resourceGroupId')||'':''} onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/>}
           {execution && tab==='website-work' && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
           {execution && tab==='marketing-work' && <details className="workspace-card mt-4 p-4"><summary>Pipeline resources & existing library</summary><_ProjectScopedPipelineView key={navigationOwner+'-marketing-pipeline'} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind="marketing" onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/><BrandingLibrary key={navigationOwner} workspace={workspace}/></details>}
-          {tab === 'branding-work' && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
-          {tab==='overview'&&<SearchConsoleSettings key={navigationOwner+'-gsc'} workspace={workspace} membership={activeMembership} signal={requestSignal} onNavigationBusyChange={reportNavigationBusy}/>}
-          {tab==='overview'&&<ProjectFigma key={navigationOwner+'-figma'} project={workspace.project}/>}
-          {tab==='overview'&&<WebsiteTrackingSettings project={workspace.project}/>}
+          {tab === 'branding-work' && !['guidelines','marketing'].includes(branch) && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
           {tab==='overview'&&<ProjectDrive key={navigationOwner} project={workspace.project}/>}
           {tab==='overview'&&<label><input type="checkbox" checked={execution} onChange={e=>toggleExecution(e.target.checked)}/> Show Chat and execution tools on this browser</label>}
           {tab==='dashboard'&&<ProjectOverview workspace={workspace} onNavigate={id=>{
@@ -286,7 +288,7 @@ export default function ProjectEngagementWorkspace() {
   </>
   return (
     <main className={`workspace-page project-workspace studio-project ${tab === 'discussion' ? 'studio-chat-page' : ''}`}>
-      <div className={(!execution && (tab === 'dashboard' || tab === 'website-work')) ? 'workspace-container review-layout' : 'workspace-container'}>
+      <div className={(!hasTreeNavigation && !execution && (tab === 'dashboard' || tab === 'website-work')) ? 'workspace-container review-layout' : 'workspace-container'}>
         <Navigation {...(tab === 'discussion' ? {className: 'project-workspace-navigation'} : {})}>
         <button type="button" onClick={() => {if(allowLeavingCurrentView())navigate('/sphere/portfolio')}} className="text-sm font-medium text-[var(--anka-muted)] hover:text-[var(--anka-ink)]">← Portfolio Workspace</button>
         <header className={hasTreeNavigation ? "mt-2 flex flex-wrap justify-end gap-2" : "studio-project-header mt-3 flex flex-wrap items-start justify-between gap-3"}>
@@ -304,9 +306,9 @@ export default function ProjectEngagementWorkspace() {
         {error && <div role="alert" className="mt-5 rounded-xl border border-[var(--anka-warning)] bg-[var(--anka-warning-soft)] p-4 text-sm text-[var(--anka-warning)]"><p className="font-medium">Refresh failed; showing previously loaded data.</p><p className="mt-1 text-xs text-[var(--anka-warning)]">{error}{loadedAt ? ` · Loaded ${loadedAt.toLocaleTimeString()}` : ''}</p></div>}
 
 
-        <nav role="tablist" aria-label="Project workspace sections" className="project-primary-tabs mt-4 flex gap-1 border-b border-[var(--anka-line)]">
+        {!hasTreeNavigation&&<nav role="tablist" aria-label="Project workspace sections" className="project-primary-tabs mt-4 flex gap-1 border-b border-[var(--anka-line)]">
           {tabs.map(([id, title], index) => <button type="button" role="tab" disabled={isNavigationBusy} id={`project-tab-${id}`} aria-selected={selectedPrimaryTab === id} aria-controls="project-workspace-panel" tabIndex={selectedPrimaryTab === id ? 0 : -1} key={id} onClick={() => selectTab(id)} onKeyDown={(event) => onTabKeyDown(event, index)} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[var(--anka-focus)] ${selectedPrimaryTab === id ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)] hover:text-[var(--anka-ink)]'}`}>{title}</button>)}
-        </nav>
+        </nav>}
 
         {execution && subTabs.length > 0 && <nav aria-label={`${selectedPrimaryTab === 'work' ? 'Work' : 'Services'} views`} className="mt-4 flex flex-wrap gap-2">{subTabs.map(([id, title]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => selectTab(id)} className={`rounded-lg border px-3 py-2 text-sm ${tab === id ? 'border-[var(--anka-violet)] bg-[var(--anka-violet-soft)] text-[var(--anka-violet)]' : 'border-[var(--anka-line)] text-[var(--anka-muted)]'}`}>{title}</button>)}</nav>}
         {execution && tab !== 'discussion' && <details className="mt-3 text-sm"><summary className="cursor-pointer text-[var(--anka-muted)]">History & advanced</summary><nav aria-label="Project tools" className="mt-2 flex flex-wrap gap-2">{MORE_TABS.filter(([id])=>id!=='journey').map(([id,title])=><button key={id} type="button" disabled={isNavigationBusy} aria-pressed={tab===id} className="workspace-button" onClick={()=>selectTab(id)}>{id==='activity'?'History':title}</button>)}</nav></details>}
@@ -320,7 +322,7 @@ export default function ProjectEngagementWorkspace() {
           <Metric title="Progress" value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
         </Navigation>
-        <div id="project-workspace-panel" role="tabpanel" aria-labelledby={`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
+        <div id="project-workspace-panel" role="tabpanel" aria-label={hasTreeNavigation?"Project workspace":undefined} aria-labelledby={hasTreeNavigation?undefined:`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
           {treeWorkspace
             ? <SharedProjectWork key={navigationOwner} workspace={workspace} onOpenService={selectTab} searchParams={searchParams} setSearchParams={setSearchParams} allowLeaving={allowLeavingCurrentView} section={tab}>{tab==='work'?null:panel}</SharedProjectWork>
             : panel}
