@@ -25,6 +25,6 @@ export default function SalesCallRecording({activityId}){
    }catch(e){setStatus(e.message)}finally{setBusy(false)}
  }
  return <div>{url?<audio controls preload="none" src={url} onError={()=>setStatus('CallHippo could not play this recording. Its link may have expired.')}/>:<button type="button" disabled={busy} onClick={open}>Listen to recording</button>}{url&&!analysis&&<button type="button" disabled={busy} onClick={analyze}>Analyze recording with OpenAI · up to $0.25</button>}
- {analysis&&<section><h4>What was said</h4>{analysis.partial&&<p>Summary covers the first part of the transcript.</p>}{analysis.statements.map((s,i)=><p key={i}>“{s.quote}” · {s.attribution}</p>)}<h4>Suggested next steps</h4><ul>{analysis.actions.map((s,i)=><li key={i}>{s}</li>)}</ul></section>}
+ {analysis&&<section><h4>What was said</h4>{analysis.partial&&<p>Summary covers the first part of the transcript.</p>}{analysis.statements.map((s,i)=><div key={i}><p>{s.summary}</p><blockquote>“{s.quote}” · {s.attribution}</blockquote></div>)}<h4>Suggested next steps</h4><ul>{analysis.actions.map((s,i)=><li key={i}>{s}</li>)}</ul></section>}
  {status&&<p role="status">{status}</p>}</div>
 }
