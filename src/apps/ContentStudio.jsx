@@ -1,3 +1,4 @@
+import ContentImportReview from '../components/ContentImportReview.jsx'
 import '../components/contentToolsPresentation.css'
 import { matchesArchitectureEditor } from '../data/projectArchitectureEditor.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -262,7 +263,7 @@ export default function ContentStudio() {
     <header className="border-b border-[var(--anka-line)] bg-[var(--anka-surface)] px-4 py-4">
       <div className="workspace-container flex flex-wrap items-end justify-between gap-5">
         <div><p className="workspace-eyebrow">Content department</p><h1 className="workspace-title">Content Studio</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--anka-muted)]">Write, review and find saved content for your work.</p></div>
-        <div className="flex flex-wrap gap-3"><button type="button" onClick={() => selectTab('general')} className="workspace-button workspace-button-primary disabled:cursor-not-allowed disabled:opacity-50">Make a post / reel</button><Link to={parentWorkshopPath} className="workspace-button disabled:cursor-not-allowed disabled:opacity-50">Back to Content Workshop</Link></div>
+        <div className="flex flex-wrap gap-3"><button type="button" className="workspace-button" onClick={() => selectTab('chat')}>Content chat</button><button type="button" onClick={() => selectTab('general')} className="workspace-button workspace-button-primary disabled:cursor-not-allowed disabled:opacity-50">Make a post / reel</button><Link to={parentWorkshopPath} className="workspace-button disabled:cursor-not-allowed disabled:opacity-50">Back to Content Workshop</Link></div>
       </div>
     </header>
     <main className="workspace-container space-y-6 workspace-page">
@@ -282,7 +283,7 @@ export default function ContentStudio() {
       </details>}
       <nav aria-label="Content tools" className="content-tools-navigation">
         <label>Tool<select aria-label="Content tool" value={tab} onChange={event => selectTab(event.target.value)}>
-          {[['home', 'Content home'], ['general', 'General requests'], ['queue', 'Content queue'], ['writer', 'Production writer'], ['library', 'Content library'], ['artifacts', 'Artifact workspace'], ['requests', 'Content requests'], ['calendar', 'Blog calendar'], ['brand', 'Brief & brand statement'], ['chat', 'Shared Department Chat']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          {[['home', 'Content home'], ['general', 'General requests'], ['queue', 'Content queue'], ['writer', 'Production writer'], ['library', 'Content library'], ['artifacts', 'Artifact workspace'], ['requests', 'Content requests'], ['calendar', 'Blog calendar'], ['brand', 'Brief & brand statement'], ['chat', 'Content chat']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></label>
         <p>Open Workshop to continue the conversation. Editors retain their existing save and review steps.</p>
       </nav>
@@ -298,7 +299,7 @@ export default function ContentStudio() {
         <ContentRequestPanel key={`${activeOrganizationId}:${scopeRevision}:${workspace.engagement.id}`} engagement={workspace.engagement} repository={repositories.requests} />
       ) : tab === 'brand' ? (
         <BrandBriefWorkspace studio={studio} workspace={workspace} saving={saving} act={act} onRefresh={() => loadWorkspace(engagementId)} />
-      ) : <DepartmentChat departmentId="content" engagement={workspace.engagement} artifactTypes={CONTENT_ARTIFACT_TYPES} artifactDefinitions={CONTENT_ARTIFACT_FORMS} artifactForType={artifactForType} stageForType={artifactType => bestContentStage(workspace.stages, artifactType)} onPropose={studio.proposeArtifact} onProposeWorkItem={studio.proposeWorkItem} onCreated={() => loadWorkspace(engagementId)} />}
+      ) : <>{!workspaceStale && context.mode === 'official' && workspace.engagement.id === engagementId && <ContentImportReview key={[activeOrganizationId,engagementId,context.engagement.project_id].join(':')} org={activeOrganizationId} project={context.engagement.project_id} engagement={engagementId}/>}<DepartmentChat departmentId="content" engagement={workspace.engagement} artifactTypes={CONTENT_ARTIFACT_TYPES} artifactDefinitions={CONTENT_ARTIFACT_FORMS} artifactForType={artifactForType} stageForType={artifactType => bestContentStage(workspace.stages, artifactType)} onPropose={studio.proposeArtifact} onProposeWorkItem={studio.proposeWorkItem} onCreated={() => loadWorkspace(engagementId)} /></>}
       </WorkshopContextShell>
     </main>
   </div>
