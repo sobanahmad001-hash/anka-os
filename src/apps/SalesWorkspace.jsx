@@ -26,6 +26,16 @@ const fields = {
 const button = 'rounded-lg border px-3 py-2'
 const input = 'w-full rounded-lg border border-slate-500 bg-slate-900 px-3 py-2 text-white'
 
+function LeadCall({lead}) {
+  const phone = String(lead.details?.phone ?? '').trim().replace(/[\s().-]/g, '')
+  const number = phone.replace(/^00/, '+')
+  if (!/^\+?[1-9]\d{6,14}$/.test(number)) {
+    return <button type="button" className={button} disabled title="Add a valid phone number to this contact">Call</button>
+  }
+  return <a className={button} href={'https://dialer.callhippo.com/dial?to=' + encodeURIComponent(number)}
+    target="_blank" rel="noopener noreferrer" aria-label={'Call ' + lead.name + ' in CallHippo'}>Call</a>
+}
+
 export default function SalesWorkspace() {
   const { activeOrganizationId: org } = useOrganization()
   const { user } = useAuth()
@@ -87,6 +97,7 @@ export default function SalesWorkspace() {
     })
     return ()=>{active=false}
   },[org])
+  const showCallColumn=kind==='contact'&&!archive&&['rep','admin'].includes(access)
   const editable=access==='admin'||(access==='rep'&&(!record?.id||record.owner_id===user.id))
   const listedColumns=[...fields[kind].map(k=>({key:k,label:k})),...custom.fields.filter(f=>!f.retired).map(f=>({key:f.id,label:f.label}))]
   async function bulkUpdate(e){
@@ -127,6 +138,7 @@ export default function SalesWorkspace() {
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       {editable&&record.id&&!record.archived&&['contact','company'].includes(record.kind)&&<button type="button" className={button} onClick={()=>setResearchSelection([record])}>Sales Research</button>}
+      {record.id&&record.kind==='contact'&&!record.archived&&['rep','admin'].includes(access)&&<LeadCall lead={record}/>}
       {record.id&&<a href={'/sphere/sales?record='+encodeURIComponent(record.id)}>Permanent record link</a>}
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input autoFocus={!record.id} required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
@@ -154,7 +166,7 @@ export default function SalesWorkspace() {
       <details><summary>Table columns</summary>{listedColumns.map(c=><label key={c.key} className="mr-3"><input type="checkbox" checked={columns.includes(c.key)} onChange={e=>setColumns(e.target.checked?[...columns,c.key]:columns.filter(k=>k!==c.key))}/>{c.label}</label>)}</details>
       {editable&&!archive&&['contact','company'].includes(kind)&&<button className={button} disabled={!rows.slice(0,25).some(r=>checked.includes(r.id))} onClick={()=>setResearchSelection(rows.slice(0,25).filter(r=>checked.includes(r.id)))}>Sales Research for selected records</button>}
       {checked.some(id=>rows.some(r=>r.id===id))&&<form onSubmit={bulkUpdate} className="flex flex-wrap gap-2"><label>Add tag<input name="tag"/></label>{access==='admin'&&<label>Assign owner<select name="owner"><option value="">Keep current owner</option>{directory.team.filter(m=>['rep','admin'].includes(m.access_level)).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}<button disabled={busy}>Apply to selected records</button></form>}
-      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button></td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
+      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{showCallColumn&&<th>Call</th>}{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button></td>{showCallColumn&&<td><LeadCall lead={r}/></td>}{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
     </>}</>}
   </section>
