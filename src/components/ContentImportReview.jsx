@@ -20,6 +20,7 @@ async function destinations(scope,engagement,signal) {
     offset+=items.length
     if(!items.length || offset>=total) break
   }
+  if(!engagement) return cards
   for(let offset=0;;offset+=250) {
     const items=await checked(supabase.from('work_items').select('id,title').eq('organization_id',scope.p_org)
       .eq('project_id',scope.p_project).eq('engagement_id',engagement).eq('department_id','marketing')
