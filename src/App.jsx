@@ -2,7 +2,7 @@ import {bridgePath} from './data/automaticBoardReturn.js'
 import LivingProjectReference from './apps/LivingProjectReference.jsx'
 import PlanningWorkspace from './apps/PlanningWorkspace.jsx'
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import { featureFlags } from './config/featureFlags'
@@ -47,12 +47,18 @@ function RouteFallback() {
 }
 
 function ProtectedRoute({ children }) {
-  const { user, loading } = useAuth()
+  const { user, loading, signOut } = useAuth()
+  const { pathname } = useLocation()
   
   if (loading) {
     return <div className="flex items-center justify-center h-screen">Loading...</div>
   }
   
+  if (user?.app_metadata?.workspace_scope === 'sales') {
+    if (pathname !== '/sphere/sales') return <Navigate to="/sphere/sales" replace />
+    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><button onClick={signOut}>Sign out</button></header><SalesWorkspace /></main>
+  }
+
   const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath
   return user ? children : <Navigate to={pluginLogin?'/login?returnTo='+encodeURIComponent(bridgePath):'/login'} replace />
 }
