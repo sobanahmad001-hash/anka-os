@@ -68,6 +68,14 @@ export function createTeamHandler(getContext: (req: Request) => Promise<TeamCont
         if (error) return json({ error: 'Deactivation rejected. Reload current membership and administrator authority before retrying.' }, 403)
         return json({ success: true, data, message: 'Anka access deactivated. Membership, work and history are preserved; review assignments for reassignment. Other organizations and Auth sessions are unchanged.' })
       }
+      if (body.action === 'invite_sales') {
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+        const { error } = await ctx.rpc('sales_reserve_invitation', { org: ORGANIZATION_ID, address: email, level: body.level })
+        if (error) return json({ error: 'Check the email, role, and whether an account or pending invitation already exists.' }, 409)
+        const invited = await ctx.invite(email, 'sales', getRedirect())
+        if (invited.error || !invited.userId) return json({ error: 'Delivery could not be confirmed. Review the pending invitation before retrying.' }, 409)
+        return json({ success: true, message: 'Sales invitation sent.' })
+      }
       if (body.action && body.action !== 'invite') return json({ error: 'Unsupported team action' }, 400)
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
       const department = typeof body.department === 'string' ? body.department : ''
