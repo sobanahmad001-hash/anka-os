@@ -24,6 +24,15 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
  const [approvedCopies,setApprovedCopies]=useState([]),[copyId,setCopyId]=useState(()=>new URLSearchParams(globalThis.location?.search||'').get('contentVersion')||'')
+ const [sourceCopy,setSourceCopy]=useState(null)
+ const approvedCopy=approvedCopies.find(copy=>copy.version_id===copyId)
+ useEffect(()=>{
+   let active=true
+   if(approvedCopy) supabase.rpc('work_content_version',{p_org:project.organization_id,p_project:project.id,p_id:approvedCopy.version_id}).then(({data,error})=>{
+     if(active)setSourceCopy(error||data?.id!==approvedCopy.version_id?{id:approvedCopy.version_id,error:'Approved wording could not be reopened.'}:data)
+   }).catch(()=>{if(active)setSourceCopy({id:approvedCopy.version_id,error:'Approved wording could not be reopened.'})})
+   return()=>{active=false}
+ },[approvedCopy,project.id,project.organization_id])
  const selectionKey=['anka:design-section',user?.id,project.organization_id,project.id,page.id].join(':')
  const [activeSection,setActiveSection]=useState(()=>{try{return initialSection||sessionStorage.getItem(selectionKey)||''}catch{return initialSection||''}})
  function selectSection(key){setActiveSection(key);try{sessionStorage.setItem(selectionKey,key)}catch{/* Selection still survives within this page. */}}
@@ -63,7 +72,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   </article>}
  const inputs=sources&&<>
    <label className="block">Approved page wording<select value={copyId} onChange={e=>setCopyId(e.target.value)}><option value="">No approved Content source selected</option>{approvedCopies.map(c=><option key={c.version_id} value={c.version_id}>{c.title} · v{c.version}</option>)}</select></label>
-   {copyId&&<p>Exact Content version: {copyId}. Saved output must retain every nonempty line of approved wording verbatim; incompatible output fails validation.</p>}
+   {approvedCopy&&sourceCopy?.id===copyId&&<details open><summary>Approved wording for this design</summary>{sourceCopy.error?<p role="alert">{sourceCopy.error}</p>:<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{sourceCopy.body}</p>}</details>}{copyId&&<p>Exact Content version: {copyId}. Saved output must retain every nonempty line of approved wording verbatim; incompatible output fails validation.</p>}
    {!sources.cards.length&&<p>Link a Work card to this page to start its design.</p>}
    {!sources.research.some(r=>r.evidence?.research?.status==='pending_review')&&<p>Run page research on this card to give the design a research source.</p>}
    {!sources.boards.length&&<p>Approve a mood board in Branding &amp; Design to use it here.</p>}

@@ -6,6 +6,16 @@ export default function WebsitePageContent({project,page,design,designLoading,de
  const [version,setVersion]=useState(null),[state,setState]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[reload,setReload]=useState(0)
  const [request,setRequest]=useState(()=>crypto.randomUUID())
  useEffect(()=>{let active=true;setState(null);setError('');supabase.rpc('website_page_content_state',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:version?.id||null}).then(({data,error})=>{if(!active)return;if(error)throw error;setState(data)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[project.id,project.organization_id,page.id,version?.id,reload])
+ const reviewVersion=new URLSearchParams(globalThis.location?.search||'').get('reviewVersion')
+ useEffect(()=>{
+   let active=true
+   if(reviewVersion) supabase.rpc('work_content_version',{p_org:project.organization_id,p_project:project.id,p_id:reviewVersion}).then(({data,error})=>{
+     if(!active)return
+     if(error||data?.id!==reviewVersion)setError(error?.message||'Imported version unavailable.')
+     else setVersion(data)
+   }).catch(e=>{if(active)setError(e.message)})
+   return()=>{active=false}
+ },[project.organization_id,project.id,page.id,reviewVersion])
  function select(value){setVersion(value);setConfirm(false);setRequest(crypto.randomUUID())}
  async function approve(){setBusy(true);setError('');try{const {error}=await supabase.rpc('approve_website_page_content',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:version.id,p_request:request});if(error)throw error;setConfirm(false);setReload(n=>n+1)}catch(e){setError(e.message)}finally{setBusy(false)}}
  const source=design?.evidence?.design?.sources?.content
