@@ -64,13 +64,29 @@ end $$;
 revoke all on function public.sales_b2b_import(uuid,text,text,text,text,text,text,boolean) from public,anon;
 grant execute on function public.sales_b2b_import(uuid,text,text,text,text,text,text,boolean) to authenticated;
 create function public.sales_lead_call(request_id uuid,contact uuid,company uuid,body jsonb,stage text)
-returns uuid language plpgsql security invoker set search_path='' as $$
-declare saved uuid; brief_id uuid; handoff_id uuid;
+returns uuid language plpgsql security definer set search_path='' as $$
+declare saved uuid; brief_id uuid; handoff_id uuid; existing public.sales_activities; snapshot jsonb;
 begin
-  if not public.sales_can_edit(contact) or not exists(select from public.sales_relations where record_id=contact and related_id=company and relation='company') then raise exception 'Assigned linked contact required'; end if;
+  if not coalesce(public.sales_can_edit(contact) and public.sales_can_edit(company),false) or not exists(select from public.sales_relations where record_id=contact and related_id=company and relation='company') then raise exception 'Assigned linked contact required'; end if;
   if stage is null or stage not in ('Initial contact','Follow-up','Meeting scheduled','Qualified handoff','Disqualified') then raise exception 'Choose a lead stage';end if;
   if stage in ('Meeting scheduled','Qualified handoff') and nullif(trim(body->>'appointment'),'') is null then raise exception 'Appointment details required';end if;
-  saved=public.sales_research_save(request_id,company,'call',body||jsonb_build_object('contact',contact,'stage',stage));
+  if coalesce(body->>'activity','')='' then
+    saved=public.sales_research_save(request_id,company,'call',body||jsonb_build_object('contact',contact,'stage',stage));
+  else
+    if nullif(trim(body->>'next'),'') is null or nullif(trim(body->>'outcome'),'') is null or nullif(body->>'due','') is null or octet_length(body::text)>48000 then raise exception 'Outcome, next action and deadline required';end if;
+    select * into strict existing from public.sales_activities where id=(body->>'activity')::uuid and record_id=contact and kind='Call' and details->>'source'='CallHippo' for update;
+    snapshot=body||jsonb_build_object('contact',contact,'stage',stage,'activity_id',existing.id,'at',existing.occurred_at);
+    if exists(select from public.sales_research_entries where id=request_id) then
+      if not exists(select from public.sales_research_entries where id=request_id and company_id=company and author_id=auth.uid() and kind='call' and payload=snapshot) then raise exception 'Changed call retry';end if;
+    else
+      if exists(select from public.sales_tasks where activity_id=existing.id) then raise exception 'Follow-up already recorded for this call';end if;
+      insert into public.sales_research_entries(id,company_id,kind,payload) values(request_id,company,'call',snapshot);
+      insert into public.sales_activity_links(activity_id,record_id) values(existing.id,company) on conflict do nothing;
+      insert into public.sales_tasks(record_id,activity_id,assignee_id,title,due_at) values(contact,existing.id,auth.uid(),body->>'next',(body->>'due')::timestamptz);
+      update public.sales_activities set details=details||jsonb_build_object('rep_outcome',body->>'outcome','confirmed_answer',body->>'answer','participants',body->>'speaker') where id=existing.id;
+    end if;
+    saved=request_id;
+  end if;
   update public.sales_records set details=jsonb_set(details,'{status}',to_jsonb(stage)) where id=contact and kind='contact';
   if stage='Qualified handoff' then
     if nullif(trim(body->>'speaker'),'') is null or nullif(trim(body->>'answer'),'') is null then raise exception 'Record the prospect name and actual answer for handoff'; end if;

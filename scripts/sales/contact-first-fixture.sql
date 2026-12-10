@@ -18,6 +18,14 @@ begin
   payload=jsonb_build_object('at',now(),'outcome','Meeting booked','next','Founder introduction','due',now()+interval '1 day','speaker','Fixture Person','answer','Dispatch handles intake','appointment','Tuesday at 10');
   perform public.sales_lead_call(req,p,c,payload,'Qualified handoff');
   if not exists(select from public.sales_research_entries where company_id=c and kind='handoff' and sales_research_entries.payload->'saved_call'->>'answer'='Dispatch handles intake') then raise exception 'Handoff missing';end if;
+  reset role;
+  insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details)
+  values(gen_random_uuid(),p,auth.uid(),'Call',now(),'CallHippo · Outgoing · Completed','{"source":"CallHippo"}') returning id into brief;
+  set local role authenticated;
+  req=gen_random_uuid();payload=payload||jsonb_build_object('activity',brief,'outcome','Left voicemail');
+  perform public.sales_lead_call(req,p,c,payload,'Follow-up');
+  perform public.sales_lead_call(req,p,c,payload,'Follow-up');
+  if (select count(*) from public.sales_tasks where activity_id=brief)<>1 or (select details->>'rep_outcome' from public.sales_activities where id=brief)<>'Left voicemail' then raise exception 'CallHippo annotation retry failed';end if;
   b=public.sales_b2b_import(org,'Property Agent','Fixture Realty','U.S. Real Estate','https://property.invalid','agent@example.invalid','',false);
   if b->>'status'<>'Imported' then raise exception 'Real estate intake failed';end if;
 end $$;
