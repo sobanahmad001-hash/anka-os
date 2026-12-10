@@ -73,17 +73,18 @@ end;$$;
 
 create function public.website_figma_draft_target(p_org uuid,p_project uuid,p_page uuid,p_version uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare source jsonb; target private.hybrid_wordpress_draft_targets;
+declare source jsonb; target private.hybrid_wordpress_draft_targets; destination jsonb;
 begin
  source:=private.website_figma_source(p_org,p_project,p_page,p_version);
  perform private.website_write_authorized(p_org,p_project);
  if auth.uid() is null or not exists(select from public.projects where id=p_project and organization_id=p_org and owner_id=auth.uid() and archived_at is null) then raise insufficient_privilege; end if;
  select * into strict target from private.hybrid_wordpress_draft_targets t where t.organization_id=p_org and t.project_id=p_project and t.card_kind='engagement_work_item' and t.card_id::text=source#>>'{evidence,work_item_id}' and t.user_id=auth.uid() and t.revoked_at is null and private.website_design_active_draft_grant(t) and t.verified_at<=now() and t.verified_at>now()-interval '7 days';
- return jsonb_build_object('target_id',target.id,'base_url',target.base_url,'site_id',target.site_id,'card_id',target.card_id,'draft_only',true);
+ destination:=jsonb_build_object('target_id',target.id,'base_url',target.base_url,'site_id',target.site_id,'card_id',target.card_id,'draft_only',true);
+ return destination||jsonb_build_object('checksum',encode(extensions.digest(destination::text,'sha256'),'hex'));
 exception when no_data_found then raise exception 'A verified draft target for this page is required';
 end;$$;
 
-create function public.approve_website_figma_build(p_org uuid,p_project uuid,p_page uuid,p_version uuid,p_request uuid,p_checksum text,p_target uuid)
+create function public.approve_website_figma_build(p_org uuid,p_project uuid,p_page uuid,p_version uuid,p_request uuid,p_checksum text,p_target uuid,p_destination_checksum text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare source jsonb; target private.hybrid_wordpress_draft_targets; payload jsonb; saved private.project_shared_chat_messages;
 begin
@@ -91,9 +92,9 @@ begin
  perform private.website_write_authorized(p_org,p_project);
  if auth.uid() is null or not exists(select from public.projects where id=p_project and organization_id=p_org and owner_id=auth.uid() and archived_at is null) then raise insufficient_privilege; end if;
  if source#>>'{evidence,checksum}' is distinct from p_checksum or source#>>'{evidence,build,executable}' is distinct from 'true' then raise exception 'Resolve unsupported layers before approving this version'; end if;
- perform public.website_figma_draft_target(p_org,p_project,p_page,p_version);
+ if public.website_figma_draft_target(p_org,p_project,p_page,p_version)->>'checksum' is distinct from p_destination_checksum then raise exception 'Draft destination changed; reopen and review it again'; end if;
  select * into strict target from private.hybrid_wordpress_draft_targets t where t.id=p_target and t.organization_id=p_org and t.project_id=p_project and t.card_kind='engagement_work_item' and t.card_id::text=source#>>'{evidence,work_item_id}' and t.user_id=auth.uid() and t.revoked_at is null and private.website_design_active_draft_grant(t) and t.verified_at<=now() and t.verified_at>now()-interval '7 days';
- payload:=jsonb_build_object('action','website_figma_build_approval','page_id',p_page,'version_id',p_version,'checksum',p_checksum,'target_id',target.id,'renderer','anka-figma-blocks-v1');
+ payload:=jsonb_build_object('action','website_figma_build_approval','page_id',p_page,'version_id',p_version,'checksum',p_checksum,'target_id',target.id,'destination_checksum',p_destination_checksum,'renderer','anka-figma-blocks-v1');
  perform pg_advisory_xact_lock(hashtextextended(p_request::text,824));
  select * into saved from private.project_shared_chat_messages where id=p_request;
  if found then
@@ -113,6 +114,7 @@ begin
  perform private.website_write_authorized(p_org,p_project);
  if not exists(select from public.projects where id=p_project and organization_id=p_org and owner_id=auth.uid() and archived_at is null) then raise insufficient_privilege; end if;
  select * into strict approval from private.project_shared_chat_messages where id=p_approval and project_id=p_project and organization_id=p_org and author_id=auth.uid() and role='user' and evidence->>'action'='website_figma_build_approval' and evidence->>'version_id'=p_version::text and evidence->>'page_id'=p_page::text and evidence->>'checksum'=source#>>'{evidence,checksum}' and created_at>now()-interval '24 hours';
+ if public.website_figma_draft_target(p_org,p_project,p_page,p_version)->>'checksum' is distinct from approval.evidence->>'destination_checksum' then raise exception 'Approved draft destination changed'; end if;
  select * into strict target from private.hybrid_wordpress_draft_targets t where t.id=(approval.evidence->>'target_id')::uuid and t.project_id=p_project and t.organization_id=p_org and t.card_kind='engagement_work_item' and t.card_id::text=source#>>'{evidence,work_item_id}' and t.user_id=auth.uid() and t.revoked_at is null and private.website_design_active_draft_grant(t) and t.verified_at<=now() and t.verified_at>now()-interval '7 days'
  and exists(select from public.organization_memberships m where m.organization_id=p_org and m.user_id=t.verified_by and m.member_kind='team' and m.status='active' and m.role in ('system_owner','operations_admin'));
  perform private.work_asset_card(p_org,p_project,target.card_kind,target.card_id,true);
@@ -120,7 +122,7 @@ begin
 exception when no_data_found then raise insufficient_privilege;
 end;$$;
 revoke all on function private.website_figma_source(uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
-revoke all on function public.read_website_figma_builds(uuid,uuid,uuid),public.website_figma_draft_target(uuid,uuid,uuid,uuid),public.approve_website_figma_build(uuid,uuid,uuid,uuid,uuid,text,uuid),public.website_figma_execution_source(uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
-grant execute on function public.read_website_figma_builds(uuid,uuid,uuid),public.website_figma_draft_target(uuid,uuid,uuid,uuid),public.approve_website_figma_build(uuid,uuid,uuid,uuid,uuid,text,uuid),public.website_figma_execution_source(uuid,uuid,uuid,uuid,uuid) to authenticated;
+revoke all on function public.read_website_figma_builds(uuid,uuid,uuid),public.website_figma_draft_target(uuid,uuid,uuid,uuid),public.approve_website_figma_build(uuid,uuid,uuid,uuid,uuid,text,uuid,text),public.website_figma_execution_source(uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.read_website_figma_builds(uuid,uuid,uuid),public.website_figma_draft_target(uuid,uuid,uuid,uuid),public.approve_website_figma_build(uuid,uuid,uuid,uuid,uuid,text,uuid,text),public.website_figma_execution_source(uuid,uuid,uuid,uuid,uuid) to authenticated;
 notify pgrst,'reload schema';
 commit;

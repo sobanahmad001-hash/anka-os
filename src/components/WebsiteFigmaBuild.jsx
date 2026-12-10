@@ -33,7 +33,7 @@ function SavedBuild({project,page,row,approval,onChanged}){
  }
  async function approve(){
   const request=state.approvalRequest||crypto.randomUUID();persist({...state,approvalRequest:request})
-  const {error}=await supabase.rpc('approve_website_figma_build',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id,p_request:request,p_checksum:row.evidence.checksum,p_target:target.target_id})
+  const {error}=await supabase.rpc('approve_website_figma_build',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id,p_request:request,p_checksum:row.evidence.checksum,p_target:target.target_id,p_destination_checksum:target.checksum})
   if(error)throw error;await onChanged()
  }
  async function save(){

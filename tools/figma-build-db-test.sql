@@ -19,7 +19,7 @@ do $$declare o uuid:='11111111-1111-4111-8111-111111111111';p uuid:='22222222-22
  result:=public.read_website_figma_builds(o,p,page);checksum:=result->0->'evidence'->>'checksum';
  if jsonb_array_length(result)<>1 then raise exception 'Reopen scope mismatch';end if;
  begin perform public.commit_website_figma_builds(o,p,actor,1,items);raise exception 'TEST client provider attestation allowed';exception when others then if sqlerrm like 'TEST%' then raise;end if;end;
- perform public.approve_website_figma_build(o,p,page,v,a,checksum,'99999999-9999-4999-8999-999999999999');perform public.approve_website_figma_build(o,p,page,v,a,checksum,'99999999-9999-4999-8999-999999999999');
+ perform public.approve_website_figma_build(o,p,page,v,a,checksum,'99999999-9999-4999-8999-999999999999',public.website_figma_draft_target(o,p,page,v)->>'checksum');perform public.approve_website_figma_build(o,p,page,v,a,checksum,'99999999-9999-4999-8999-999999999999',public.website_figma_draft_target(o,p,page,v)->>'checksum');
  if(select count(*) from private.project_shared_chat_messages where evidence->>'action'='website_figma_build_approval')<>1 then raise exception 'Approval retry duplicated';end if;
  result:=public.website_figma_execution_source(o,p,page,v,a);
  if result->'grant'->>'base_url'<>'https://figma-fixture.example.test' then raise exception 'Wrong destination';end if;
