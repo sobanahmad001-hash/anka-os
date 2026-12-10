@@ -12,6 +12,6 @@ begin
  where invitations.user_id is null and invitations.organization_id=excluded.organization_id and invitations.expires_at<=now() returning invitation_nonce into nonce;
  if not found then raise exception 'An invitation already exists'; end if;
 return nonce;
-end $;
+end $$;
 revoke all on function public.sales_reserve_invitation(uuid,text,text) from public,anon;
 grant execute on function public.sales_reserve_invitation(uuid,text,text) to authenticated;
