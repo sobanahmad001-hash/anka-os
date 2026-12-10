@@ -1,3 +1,4 @@
+import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
 import SalesAgentImport from './SalesAgentImport'
@@ -103,6 +104,7 @@ export default function SalesOnlyWorkspace(){
  const tomorrow=new Date(dayStart);tomorrow.setDate(tomorrow.getDate()+1)
  if(!['rep','manager'].includes(role))return <main className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></main>
  return <section className="sales-agent-desk"><div className="sales-desk-title"><div><small>{role==='rep'?'Sales agent':'Sales manager'}</small><h1 className="text-2xl font-semibold">{role==='manager'?'Team workspace':view==='today'?'My Day':view==='activity'?'Activity':'My contacts'}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
+ {role==='manager'&&view!=='record'&&<SalesManagerDashboard org={org} revision={revision}/>}
  {role==='manager'&&<details className="sales-desk-card"><summary>Team assignments and batch import</summary><SalesAgentImport org={org} onChange={()=>refresh(n=>n+1)}/></details>}
  {role==='rep'&&<nav className="sales-desk-nav" aria-label="Sales workspace"><button aria-current={view==='today'?'page':undefined} onClick={()=>setView('today')}>My Day</button><button aria-current={['contacts','record'].includes(view)?'page':undefined} onClick={()=>setView('contacts')}>My contacts</button><button aria-current={view==='activity'?'page':undefined} onClick={()=>setView('activity')}>Activity</button></nav>}
  {role==='rep'&&view==='today'&&<div className="sales-desk-stats"><button onClick={()=>setView('contacts')}><span>My contacts</span><b>{total??'…'}</b></button><div><span>Overdue callbacks & tasks</span><b>{dueCounts?.[0]??'…'}</b></div><div><span>Due today</span><b>{dueCounts?.[1]??'…'}</b></div></div>}
