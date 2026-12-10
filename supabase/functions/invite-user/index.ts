@@ -15,7 +15,7 @@ type Result = { data: unknown; error: unknown }
 export type TeamContext = {
   actorId: string
   isAdmin: () => Promise<boolean>
-  invite: (email: string, department: string, redirectTo?: string) => Promise<{ userId: string | null; error: unknown }>
+  invite: (email: string, department: string, redirectTo?: string, salesNonce?: string) => Promise<{ userId: string | null; error: unknown }>
   rpc: (name: string, input: Record<string, unknown>) => Promise<Result>
 }
 function json(body: Record<string, unknown>, status = 200) {
@@ -39,8 +39,8 @@ async function context(req: Request): Promise<TeamContext> {
         .eq('organization_id', ORGANIZATION_ID).eq('user_id', user.id).single()
       return !error && data?.status === 'active' && data?.member_kind === 'team' && ['system_owner', 'operations_admin'].includes(data.role)
     },
-    async invite(email, department, redirectTo) {
-      const { data, error } = await adminClient.auth.admin.inviteUserByEmail(email, { data: { department, full_name: email.split('@')[0] }, redirectTo })
+    async invite(email, department, redirectTo, salesNonce) {
+      const { data, error } = await adminClient.auth.admin.inviteUserByEmail(email, { data: { ...(salesNonce ? { sales_invitation: salesNonce } : {}), department, full_name: email.split('@')[0] }, redirectTo })
       return { userId: data.user?.id ?? null, error }
     },
     // The authenticated connection preserves verified identity; SQL rechecks current authority.
@@ -70,9 +70,9 @@ export function createTeamHandler(getContext: (req: Request) => Promise<TeamCont
       }
       if (body.action === 'invite_sales') {
         const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-        const { error } = await ctx.rpc('sales_reserve_invitation', { org: ORGANIZATION_ID, address: email, level: body.level })
-        if (error) return json({ error: 'Check the email, role, and whether an account or pending invitation already exists.' }, 409)
-        const invited = await ctx.invite(email, 'sales', getRedirect())
+        const { data: nonce, error } = await ctx.rpc('sales_reserve_invitation', { org: ORGANIZATION_ID, address: email, level: body.level })
+        if (error || typeof nonce !== 'string') return json({ error: 'Check the email, role, and whether an account or pending invitation already exists.' }, 409)
+        const invited = await ctx.invite(email, 'sales', getRedirect(), nonce)
         if (invited.error || !invited.userId) return json({ error: 'Delivery could not be confirmed. Review the pending invitation before retrying.' }, 409)
         return json({ success: true, message: 'Sales invitation sent.' })
       }
