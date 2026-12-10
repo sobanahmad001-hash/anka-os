@@ -9,7 +9,7 @@ function PublicIdentity({facts=[],details}){
    const roles=new Set(hits.map(f=>f.kind.startsWith('owner_business')?'Published owner business contact':'Published company contact'))
    return roles.size===1?[...roles][0]:roles.size?'Conflicting public labels · review sources':'Unverified'
  }
- return <section><h3>Public business identity</h3><p>Published owner: {facts.filter(f=>f.kind==='owner').map(f=>f.value).join(', ')||'Unverified'}</p>
+ return <section><h3>Public business identity</h3><p>Owner named in public sources: {facts.filter(f=>f.kind==='owner').map(f=>f.value).join(', ')||'Unverified'}</p>
  <p>Saved phone: {contactType('phone')} · Saved email: {contactType('email')}</p>
  {facts.map((f,i)=><details key={i}><summary>{f.value} · {f.date}</summary><p>{f.quote}</p><a href={f.url} target="_blank" rel="noreferrer">Review public source</a></details>)}</section>
 }
