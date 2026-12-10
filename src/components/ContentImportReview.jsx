@@ -1,3 +1,4 @@
+import {readContentWord} from '../data/contentWordSource.js'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
@@ -85,11 +86,21 @@ export default function ContentImportReview({org,project,engagement}) {
         const {workbook}=await readProjectAttachmentSheet(file)
         for(const sheet of workbook.sheets.filter(s=>!s.hidden && s.rows.length)) result.push(...sheetEntries(sheet,file.name,cards))
       } else {
+        const structured=/\.docx$/i.test(file.name)?await readContentWord(file,cards):null
+        if(structured){result.push(...structured);continue}
         const doc=await brandingDocument(file)
         result.push(...documentSections(doc.text,doc.name,cards))
       }
     }
-    setEntries(previous=>[...previous,...result])
+    setEntries(previous=>{
+      const combined=[...previous,...result]
+      return combined.map(row=>{
+        if(row.kind!=='keyword'||row.destination||row.title)return row
+        const matched=combined.filter(k=>k.kind==='keyword'&&k.destination&&k.body.toLowerCase()===row.body.toLowerCase())
+        const keys=[...new Set(matched.map(k=>k.destination))]
+        return keys.length===1?{...row,destination:keys[0],role:matched[0].role}:row
+      })
+    })
   }
   return <section className="workspace-card space-y-4 p-4" aria-label="Import content for review">
     <h2>Import content for review</h2>
@@ -101,7 +112,8 @@ export default function ContentImportReview({org,project,engagement}) {
     {entries.map((entry,i)=>{
       const card=cards.find(c=>c.key===entry.destination)
       return <fieldset key={i} className="workspace-card grid gap-2 p-3" disabled={busy||Boolean(entry.saved)}>
-        <legend>{entry.kind==='keyword'?'Keyword':'Copy'} · {entry.source}</legend>
+        <legend>{entry.title && <strong>{entry.title} · </strong>}{entry.kind==='keyword'?'Keyword':'Copy'} · {entry.source}</legend>
+        {entry.kind==='keyword' && (entry.volume || entry.difficulty) && <p>Source volume {entry.volume||'—'} · Difficulty {entry.difficulty||'—'}</p>}
         <label>Destination <select value={entry.destination} onChange={e=>change(i,{destination:e.target.value})}>
           <option value="">Choose a destination</option>{cards.filter(c=>entry.kind!=='keyword'||c.key.startsWith('page:')).map(c=><option key={c.key} value={c.key}>{c.title} · {c.path||'Marketing'}</option>)}</select></label>
         <label>{entry.kind==='copy'?'Wording':'Term'} <textarea className="block w-full" rows={entry.kind==='copy'?6:2} value={entry.body} onChange={e=>change(i,{body:e.target.value})}/></label>
