@@ -24,6 +24,7 @@ const pageSize=30
 export default function SalesOnlyWorkspace(){
  const {user}=useAuth()
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
+ const [total,setTotal]=useState(null),[followups,setFollowups]=useState(null)
  const [selected,setSelected]=useState(null),[entries,setEntries]=useState([]),[tasks,setTasks]=useState([])
  const [revision,refresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  useEffect(()=>{let active=true
@@ -31,7 +32,7 @@ export default function SalesOnlyWorkspace(){
   return ()=>{active=false}
  },[])
  useEffect(()=>{let active=true
-  supabase.from('sales_records').select('id,name,details').eq('organization_id',org).eq('kind','contact').eq('archived',false).order('name').order('id').range(page*pageSize,(page+1)*pageSize).then(({data,error})=>{if(active){setContacts(data||[]);if(error)setError(error.message)}})
+  supabase.from('sales_records').select('id,name,details',{count:'exact'}).eq('organization_id',org).eq('kind','contact').eq('archived',false).order('name').order('id').range(page*pageSize,(page+1)*pageSize).then(({data,error,count})=>{if(active){setTotal(error?null:count);setContacts(data||[]);if(error)setError(error.message)}})
   return ()=>{active=false}
  },[page,revision])
  useEffect(()=>{let active=true
@@ -42,6 +43,13 @@ export default function SalesOnlyWorkspace(){
   ]).then(([a,t])=>{if(active){setEntries(a.data||[]);setTasks(t.data||[]);if(a.error||t.error)setError((a.error||t.error).message)}})
   return ()=>{active=false}
  },[selected,revision])
+ useEffect(()=>{
+  if(role!=='rep')return
+  let active=true
+  supabase.from('sales_tasks').select('id,title,due_at,contact:sales_records!inner(id,name,details,organization_id,kind,archived)').eq('assignee_id',user.id).eq('contact.organization_id',org).eq('contact.kind','contact').eq('contact.archived',false).is('completed_at',null).order('due_at').limit(5)
+   .then(({data,error})=>{if(active){setFollowups(data||[]);if(error)setError(error.message)}})
+  return ()=>{active=false}
+ },[role,user.id,revision])
  async function save(event,mode){
   event.preventDefault()
   const form=event.currentTarget,values=new FormData(form)
@@ -59,13 +67,17 @@ export default function SalesOnlyWorkspace(){
    form.reset();refresh(n=>n+1)
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
- return <section className="mx-auto max-w-4xl space-y-5 p-4"><h1>{role==='manager'?'Team contacts':'My contacts'}</h1>{error&&<p role="alert">{error}</p>}
+ return <section className="mx-auto max-w-4xl space-y-5 p-4"><h1 className="text-2xl font-semibold">{role==='manager'?'Team contacts':role==='rep'?'My sales dashboard':'Sales workspace'}</h1>{error&&<p role="alert">{error}</p>}
  {role==='manager'&&<SalesAgentImport org={org} onChange={()=>refresh(n=>n+1)}/>}
- {role==='rep'&&<details><summary>Add contact</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
+ {role==='rep'&&<section className="rounded-xl border p-4"><h2 className="font-semibold">Next follow-ups</h2>
+ {followups===null?<p>Loading follow-ups…</p>:followups.length?<ul>{followups.map(t=><li key={t.id}><button className="py-2 text-left underline" onClick={()=>setSelected(t.contact)}>{t.title} · {t.contact.name}</button> <small>{new Date(t.due_at)<new Date()?'Overdue · ':''}{new Date(t.due_at).toLocaleString()}</small></li>)}</ul>:<p>No follow-ups scheduled. Add a next task when you log a call.</p>}</section>}
+ {role==='rep'&&<h2 className="text-lg font-semibold">My contacts{total!==null&&' ('+total+')'}</h2>}
+ {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
+ {role==='rep'&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
  <label>Company <input name="company" maxLength={300}/></label><label>Industry <select name="industry"><option>U.S. Real Estate</option><option>HVAC</option></select></label><button disabled={busy}>Save contact</button></form></details>}
  <ul>{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>setSelected(c)}>{c.name}</button></li>)}</ul>
- <button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> <button disabled={contacts.length<=pageSize} onClick={()=>setPage(page+1)}>Next</button>
+ {(page>0||contacts.length>pageSize)&&<nav aria-label="Contact pages"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> <button disabled={contacts.length<=pageSize} onClick={()=>setPage(page+1)}>Next</button></nav>}
  {selected&&<article className="space-y-3"><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  <CompanyResearch details={selected.details}/>
  {role==='rep'&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
