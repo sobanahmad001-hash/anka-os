@@ -2,14 +2,21 @@
 import base64
 import hashlib
 import html
+import json
 import re
 from uuid import UUID
 from wordpress_drafts import DraftPipeline
-from website_design_blocks import block, group
+from website_design_blocks import group
 from native_website_drafts import STYLE_SIGNATURE, media_blocks
 
 RENDERER = 'anka-figma-blocks-v1'
 STYLE_KEYS = {'boxSizing','minWidth','maxWidth','backgroundColor','color','opacity','borderRadius','borderStyle','borderColor','borderWidth','fontSize','fontWeight','fontFamily','lineHeight','letterSpacing','textAlign','whiteSpace','margin','width','height','display','flexDirection','gap','flexWrap','alignItems','justifyContent','padding','minHeight','flexGrow'}
+
+def layer_block(attributes,inner):
+    # Match WordPress serialize_block_attributes, including entity/quote escaping.
+    encoded=json.dumps(attributes,sort_keys=True,separators=(',',':'),ensure_ascii=False)
+    for old,new in [('--','\\u002d\\u002d'),('<','\\u003c'),('>','\\u003e'),('&','\\u0026'),('\\"','\\u0022')]:encoded=encoded.replace(old,new)
+    return '<!-- wp:anka/figma-layer '+encoded+' -->\n'+inner+'\n<!-- /wp:anka/figma-layer -->\n'
 
 
 def render_build(build, images=None):
@@ -29,7 +36,8 @@ def render_build(build, images=None):
         kind=n['kind']
         if kind not in ('group','paragraph','heading','image'):
             raise ValueError('Unsupported source node')
-        attrs=dict(nodeId=n['id'],kind=kind,style=style)
+        attrs=dict(nodeId=n['id'],kind=kind)
+        if style:attrs['style']=style
         inner=''
         if kind in ('paragraph','heading'):
             # WordPress applies KSES to string attributes as well as markup.
@@ -48,7 +56,7 @@ def render_build(build, images=None):
         else:
             inner=''.join(node(child,depth+1) for child in n['children'])
         # Dynamic editable layers retain typed layout and text; no arbitrary HTML/CSS block.
-        return block('anka/figma-layer',attrs,inner)
+        return layer_block(attrs,inner)
     frames=''.join(group('anka-figma-'+mode,node(build['frames'][mode])) for mode in ('desktop','mobile'))
     return group('anka-native-page anka-figma-page',frames)
 

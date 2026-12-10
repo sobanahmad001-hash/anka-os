@@ -16,6 +16,7 @@ define('ANKA_DRAFT_SCOPE',array('organization_id'=>$org,'project_id'=>$project,'
 define('ANKA_DRAFT_ADOPTIONS',array(implode(':',array_values($scopes[0]))=>$one,implode(':',array_values($scopes[1]))=>$two));
 $actor=wp_create_user('figma_fixture_actor','disposable-fixture-only');$u=new WP_User($actor);$u->set_role('subscriber');$u->add_cap('anka_edit_staging_drafts');wp_set_current_user($actor);$GLOBALS['wp_rest_application_password_uuid']=wp_generate_uuid4();
 $blocks=file_get_contents('/tmp/anka-figma-generated-blocks');
+if(wp_kses_post($blocks)!==$blocks){echo json_encode(array('expected_blocks'=>$blocks,'sanitized_blocks'=>wp_kses_post($blocks)));throw new Exception('Figma block serialization differs from WordPress');}
 foreach($scopes as $index=>$scope){
  $before=figma_call('read',array('scope'=>$scope));figma_check(!is_wp_error($before),'read exact fixture target');
  $command=array('scope'=>$scope,'request_id'=>wp_generate_uuid4(),'expected_version'=>$before['version'],'title'=>$index?'Seller fixture':'Buyer fixture','blocks'=>$blocks,'change_summary'=>'Figma fixture source only','expected_layout'=>array('post_id'=>$before['post_id'],'style_signature'=>anka_native_style_signature(),'figma_renderer'=>'anka-figma-blocks-v1'));
@@ -28,4 +29,4 @@ foreach($scopes as $index=>$scope){
 $foreign=$scopes[0];$foreign['project_id']=wp_generate_uuid4();figma_check(is_wp_error(figma_call('read',array('scope'=>$foreign))),'cross-project target denied');
 $bad=array('nodeId'=>'1:1','kind'=>'paragraph','style'=>array('color'=>'red;position:fixed'),'text'=>'Injected');try{anka_figma_attributes($bad);throw new Exception('TEST unsafe style allowed');}catch(Throwable $e){if(strpos($e->getMessage(),'TEST')===0)throw $e;}
 figma_check(get_post($public)->post_content==='Preserve this content'&&get_post($public)->post_status==='publish','unrelated published page unchanged');
-echo json_encode(array('passed'=>true,'pages'=>2,'published'=>false));
+echo json_encode(array('passed'=>true,'pages'=>2,'published'=>false,'rendered_base64'=>base64_encode(do_blocks($blocks))));

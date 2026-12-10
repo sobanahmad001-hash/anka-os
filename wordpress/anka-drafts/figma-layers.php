@@ -2,6 +2,7 @@
 if (!defined('ABSPATH')) { exit; }
 function anka_figma_attributes($a) {
  $allowed=array('nodeId','kind','style','text','level','href');
+ if(!array_key_exists('style',$a))$a['style']=array();
  if(array_diff(array_keys($a),$allowed)||!preg_match('/^[0-9]+:[0-9]+$/D',$a['nodeId']??'')||!in_array($a['kind']??'',array('group','paragraph','heading','image'),true))throw new Exception('Typed Figma layer required');
  $keys=array('boxSizing','minWidth','maxWidth','backgroundColor','color','opacity','borderRadius','borderStyle','borderColor','borderWidth','fontSize','fontWeight','fontFamily','lineHeight','letterSpacing','textAlign','whiteSpace','margin','width','height','display','flexDirection','gap','flexWrap','alignItems','justifyContent','padding','minHeight','flexGrow');
  if(!is_array($a['style']??null)||array_diff(array_keys($a['style']),$keys))throw new Exception('Unsupported Figma style');

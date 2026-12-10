@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Editable Staging Drafts (candidate)
  * Description: Explicitly scoped native-block drafts. No publication or theme changes.
- * Version: 0.2.2
+ * Version: 0.3.0
  */
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/native-preview.php';
