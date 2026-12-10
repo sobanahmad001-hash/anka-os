@@ -208,4 +208,5 @@ begin
  if (select payload->'saved_call'->>'answer' from public.sales_research_entries where id=draft) is distinct from 'Dispatch handles requests' then raise exception 'Lost answer';end if;
 end$$;
 \ir contact-first-fixture.sql
+\ir recording-fixture.sql
 rollback;
