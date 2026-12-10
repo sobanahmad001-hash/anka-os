@@ -1,6 +1,8 @@
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { FigmaReadError, readDesignFile } from './provider.ts'
+import {compileFigmaFrames,validateFrameMappings} from '../_shared/figmaWebsiteBuild.js'
+import {retainBuildAssets} from './buildAssets.ts'
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -34,8 +36,27 @@ Deno.serve(async request => {
       .eq('public_config->>file_key',file.file_key).is('archived_at',null).maybeSingle()
     const secret = connection && /^ANKA_FIGMA_[A-Z0-9_]+$/.test(connection.secret_name) && Deno.env.get(connection.secret_name)
     if (!secret) return reply({error:'The selected Figma connection is unavailable.'},409)
-    const design = await readDesignFile(file.file_key,secret)
+    const buildAction = ['preview-build','save-build'].includes(body.action)
+    const design = await readDesignFile(file.file_key,secret,fetch,buildAction)
     if (body.action === 'frames') return reply(design)
+    if (buildAction) {
+      if(body.version!==design.version)return reply({error:'The Figma source changed. Refresh frames and review the new version.'},409)
+      const inventory=await db.rpc('website_manual_inventory',scope)
+      if(inventory.error)return reply({error:'Website inventory access required.'},403)
+      try { validateFrameMappings(body.mappings,inventory.data||[],design.frames) }
+      catch(error){return reply({error:(error as Error).message},400)}
+      const nodes=new Map<string,any>()
+      const visit=(n:any)=>{nodes.set(n.id,n);for(const child of n.children||[])visit(child)}
+      visit(design.document)
+      const sources=body.mappings.map((m:any)=>({id:m.id,page_id:m.page_id,previous:m.previous||null,
+        build:compileFigmaFrames({fileKey:file.file_key,version:design.version,desktop:nodes.get(m.desktop),mobile:nodes.get(m.mobile)})}))
+      await retainBuildAssets(sources.map((s:any)=>s.build),secret)
+      // The client supplies only identities. Layout, copy and limitations come from Figma here.
+      if(body.action==='preview-build')return reply({sources,version:design.version})
+      const saved=await admin.rpc('commit_website_figma_builds',{...scope,p_actor:user.id,p_revision:body.revision,p_sources:sources})
+      if(saved.error)return reply({error:'Import could not be saved. Reopen the page mappings and check access, source version and previous saved version.'},409)
+      return reply({saved:saved.data,version:design.version})
+    }
     if (body.action !== 'attach') return reply({error:'Unknown picker action'},400)
     if (body.version !== design.version || !design.frames.some(frame => frame.id === body.node)) {
       return reply({error:'The design changed. Reopen the picker to select a current frame.'},409)

@@ -9,6 +9,7 @@ import WebsiteNativeDesignPreview from './WebsiteNativeDesignPreview.jsx'
 import WebsiteDesignEditor from './WebsiteDesignEditor.jsx'
 import {SearchConsolePage} from './SearchConsole.jsx'
 import WebsiteDesignStudio from './WebsiteDesignStudio.jsx'
+import WebsiteFigmaBuild from './WebsiteFigmaBuild.jsx'
 
 function NativeDraftReview({project,page,row,designOnly}) {
  const [reviewed,setReviewed]=useState(null)
@@ -19,6 +20,7 @@ function NativeDraftReview({project,page,row,designOnly}) {
  </>
 }
 export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false,initialSection}){
+ const [buildFromFigma,setBuildFromFigma]=useState(false)
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
  const [approvedCopies,setApprovedCopies]=useState([]),[copyId,setCopyId]=useState(()=>new URLSearchParams(globalThis.location?.search||'').get('contentVersion')||'')
@@ -76,8 +78,11 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  if(!renderDesign)return null
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
   <h4>{designOnly?'Page design':'Page design & WordPress draft'}</h4>
+  <div role="group" aria-label="Page design source"><button aria-pressed={!buildFromFigma} onClick={()=>setBuildFromFigma(false)}>Design in Anka</button><button aria-pressed={buildFromFigma} onClick={()=>setBuildFromFigma(true)}>Build from Figma</button></div>
   <p>{page.url} · Page revision {page.revision}</p>
   <nav><a href={pageWorkspacePath(project.id,page.id,'content')}>Back to this page’s Content</a> · <a href={pageWorkspacePath(project.id,page.id,'onpage')}>Continue to on-page SEO</a></nav>
+  {buildFromFigma&&<WebsiteFigmaBuild key={page.id} project={project} pages={[page]}/>}
+  <div hidden={buildFromFigma}>
   <details><summary>This page’s targets and Search Console evidence</summary>
    <ul>{(page.targets||[]).map((target,index)=><li key={index}>{target.query} · {target.role}</li>)}</ul>
    <SearchConsolePage project={project} page={page}/>
@@ -91,6 +96,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
    {!editing&&<details open={copyId?true:undefined}><summary>Start another design</summary>{inputs}</details>}
   </>:inputs}
   {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
+  </div>
  </section>
 }
 

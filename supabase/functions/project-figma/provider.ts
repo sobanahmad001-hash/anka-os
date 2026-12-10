@@ -7,7 +7,7 @@ export class FigmaReadError extends Error {
 }
 
 /** The caller supplies the file key from the authorized project binding. */
-export async function readDesignFile(fileKey: string, token: string, fetcher = fetch) {
+export async function readDesignFile(fileKey: string, token: string, fetcher = fetch, includeDocument = false) {
   if (!/^[A-Za-z0-9]{1,160}$/.test(fileKey)) throw new FigmaReadError(400, 'Invalid Figma file key.')
   const response = await fetcher('https://api.figma.com/v1/files/' + fileKey, {
     headers: { 'X-Figma-Token': token }, redirect: 'error',
@@ -22,5 +22,5 @@ export async function readDesignFile(fileKey: string, token: string, fetcher = f
   if (typeof file.version !== 'string' || !file.version || file.document?.type !== 'DOCUMENT') {
     throw new FigmaReadError(502, 'Figma returned an incomplete design file.')
   }
-  return { fileKey, name: file.name, version: file.version, frames: listFrames(file.document) }
+  return { fileKey, name: file.name, version: file.version, frames: listFrames(file.document), ...(includeDocument ? {document:file.document} : {}) }
 }

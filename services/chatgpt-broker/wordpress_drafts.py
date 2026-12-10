@@ -101,6 +101,8 @@ class DraftPipeline:
         if expected_layout is not None and (receipt.get('post_id') != expected_layout['post_id']
                 or receipt.get('native_style_signature') != expected_layout['style_signature']):
             raise ValueError('Receiver layout mismatch')
+        if expected_layout and expected_layout.get('figma_renderer') and receipt.get('figma_renderer') != expected_layout['figma_renderer']:
+            raise ValueError('Receiver Figma renderer mismatch')
         if (receipt.get('request_id') != request_id or receipt.get('command_sha256') != digest(command)
                 or receipt.get('title') != title or receipt.get('blocks') != blocks
                 or receipt.get('change_summary') != change_summary
