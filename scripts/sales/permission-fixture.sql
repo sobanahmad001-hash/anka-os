@@ -207,5 +207,5 @@ begin
  perform public.sales_research_save(draft,company,'audit',jsonb_build_object('brief_id',brief,'call_id',logged,'draft','Review dispatch with the owner'));
  if (select payload->'saved_call'->>'answer' from public.sales_research_entries where id=draft) is distinct from 'Dispatch handles requests' then raise exception 'Lost answer';end if;
 end$$;
+\ir contact-first-fixture.sql
 rollback;
-
