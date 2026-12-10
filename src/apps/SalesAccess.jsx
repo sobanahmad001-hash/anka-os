@@ -7,10 +7,29 @@ export function useSalesTeam(org,revision){
 }
 export function SalesAccess({org,team,onChange}){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [notice,setNotice]=useState('')
+ async function invite(event){
+  event.preventDefault()
+  const form=event.currentTarget
+  const values=new FormData(form)
+  setBusy(true)
+  setError('')
+  setNotice('')
+  try {
+   const {data,error}=await supabase.functions.invoke('invite-user',{body:{action:'invite_sales',organization_id:org,email:values.get('email'),level:values.get('level')}})
+   if(error || !data?.success) throw new Error('Delivery could not be confirmed. Check whether the address already has an account or pending invitation.')
+   form.reset()
+   setNotice('Sales invitation sent.')
+   onChange()
+  } catch(error){setError(error.message)} finally {setBusy(false)}
+ }
  async function save(member,level){
   setBusy(true)
   const {error}=await supabase.rpc('sales_set_access',{org,member,level})
   setError(error?.message||'');setBusy(false);if(!error)onChange()
  }
- return <details><summary>Sales team access</summary>{error&&<p role="alert">{error}</p>}<p>Invite the person to your organization first. Sales agents work on their own contacts. Sales managers can review team records, activities and available call recordings.</p><ul>{team.map(m=><li key={m.user_id}><label>{m.name} {m.access_level==='admin'?' · Administrator':<select disabled={busy} value={m.access_level} onChange={e=>save(m.user_id,e.target.value)}><option value="none">No Sales access</option><option value="rep">Sales agent</option><option value="manager">Sales manager</option><option value="reader">Read only</option></select>}</label></li>)}</ul></details>
+ return <details><summary>Sales team access</summary>{error&&<p role="alert">{error}</p>}<form onSubmit={invite}><label>Work email<input required type="email" name="email" autoComplete="off"/></label>
+ <label>Sales role<select name="level"><option value="rep">Sales agent</option><option value="manager">Sales manager</option></select></label>
+ <button disabled={busy}>Invite to Sales</button></form>{notice&&<p role="status">{notice}</p>}
+ <p>Agents work on their own contacts. Managers can review the team’s Sales activity and available call recordings.</p><ul>{team.map(m=><li key={m.user_id}><label>{m.name} {m.access_level==='admin'?' · Administrator':<select disabled={busy} value={m.access_level} onChange={e=>save(m.user_id,e.target.value)}><option value="none">No Sales access</option><option value="rep">Sales agent</option><option value="manager">Sales manager</option><option value="reader">Read only</option></select>}</label></li>)}</ul></details>
 }
