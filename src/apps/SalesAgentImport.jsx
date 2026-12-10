@@ -16,7 +16,7 @@ export default function SalesAgentImport({org,onChange}){
   setBusy(true)
   try{
    if(file.size>5*1024*1024)throw Error('Use a file smaller than 5 MB.')
-   const list=file.name.toLowerCase().endsWith('.xlsx')?workbookTabs(new Uint8Array(await file.arrayBuffer())):[{name:file.name,rows:parseSalesCsv(await file.text())}]
+   const list=file.name.toLowerCase().endsWith('.xlsx')?workbookTabs(new Uint8Array(await file.arrayBuffer())).map(sheet=>({name:sheet.name,rows:sheet.read()})):[{name:file.name,rows:parseSalesCsv(await file.text())}]
    setSheets(list)
   }catch(e){setNotice(e.message)}finally{setBusy(false)}
  }
