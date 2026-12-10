@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.sales_role(org uuid)
  STABLE
  SET search_path TO ''
 AS $function$
-  select case when current_user='anka_sales_only' then public.sales_invited_role(org) when public.sales_admin(org) then 'admin' when public.is_team_organization_member(org) then
+  select case when public.sales_invited_role(org) is not null then public.sales_invited_role(org) when public.sales_admin(org) then 'admin' when public.is_team_organization_member(org) then
     (select access_level from public.sales_access where organization_id=org and user_id=auth.uid()) end
 $function$
 ;
@@ -51,3 +51,5 @@ create policy scoped_sales_tasks_read on public.sales_tasks for select to anka_s
 create policy scoped_sales_recordings_read on public.sales_call_recordings for select to anka_sales_only using (
  exists(select from public.sales_activities a where a.id=activity_id)
 );
+
+grant execute on function public.sales_log_entry(uuid,uuid,text,timestamptz,text,jsonb,text,timestamptz) to anka_sales_only;
