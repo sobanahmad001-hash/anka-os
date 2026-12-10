@@ -12,5 +12,5 @@ export function SalesAccess({org,team,onChange}){
   const {error}=await supabase.rpc('sales_set_access',{org,member,level})
   setError(error?.message||'');setBusy(false);if(!error)onChange()
  }
- return <details><summary>Sales team access</summary>{error&&<p role="alert">{error}</p>}<ul>{team.map(m=><li key={m.user_id}><label>{m.name} {m.access_level==='admin'?' · Administrator':<select disabled={busy} value={m.access_level} onChange={e=>save(m.user_id,e.target.value)}><option value="none">No Sales access</option><option value="rep">Sales rep</option><option value="reader">Read only</option></select>}</label></li>)}</ul></details>
+ return <details><summary>Sales team access</summary>{error&&<p role="alert">{error}</p>}<p>Invite the person to your organization first. Sales agents work on their own contacts. Sales managers can review team records, activities and available call recordings.</p><ul>{team.map(m=><li key={m.user_id}><label>{m.name} {m.access_level==='admin'?' · Administrator':<select disabled={busy} value={m.access_level} onChange={e=>save(m.user_id,e.target.value)}><option value="none">No Sales access</option><option value="rep">Sales agent</option><option value="manager">Sales manager</option><option value="reader">Read only</option></select>}</label></li>)}</ul></details>
 }
