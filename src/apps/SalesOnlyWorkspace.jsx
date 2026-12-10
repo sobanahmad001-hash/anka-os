@@ -1,3 +1,5 @@
+import SalesAgentImport from './SalesAgentImport'
+import {useAuth} from '../context/AuthContext'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
@@ -11,7 +13,7 @@ function publicLink(value){
 function CompanyResearch({details}){
  const source=publicLink(details.company_source_url)
  const website=publicLink(details.company_website)
- if(!details.company_name||!source)return <p>Company affiliation needs review.</p>
+ if(!source)return <p>{details.company_name ? 'Company entered: '+details.company_name+'. ' : ''}Company affiliation needs verification.</p>
  return <section aria-label="Company research"><h3>Company research</h3>
   <p><strong>{details.company_name}</strong>{details.industry&&' · '+details.industry}</p>
   <p>Verified{details.company_verified_at&&' on '+details.company_verified_at}. {details.company_evidence||''}</p>
@@ -20,6 +22,7 @@ function CompanyResearch({details}){
 }
 const pageSize=30
 export default function SalesOnlyWorkspace(){
+ const {user}=useAuth()
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
  const [selected,setSelected]=useState(null),[entries,setEntries]=useState([]),[tasks,setTasks]=useState([])
  const [revision,refresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -44,17 +47,23 @@ export default function SalesOnlyWorkspace(){
   const form=event.currentTarget,values=new FormData(form)
   setBusy(true);setError('')
   try{
-   const result=mode==='contact'?await supabase.from('sales_records').insert({organization_id:org,kind:'contact',name:values.get('name').trim(),details:{email:values.get('email'),phone:values.get('phone'),industry:values.get('industry')}}).select('id,name,details').single():
+   const result=mode==='contact'?await supabase.rpc('sales_assigned_intake',{org,assignee:user.id,entries:[Object.fromEntries(values)]}):
    await supabase.rpc('sales_log_entry',{entry_id:crypto.randomUUID(),target:selected.id,entry_kind:values.get('kind'),happened:new Date().toISOString(),body:values.get('summary'),metadata:{},next_title:values.get('next')||null,next_due:values.get('due')?new Date(values.get('due')).toISOString():null})
    if(result.error)throw result.error
-   if(mode==='contact')setSelected(result.data)
+   if(mode==='contact'){
+    if(!result.data.added)throw Error('A matching contact already exists.')
+    const {data,error}=await supabase.from('sales_records').select('id,name,details').eq('id',result.data.contact_id).single()
+    if(error)throw error
+    setSelected(data)
+   }
    form.reset();refresh(n=>n+1)
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
  return <section className="mx-auto max-w-4xl space-y-5 p-4"><h1>{role==='manager'?'Team contacts':'My contacts'}</h1>{error&&<p role="alert">{error}</p>}
+ {role==='manager'&&<SalesAgentImport org={org} onChange={()=>refresh(n=>n+1)}/>}
  {role==='rep'&&<details><summary>Add contact</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
- <label>Industry <select name="industry"><option>U.S. Real Estate</option><option>HVAC</option></select></label><button disabled={busy}>Save contact</button></form></details>}
+ <label>Company <input name="company" maxLength={300}/></label><label>Industry <select name="industry"><option>U.S. Real Estate</option><option>HVAC</option></select></label><button disabled={busy}>Save contact</button></form></details>}
  <ul>{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>setSelected(c)}>{c.name}</button></li>)}</ul>
  <button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> <button disabled={contacts.length<=pageSize} onClick={()=>setPage(page+1)}>Next</button>
  {selected&&<article className="space-y-3"><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
