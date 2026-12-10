@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {parseSalesCsv} from '../data/salesCsv'
 import {pastedSheet,workbookTabs} from '../data/salesWorkbook'
@@ -37,6 +37,21 @@ export default function SalesB2BIntake({org,onChange}){
   const [tabs,setTabs]=useState([]),[rows,setRows]=useState([]),[map,setMap]=useState([]),[batch,setBatch]=useState(''),[over,setOver]=useState({}),[paste,setPaste]=useState('')
   const [single,setSingle]=useState({contact_name:'',business:'',website:'',email:'',phone:'',industry:''})
   const [preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState(''),[page,setPage]=useState(0),[confirmed,setConfirmed]=useState(false)
+  useEffect(()=>{
+    if(!org)return
+    let active=true, running=false
+    async function resume(){
+      if(running||document.visibilityState!=='visible')return
+      running=true
+      try{
+        const {data,error}=await supabase.from('sales_intake_research').select('company_id,record:sales_records!inner(organization_id,archived)').eq('state','pending').eq('record.organization_id',org).eq('record.archived',false).limit(1)
+        if(active&&!error&&data?.length){const result=await research(org);if(active)setNote(result)}
+      }catch(e){if(active)setNote(e.message)}finally{running=false}
+    }
+    resume()
+    const timer=setInterval(resume,15*60*1000)
+    return ()=>{active=false;clearInterval(timer)}
+  },[org])
   function load(data){
     if(data.length<2||data.length>5001)throw Error('Select a header and 1–5,000 contacts.')
     setRows(data);setPage(0);setOver({});setPreview(null);setConfirmed(false)
