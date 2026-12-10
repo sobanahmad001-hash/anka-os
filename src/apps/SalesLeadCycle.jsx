@@ -1,5 +1,18 @@
 import {useEffect,useState,useRef} from 'react'
 import {supabase} from '../lib/supabase'
+function PublicIdentity({facts=[],details}){
+ const digits=v=>String(v||'').replace(/\D/g,'')
+ function contactType(field){
+   const norm=field==='phone'?digits:v=>String(v||'').trim().toLowerCase()
+   const value=norm(details[field]);if(!value)return 'Missing from contact'
+   const hits=facts.filter(f=>f.kind.endsWith('_'+field)&&norm(f.value)===value)
+   const roles=new Set(hits.map(f=>f.kind.startsWith('owner_business')?'Published owner business contact':'Published company contact'))
+   return roles.size===1?[...roles][0]:roles.size?'Conflicting public labels · review sources':'Unverified'
+ }
+ return <section><h3>Public business identity</h3><p>Published owner: {facts.filter(f=>f.kind==='owner').map(f=>f.value).join(', ')||'Unverified'}</p>
+ <p>Saved phone: {contactType('phone')} · Saved email: {contactType('email')}</p>
+ {facts.map((f,i)=><details key={i}><summary>{f.value} · {f.date}</summary><p>{f.quote}</p><a href={f.url} target="_blank" rel="noreferrer">Review public source</a></details>)}</section>
+}
 const stages=['Initial contact','Follow-up','Meeting scheduled','Qualified handoff','Disqualified']
 const outcomes=['Connected','Left voicemail','No answer','Busy','Wrong number','Callback requested','Not interested','Meeting booked']
 export default function SalesLeadCycle({record,onResearch,onUpdated}){
@@ -20,7 +33,7 @@ export default function SalesLeadCycle({record,onResearch,onUpdated}){
        supabase.from('sales_activities').select('id,summary,occurred_at,details').eq('record_id',record.id).eq('details->>source','CallHippo').order('occurred_at',{ascending:false}).limit(30)
      ])
      if(runs.error||entries.error||job.error)throw runs.error||entries.error||job.error
-     if(active){setLogged((activity.data||[]).filter(a=>!a.details.rep_outcome));setCompany(c);const reviewed=entries.data[0]?.payload;setBrief(reviewed?.evidence?.length?{...reviewed,label:'Reviewed company brief'}:runs.data[0]?{...runs.data[0].result,label:'AI company brief · review sources'}:null);setQueue(job.data?.message||job.data?.state||'Awaiting research')}
+     if(active){setLogged((activity.data||[]).filter(a=>!a.details.rep_outcome));setCompany(c);const reviewed=entries.data[0]?.payload;setBrief(reviewed?.evidence?.length?{...reviewed,identities:runs.data[0]?.result?.identities,label:'Reviewed company brief'}:runs.data[0]?{...runs.data[0].result,label:'AI company brief · review sources'}:null);setQueue(job.data?.message||job.data?.state||'Awaiting research')}
    }
    fetchBrief().catch(e=>{if(active)setMessage(e.message)})
    return ()=>{active=false}
@@ -36,6 +49,7 @@ export default function SalesLeadCycle({record,onResearch,onUpdated}){
    }catch(err){setMessage(err.message)}finally{setBusy(false)}
  }
  return <section className="space-y-3"><h2>Lead workspace</h2>{company&&<><p>{company.name} · {company.details.industry||'Industry unconfirmed'} · {record.details.status||'Initial contact'}</p>
+ <PublicIdentity facts={brief?.identities} details={record.details}/>
  {brief?<><h3>{brief.label}</h3>{brief.evidence?.map((e,i)=><p key={i}>{e.role}: {e.text} <a href={e.url} target="_blank" rel="noreferrer">{e.date} · Source</a></p>)}<p>Hypothesis: {brief.hypothesis}</p><p>Ask: {brief.question}</p><p>Listen for: {brief.listen}</p></>:<p>Company research: {queue}</p>}
  <button onClick={onResearch}>Review research and founder handoff</button>
  <form onSubmit={log}><fieldset disabled={busy}><legend>Record call and follow-up</legend><label>Call<select name="activity"><option value="">Manual call entry</option>{logged.map(a=><option key={a.id} value={a.id}>{new Date(a.occurred_at).toLocaleString()} · {a.summary}</option>)}</select></label><label>Outcome<select name="outcome">{outcomes.map(o=><option key={o}>{o}</option>)}</select></label>
