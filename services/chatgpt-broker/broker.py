@@ -21,6 +21,7 @@ from wordpress_drafts import DraftPipeline, validate_routes, select_route
 from work_chat_http import register_work_chat_http
 from website_media_http import register_website_media_http
 from website_design_http import register_website_design_http
+from figma_website_http import register_figma_website_http
 
 
 @dataclass(frozen=True)
@@ -238,6 +239,7 @@ def create_broker(settings: Settings, *, verifier=None, http_transport=None):
 
         register_work_chat_http(server, settings, receiver, http_transport)
         register_website_design_http(server, settings, receiver, http_transport)
+        register_figma_website_http(server, settings, receiver, http_transport)
         register_website_media_http(server, settings, receiver, http_transport)
     return server, auth
 

@@ -13,3 +13,5 @@
 !native_website_drafts.py
 !website_draft_media.py
 !website_media_http.py
+!figma_website_drafts.py
+!figma_website_http.py

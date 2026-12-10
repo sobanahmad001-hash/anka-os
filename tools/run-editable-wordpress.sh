@@ -29,3 +29,5 @@ python3 -B -c 'import sys,json;sys.path.insert(0,"services/chatgpt-broker");from
 docker exec "$wp" php /candidate/tools/test-production-host-drafts.php
 
 docker exec "$wp" php /candidate/tools/test-native-wordpress-media.php
+python3 -B -c 'import sys;sys.path.insert(0,"services/chatgpt-broker");from test_figma_website_drafts import build_fixture;from figma_website_drafts import render_build;print(render_build(build_fixture()),end="")' | docker exec -i "$wp" sh -c 'cat >/tmp/anka-figma-generated-blocks'
+docker exec "$wp" php /candidate/tools/test-figma-wordpress-drafts.php

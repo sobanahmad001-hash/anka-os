@@ -4,6 +4,7 @@ import {buildWebsitePreviewDocument} from './WebsiteNativeDesignPreview.jsx'
 import WebsitePageDesign from './WebsitePageDesign.jsx'
 import WebsiteChildPages from './WebsiteChildPages.jsx'
 import WebsiteImagePlacements from './WebsiteImagePlacements.jsx'
+import WebsiteFigmaBuild from './WebsiteFigmaBuild.jsx'
 import {displayPageTitle} from '../data/projectWorkPipeline.js'
 import './pageDesignStudio.css'
 
@@ -31,6 +32,7 @@ function CanvasPage({project,page,onSelect,revision}){
 }
 
 export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
+ const [figmaBatch,setFigmaBatch]=useState(false)
  const [params,setParams]=useSearchParams(),location=useLocation(),pageId=params.get('designPage')
  const [tree,setTree]=useState(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const restored=useRef(location.state?.fromWebsiteCanvas===project.id?location.state.canvasView:null)
@@ -104,10 +106,12 @@ export default function WebsiteDesignCanvas({project,pages,onManageInventory}){
    {selected?<WebsitePageDesign key={selected.id} project={project} page={selected} designOnly initialSection={params.get('designSection')}/>:<p role="status">{error||(tree?'Page unavailable in this project.':'Loading page…')}</p>}</div>}
   <div hidden={Boolean(pageId)}>
    <div className="design-canvas-toolbar"><h3>Website canvas</h3><span>{allPages.length} pages</span>
+    <button aria-expanded={figmaBatch} onClick={()=>setFigmaBatch(value=>!value)}>Build pages from Figma</button>
     <button type="button" onClick={()=>{setManualZoom(null);scroll.current?.scrollTo(0,0)}}>Fit website</button>
     <label>Zoom <input aria-label="Canvas zoom" type="range" min={Math.min(fit,.25)} max="2" step=".01" value={zoom} onChange={e=>setManualZoom(Number(e.target.value))}/> {Math.round(zoom*100)}%</label>
    </div>
    {error&&<p role="alert">{error}</p>}
+   {figmaBatch&&<WebsiteFigmaBuild project={project} pages={allPages}/>}
    <div className="site-map-window" ref={scroll} tabIndex={0} role="region" aria-label="Scrollable website overview"
      onPointerDown={startPan} onPointerMove={pan} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}
      onClickCapture={event=>{if(moved.current&&event.detail){event.preventDefault();event.stopPropagation();moved.current=false}}}>

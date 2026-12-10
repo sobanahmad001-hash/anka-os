@@ -51,6 +51,7 @@ jobs:
       - run: deno test --frozen supabase/functions/project-search-console/inspection.test.ts
       - run: deno check --frozen supabase/functions/project-search-console/index.ts
       - run: deno test --frozen supabase/functions/project-figma/frames.test.ts
+      - run: deno test --frozen supabase/functions/project-figma/buildAssets.test.ts
       - run: deno check --frozen supabase/functions/project-figma/index.ts
       - run: deno test --allow-env --frozen supabase/functions/artifact-approvals/index.test.ts supabase/functions/artifact-approvals/requestChanges.test.ts
       - run: deno check --frozen supabase/functions/artifact-approvals/index.ts supabase/functions/artifact-approvals/index.test.ts supabase/functions/artifact-approvals/requestChanges.test.ts
