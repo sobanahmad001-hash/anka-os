@@ -1,4 +1,15 @@
 {
-  "git": { "deploymentEnabled": { "feature/unified-project-workshop-content": false, "feature/single-project-navigation": false } },
-  "rewrites": [{ "source": "/(.*)", "destination": "/" }]
+  "git": {
+    "deploymentEnabled": {
+      "feature/unified-project-workshop-content": false,
+      "feature/single-project-navigation": false,
+      "feature/sales-agent-desk": false
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/"
+    }
+  ]
 }
