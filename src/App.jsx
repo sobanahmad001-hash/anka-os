@@ -7,6 +7,7 @@ import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import { featureFlags } from './config/featureFlags'
 
+const SalesOnlyWorkspace = lazy(() => import('./apps/SalesOnlyWorkspace'))
 const SalesWorkspace = lazy(() => import('./apps/SalesWorkspace'))
 const Login = lazy(() => import('./pages/Login'))
 const HybridConsent = lazy(() => import('./pages/HybridConsent'))
@@ -56,7 +57,7 @@ function ProtectedRoute({ children }) {
   
   if (user?.app_metadata?.workspace_scope === 'sales') {
     if (pathname !== '/sphere/sales') return <Navigate to="/sphere/sales" replace />
-    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><button onClick={signOut}>Sign out</button></header><SalesWorkspace /></main>
+    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
   }
 
   const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath
