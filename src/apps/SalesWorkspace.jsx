@@ -21,13 +21,23 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 
 const fields = {
-  contact: ['email','phone','title','source','status','tags','notes'],
+  contact: ['industry','email','phone','title','source','status','tags','notes'],
   company: ['website','industry','location','phone','source','tags','notes'],
   deal: ['amount','currency','expected close date','tags','description'],
 }
 const button = 'rounded-lg border px-3 py-2'
 const input = 'w-full rounded-lg border border-slate-500 bg-slate-900 px-3 py-2 text-white'
 
+function ContactBusiness({recordId,revision}){
+  const [label,setLabel]=useState('Loading…')
+  useEffect(()=>{
+    let active=true
+    supabase.from('sales_relations').select('company:sales_records!related_id(name)').eq('record_id',recordId).eq('relation','company')
+      .then(({data,error})=>{if(active)setLabel(error?'Company lookup unavailable':(data||[]).map(row=>row.company?.name).filter(Boolean).join(', ')||'Unverified · no linked company')})
+    return ()=>{active=false}
+  },[recordId,revision])
+  return <label>Company<input readOnly value={label}/></label>
+}
 function dialNumber(row){
   const raw=String(row?.details?.phone||'').trim().replace(/[ ().-]/g,'').replace(/^00/,'+')
   return /^\+?[0-9]{7,15}$/.test(raw)?raw:''
@@ -139,6 +149,7 @@ export default function SalesWorkspace() {
       {record.id&&<a href={'/sphere/sales?record='+encodeURIComponent(record.id)}>Permanent record link</a>}
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input autoFocus={!record.id} required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
+        {record.id&&kind==='contact'&&<ContactBusiness key={record.id} recordId={record.id} revision={revision}/>}
         {fields[kind].map(key=><label className="capitalize" key={key}>{key}<input className={input} list={['tags','industry','source'].includes(key)?'sales-options-'+key:undefined} type={key==='expected close date'?'date':key==='email'?'email':'text'} value={record.details[key]||''} onChange={e=>setRecord({...record,details:{...record.details,[key]:e.target.value}})}/></label>)}
         {kind==='deal'&&<label>Pipeline stage<select className={input} value={record.stage_id||''} onChange={e=>setRecord({...record,stage_id:e.target.value})}><option value="">Default open stage</option>{catalog.stages.filter(s=>!s.retired||s.id===record.stage_id).map(s=><option key={s.id} value={s.id}>{s.pipeline} · {s.name}</option>)}</select></label>}
         {custom.fields.filter(f=>!f.retired).map(f=><CustomInput key={f.id} field={f} value={record.details[f.id]} onChange={v=>setRecord({...record,details:{...record.details,[f.id]:v}})}/>)}
@@ -153,6 +164,7 @@ export default function SalesWorkspace() {
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
       {custom.error&&<p role="alert">{custom.error}</p>}
       <div className="flex flex-wrap gap-3"><label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);setPage(0)}}/> My records</label>
+      {kind==='contact'&&<nav aria-label="Contact industry" className="flex flex-wrap gap-2">{['All industries','HVAC','U.S. Real Estate'].map(label=><button key={label} className={button} aria-pressed={label==='All industries'?filterKey!=='industry':filterKey==='industry'&&filterValue===label} onClick={()=>{setFilterKey(label==='All industries'?'':'industry');setFilterValue(label==='All industries'?'':label);setPage(0)}}>{label}</button>)}</nav>}
       <label>Filter field<select value={filterKey} onChange={e=>{setFilterKey(e.target.value);setPage(0)}}><option value="">None</option>{fields[kind].map(k=><option key={k}>{k}</option>)}{custom.fields.filter(f=>!f.retired).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
       {filterKey&&<label>Equals<input value={filterValue} onChange={e=>{setFilterValue(e.target.value);setPage(0)}}/></label>}
       <label>Sort<select value={order} onChange={e=>{setOrder(e.target.value);setPage(0)}}><option value="name">Name</option><option value="created_at">Newest first</option><option value="updated_at">Recently updated</option></select></label></div>
