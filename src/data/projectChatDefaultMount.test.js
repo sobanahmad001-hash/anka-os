@@ -55,10 +55,8 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     const all = nodes(env.container)
     const tree = all.find(node => propsOf(node)?.['data-test-section'])
     if (tree) {
-      const activeTab = all.find(node => propsOf(node)?.role === 'tab' && propsOf(node)?.['aria-selected'])
-      assert.ok(activeTab)
-      assert.equal(propsOf(all.find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby'], propsOf(activeTab).id)
-      assert.ok(all.some(node => propsOf(node)?.role === 'tablist'))
+      assert.equal(all.some(node=>propsOf(node)?.role==='tablist'),false)
+      assert.equal(propsOf(all.find(node=>propsOf(node)?.role==='tabpanel'))['aria-label'],'Project workspace')
       return 'tree-' + propsOf(tree)['data-test-section']
     }
     return propsOf(all.find(node => propsOf(node)?.role === 'tabpanel'))?.['aria-labelledby']
@@ -67,12 +65,12 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   assert.equal(selected(), 'tree-work')
   assert.match(env.container.textContent, /SharedProjectWork.jsx/)
   assert.doesNotMatch(env.container.textContent, /ContextConversationPanel.jsx/)
-  for (const [tab, primary] of [['overview', 'overview'], ['discussion', 'discussion'], ['work', 'work'],
+  for (const [tab, primary] of [['overview', 'overview'], ['discussion', 'project-chat'], ['work', 'work'],
     ['project-tasks', 'work'], ['engagement-work', 'work'], ['planning', 'work'], ['retainer-planning', 'work'],
     ['website-work','website-work'],['marketing-work','work'],['resources','overview'],['services', 'overview'], ['journey', 'overview'], ['outputs', 'outputs'], ['reviews', 'work'], ['activity', 'overview'],
     ['unknown', 'overview'], ['', 'overview']]) {
     params = new URLSearchParams({ tab }); await render()
-    const treeSections = {overview:'overview',work:'work','website-work':'website-work','marketing-work':'marketing-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
+    const treeSections = {overview:'overview',work:'work','website-work':'project-chat','marketing-work':'marketing-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
     assert.equal(selected(), tab in treeSections ? 'tree-' + treeSections[tab] : `project-tab-${primary}`, tab)
     if(tab==='overview') assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
   }
@@ -94,7 +92,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     assert.ok(values.has(key+':draft'))
     values.clear()
     await act(async()=>stageProps.onContinueProductStructure(output));await render()
-    assert.equal(selected(),'project-tab-discussion')
+    assert.equal(selected(),'project-tab-project-chat')
     assert.deepEqual(chatProps.initialConversation,{id:output.conversation_id})
     assert.deepEqual(chatProps.productStructureSelection.output,output)
     assert.equal(chatProps.productStructureSelection.actorId,'actor-a')
