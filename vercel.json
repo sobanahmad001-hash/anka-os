@@ -1,3 +1,4 @@
 {
+  "git": { "deploymentEnabled": { "feature/unified-project-workshop-content": false } },
   "rewrites": [{ "source": "/(.*)", "destination": "/" }]
 }

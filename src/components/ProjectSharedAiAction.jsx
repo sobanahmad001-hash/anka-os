@@ -1,3 +1,4 @@
+import {suggestedWorkshopAction} from '../data/workshopAction.js'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {guidelineTask} from '../data/brandingGuidelineProposal.js'
 import {brandingIntent} from '../data/brandingIntent.js'
@@ -8,7 +9,7 @@ import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
 import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange}){
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -79,9 +80,11 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
    await onAnswer(answer,request.input);sessionStorage.removeItem(key);pending.current=null;setText('');setDocument(null);setExcerpt('')
   }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
+ const suggestion=onWorkshopAction&&suggestedWorkshopAction(text)
  if(composer)return <form className="shared-ai-composer" aria-label="Ask Anka" onSubmit={e=>{e.preventDefault();send()}}>
   {branding&&<div><label>Homepage source document<input type="file" accept=".docx,.pdf,.txt,.md" disabled={busy||Boolean(pending.current)} onChange={e=>attach(e.target.files?.[0])}/></label>
     {reading&&<p role="status">Reading document…</p>}{document&&<label>Source passage to share with project members and the AI provider on Send ({document.name}, {document.text.length} characters extracted)<textarea value={excerpt} maxLength={3000} disabled={busy||Boolean(pending.current)} onChange={e=>setExcerpt(e.target.value)}/></label>}</div>}
+  {suggestion&&<button type="button" className="workspace-button" disabled={busy||Boolean(pending.current)} onClick={()=>onWorkshopAction(suggestion.panel)}>{suggestion.label}</button>}
   <textarea aria-label="Message Anka" placeholder={branding?'Ask about the brand, research a website, or request mood board or logo options…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
   <div>{branding?<small>{modelStatus==='loading'?'Checking model access…':modelStatus==='error'?'Model availability unknown':models.length?'GPT-6.1 Sol':'GPT-6.1 Sol connection required'}</small>:models.length===1?<small aria-label="AI model">{models[0].label}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>{setModel(e.target.value);if(!pending.current)try{sessionStorage.setItem(key,JSON.stringify({body:text,modelId:e.target.value}))}catch{setError('Draft recovery unavailable')}}}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
   <button type="submit" disabled={reading||busy||(!pending.current&&(!model||!text.trim()))}>{busy?'Sending…':pending.current?(branding?'Check original reply':'Retry request'):'Send to AI'}</button>{branding&&pending.current&&<button type="button" disabled={busy} onClick={()=>{sessionStorage.removeItem(key);pending.current=null;setText('');setError('The original request was not resent. Its saved message remains in this conversation.')}}>Start a separate message</button>}</div>{error&&<p role="alert">{error}</p>}</form>

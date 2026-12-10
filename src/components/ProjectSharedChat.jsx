@@ -31,11 +31,13 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
  const [imageReply,setImageReply]=useState(null)
  const initial=useRef(recovery.read()).current
+ const [toolRequest,setToolRequest]=useState(null)
+ const [connectorBusy,setConnectorBusy]=useState(false)
  const [page,setPage]=useState(null),[text,setText]=useState(initial.text),[error,setError]=useState(''),[busy,setBusy]=useState(false),[aiBusy,setAiBusy]=useState(false),[aiDirty,setAiDirty]=useState(false)
  const followLatest=useRef(true)
  const request=useRef(initial.request),lock=useRef(false),alive=useRef(true)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
- useEffect(()=>{onBusy?.(busy||aiBusy);return()=>onBusy?.(false)},[busy,aiBusy,onBusy])
+ useEffect(()=>{onBusy?.(busy||aiBusy||connectorBusy);return()=>onBusy?.(false)},[busy,aiBusy,connectorBusy,onBusy])
  useEffect(()=>{onDirty?.(Boolean(text.trim()||request.current||aiDirty));return()=>onDirty?.(false)},[text,busy,aiDirty,onDirty])
  const context=projectDeliveryContext(workspace)
  const selected=selection?.cardId?context.records.find(row=>row.id===selection.cardId&&row.kind===selection.cardKind):null
@@ -89,8 +91,8 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
   discussion:(page?.messages||[]).filter(row=>!row.body.startsWith('Raahbaan mood board proposal')&&!row.body.startsWith('Propose a distinct visual revision')).slice(-3).map(row=>({role:row.role,text:brandingQuestion(row.body).slice(0,240)})),
  }:null
  return <section className="shared-conversation" aria-label="Shared project chats">
-  {channel==='project'&&<WorkshopContentTools key={scope.organizationId+scope.projectId} workspace={workspace}/>}
-  {!branding&&<nav className="flex flex-wrap gap-2" aria-label="Project chat channels">{PROJECT_CHAT_CHANNELS.map(item=><button key={item.id} className="workspace-button" aria-pressed={channel===item.id} disabled={busy} onClick={()=>onChannel(item.id)}>{item.label}</button>)}</nav>}
+  {channel==='project'&&<WorkshopContentTools key={scope.organizationId+scope.projectId} workspace={workspace} actorId={actorId} signal={signal} onLockChange={setConnectorBusy} toolRequest={toolRequest}/>}
+  {!branding&&<nav className="flex flex-wrap gap-2" aria-label="Project chat channels">{PROJECT_CHAT_CHANNELS.map(item=><button key={item.id} className="workspace-button" aria-pressed={channel===item.id} disabled={busy||aiBusy||connectorBusy} onClick={()=>onChannel(item.id)}>{item.label}</button>)}</nav>}
   <div ref={thread} className="shared-thread" onScroll={event=>{const el=event.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0} aria-label="Conversation">
   {error&&<p role="alert">{error}</p>}
   {!page&&!error&&<p>Loading messages…</p>}
@@ -117,7 +119,7 @@ function SharedProjectConversation({workspace,actorId,channel='project',creative
   })}
   </div>
   {branding&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
-  <ProjectSharedAiAction onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
+  <ProjectSharedAiAction onWorkshopAction={channel==='project'?panel=>setToolRequest({panel}):undefined} onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={()=>reload()}/>
   {branding&&creativeMode&&<ProjectCreativeLibrary key={scope.projectId} workspace={workspace} actorId={actorId} signal={signal}/>}
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}
