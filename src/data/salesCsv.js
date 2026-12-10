@@ -1,5 +1,5 @@
 // CSV fields are text. Preserve embedded newlines and quoted delimiters.
-export function parseSalesCsv(source) {
+export function parseSalesCsv(source,delimiter=',') {
   const input=source.replace(/^\uFEFF/,'')
   const rows=[]
   let row=[], field='', quoted=false, closed=false
@@ -9,7 +9,7 @@ export function parseSalesCsv(source) {
       if(c!=='"') field+=c
       else if(input[i+1]==='"'){field+='"';i++}
       else{quoted=false;closed=true}
-    }else if(c===','){row.push(field);field='';closed=false}
+    }else if(c===delimiter){row.push(field);field='';closed=false}
     else if(c==='\n'||c==='\r'){
       if(c==='\r'&&input[i+1]==='\n')i++
       row.push(field);rows.push(row);row=[];field='';closed=false
