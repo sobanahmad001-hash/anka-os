@@ -28,18 +28,18 @@ export default function SalesAgentImport({org,onChange}){
    if(!keys.includes('name')||(!keys.includes('email')&&!keys.includes('phone')))throw Error('Include a Name column and an Email or Phone column.')
    const entries=rows.slice(1).filter(row=>row.some(v=>String(v).trim())).map(row=>Object.fromEntries(['name','email','phone','company','industry'].map(k=>[k,String(row[keys.indexOf(k)]|| (k==='industry'?industry:'')).trim()])))
    if(entries.length<1||entries.length>1000)throw Error('Use 1 to 1,000 contacts per batch.')
-   const {data,error}=await supabase.rpc('sales_assigned_intake',{org,assignee:agent,entries})
+   const {data,error}=agent?await supabase.rpc('sales_assigned_intake',{org,assignee:agent,entries}):await supabase.rpc('sales_contact_intake',{org,entries})
    if(error)throw error
-   setNotice(data.added+' assigned, '+data.skipped+' duplicates skipped.');setSheets([]);setVersion(n=>n+1);onChange?.()
+   setNotice(data.added+(agent?' assigned, ':' added unassigned, ')+data.skipped+' duplicates skipped.');setSheets([]);setVersion(n=>n+1);onChange?.()
   }catch(e){setNotice(e.message)}finally{setBusy(false)}
  }
  return <section className="space-y-3"><h3>Agent contacts</h3>
  <table><thead><tr><th>Agent</th><th>Added by agent</th><th>Assigned contacts</th></tr></thead><tbody>{agents.map(a=><tr key={a.agent_id}><td>{a.agent_name}</td><td>{a.added}</td><td>{a.assigned}</td></tr>)}</tbody></table>
- <h4>Assign a batch</h4><p>Upload up to 1,000 contacts for one agent. Include Name and Email or Phone. Company and Industry are optional.</p>
- <label>Assign to <select value={agent} onChange={e=>setAgent(e.target.value)}><option value="">Choose an agent</option>{agents.map(a=><option key={a.agent_id} value={a.agent_id}>{a.agent_name}</option>)}</select></label>
+ <h4>Assign a batch</h4><p>Upload up to 1,000 contacts. Leave them unassigned or choose an agent. Include Name and Email or Phone. Company and Industry are optional.</p>
+ <label>Assign to <select value={agent} onChange={e=>setAgent(e.target.value)}><option value="">Unassigned</option>{agents.map(a=><option key={a.agent_id} value={a.agent_id}>{a.agent_name}</option>)}</select></label>
  <label>Default industry <select value={industry} onChange={e=>setIndustry(e.target.value)}><option>U.S. Real Estate</option><option>HVAC</option></select></label>
  <label>Contact file <input disabled={busy} type="file" accept=".csv,.xlsx" onChange={e=>{read(e.target.files[0]);e.target.value=''}}/></label>
  {sheets.length>1&&<label>Sheet <select value={tab} onChange={e=>setTab(Number(e.target.value))}>{sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</select></label>}
- {rows.length>1&&<button disabled={busy||!agent} onClick={submit}>Assign {rows.length-1} rows to selected agent</button>}
+ {rows.length>1&&<button disabled={busy} onClick={submit}>Import {rows.length-1} rows {agent?'for selected agent':'as unassigned'}</button>}
  {notice&&<p role="status">{notice}</p>}</section>
 }

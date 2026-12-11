@@ -1,3 +1,4 @@
+import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
 import SalesLeadCycle from './SalesLeadCycle'
 import SalesResearch from './SalesResearch'
@@ -113,7 +114,8 @@ export default function SalesWorkspace() {
     setBusy(true);setError('')
     try {
       const values={name:record.name.trim(),details:record.details,visibility:record.visibility}
-      if(access==='admin'&&record.owner_id)values.owner_id=record.owner_id
+      if(access==='admin'&&kind==='contact')values.owner_id=record.owner_id||null
+      else if(access==='admin'&&record.owner_id)values.owner_id=record.owner_id
       if(kind==='deal'&&record.stage_id)values.stage_id=record.stage_id
       const table=supabase.from('sales_records')
       const query=record.id ? table.update({...values,archived:record.archived}).eq('id',record.id).eq('updated_at',record.updated_at)
@@ -142,7 +144,7 @@ export default function SalesWorkspace() {
         {fields[kind].map(key=><label className="capitalize" key={key}>{key}<input className={input} list={['tags','industry','source'].includes(key)?'sales-options-'+key:undefined} type={key==='expected close date'?'date':key==='email'?'email':'text'} value={record.details[key]||''} onChange={e=>setRecord({...record,details:{...record.details,[key]:e.target.value}})}/></label>)}
         {kind==='deal'&&<label>Pipeline stage<select className={input} value={record.stage_id||''} onChange={e=>setRecord({...record,stage_id:e.target.value})}><option value="">Default open stage</option>{catalog.stages.filter(s=>!s.retired||s.id===record.stage_id).map(s=><option key={s.id} value={s.id}>{s.pipeline} · {s.name}</option>)}</select></label>}
         {custom.fields.filter(f=>!f.retired).map(f=><CustomInput key={f.id} field={f} value={record.details[f.id]} onChange={v=>setRecord({...record,details:{...record.details,[f.id]:v}})}/>)}
-        {access==='admin'&&<label>Owner<select className={input} value={record.owner_id||user.id} onChange={e=>setRecord({...record,owner_id:e.target.value})}>{directory.team.filter(m=>m.access_level==='admin'||m.access_level==='rep'||m.user_id===record.owner_id).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}
+        {access==='admin'&&<label>Owner<select className={input} value={record.owner_id||(kind==='contact'?'':user.id)} onChange={e=>setRecord({...record,owner_id:e.target.value})}>{kind==='contact'&&<option value="">Unassigned</option>}{directory.team.filter(m=>m.access_level==='admin'||m.access_level==='rep'||m.user_id===record.owner_id).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}
         <label>Visibility<select className={input} value={record.visibility} onChange={e=>setRecord({...record,visibility:e.target.value})}><option value="private">Owner and administrators</option><option value="team">Sales team</option></select></label>
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
@@ -156,6 +158,7 @@ export default function SalesWorkspace() {
       <label>Filter field<select value={filterKey} onChange={e=>{setFilterKey(e.target.value);setPage(0)}}><option value="">None</option>{fields[kind].map(k=><option key={k}>{k}</option>)}{custom.fields.filter(f=>!f.retired).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
       {filterKey&&<label>Equals<input value={filterValue} onChange={e=>{setFilterValue(e.target.value);setPage(0)}}/></label>}
       <label>Sort<select value={order} onChange={e=>{setOrder(e.target.value);setPage(0)}}><option value="name">Name</option><option value="created_at">Newest first</option><option value="updated_at">Recently updated</option></select></label></div>
+      {kind==='contact'&&!archive&&['rep','manager','admin'].includes(access)&&<SalesContactDirectory org={org} manager={access!=='rep'} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else setRecord(data)}}/>}
       {kind==='contact'&&editable&&!archive&&<SalesB2BIntake org={org} onChange={()=>refresh(n=>n+1)}/>}
       <SalesCsvPanel key={kind} org={org} kind={kind} columns={[...fields[kind].map(k=>[k,k]),...custom.fields.filter(f=>!f.retired).map(f=>[f.id,f.label,f.field_type,f.options])]} allowImport={editable} buildQuery={buildQuery} onChange={()=>refresh(n=>n+1)}/>
       <SalesViews org={org} kind={kind} settings={{columns,mine,filterKey,filterValue,order,search,archive,board}} apply={s=>{setColumns(Array.isArray(s.columns)?s.columns:[]);setMine(Boolean(s.mine));setFilterKey(s.filterKey||'');setFilterValue(s.filterValue||'');setOrder(s.order||'name');setSearch(s.search||'');setArchive(Boolean(s.archive));setBoard(Boolean(s.board));setPage(0)}}/>
