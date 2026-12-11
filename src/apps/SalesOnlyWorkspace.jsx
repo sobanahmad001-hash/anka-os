@@ -1,3 +1,4 @@
+import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
@@ -30,6 +31,7 @@ const icons={
  followups:'M8 3v4m8-4v4M3 10h18 M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2 M9 15l2 2 4-4',
  activity:'M2 12h5l4-9 4 18 3-9h4',
  recordings:'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
+ team:'M15 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M19 7v8m-4-4h8',
  assign:'M12 16V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5'
 }
 function SalesNavigation({items,current,onChange,manager}){
@@ -164,7 +166,7 @@ export default function SalesOnlyWorkspace(){
  const items=[
   ['today',manager?'Dashboard':'My Day'],['contacts',manager?'Contacts':'My contacts'],
   ['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],['recordings','Recordings'],
-  ...(manager?[['assign','Import & assign']]:[])
+  ...(manager?[['team','Team'],['assign','Import & assign']]:[])
  ]
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Contact details':items.find(([key])=>key===current)?.[1]
@@ -174,6 +176,7 @@ export default function SalesOnlyWorkspace(){
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
+ {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<section className="sales-desk-card sales-import"><h2>Team assignments and batch import</h2><SalesAgentImport org={org} onChange={()=>refresh(n=>n+1)}/></section>}
  {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact}/>}
  {role==='rep'&&view==='today'&&<div className="sales-desk-stats"><button onClick={()=>setView('contacts')}><span>My contacts</span><b>{total??'…'}</b></button><div><span>Overdue callbacks & tasks</span><b>{dueCounts?.[0]??'…'}</b></div><div><span>Due today</span><b>{dueCounts?.[1]??'…'}</b></div></div>}
