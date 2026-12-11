@@ -203,6 +203,7 @@ permissions have actually been changed and verified under an agreed requirement.
 The Sales CRM workflow runs the existing CSV and permission contracts plus:
 
 ```sh
+npm ci --ignore-scripts --no-audit --no-fund
 node --test src/data/salesCalling.test.js
 node --test supabase/functions/sales-callhippo-dial/handler.test.mjs
 deno check --frozen supabase/functions/sales-callhippo/index.ts supabase/functions/sales-callhippo-dial/index.ts
