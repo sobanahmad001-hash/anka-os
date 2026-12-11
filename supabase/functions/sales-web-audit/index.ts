@@ -5,7 +5,7 @@ import {salesRequestBody} from '../sales-research/providerRequest.js'
 import {livePage} from '../sales-owner-research/livePage.ts'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {reportFor,target} from './matches.js'
-import {searchOptions,searchPrice,searchResult} from './search.js'
+import {searchOptions,searchPrice,searchResult,diagnostic} from './search.js'
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers})
@@ -43,6 +43,7 @@ export async function handler(req:Request){
   if(!site&&(method==='site'||!lead.company||!(lead.phone||lead.address||lead.city)))return reply({outcome:'needs_identity'})
   let links:string[]=[],candidates:unknown[]=[],actual:number|null=0
   let failed=false
+  let detail:ReturnType<typeof diagnostic>|undefined
   if(method==='search'){
    if(body.confirm!==true)return reply({error:'Confirm this one search.'},400)
   const {data:policy}=await admin.from('sales_research_provider').select('connection_id').eq('organization_id',org).single()
@@ -64,11 +65,13 @@ export async function handler(req:Request){
    actual=null
    try{
     const res=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(70000),body:JSON.stringify(payload)})
-    if(!res.ok)throw Error('Search did not complete')
-    const raw=await res.json()
+    const raw=await res.json().catch(()=>null)
+    detail=diagnostic(!res.ok?'provider_http':!raw?'invalid_response':'parse',res,raw)
+    if(!res.ok||!raw)throw Error('Search did not complete')
     const search=searchResult(raw,rate,measuredPipelineTokenCost)
     actual=search.actual
     failed=search.failed
+    detail=search.issue?diagnostic(search.issue,res,raw):undefined
     links=search.links.map((u:string)=>target(u,site)).filter((u):u is string=>u!==null).slice(0,5)
     if(!site){
      for(const u of search.links){
@@ -78,7 +81,7 @@ export async function handler(req:Request){
      }
     }
     candidates=search.candidates
-   }catch{failed=true}
+   }catch(e){failed=true;detail??=diagnostic(e instanceof Error&&e.name==='TimeoutError'?'timeout':'transport',null,null)}
   }else{
    const reserved=await service('reserve',{key:check.key})
    if(!reserved.dispatch)return reply(reserved)
@@ -95,6 +98,11 @@ export async function handler(req:Request){
    report=reportFor(lead,pages,candidates,links)
    outcome=failed?'failed':!pages.length?'unreadable':report.owner||report.pitch?'complete':'review'
   }catch{failed=true}
+  if(detail){
+   console.warn('Sales web search diagnostic',JSON.stringify(detail))
+   const reason=typeof report.reason==='string'?report.reason:''
+   report={...report,diagnostic:detail,reason:reason+' Search check · '+[detail.stage,detail.http,detail.code,detail.field||detail.hint].filter(Boolean).join(' · ')}
+  }
   await service('finish',{actual,outcome:actual===null?'charge_unknown':outcome,report})
   return reply(await service('latest'))
  }catch{return reply({error:'Check current access and saved progress. No automatic retry.'},409)}
