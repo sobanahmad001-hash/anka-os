@@ -52,3 +52,20 @@ export function diagnostic(stage,response,body){
   searches:Array.isArray(body?.output)?body.output.filter(o=>o?.type==='web_search_call').length:undefined,
   usage_present:!!body?.usage}
 }
+
+// https://developers.openai.com/api/docs/guides/flex-processing/#resource-unavailable-errors
+// Only a fresh, explicit Flex capacity rejection with no usage is non-billable.
+export function flexCapacityDelay(tier,http,body,previousMinutes=0){
+ if(tier!=='flex'||http!==429||body?.error?.code!=='flex_unavailable'||
+    body.usage!=null||body.error.usage!=null||body.response!=null||
+    (body.service_tier!=null&&body.service_tier!=='flex')||
+    (body.output!=null&&(!Array.isArray(body.output)||body.output.length)))return 0
+ return [1,2,4,8].includes(previousMinutes)?Math.min(previousMinutes*2,8):1
+}
+
+// Wait for the user to confirm each separate recheck. Never schedule a provider call.
+export function capacityNotice(minutes,now=Date.now()){
+ const retryAt=now+minutes*60000
+ return {minutes,retryAt,reason:'Sol Flex is busy. This search cost $0.00. Choose “Recheck this business” after '+
+  new Date(retryAt).toISOString().replace('T',' ').slice(0,19)+' UTC. Nothing will retry automatically.'}
+}

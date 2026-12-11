@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {reportFor,target} from './matches.js'
-import {diagnostic,searchPrice,searchOptions,searchResult} from './search.js'
+import {capacityNotice,flexCapacityDelay,diagnostic,searchPrice,searchOptions,searchResult} from './search.js'
 import {companySite} from '../sales-owner-research/evidence.js'
 // Synthetic excerpts for branch, role, source and pitch behavior. Never live business assertions.
 const page=(text,url='https://example.org/about-us')=>({text,url,date:'2026-12-11'})
@@ -74,4 +74,19 @@ test('one bounded search, priced at verified rates, provider sources only',()=>{
  assert.equal(fault.request_id,'req_abc')
  assert.ok(!JSON.stringify(fault).includes('Sensitive'))
  assert.equal(diagnostic('provider_http',null,{error:{code:'sk-secret'}}).code,undefined)
+})
+
+test('only explicit unused Flex capacity rejections settle at zero',()=>{
+ const err={error:{code:'flex_unavailable'}}
+ assert.equal(flexCapacityDelay('flex',429,err),1)
+ assert.equal(flexCapacityDelay('flex',429,{...err,usage:null}),1)
+ for(const body of [null,{}, {error:{code:'rate_limit_exceeded'}}, {error:{message:'flex_unavailable'}},
+   {...err,usage:{}},{...err,usage:{input_tokens:1}}, {...err,output:[{type:'web_search_call'}]},
+   {...err,service_tier:'default'},{...err,response:{}},{error:{code:'flex_unavailable',usage:{}}}])
+  assert.equal(flexCapacityDelay('flex',429,body),0)
+ for(const http of [200,400,408,500,503])assert.equal(flexCapacityDelay('flex',http,err),0)
+ assert.equal(flexCapacityDelay('default',429,err),0)
+ assert.deepEqual([0,1,2,4,8,8].map(n=>flexCapacityDelay('flex',429,err,n)),[1,2,4,8,8,8])
+ assert.equal(capacityNotice(2,1000).retryAt,121000)
+ assert.match(capacityNotice(1).reason,/Nothing will retry automatically/)
 })

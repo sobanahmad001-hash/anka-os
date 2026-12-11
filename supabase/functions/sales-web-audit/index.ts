@@ -5,7 +5,7 @@ import {salesRequestBody} from '../sales-research/providerRequest.js'
 import {livePage} from '../sales-owner-research/livePage.ts'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {reportFor,target} from './matches.js'
-import {searchOptions,searchPrice,searchResult,diagnostic} from './search.js'
+import {searchOptions,searchPrice,searchResult,diagnostic,flexCapacityDelay,capacityNotice} from './search.js'
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers})
@@ -37,12 +37,21 @@ export async function handler(req:Request){
    if(error)throw Error('Sales access or record changed.')
    return data
   }
+  let previousMinutes=0
+  if(method==='search'&&replace&&body.action==='run'){
+   const last=await service('latest')
+   if(last.id!==replace)return reply(last)
+   if(last.outcome==='failed'&&last.actual===0&&last.report?.flexWait){
+    if(last.report.flexWait.retryAt>Date.now())return reply(last)
+    previousMinutes=last.report.flexWait.minutes
+   }
+  }
   const check=await service(body.action==='latest'?'latest':'inspect')
   if(check.outcome)return reply(check)
   const lead=check.fields,site=companySite(lead.website)
   if(!site&&(method==='site'||!lead.company||!(lead.phone||lead.address||lead.city)))return reply({outcome:'needs_identity'})
   let links:string[]=[],candidates:unknown[]=[],actual:number|null=0
-  let failed=false
+  let failed=false,waitMinutes=0
   let detail:ReturnType<typeof diagnostic>|undefined
   if(method==='search'){
    if(body.confirm!==true)return reply({error:'Confirm this one search.'},400)
@@ -67,7 +76,11 @@ export async function handler(req:Request){
     const res=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(70000),body:JSON.stringify(payload)})
     const raw=await res.json().catch(()=>null)
     detail=diagnostic(!res.ok?'provider_http':!raw?'invalid_response':'parse',res,raw)
-    if(!res.ok||!raw)throw Error('Search did not complete')
+    if(!res.ok||!raw){
+     waitMinutes=flexCapacityDelay(payload.service_tier,res.status,raw,previousMinutes)
+     if(waitMinutes)actual=0
+     throw Error('Search did not complete')
+    }
     const search=searchResult(raw,rate,measuredPipelineTokenCost)
     actual=search.actual
     failed=search.failed
@@ -102,6 +115,10 @@ export async function handler(req:Request){
    console.warn('Sales web search diagnostic',JSON.stringify(detail))
    const reason=typeof report.reason==='string'?report.reason:''
    report={...report,diagnostic:detail,reason:reason+' Search check · '+[detail.stage,detail.http,detail.code,detail.field||detail.hint].filter(Boolean).join(' · ')}
+  }
+  if(waitMinutes){
+   const {reason,...flexWait}=capacityNotice(waitMinutes)
+   report={...report,flexWait,reason:reason+' '+(report.reason||'')}
   }
   await service('finish',{actual,outcome:actual===null?'charge_unknown':outcome,report})
   return reply(await service('latest'))
