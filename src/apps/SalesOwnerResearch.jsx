@@ -1,3 +1,4 @@
+import SalesWebAudit from './SalesWebAudit.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
@@ -57,6 +58,8 @@ export function SalesOwnerResearch({org,batch,rows,selected}){
  return <section className="sales-desk-card">
   <h2>Owner research · Anka AI</h2>
   <p>Checks the listed business website and About pages. Evidence stays private for manager review. Founders and license holders are reported separately. Keep this tab open while running.</p>
+  <p>For a deeper website check or public directory search, select one private listing below. This never reruns a batch.</p>
+  {selected.length===1&&candidates.some(c=>c.id===selected[0].id)&&<SalesWebAudit key={selected[0].id+':'+selected[0].revision} prospect={selected[0]}/>}
   {ledger&&<>
    <p><strong>{completed.length} / {candidates.length} checked</strong> · {todo.length} remaining · {candidates.filter(r=>r.state==='hold').length} on hold</p>
    <p>Batch usage {money(ledger.actual)} · Unsettled reserves {money(ledger.unsettled)} · Today’s remaining Sales budget {money(ledger.remaining)}</p>

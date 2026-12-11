@@ -8,7 +8,7 @@ function publicAddress(ip:string){
 }
 export async function livePage(input:string,hop=0):Promise<{url:string,date:string,text:string,about:string[]}>{
  const site=new URL(input)
- if(site.protocol!=='https:'||site.port||site.username||site.password||!/^([a-z\d-]+\.)+[a-z]{2,}$/i.test(site.hostname))throw Error('A public HTTPS company domain is required')
+ if(site.protocol!=='https:'||site.port||site.search||site.hash||site.pathname.length>400||site.username||site.password||!/^([a-z\d-]+\.)+[a-z]{2,}$/i.test(site.hostname))throw Error('A public HTTPS company domain is required')
  const ips=await Deno.resolveDns(site.hostname,'A',{signal:AbortSignal.timeout(3000)})
  if(!ips.length||!ips.every(publicAddress))throw Error('Unusable public website address')
  const tcp=await Deno.connect({hostname:ips[0],port:443,transport:'tcp',signal:AbortSignal.timeout(3000)})
@@ -35,11 +35,11 @@ export async function livePage(input:string,hop=0):Promise<{url:string,date:stri
  for(const match of html.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#?]{1,200})["']/gi)){
   try{
    const target=new URL(match[1],site)
-   if(target.origin===site.origin&&!target.username&&!target.password&&/\/(about(?:[-_]us)?|our-(?:team|story)|meet-the-team|company)(?:[/.\-_]|$)/i.test(target.pathname)&&!about.includes(target.href))about.push(target.href)
+   if(target.origin===site.origin&&!target.username&&!target.password&&/\/(about(?:[-_]us)?|our-(?:team|story|history|company|leadership)|meet-(?:the|our)-team|leadership|team|management|company|who-we-are|contact(?:-us)?|services)(?:[/.\-_]|$)/i.test(target.pathname)&&!about.includes(target.href))about.push(target.href)
   }catch{/* malformed links are skipped */}
-  if(about.length===3)break
+  if(about.length===8)break
  }
- const text=html.replace(/\r\n[\da-f]+\r\n/gi,'').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').replace(/&amp;/gi,'&').replace(/&(?:nbsp|#160);/gi,' ').replace(/&#(?:39|x27);/gi,"'").replace(/\s+/g,' ').trim().slice(0,30000)
+ const text=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/\r\n[\da-f]+\r\n/gi,'').replace(/<(script|style|template|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').replace(/&amp;/gi,'&').replace(/&(?:nbsp|#160);/gi,' ').replace(/&#(?:39|x27);/gi,"'").replace(/\s+/g,' ').trim().slice(0,30000)
  if(text.length<80)throw Error('Insufficient page text')
  return {url:site.origin+site.pathname,date:new Date().toISOString().slice(0,10),text,about}
  }finally{clearTimeout(timer);try{connection.close()}catch{/* closed */}}

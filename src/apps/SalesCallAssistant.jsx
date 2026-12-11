@@ -1,3 +1,4 @@
+import SalesWebAudit from './SalesWebAudit.jsx'
 import SalesAudit from './SalesAudit.jsx'
 import {industryFor} from '../data/salesAudit.js'
 import {useEffect,useRef,useState} from 'react'
@@ -29,7 +30,14 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
   const r=panel.current.getBoundingClientRect()
   setPosition(boundedPosition(event.clientX-drag.current.x,event.clientY-drag.current.y,r.width,r.height,window.innerWidth,window.innerHeight))
  }
+ function showWeb(question=''){
+  const site=question.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/i)?.[0]||''
+  const match=!site&&question.trim().match(/^(?:search(?: for)?|look up|research|find)\s+(.+?)\s+in\s+([^?!]+)[?!]?$/i)
+  change({web:true,site,firm:match?.[1]||'',city:match?.[2]||'',webKey:(thread.webKey||0)+1,prompt:question?'':thread.prompt})
+  requestAnimationFrame(()=>auditRef.current?.scrollIntoView({block:'start'}))
+ }
  function ask(question){if(!question.trim()||!ready)return
+  if(/\b(?:web|website|site|search|pitch|online|look up|find|research|owner|domain)\b|\.[a-z]{2,}\b/i.test(question))return showWeb(question)
   if(/audit|talking points|pre.call|research brief/i.test(question))return showAudit(question)
   change({prompt:'',messages:[...thread.messages,{q:question.trim(),answer:contactReply(question,contact,activities,tasks,thread.notes)}]})
  }
@@ -38,10 +46,10 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
  <header><strong onPointerDown={e=>{if(e.button!==0)return;const r=panel.current.getBoundingClientRect();drag.current={x:e.clientX-r.left,y:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={move} onLostPointerCapture={()=>{drag.current=null}}>Sales Assistant</strong><button onClick={()=>setPosition(null)}>Reset position</button><button onClick={close} aria-label="Minimize Sales Assistant">Minimize</button></header>
  <div className="sales-assistant-body"><label>Current contact<select value={contact?.id||''} onChange={e=>onSelect(contacts.find(c=>c.id===e.target.value)||null)}><option value="">Unassigned call notes</option>{(contact&&!contacts.some(c=>c.id===contact.id)?[contact,...contacts]:contacts).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
  <label>Call notes <textarea value={thread.notes} maxLength={6000} placeholder="Paste contact details or notes for this call" onChange={e=>change({notes:e.target.value})}/></label>
- <small>Uses your CRM records and notes. This conversation lasts until you leave Sales.</small>
- <div ref={auditRef}>{thread.audit&&<SalesAudit industry={industry} contact={contact} notes={thread.notes} activities={activities} tasks={tasks} research={thread.research} onResult={research=>setThreads(all=>({...all,[key]:{...all[key],research}}))} onIndustry={value=>change({industry:value,research:null})}/>}</div>
+ <small>Chat uses notes and CRM records. Website checks require confirmation. Entering a domain or business search opens a private scratch check.</small>
+ <div ref={auditRef}>{thread.web&&<SalesWebAudit key={key+':'+thread.webKey} contact={thread.site||thread.firm?null:contact} initialSite={thread.site} initialName={thread.firm} initialCity={thread.city}/>} {thread.audit&&<SalesAudit industry={industry} contact={contact} notes={thread.notes} activities={activities} tasks={tasks} research={thread.research} onResult={research=>setThreads(all=>({...all,[key]:{...all[key],research}}))} onIndustry={value=>change({industry:value,research:null})}/>}</div>
  <div role="log" aria-live="polite">{thread.messages.map((m,i)=><div key={i}><p><b>You</b> · {m.q}</p><p className="sales-assistant-answer">{m.answer}</p></div>)}<div ref={end}/></div></div>
- <footer><div>{['Pre-call audit','Call brief','Recent activity','Open follow-ups'].map(q=><button key={q} disabled={!ready} onClick={()=>ask(q)}>{q}</button>)}</div><form onSubmit={e=>{e.preventDefault();ask(thread.prompt)}}><input ref={input} aria-label="Message Sales Assistant" placeholder="Ask about this contact" maxLength={1200} value={thread.prompt} onChange={e=>change({prompt:e.target.value})}/><button disabled={!ready||!thread.prompt.trim()}>Ask records</button></form>
+ <footer><div><button onClick={()=>showWeb(thread.prompt)}>Website &amp; pitch</button>{['Pre-call audit','Call brief','Recent activity','Open follow-ups'].map(q=><button key={q} disabled={!ready} onClick={()=>ask(q)}>{q}</button>)}</div><form onSubmit={e=>{e.preventDefault();ask(thread.prompt)}}><input ref={input} aria-label="Message Sales Assistant" placeholder="Ask about this contact" maxLength={1200} value={thread.prompt} onChange={e=>change({prompt:e.target.value})}/><button disabled={!ready||!thread.prompt.trim()}>Ask</button></form>
  {contact&&<SalesCompanyQuestion actorId={actorId} key={contact.id+':'+industry} contact={contact} question={thread.prompt} onAnswer={(q,answer)=>setThreads(all=>{const current=all[key]||thread;return {...all,[key]:{...current,prompt:current.prompt===q?'':current.prompt,messages:[...current.messages,{q,answer}]}}})}/>}</footer>
  </aside>}</>
 }
