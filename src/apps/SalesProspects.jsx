@@ -1,0 +1,145 @@
+import HunterSetup,{invoke} from './SalesHunter.jsx'
+import SalesApify from './SalesApify.jsx'
+import {useEffect,useState} from 'react'
+import {supabase} from '../lib/supabase'
+import {parseSalesCsv} from '../data/salesCsv'
+import {workbookTabs} from '../data/salesWorkbook'
+import {parseProspects,prepareEvidence,splitPlan,hunterEstimate} from '../data/salesProspects.js'
+import './salesProspects.css'
+
+const labels={review:'Needs review',ready:'Approved',hold:'Manual review',duplicate:'Duplicate hold',assigned:'Assigned',blocked:'Suppressed'}
+const nameOf=r=>r.person.company||r.person.name
+const identity=r=>({id:r.id,revision:r.revision})
+const link=(url,label)=>/^https?:\/\//i.test(url||'')?<a href={url} rel="noreferrer" target="_blank">{label}</a>:null
+
+export function ProspectEvidence({person, evidence}){
+ return <div className="prospect-evidence">
+ {person.brief&&<p>{person.brief}</p>}
+ <dl>{Object.entries({name:'Contact',company:'Company',city:'City',address:'Address',category:'Category',license:'License',license_status:'License status',licensee:'License holder',permit:'Permit',permit_date:'Permit date',owner:'Confirmed owner',main_phone:'Main phone',direct_phone:'Direct phone',public_email:'Public email',verified_email:'Verified email',other_emails:'Other public emails',research:'Research notes',hold_reason:'Review reason'}).map(([key,label])=>person[key]?<div key={key}><dt>{label}</dt><dd>{person[key]}</dd></div>:null)}</dl>
+ {!person.owner&&<p>Owner unconfirmed. A license or verified email does not establish ownership.</p>}
+ {link(person.website,'Website')} {link(person.owner_source,'Ownership evidence')} {link(person.verification_source,'Email verification')}
+ {evidence?.map((ev,i)=><details key={i}><summary>{ev.source} · {ev.date}</summary>{link(ev.url,'View source')}
+ {Object.entries(ev.facts||{}).map(([k,v])=><p key={k}>{k.replaceAll('_',' ')} · {String(v)}</p>)}</details>)}
+ </div>
+}
+
+export default function SalesProspects({org,onChange}){
+ const [batches,setBatches]=useState([]),[batch,setBatch]=useState(''),[agents,setAgents]=useState([])
+ const [rows,setRows]=useState([]),[ids,setIds]=useState([]),[counts,setCounts]=useState({}),[state,setState]=useState('all')
+ const [page,setPage]=useState(0),[query,setQuery]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState('')
+ const [busy,setBusy]=useState(false),[version,reload]=useState(0),[sheets,setSheets]=useState([]),[tab,setTab]=useState(0)
+ const [mode,setMode]=useState('import'),[source,setSource]=useState('Apify'),[label,setLabel]=useState('')
+ const [url,setUrl]=useState(''),[date,setDate]=useState(''),[industry,setIndustry]=useState('HVAC')
+ const [preview,setPreview]=useState(null)
+ useEffect(()=>{
+  let current=true
+  Promise.all([supabase.rpc('sales_prospect_list',{org}),supabase.rpc('sales_team_roster',{org})]).then(([a,b])=>{
+   if(!current)return
+   if(a.error||b.error){setError((a.error||b.error).message);return}
+   setBatches(a.data);setAgents(b.data.filter(x=>x.status==='active'))
+   if(!batch&&a.data.length)setBatch(a.data[0].batch)
+  })
+  return ()=>{current=false}
+ },[org,batch,version])
+ useEffect(()=>{
+  if(!batch)return
+  let current=true
+  setRows([]);setIds([]);setPage(0);setCounts({});setPreview(null)
+  supabase.rpc('sales_prospect_list',{org,batch_id:batch}).then(({data,error})=>{
+   if(current){if(error)setError(error.message);else setRows(data)}
+  })
+  return ()=>{current=false}
+ },[org,batch,version])
+ const filtered=rows.filter(r=>(state==='all'||r.state===state)&&JSON.stringify(r.person).toLowerCase().includes(query.trim().toLowerCase()))
+ const selected=rows.filter(r=>ids.includes(r.id))
+ const eligible=filtered.filter(r=>!['duplicate','blocked'].includes(r.state)&&!r.archived)
+ const estimate=hunterEstimate(selected)
+ const who=id=>agents.find(a=>a.agent_id===id)?.agent_name||id
+ function clear(){setPreview(null);setIds([]);setCounts({});setPage(0)}
+ async function read(file){
+  setSheets([]);setTab(0);setPreview(null);setError('')
+  if(!file)return
+  try{
+   if(file.size>5*1024*1024)throw Error('Use a file under 5 MB.')
+   setSheets(file.name.toLowerCase().endsWith('.xlsx')?workbookTabs(new Uint8Array(await file.arrayBuffer())).map(t=>({name:t.name,rows:t.read()})):[{name:file.name,rows:parseSalesCsv(await file.text())}])
+   setLabel(file.name.slice(0,120))
+  }catch(e){setError(e.message)}
+ }
+ function review(action){
+  setError('');setNotice('');setPreview(null)
+  try{
+   let items=selected.map(identity)
+   if(['import','enrich'].includes(action)){
+    items=parseProspects(sheets[tab]?.rows||[],{source,source_url:url,source_date:date,industry})
+    if(action==='enrich')items=prepareEvidence(items,selected)
+   }
+   if(action==='assign'||action==='reassign')items=splitPlan(selected,agents,counts)
+   if(!items.length)throw Error('Select prospects first.')
+   setPreview({org,request_id:crypto.randomUUID(),action,items,label});requestAnimationFrame(()=>document.getElementById('sales-review-changes')?.scrollIntoView({block:'start'}))
+  }catch(e){setError(e.message)}
+ }
+ async function submit(input){
+  const preview=input?.request_id?input:null
+  if(!preview||busy)return false
+  setBusy(true);setError('')
+  try{
+   const {data,error}=await supabase.rpc('sales_prospect_action',preview)
+   if(error)throw error
+   const skipped=Object.entries(data.skipped).map(([reason,n])=>reason.replaceAll('_',' ')+': '+n).join(' · ')
+   setNotice(data.changed+' updated. '+(skipped?'Skipped or held · '+skipped:''))
+   if(preview.action==='import'&&data.changed){setBatch(data.request);setState('all');setQuery('')}
+   if(['import','enrich'].includes(preview.action))setSheets([])
+   clear();reload(v=>v+1);onChange();return true
+  }catch(e){setError(e.message||'Could not confirm. Retry the same preview to avoid duplicates.');return false}
+  finally{setBusy(false)}
+ }
+ return <div className="prospect-pool">
+ <SalesApify org={org} invoke={invoke} onImport={(items,label,requestId)=>submit({org,request_id:requestId,action:'import',items,label})}/>
+ <section className="sales-desk-card"><h2>Private lead pool</h2>
+ <p>New listings stay here until reviewed and assigned. Only managers can see this pool.</p>
+ <details open={!batches.length}><summary>Upload leads or add evidence</summary>
+ <div className="prospect-fields">
+ <label>Action<select value={mode} onChange={e=>{setMode(e.target.value);setPreview(null);setSource('Apify')}}><option value="import">Stage a new batch</option><option value="enrich">Enrich selected leads</option></select></label>
+ <label>Source<select value={source} onChange={e=>setSource(e.target.value)}>{['Apify','License','Permit','Anka','Other',...(mode==='enrich'?['Hunter']:[])].map(x=><option key={x}>{x}</option>)}</select></label>
+ <label>Industry<select value={industry} onChange={e=>setIndustry(e.target.value)}><option>HVAC</option><option>U.S. Real Estate</option></select></label>
+ <label>CSV or Excel<input type="file" accept=".csv,.xlsx" onChange={e=>{read(e.target.files[0]);e.target.value=''}}/></label>
+ {sheets.length>1&&<label>Sheet<select value={tab} onChange={e=>setTab(+e.target.value)}>{sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</select></label>}
+ <label>Batch name<input value={label} maxLength={120} onChange={e=>setLabel(e.target.value)}/></label>
+ <label>Default source URL<input type="url" value={url} onChange={e=>setUrl(e.target.value)}/></label>
+ <label>Observed on<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
+ </div>
+ <p>Up to 1,000 rows. Include company or name, plus phone, email, website, license or place_id. Use source_url and source_date (YYYY-MM-DD) per row or set defaults. For enrichment include a matching key. Hunter results require prospect_id and verification_source for verified_email.</p>
+ <button disabled={busy||!sheets.length} onClick={()=>review(mode)}>Preview file</button>
+ </details></section>
+ <section className="sales-desk-card"><h2>Review and assign</h2>
+ <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('all');setQuery('');setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
+ <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>
+ <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
+ <p>{filtered.length} listings · {selected.length} selected</p>
+ <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
+ {filtered.slice(page*20,page*20+20).map(r=><div className="prospect-row" key={r.id}>
+ <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
+ <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence}/>
+ {r.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
+ </div>)}
+ {filtered.length>20&&<div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> {page+1} / {Math.ceil(filtered.length/20)} <button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
+ </section>
+ {selected.length>0&&<section className="sales-desk-card"><h2>{selected.length} selected</h2>
+ <p>Prepare call briefs from the attached sources. This does not run a live web search.</p>
+ <button onClick={()=>review('research')}>Prepare briefs</button>
+ <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state))}>Approve selected</button>
+ <button disabled={selected.some(r=>r.owner)} onClick={()=>review('suppress')}>Suppress selected</button>
+ <h3>Split by agent</h3>
+ {!agents.length&&<p>No active agents. Invite an agent in Team first.</p>}
+ <div className="prospect-fields">{agents.map(a=><label key={a.agent_id}>{a.agent_name} · {a.email}<input type="number" min="0" max={selected.length} value={counts[a.agent_id]||''} onChange={e=>{setPreview(null);setCounts({...counts,[a.agent_id]:e.target.value})}}/></label>)}</div>
+ <button disabled={!selected.every(r=>r.state==='ready')} onClick={()=>review('assign')}>Review assignment</button>
+ <button disabled={!selected.every(r=>r.state==='assigned')} onClick={()=>review('reassign')}>Review reassignment</button>
+ </section>}
+ <HunterSetup org={org} selected={selected} estimate={estimate} onSaved={()=>{clear();reload(v=>v+1)}}/>
+ {preview&&<section className="sales-desk-card" id="sales-review-changes" role="region" aria-label="Review changes"><h2>Confirm {preview.action} · {preview.items.length}</h2>
+ <p>{preview.action==='import'?'Rows will stay private until approved and assigned.':preview.action==='reassign'?'Open tasks assigned to the previous agent will move with the contact.':'Check this list before confirming.'}</p>
+ <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(selected.find(r=>r.id===x.id)?.person.company||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
+ <button disabled={busy} onClick={()=>submit(preview)}>Confirm {preview.action}</button> <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></section>}
+ <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
+ </div>
+}
