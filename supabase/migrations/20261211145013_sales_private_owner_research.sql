@@ -6,9 +6,16 @@ alter table public.sales_research_runs add constraint sales_run_one_subject chec
  (company_id is null and prospect_id is not null and contact_id is null and mode='research')
 );
 create index sales_run_prospect on public.sales_research_runs(prospect_id) where prospect_id is not null;
+-- Email, asserted owner, permit notes and workflow state do not change the research subject.
+create function sales_private.owner_subject(d jsonb) returns text language sql immutable set search_path='' as $$
+ select md5(jsonb_build_array(
+   regexp_replace(lower(trim(coalesce(nullif(d->>'company',''),d->>'name',''))),'[[:space:]]+',' ','g'),
+   split_part(regexp_replace(lower(trim(coalesce(d->>'website',''))),'^(https?://)?(www[.])?',''), '/',1)
+ )::text)
+$$;
 create table sales_private.owner_checks(
  id uuid primary key, prospect uuid not null references sales_private.prospects,
- revision int not null, actor uuid not null, outcome text not null,
+ revision int not null, subject text not null, actor uuid not null, outcome text not null,
  evidence jsonb not null default '{}', started timestamptz not null default clock_timestamp(),
  finished timestamptz
 );
@@ -26,7 +33,7 @@ begin
  where organization_id=org and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
  select jsonb_build_object('remaining',greatest(remaining,0),'daily',daily,
   'actual',coalesce(sum(r.actual),0),'unsettled',coalesce(sum(r.reserved) filter(where r.actual is null),0),
-  'checks',coalesce(jsonb_agg(jsonb_build_object('id',j.id,'prospect',j.prospect,'revision',j.revision,
+  'checks',coalesce(jsonb_agg(jsonb_build_object('id',j.id,'prospect',j.prospect,'revision',j.revision,'same_subject',j.subject=sales_private.owner_subject(p.person),
    'outcome',j.outcome,'evidence',j.evidence,'started',j.started,'actual',r.actual,'reserved',r.reserved)
    order by j.started desc),'[]')) into summary
  from sales_private.owner_checks j join sales_private.prospects p on p.id=j.prospect
@@ -60,8 +67,8 @@ begin
  end if;
  if p.contact_id is not null or p.state not in ('hold','review','ready') or sales_private.prospect_blocked(p.person)
  or p.revision is distinct from (input->>'revision')::int then return '{"outcome":"changed"}';end if;
- select * into j from sales_private.owner_checks c where c.prospect=p.id order by c.started desc limit 1;
- if found and (j.outcome in ('pending','charge_unknown') or (j.revision=p.revision and
+ select * into j from sales_private.owner_checks c where c.prospect=p.id and (c.outcome in ('pending','charge_unknown') or c.subject=sales_private.owner_subject(p.person)) order by c.started desc limit 1;
+ if found and (j.outcome in ('pending','charge_unknown') or (j.subject=sales_private.owner_subject(p.person) and
     (j.outcome not in ('unreadable','failed','missing_site','no_signal') or j.id is distinct from (input->>'retry')::uuid))) then
   return jsonb_build_object('outcome',j.outcome,'replayed',true);
  end if;
@@ -69,8 +76,8 @@ begin
   return jsonb_build_object('website',p.person->>'website','company',p.person->>'company','city',p.person->>'city');
  end if;
  if op='skip' and result in ('missing_site','unreadable','no_signal') then
-  insert into sales_private.owner_checks(id,prospect,revision,actor,outcome,evidence,finished)
-   values(req,p.id,p.revision,actor,result,ev,clock_timestamp());
+  insert into sales_private.owner_checks(id,prospect,revision,subject,actor,outcome,evidence,finished)
+   values(req,p.id,p.revision,sales_private.owner_subject(p.person),actor,result,ev,clock_timestamp());
   return jsonb_build_object('outcome',result,'actual',0);
  end if;
  if op is distinct from 'reserve' then raise exception 'Unsupported operation';end if;
@@ -80,8 +87,8 @@ begin
  and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
  if cap is null or cap<=0 or cap>least(cfg.request_limit_microusd,250000)
  or spent+cap>least(cfg.daily_limit_microusd,2000000) then return '{"outcome":"budget"}';end if;
- insert into sales_private.owner_checks(id,prospect,revision,actor,outcome,evidence)
- values(req,p.id,p.revision,actor,'pending',ev);
+ insert into sales_private.owner_checks(id,prospect,revision,subject,actor,outcome,evidence)
+ values(req,p.id,p.revision,sales_private.owner_subject(p.person),actor,'pending',ev);
  insert into public.sales_research_runs(id,organization_id,actor_id,prospect_id,mode,prompt_hash,reserved)
  values(req,org,actor,p.id,'research',input->>'fingerprint',cap);
  return '{"dispatch":true}';

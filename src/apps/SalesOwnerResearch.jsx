@@ -24,7 +24,7 @@ export function SalesOwnerResearch({org,batch,rows,selected}){
  },[org,batch])
  const candidates=rows.filter(r=>['ready','hold','review'].includes(r.state)&&!r.owner&&!r.archived)
  const current=(r,data=ledger)=>data?.checks.find(c=>c.prospect===r.id&&
-   (c.revision===r.revision||['charge_unknown','pending'].includes(c.outcome)))
+   (c.same_subject||['charge_unknown','pending'].includes(c.outcome)))
  const todo=candidates.filter(r=>!current(r))
  const wanted=selected.length?todo.filter(r=>selected.some(s=>s.id===r.id)):todo
  const completed=candidates.filter(r=>current(r))
