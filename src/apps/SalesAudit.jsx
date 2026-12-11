@@ -1,3 +1,4 @@
+import ContactAuditRun from './ContactAuditRun.jsx'
 import {auditBrief,playbooks} from '../data/salesAudit.js'
 
 function publicUrl(value) {
@@ -7,7 +8,7 @@ function publicUrl(value) {
   } catch { return null }
 }
 
-export default function SalesAudit({industry, contact, activities, tasks, notes, onIndustry, research}) {
+export default function SalesAudit({industry, contact, activities, tasks, notes, onIndustry, research, onResult}) {
   const details = contact?.details || {}
   const website = publicUrl(details.company_website)
   const source = publicUrl(details.company_source_url)
@@ -20,7 +21,12 @@ export default function SalesAudit({industry, contact, activities, tasks, notes,
     </select></label>
     {brief && <>
       <h3>{brief.title}</h3>
+      {contact&&<ContactAuditRun key={contact.id+industry} contact={contact} industry={industry} onResult={onResult}/>}
       <h4>Research on file</h4>
+      {research?.sourceType==='pasted'&&<p>Agent-supplied listing · Verify against the original.</p>}
+      {research?.site&&<a href={publicUrl(research.site)} target="_blank" rel="noreferrer">{research.site}</a>}
+      {research?.identities?.map((item,i)=><p key={i}><b>{item.kind.replaceAll('_',' ')} · {item.value}</b><br/>“{item.quote}” <a href={publicUrl(item.url)} target="_blank" rel="noreferrer">{item.date} ↗</a></p>)}
+      {research&&!research.identities?.some(item=>item.kind==='owner')&&<p>Owner unconfirmed. Ask who handles this decision.</p>}
       {website && <a href={website} target="_blank" rel="noreferrer">Company website ↗</a>}
       {details.company_evidence && <p>CRM · {details.company_evidence}</p>}
       {source && <p><a href={source} target="_blank" rel="noreferrer">Recorded source ↗</a> {details.company_verified_at}</p>}
