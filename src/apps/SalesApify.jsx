@@ -49,15 +49,16 @@ function Search({org,invoke,onImport}) {
   return <section aria-label="Find businesses" style={{display:'grid',gap:14,padding:16,border:'1px solid #8886',borderRadius:14,minWidth:0}}>
     <header><h3>Find businesses</h3><p>Search US listings with Apify. Review the results before assigning anyone.</p></header>
     <details><summary>Connect Apify</summary>
-      <p>Use a dedicated <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noreferrer">Apify token</a> for account checks, Google Maps Scraper runs and results.</p>
+      <p>Use a dedicated <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noreferrer">Apify token</a> with List runs for Google Maps Scraper. Starting searches and reading results also require Run and dataset access.</p>
       <label style={field}>API token<input type="password" ref={token} autoComplete="off" disabled={busy}/></label>
       <button type="button" disabled={busy} onClick={()=>action(async()=>{
         const value=token.current.value.trim()
         if(!value)return say('Enter your Apify token.')
         token.current.value=''
-        await invoke('apify_connect',{token:value})
+        try{await invoke('apify_connect',{token:value})}
+        catch(e){return say(e.message||'Apify connection not confirmed.')}
         say('Apify connected. No search was started.')
-      },'Could not verify the token. Check account access.')}>Verify and save token</button>
+      },'Apify connection not confirmed.')}>Verify and save token</button>
     </details>
     {!request&&<button disabled={busy} type="button" onClick={()=>action(async()=>{
       const {request_id}=await invoke('apify_pilot',{})

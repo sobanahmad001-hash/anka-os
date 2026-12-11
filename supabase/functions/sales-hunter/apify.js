@@ -20,13 +20,14 @@ async function call(token,path,body) {
       body:body?JSON.stringify(body):undefined
     })
   } catch { throw Error(body?'Apify start unconfirmed. Check Runs before trying again.':'Apify unavailable. Check the connection.') }
-  if(!res.ok) throw Error('Apify request failed ('+res.status+').')
+  if(!res.ok) throw Object.assign(Error('Apify request failed ('+res.status+').'),{status:res.status})
   return await res.json().catch(()=>{throw Error('Invalid Apify response.')})
 }
 export async function apifyAccount(token) {
-  const {data}=await call(token,'users/me')
-  if(!data?.id) throw Error('Apify account could not be confirmed.')
-  return {connected:true,username:String(data.username??'')}
+  // A scoped scraper token need not read private account information.
+  const {data}=await call(token,'actors/'+actor+'/runs?limit=1')
+  if(!Array.isArray(data?.items)) throw Error('Invalid run list.')
+  return {connected:true}
 }
 export async function startApify(token,input) {
   const criteria=criteriaFor(input)
