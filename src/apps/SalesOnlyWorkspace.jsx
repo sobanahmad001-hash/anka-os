@@ -1,3 +1,4 @@
+import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
@@ -82,6 +83,7 @@ function Pages({label,page,more,change}){
 export default function SalesOnlyWorkspace(){
  const {user}=useAuth()
  const pane=useRef(null)
+ const [directoryOwner,setDirectoryOwner]=useState('')
  const [taskPage,setTaskPage]=useState(0)
  const [view,setView]=useState('today'),[loadedFor,setLoadedFor]=useState(null)
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
@@ -146,11 +148,11 @@ export default function SalesOnlyWorkspace(){
   const form=event.currentTarget,values=new FormData(form)
   setBusy(true);setError('')
   try{
-   const result=mode==='contact'?await supabase.rpc('sales_assigned_intake',{org,assignee:user.id,entries:[Object.fromEntries(values)]}):
+   const result=mode==='contact'?await supabase.rpc('sales_contact_intake',{org,entries:[Object.fromEntries(values)]}):
    await supabase.rpc('sales_log_entry',{entry_id:crypto.randomUUID(),target:selected.id,entry_kind:values.get('kind'),happened:new Date().toISOString(),body:[outcome,values.get('summary')].filter(Boolean).join(' · '),metadata:{},next_title:outcome==='Appointment booked'?'Founder appointment':values.get('next')||null,next_due:values.get('due')?new Date(values.get('due')).toISOString():null})
    if(result.error)throw result.error
    if(mode==='contact'){
-    if(!result.data.added)throw Error('A matching contact already exists.')
+    if(!result.data.added)throw Error('This contact already exists or is restricted.')
     const {data,error}=await supabase.from('sales_records').select('id,name,details').eq('id',result.data.contact_id).single()
     if(error)throw error
     openContact(data)
@@ -170,14 +172,14 @@ export default function SalesOnlyWorkspace(){
  ]
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Contact details':items.find(([key])=>key===current)?.[1]
- function navigate(key){setView(key);setTaskPage(0);pane.current?.scrollTo(0,0)}
+ function navigate(key){setDirectoryOwner('');setView(key);setTaskPage(0);pane.current?.scrollTo(0,0)}
  return <section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/>}
+ {manager&&view==='assign'&&<><section className="sales-desk-card scd"><h2>Import named contacts</h2><p>Upload people directly into Contacts, then assign them to an agent. Use the private lead pool below for businesses that still need research or approval.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/></>}
  {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact}/>}
  {role==='rep'&&view==='today'&&<div className="sales-desk-stats"><button onClick={()=>setView('contacts')}><span>My contacts</span><b>{total??'…'}</b></button><div><span>Overdue callbacks & tasks</span><b>{dueCounts?.[0]??'…'}</b></div><div><span>Due today</span><b>{dueCounts?.[1]??'…'}</b></div></div>}
  {(taskList||view==='today')&&<section className="sales-desk-card"><h2 className="font-semibold">My next follow-ups</h2>
@@ -188,10 +190,10 @@ export default function SalesOnlyWorkspace(){
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
- <label>Company <input name="company" maxLength={300}/></label><label>Industry <select name="industry"><option>U.S. Real Estate</option><option>HVAC</option></select></label><button disabled={busy}>Save contact</button></form></details>}
- <ul className="sales-call-queue">{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>openContact(c)}><span><strong>{c.name}</strong><small>{[c.details?.company_name,c.details?.industry].filter(Boolean).join(' · ')}</small></span><span>{c.details?.phone||'Open contact'} →</span></button></li>)}</ul>
- <Pages label="Contact pages" page={page} more={(page+1)*pageSize<total} change={setPage}/>
- </section>}{selected&&view==='record'&&<article className="sales-desk-card space-y-3"><button onClick={()=>setView('contacts')}>← Contact directory</button><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
+ <label>Company <input name="company" maxLength={300}/></label><label>Industry <input name="industry" list="sales-intake-industries" maxLength={80} placeholder="Choose or type an industry"/></label><datalist id="sales-intake-industries"><option>HVAC</option><option>U.S. Real Estate</option></datalist><p>{manager?'This contact will start unassigned.':'This contact will be assigned to you.'}</p><button disabled={busy}>Save contact</button></form></details>}
+ {view==='today'&&<><ul className="sales-call-queue">{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>openContact(c)}><span><strong>{c.name}</strong><small>{[c.details?.company_name,c.details?.industry].filter(Boolean).join(' · ')}</small></span><span>{c.details?.phone||'Open contact'} →</span></button></li>)}</ul>
+ <Pages label="Contact pages" page={page} more={(page+1)*pageSize<total} change={setPage}/><button className="sales-link" onClick={()=>navigate('contacts')}>Open organized contact directory →</button></>}
+ </section>}{view==='contacts'&&<SalesContactDirectory org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}{selected&&view==='record'&&<article className="sales-desk-card space-y-3"><button onClick={()=>setView('contacts')}>← Contact directory</button><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
  {['manager','rep'].includes(role)&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
  <p>If CallHippo already logged this call, choose Note to add the outcome and callback without counting another call.</p>
