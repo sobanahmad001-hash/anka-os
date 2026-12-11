@@ -141,7 +141,7 @@ async function authenticatedLeader(request: Request, supabaseUrl: string) {
   ) {
     throw Object.assign(new Error('Leadership access required'), { status: 403 })
   }
-  return user
+  return { ...user, userClient }
 }
 
 function adminClient(supabaseUrl: string): AnySupabaseClient {
@@ -165,6 +165,21 @@ async function startAuthorization(request: Request, body: Record<string, unknown
   if (!displayName) return json({ error: 'Connection name is required' }, 400)
   const returnPath = safeReturnPath(body.return_path)
   const requestedConnectionId = text(body.connection_id, 80)
+  // Project sign-ins always provision a new candidate. Never rotate a shared credential.
+  let engagementIds: string[] = []
+  if (body.project_id !== undefined) {
+    const project = text(body.project_id, 80)
+    if (provider !== 'google_search_console' || requestedConnectionId ||
+      !/^[a-f0-9-]{36}$/i.test(project) || !returnPath.startsWith('/sphere/workspace/projects/' + project + '?')) {
+      return json({ error: 'Invalid project authorization' }, 400)
+    }
+    const scope = await user.userClient.rpc('work_drive_settings', { p_org: ORGANIZATION_ID, p_project: project })
+    if (scope.error || !scope.data?.manage) return json({ error: 'Project management access required' }, 403)
+    const matches = await admin.from('engagements').select('id').eq('organization_id', ORGANIZATION_ID)
+      .eq('project_id', project).in('status', ['planning', 'active'])
+    if (matches.error || !matches.data?.length) return json({ error: 'An active or planning engagement is required' }, 409)
+    engagementIds = matches.data.map(row => row.id)
+  }
   let connection: Record<string, unknown>
 
   if (requestedConnectionId) {
@@ -213,6 +228,15 @@ async function startAuthorization(request: Request, body: Record<string, unknown
     })),
   )
   if (mappingError) throw mappingError
+  // No authorization session or Google redirect until the project restriction is in place.
+  if (engagementIds.length) {
+    const scoped = await admin.from('integration_connection_engagements').insert(
+      engagementIds.flatMap(engagement_id => departmentIds.map(department_id => ({
+        organization_id: ORGANIZATION_ID, connection_id: connection.id, engagement_id, department_id, created_by: user.id,
+      }))),
+    )
+    if (scoped.error) throw scoped.error
+  }
 
   await admin.from('integration_oauth_sessions').delete().lt('expires_at', new Date().toISOString())
   await admin.from('integration_oauth_sessions').delete().eq('connection_id', connection.id)

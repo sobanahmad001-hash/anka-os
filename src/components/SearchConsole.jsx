@@ -2,24 +2,36 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 
 
-export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,canConnect=true,canChange=true,showBinding=false,children}){
+export function googleProperty(value){
+ const raw=value.trim()
+ if(!raw||raw.length>500)return ''
+ if(/^(?:sc-domain:)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(raw))return 'sc-domain:'+raw.toLowerCase().replace(/^sc-domain:/,'')
+ if(!/^https?:\/\//i.test(raw)||/[?#\\\s]/.test(raw))return ''
+ try{const url=new URL(raw);return url.username||url.password?'':url.href}catch{return ''}
+}
+
+export function SearchConsoleSettings({workspace,actorId,returnPath,initiallyOpen=false,canConnect=true,canChange=true,showBinding=false,children}){
  const project=workspace.project
  const [property,setProperty]=useState(''),[choices,setChoices]=useState([]),[selection,setSelection]=useState('')
  const [settings,setSettings]=useState(null)
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('')
- const storageKey='anka:gsc-handoff:'+project.organization_id+':'+project.id
+ const [changeSite,setChangeSite]=useState(false)
+ const candidate=googleProperty(property)
+ const storageKey='anka:gsc-handoff:'+project.organization_id+':'+project.id+':'+(actorId||'')
  const alive=useRef(true),flight=useRef(false),readSequence=useRef(0)
  const adopt=useCallback(data=>{
-  setSettings(data);setChoices(data.choices)
+  setSettings(data)
   let pending
   try{pending=JSON.parse(sessionStorage.getItem(storageKey)||'null')}catch{/* An ordinary property read works without session storage. */}
   const returned=typeof window!=='undefined'?new URLSearchParams(window.location?.search||''):null
   const cancelled=returned?.get('provider')==='google_search_console'&&returned.get('oauth')==='error'
-  if(cancelled&&pending){setNotice('Google authorization did not finish. The existing project property is still selected.');pending=null}
+  if(pending&&(cancelled||pending.revision!==data.revision)){sessionStorage.removeItem(storageKey);setNotice('Google authorization did not finish. The existing project property is still selected.');pending=null}
   const choice=pending&&data.revision===pending.revision&&data.choices.find(c=>c.connection===pending.connection&&c.site===pending.site)
   const sameAccount=!choice||pending.mode!=='reconnect'||(pending.email&&choice.email?.toLowerCase()===pending.email.toLowerCase())
+  const available=actorId?data.choices.filter(c=>c.connection===data.account?.connection||(sameAccount&&c.connection===choice?.connection)):data.choices
+  setChoices(available)
   if(choice&&sameAccount){setSelection(choice.connection);setNotice('Google authorized '+(choice.email||'the selected account')+'. Verify and bind the exact property to finish.')}
-  else{const exact=data.choices.find(c=>c.site===data.site&&(!data.account||c.connection===data.account.connection));setSelection(exact?.connection||'')
+  else{const exact=available.find(c=>c.site===data.site&&(!data.account||c.connection===data.account.connection));setSelection(exact?.connection||'')
    if(choice&&!sameAccount)setNotice('Google returned a different account. Choose Switch Google account to use it.')}
  },[storageKey])
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
@@ -40,11 +52,12 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
   try{await fn()}catch(e){if(alive.current)setNotice(e.message)}finally{flight.current=false;if(alive.current)setBusy(false)}
  }
  async function connect(mode){
-  const site=settings?.site||property.trim()
+  const site=mode==='connect'?candidate:settings?.site
   if(!site)return
   // Authorize a separate candidate. A failed or cancelled login cannot replace another project's credential.
-  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',public_config:{site_url:site},display_name:project.name.slice(0,57)+' Search Console '+crypto.randomUUID(),department_ids:['development'],return_path:returnPath||(window.location.pathname+'?tab=overview')}})
-  if(error||!data?.authorize_url||!data?.connection_id)throw Error('Google OAuth could not start. Check administrator access and server OAuth configuration.')
+  const {data,error}=await supabase.functions.invoke('google-oauth',{body:{action:'start',provider:'google_search_console',project_id:project.id,public_config:{site_url:site},display_name:project.name.slice(0,57)+' Search Console '+crypto.randomUUID(),department_ids:['development'],return_path:returnPath||(window.location.pathname+'?tab=overview')}})
+  if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'Google sign-in could not start. Check project access and try again.')}
+  if(!data?.authorize_url||!data?.connection_id)throw Error('Google OAuth could not start. Check administrator access and server OAuth configuration.')
   if(alive.current){sessionStorage.setItem(storageKey,JSON.stringify({connection:data.connection_id,site,revision:settings?.revision||0,mode,email:settings?.account?.email}));window.location.assign(data.authorize_url)}
  }
  async function load(){
@@ -57,7 +70,7 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
   if(!choice)throw Error('Choose an authorized account and property.')
   const {data,error}=await supabase.functions.invoke('project-search-console',{body:{action:'bind',org:project.organization_id,project:project.id,connection:selection,site:choice.site,revision:settings.revision}})
   if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'Could not verify and bind this Google property.')}
-  if(alive.current){sessionStorage.removeItem(storageKey);adopt(data);setNotice('Property verified and bound.')}
+  if(alive.current){sessionStorage.removeItem(storageKey);setChangeSite(false);setProperty('');adopt(data);setNotice('Property verified and bound.')}
  }
  async function check(){
   const {data,error}=await supabase.functions.invoke('project-search-console',{body:{action:'check',org:project.organization_id,project:project.id,binding:settings.binding,revision:settings.revision}})
@@ -73,16 +86,30 @@ export function SearchConsoleSettings({workspace,returnPath,initiallyOpen=false,
    if(alive.current)setNotice(phase==='done'?'Import complete. Open a Website page to view performance.':'Importing '+phase+'…')
   }while(alive.current&&phase!=='done')
  }
- return <details open={initiallyOpen||undefined} className="workspace-card p-3"><summary>Google Search Console{showBinding&&settings?.binding?' · '+settings.site:''}</summary>
- {canConnect&&(!showBinding||settings)&&!settings?.binding&&<fieldset disabled={busy}><label>Exact Search Console property <input value={property} onChange={e=>setProperty(e.target.value)} placeholder="sc-domain:example.com"/></label>
- <button type="button" disabled={!property.trim()} onClick={()=>act(()=>connect('connect'))}>Connect Google read-only</button></fieldset>}
+ return <details open={initiallyOpen||undefined} className="workspace-card p-3 space-y-3">
+ <summary className="cursor-pointer font-semibold">Google Search Console{showBinding&&settings?.binding?' · '+settings.site:settings?' · Connect Google account':''}</summary>
+ <p>Choose a Google account for <strong>{project.name}</strong>. Google gives Anka read-only access. Other projects keep their own connections.</p>
  {settings?.account&&<p>Google account · {settings.account.email||'Account address unavailable'} · {settings.account.status}</p>}
- {settings?.binding&&canConnect&&<fieldset disabled={busy}><button type="button" disabled={!settings.account?.email} onClick={()=>act(()=>connect('reconnect'))}>Reconnect Google</button> <button type="button" onClick={()=>act(()=>connect('switch'))}>Switch Google account</button></fieldset>}
- {settings?.binding&&canChange&&<button type="button" disabled={busy} onClick={()=>act(check)}>Check live Google access</button>}
- <fieldset disabled={busy}><button type="button" onClick={()=>act(load)}>Load authorized properties</button>
- {choices.length>0&&<><select aria-label="Authorized property" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Choose an authorized property</option>{choices.map(x=><option key={x.connection} value={x.connection}>{x.email||x.label} · {x.site}</option>)}</select>
- <button type="button" disabled={!canChange||!selection} onClick={()=>act(bind)}>Verify and bind property</button></>}
- {settings?.binding&&<><p>Bound property · {settings.site}</p><button type="button" disabled={!canChange} onClick={()=>act(sync)}>Import or resume 90 days</button></>}</fieldset> {notice&&<p role="status">{notice}</p>}{showBinding&&settings&&!settings.binding&&<p>No Search Console property is bound to this project.</p>}{children}</details>
+ {settings?.binding&&<p>Bound property · {settings.site}</p>}
+ {settings?.binding&&canConnect&&<fieldset className="flex flex-wrap gap-2" disabled={busy}>
+ <button type="button" onClick={()=>act(()=>connect('switch'))}>Switch Google account</button>
+ <button type="button" disabled={!settings.account?.email} onClick={()=>act(()=>connect('reconnect'))}>Reconnect Google</button>
+ <button type="button" aria-expanded={changeSite} onClick={()=>setChangeSite(!changeSite)}>{changeSite?'Cancel property change':'Change property'}</button></fieldset>}
+ {canConnect&&(!showBinding||settings)&&(!settings?.binding||changeSite)&&<fieldset className="space-y-2" disabled={busy}>
+ <label className="block">Search Console property<input className="block w-full max-w-lg" value={property} onChange={e=>setProperty(e.target.value)} placeholder="example.com or https://example.com/"/></label>
+ <p className="text-sm">For a Domain property, enter example.com. For a URL prefix, paste the full address including https:// and any path.</p>
+ {property.trim()&&<p role="status">{candidate?'Property to verify · '+candidate:'Enter a domain or a full URL without a query or fragment.'}</p>}
+ <button type="button" disabled={!candidate} onClick={()=>act(()=>connect('connect'))}>Connect Google read-only</button>
+ <p className="text-sm">Choose the account with access in Google, then return here to verify and bind the property.</p></fieldset>}
+ {!canConnect&&showBinding&&<p>Ask an authorized project administrator to connect a Google account.</p>}
+ {notice&&<p role="status">{notice}</p>}
+ <fieldset disabled={busy} className="flex flex-wrap gap-2 items-center">
+ {canChange&&<button type="button" onClick={()=>act(load)}>Refresh account status</button>}
+ {choices.length>0&&(!actorId||choices.some(c=>c.connection!==settings?.account?.connection))&&<><select className="max-w-full" aria-label="Authorized property" value={selection} onChange={e=>setSelection(e.target.value)}><option value="">Choose an authorized property</option>{choices.map(x=><option key={x.connection} value={x.connection}>{x.email||x.label} · {x.site}</option>)}</select>
+ <button type="button" disabled={!canChange||!selection||selection===settings?.account?.connection} onClick={()=>act(bind)}>Verify and bind property</button></>}
+ {settings?.binding&&canChange&&<button type="button" onClick={()=>act(check)}>Check live Google access</button>}
+ {settings?.binding&&<button type="button" disabled={!canChange} onClick={()=>act(sync)}>Import or resume 90 days</button>}</fieldset>
+ {children}</details>
 }
 
 export function SearchConsolePage({project,page}){
