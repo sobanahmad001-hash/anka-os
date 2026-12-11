@@ -53,7 +53,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   for(const c of social)attach(c,'Marketing',c.engagement_service_id,{tab:'marketing-work',source:'social',card:c.id,service:c.engagement_service_id,month:c.original_month.slice(0,7)},c.stage,c.published_date||c.scheduled_date||c.planned_date)
   for(const c of seo)attach(c,'Marketing',c.service_id,{tab:'marketing-work',source:'seo',card:c.id,service:c.service_id,month:c.month_start.slice(0,7)},c.state)
   for(const c of delivery)attach(c,'Marketing',c.service_id,{tab:'marketing-work',source:'delivery',card:c.id,service:c.service_id,period:c.period_id},c.stage,deliveryCalendarDate(c))
-  const groups={design:'Branding & Design',content:'Content',marketing:'Marketing',website:'Website',web:'Website'}
+  const groups={development:'Website',design:'Branding & Design',content:'Content',marketing:'Marketing',website:'Website',web:'Website'}
   const websiteWork=new Set(website.flatMap(p=>(p.work||[]).map(w=>w.kind+':'+w.id)))
   function canonical(item,kind){
     const key=kind+':'+item.id

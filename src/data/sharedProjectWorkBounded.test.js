@@ -16,7 +16,8 @@ test('Work paginates actual records and resets pagination on service changes',as
  let params=new URLSearchParams('workView=list');const root=createRoot(env.container),show=id=>root.render(React.createElement(module.exports.default,{workspace:{project:{id,organization_id:'org'}},searchParams:params,setSearchParams:p=>{params=p},onOpenService:()=>{}}))
  try{
   await act(async()=>show('a'))
-  assert.equal(pending[0].options.includePageAssets,false)
+  // Inventory pages are Work destinations too, including projects with no tasks.
+  assert.equal(pending[0].options.includePageAssets,true)
   await act(async()=>pending[0].resolve(Array.from({length:61},(_,i)=>({key:'task:'+i,title:'Task '+i,group:'Website',status:'open'}))))
   assert.match(env.container.textContent,/1–30 of 61 matching Work/)
   assert.doesNotMatch(env.container.textContent,/Task 30/)

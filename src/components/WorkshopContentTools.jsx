@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Link} from 'react-router-dom'
+import WorkshopDestination from './WorkshopDestination.jsx'; import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
 import ContentImportReview from './ContentImportReview.jsx'
 import WebsitePageResearch from './WebsitePageResearch.jsx'
@@ -65,7 +65,7 @@ function SelectedPage({project,id}) {
   </section>
 }
 
-export default function WorkshopContentTools({workspace,actorId,signal,onLockChange,toolRequest}) {
+export default function WorkshopContentTools({workspace,actorId,signal,onLockChange,toolRequest,selection,onTarget,disabled,draftNotice}) {
   const {activeOrganizationId,activeMembership}=useOrganization()
   const {project,engagement}=workspace
   const [researchOpened,setResearchOpened]=useState(false)
@@ -81,7 +81,7 @@ export default function WorkshopContentTools({workspace,actorId,signal,onLockCha
     }
   },[toolRequest])
   const base='/sphere/workspace/projects/'+project.id+'?'
-  return <section ref={tools} aria-label="Workshop tools" className="space-y-2">
+  return <section ref={tools} aria-label="Workshop tools" className="space-y-2">{onTarget&&<WorkshopDestination workspace={workspace} selection={selection} onTarget={onTarget} disabled={disabled}/>}{draftNotice&&<p role="status">{draftNotice}</p>}
     <details data-panel="pipeline" className="workspace-card p-3"><summary>Project pipelines</summary>
       <p>Start both pipelines with <Link to={base+'tab=project-chat&channel=branding&designBranch=guidelines&workView=pipeline'}>Brand guidelines</Link>.</p>
       <p><strong>Website</strong> · <Link to={base+'tab=website-work&websiteView=structure&workView=pipeline'}>Site structure</Link> → Page keywords → Copy → Design → WordPress → SEO and publication</p>
