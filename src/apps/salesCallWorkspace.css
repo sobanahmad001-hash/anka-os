@@ -1,0 +1,11 @@
+.sales-call-workspace{margin:1rem 0;padding:1.25rem;border:1px solid #cbd5e1;border-radius:1rem;background:#fff;color:#0f172a;scroll-margin-top:1rem;box-shadow:0 6px 24px #0f172a0a}
+.sales-call-workspace header,.sales-call-actions,.sales-call-resume{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.sales-call-workspace header{justify-content:space-between;align-items:flex-start}
+.sales-call-workspace h2{font-size:1.2rem;font-weight:700;margin:0}.sales-call-workspace h3{font-size:1.1rem;font-weight:650;margin:.75rem 0 .25rem}
+.sales-call-workspace p{margin:.35rem 0 .65rem}.sales-call-workspace small{display:block;color:#475569;margin-top:.75rem}
+.sales-call-workspace button,.sales-call-resume button{border:1px solid #94a3b8;border-radius:.5rem;padding:.55rem .9rem;background:#f8fafc;color:#0f172a;font-weight:600}
+.sales-call-workspace button:disabled{opacity:.5;cursor:not-allowed}.sales-call-workspace button[type=submit]{background:#0f766e;border-color:#0f766e;color:#fff}
+.sales-call-workspace label{display:grid;gap:.35rem;margin:.6rem 0;font-weight:600}.sales-call-workspace input,.sales-call-workspace select,.sales-call-workspace textarea{width:100%;max-width:100%;border:1px solid #94a3b8;border-radius:.5rem;padding:.6rem;background:#fff;color:#0f172a;font-weight:400}.sales-call-workspace textarea{min-height:6rem;resize:vertical}
+.sales-call-workspace fieldset{min-width:0;border:0;padding:0;margin:1rem 0}.sales-call-workspace legend{font-weight:700}.sales-call-workspace [role=alert]{color:#b91c1c}.sales-call-workspace [role=status]{padding:.6rem .75rem;background:#f0fdfa;border-radius:.5rem}
+.sales-call-connection{margin:1rem 0;padding:.8rem 1rem;border-radius:.6rem;background:#fff7ed;border:1px solid #fed7aa}.sales-call-connection p{font-size:.9rem}.sales-call-contact{border-bottom:1px solid #e2e8f0;padding-bottom:1rem}.sales-call-resume{padding:.8rem 0}.sales-call-resume span{color:#475569;font-size:.9rem}
+@media(min-width:780px){.sales-call-workspace form fieldset{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}.sales-call-workspace form fieldset label:has(textarea){grid-column:1/-1}.sales-call-workspace .sales-call-contact label{max-width:32rem}}

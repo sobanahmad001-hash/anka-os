@@ -1,3 +1,4 @@
+import SalesCallOutcome from './SalesCallOutcome.jsx'
 import SalesCallRecording from './SalesCallRecording'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -7,7 +8,7 @@ function initialEntry(){
   return {id:crypto.randomUUID(),kind:'Note',when:new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16),body:'',participants:'',outcome:'',related:[],subject:'',duration:'',location:'',title:'',due:''}
 }
 
-export default function SalesTimeline({recordId,editable}){
+export default function SalesTimeline({recordId,editable,revision}){
   const [entry,setEntry]=useState(initialEntry)
   const [related,setRelated]=useState([])
   const [items,setItems]=useState([])
@@ -21,7 +22,7 @@ export default function SalesTimeline({recordId,editable}){
       if(mounted){setItems(data||[]);if(error)setError(error.message)}
     })
     return ()=>{mounted=false}
-  },[recordId,version])
+  },[recordId,version,revision])
   const field=(key)=>({value:entry[key],onChange:e=>setEntry({...entry,[key]:e.target.value})})
   async function log(e){
     e.preventDefault()
@@ -48,6 +49,6 @@ export default function SalesTimeline({recordId,editable}){
       <label>Next task<input required={Boolean(entry.due)} {...field('title')}/></label>
       <label>Task due<input required={Boolean(entry.title.trim())} name="due" type="datetime-local" {...field('due')}/></label>
     </fieldset><button disabled={busy} className="rounded-lg border px-3 py-2">Log activity</button></form>}
-    <ol className="divide-y">{items.map(a=><li className="py-3" key={a.id}><strong>{a.kind}</strong> · {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{a.details.source==='CallHippo'&&<SalesCallRecording activityId={a.id}/>}{[a.details.subject,a.details.location,a.details.duration&&a.details.duration+' minutes'].filter(Boolean).join(' · ')}{a.details.participants&&<p>Participants · {a.details.participants}</p>}{a.details.outcome&&<p>Outcome · {a.details.outcome}</p>}{[a.sales_tasks].flat().filter(Boolean).map(t=><p key={t.title}>Next task · {t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</li>)}</ol>
+    <ol className="divide-y">{items.map(a=><li className="py-3" key={a.id}><strong>{a.kind}</strong> · {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p><SalesCallOutcome activity={a}/>{a.details.source==='CallHippo'&&<SalesCallRecording activityId={a.id}/>}{[a.details.subject,a.details.location,a.details.duration&&a.details.duration+' minutes'].filter(Boolean).join(' · ')}{a.details.participants&&<p>Participants · {a.details.participants}</p>}{a.details.outcome&&<p>Outcome · {a.details.outcome}</p>}{[a.sales_tasks].flat().filter(Boolean).map(t=><p key={t.title}>Next task · {t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</li>)}</ol>
   </section>
 }
