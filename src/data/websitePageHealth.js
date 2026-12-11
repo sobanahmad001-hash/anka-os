@@ -21,7 +21,28 @@ export function summarizePageHealth(row,now=Date.now()){
  for(const [key,label] of [['title','Title'],['description','Meta description'],['h1','H1']]){
   add('onpage',label,sourceMatches&&Object.hasOwn(meta,key)?meta[key]?.trim()?'checked':'issue':'unknown',sourceMatches?source.observedAt?'Page observed '+source.observedAt:'Stored discovery metadata; current observation time is unrecorded':'No matching page observation')
  }
- for(const label of ['Content and intent relevance','Internal-link quality','Image descriptions'])add('onpage',label,'unknown','Manual or provider evidence required')
+ const scan=sourceMatches&&meta.analysis
+ if(row.audit?.state&&row.audit.state!=='observed')add('onpage','Live page','issue','Read failed · '+row.audit.state+'. Check the URL and crawl permissions before retrying.')
+ if(scan){
+  const test=(label,ok,detail,tip,area='onpage')=>add(area,label,ok?'checked':'issue',ok?detail:detail+' · '+tip)
+  const targets=(row.targets||[]).filter(t=>t.query)
+  const text=[meta.title,meta.h1,meta.description,meta.content].join(' ').toLowerCase().replace(/\s+/g,' ')
+  const primary=targets.filter(t=>t.role==='primary')
+  const missing=primary.filter(t=>!text.includes(t.query.toLowerCase().trim()))
+  if(!primary.length)add('onpage','Primary keyword','unknown','Add a primary keyword in Keywords to check coverage.')
+  else if(meta.contentTruncated&&missing.length)add('onpage','Primary keyword','unknown','Only part of the page was captured. Review the full copy.')
+  else test('Primary keyword coverage',!missing.length,missing.length?'No exact match for '+missing.map(t=>t.query).join(', '):'Primary phrases found','Review natural alternatives and intent before changing copy.')
+  test('Content and intent signals',scan.words>0,scan.words+' words in the main page text','Check that the main copy is available without scripts.')
+  test('Heading structure',scan.h1s===1&&!scan.skipped,scan.h1s+' H1 · '+scan.skipped+' skipped heading levels','Use one clear page heading and nest sections in order.')
+  test('Internal links',scan.internal>0,scan.internal+' links to other pages in the main content','Link to a relevant service or next step.')
+  test('Link markup',!scan.invalidLinks&&!scan.unnamed,scan.external+' external · '+scan.invalidLinks+' invalid or placeholder · '+scan.unnamed+' without a detected label','Check link destinations and accessible names.')
+  test('Image descriptions',!scan.missing,scan.images+' images · '+scan.missing+' missing alt · '+scan.empty+' empty alt','Describe meaningful images and use empty alt for decoration.')
+  test('FAQs',!scan.faqSchema||scan.faq,scan.faq?'Possible FAQ or expandable answers found':'No FAQ section detected','Confirm visible questions match the FAQ markup.')
+  test('Mobile viewport',scan.viewport,scan.viewport?'Viewport declared':'No viewport declaration','Set a responsive viewport.','technical')
+  test('JSON-LD syntax',!scan.invalid,scan.schemas+' typed blocks · '+scan.invalid+' malformed or untyped','Repair structured data and validate the applicable schema.','technical')
+  if(!scan.schemas&&!scan.invalid)add('technical','Structured data applicability','unknown','No JSON-LD found. Review whether a supported type applies.')
+  if(!scan.breadcrumb&&new URL(row.url).pathname!=='/')add('technical','Breadcrumbs','unknown','No BreadcrumbList detected. Check whether this page needs a trail.')
+ }else for(const label of ['Content and intent relevance','Internal-link quality','Image descriptions'])add('onpage',label,'unknown','Run SEO audit for the current URL.')
  add('technical','HTTP response',sourceMatches&&Number.isInteger(meta.status)?meta.status===200?'checked':'issue':'unknown',sourceMatches&&meta.status?'Stored HTTP '+meta.status:'No matching HTTP observation')
  add('technical','Canonical URL',sourceMatches&&Object.hasOwn(meta,'canonical')?meta.canonical===row.url?'checked':'issue':'unknown',sourceMatches?meta.canonical||'Canonical not recorded':'No matching canonical observation')
  add('technical','Redirect chain',sourceMatches&&Array.isArray(meta?.redirects)?meta.redirects.length?'issue':'checked':'unknown','Redirects require review against the intended URL')
@@ -45,6 +66,6 @@ export function summarizePageHealth(row,now=Date.now()){
  return {aspects:aspects.map(a=>{
   const group=groups[a],issues=group.checks.filter(c=>c.state==='issue').length,unknown=group.checks.filter(c=>c.state==='unknown').length
   const severity=group.checks.some(c=>c.severity==='critical')?'critical':group.checks.some(c=>c.severity==='warning')?'warning':issues?'info':null
-  return {...group,issues,unknown,severity,status:issues?'Needs attention':unknown?'Not checked':group.stale?'Stale':'Checked'}
+  return {...group,issues,unknown,severity,status:issues?'Needs attention':unknown?(group.checks.some(c=>c.state==='checked')?'Partially checked':'Not checked'):group.stale?'Stale':'Checked'}
  }),unclassifiedWork:(row.work||[]).filter(w=>!workAspect(w)).map(w=>({...w,state:healthWorkStatus(w)}))}
 }
