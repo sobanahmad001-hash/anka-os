@@ -1,4 +1,5 @@
 import {useEffect,useState,useRef} from 'react'
+import PageKeywordImport from './PageKeywordImport.jsx'
 import {useAuth} from '../context/AuthContext.jsx'
 import {supabase} from '../lib/supabase.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
@@ -8,6 +9,7 @@ const button='workspace-button'
 const field='block w-full rounded-lg border bg-transparent p-2'
 export function PageKeywords({page,project,targets,onSaved}){
  const [draft,setDraft]=useState(null),[report,setReport]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [importing,setImporting]=useState(false)
  const lock=useRef(false)
  const scope={p_org:project.organization_id,p_project:project.id}
  useEffect(()=>{
@@ -48,7 +50,7 @@ export function PageKeywords({page,project,targets,onSaved}){
  <h4 className="font-semibold">Keywords for {page.path}</h4>
  {!page.url&&<p>Save an intended URL in Website inventory before adding targets.</p>}
  {error&&<p role="alert">{error}</p>}
- {draft?<form onSubmit={save}><fieldset disabled={busy} className="space-y-3">
+ {importing?<PageKeywordImport page={page} targets={targets} onCancel={()=>setImporting(false)} onReview={rows=>{setDraft(rows);setImporting(false)}}/>:draft?<form onSubmit={save}><fieldset disabled={busy} className="space-y-3">
  {page.mode==='undecided'&&targets.length>0&&<p>Saving creates a page-specific list from the existing strategy. The original strategy stays intact.</p>}
  {draft.map((t,i)=><div key={i} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
  <label>Keyword<input autoFocus={i===draft.length-1} className={field} required maxLength={240} value={t.query||''} onChange={e=>update(i,'query',e.target.value)}/></label>
@@ -60,6 +62,7 @@ export function PageKeywords({page,project,targets,onSaved}){
  <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={draft.length>=200} onClick={add}>Add another</button>
  <button className="workspace-button workspace-button-primary">Save keywords</button><button type="button" className={button} onClick={()=>setDraft(null)}>Cancel</button></div>
  </fieldset></form>:<div className="flex gap-2 flex-wrap"><button type="button" className="workspace-button workspace-button-primary" disabled={!page.url||targets.length>=200} onClick={add}>+ Add keyword</button>
+ <button type="button" className={button} disabled={!page.url||targets.length>=200} onClick={()=>setImporting(true)}>Import keywords</button>
  {!!targets.length&&<button className={button} type="button" onClick={()=>setDraft(targets)}>Edit keywords</button>}</div>}
  {report&&<p>{report.end?'Google Search Console · '+report.start+' to '+report.end+' · Exact URL and query, all markets.':'No completed Search Console import. Save targets now and connect Google for measurements.'}</p>}
  {!!targets.length&&<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Keyword','Role','Search intent','Locale','Avg. position','Impressions','Clicks','CTR'].map(x=><th className="p-2" key={x}>{x}</th>)}</tr></thead>
