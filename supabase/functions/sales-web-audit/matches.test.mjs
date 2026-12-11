@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {reportFor,target} from './matches.js'
-import {searchPrice,searchOptions,searchResult} from './search.js'
+import {diagnostic,searchPrice,searchOptions,searchResult} from './search.js'
 import {companySite} from '../sales-owner-research/evidence.js'
 // Synthetic excerpts for branch, role, source and pitch behavior. Never live business assertions.
 const page=(text,url='https://example.org/about-us')=>({text,url,date:'2026-12-11'})
@@ -61,5 +61,17 @@ test('one bounded search, priced at verified rates, provider sources only',()=>{
  assert.equal(s.actual,11200)
  assert.deepEqual(s.candidates,[])
  assert.deepEqual(s.links,['https://example.org/'])
- assert.throws(()=>searchResult({...data,service_tier:'unknown'},pr,()=>0))
+ const partial=searchResult({...data,service_tier:null},pr,()=>0)
+ assert.equal(partial.actual,null)
+ assert.equal(partial.issue,'tier_unconfirmed')
+ assert.deepEqual(partial.links,s.links)
+ const missing=searchResult(data,pr,()=>{throw Error('no usage')})
+ assert.equal(missing.issue,'usage_unconfirmed')
+ assert.deepEqual(missing.links,s.links)
+ const fault=diagnostic('provider_http',new Response(null,{status:400,headers:{'x-request-id':'req_abc'}}),{error:{code:'unsupported_value',param:'tools[0].external_web_access',message:'Sensitive query not retained'}})
+ assert.equal(fault.http,400)
+ assert.equal(fault.field,'tools[0].external_web_access')
+ assert.equal(fault.request_id,'req_abc')
+ assert.ok(!JSON.stringify(fault).includes('Sensitive'))
+ assert.equal(diagnostic('provider_http',null,{error:{code:'sk-secret'}}).code,undefined)
 })
