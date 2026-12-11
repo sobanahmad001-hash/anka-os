@@ -73,7 +73,11 @@ export function createTeamHandler(getContext: (req: Request) => Promise<TeamCont
         const { data: nonce, error } = await ctx.rpc('sales_reserve_invitation', { org: ORGANIZATION_ID, address: email, level: body.level })
         if (error || typeof nonce !== 'string') return json({ error: 'Check the email, role, and whether an account or pending invitation already exists.' }, 409)
         const invited = await ctx.invite(email, 'sales', getRedirect(), nonce)
-        if (invited.error || !invited.userId) return json({ error: 'Delivery could not be confirmed. Review the pending invitation before retrying.' }, 409)
+        const failure = invited.error as { status?: number; code?: string } | null
+        if (failure?.status === 429 || failure?.code === 'over_email_send_rate_limit') {
+          return json({ code: 'sales_email_limit', error: 'Invitation email limit reached. Wait up to an hour, then retry the same address and Sales role.' }, 429)
+        }
+        if (invited.error || !invited.userId) return json({ error: 'Delivery was not confirmed. Check the address and try the same role again after one minute.' }, 409)
         return json({ success: true, message: 'Sales invitation sent.' })
       }
       if (body.action && body.action !== 'invite') return json({ error: 'Unsupported team action' }, 400)
