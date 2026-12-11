@@ -13,3 +13,11 @@
 .department-grid nav,.department-grid .workspace-button{margin-top:auto}
 .department-grid nav,.department-grid summary,.department-cards>p,.department-cards>header span,.department-grid small,.department-grid p{font-size:.84rem;line-height:1.45}
 .department-cards>p{margin:.8rem 0}
+
+.department-grid article:has(textarea,.workspace-card input[type=file],.workspace-card input[type=url]){grid-column:1/-1}
+.department-grid article>section>nav{justify-content:flex-start;gap:.35rem}
+.department-grid article>section button{font-size:.83rem;padding:.35rem .55rem;border-radius:.45rem;text-decoration:underline;text-underline-offset:3px}
+.department-grid article>section .workspace-button{text-decoration:none}
+.department-grid article fieldset{overflow-wrap:anywhere;min-width:0}
+.department-grid article fieldset li>span{width:100%;font-weight:600}
+.department-grid article fieldset li>button{padding:.2rem .3rem}

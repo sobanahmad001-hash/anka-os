@@ -14,16 +14,45 @@ async function checked(query){
  return data
 }
 
+function SavedPreview({asset,project}){
+ const [preview,setPreview]=useState(null)
+ const image=asset.bucket&&asset.path&&/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(asset.label)
+ useEffect(()=>{
+  let current=true
+  async function load(){
+   if(image){
+    const value=await checked(supabase.storage.from(asset.bucket).createSignedUrl(asset.path,300))
+    if(current)setPreview(value.signedUrl)
+   }else if(asset.kind==='content'){
+    const value=await checked(supabase.rpc('work_content_version',{p_org:project.organization_id,p_project:project.id,p_id:asset.id}))
+    if(current&&value?.id===asset.id)setPreview(value.body?.slice(0,240))
+   }
+  }
+  load().catch(()=>{if(current)setPreview(null)})
+  return()=>{current=false}
+ },[image,asset.kind,asset.id,asset.bucket,asset.path,project.id,project.organization_id])
+ if(!preview)return null
+ return image?<img className="block w-full max-h-40 rounded-lg object-contain bg-neutral-200 p-2" alt={asset.label} src={preview} onError={()=>setPreview(null)}/>:<p className="w-full whitespace-pre-wrap line-clamp-3 text-sm">{preview}</p>
+}
+
 export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=false,onVersion}){
  const [busy,setBusy]=useState(false)
- const [open,setOpen]=useState(initialOpen),[mode,setMode]=useState(cardKey?'attached':'choose')
- const start=next=>{setMode(next);setOpen(true)}
- return <section>{cardKey === "engagement_work_item:ad8fc168-3938-4490-91cd-bdda60892305" && <HomepageFigmaPreviews project={project} cardKey={cardKey}/>}<button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{cardKey?'Card assets':'Project asset library'}</button>
+ const [open,setOpen]=useState(initialOpen||Boolean(cardKey)),[mode,setMode]=useState(cardKey?'attached':'choose')
+ const holder=useRef(null)
+ const [visible,setVisible]=useState(()=>initialOpen||typeof IntersectionObserver==='undefined')
+ useEffect(()=>{
+  if(visible||!holder.current)return
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisible(true)},{rootMargin:'240px'})
+  observer.observe(holder.current)
+  return()=>observer.disconnect()
+ },[visible])
+ const start=next=>{setVisible(true);setMode(next);setOpen(true)}
+ return <section ref={holder} className="w-full min-w-0 space-y-2">{cardKey === "engagement_work_item:ad8fc168-3938-4490-91cd-bdda60892305" && <HomepageFigmaPreviews project={project} cardKey={cardKey}/>}<button type="button" className="workspace-button" disabled={busy} aria-expanded={open} onClick={()=>{setVisible(true);setOpen(!open)}}>{cardKey?(open?'Hide saved work':'Show saved work'):'Project asset library'}</button>
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
- { [['write','Write content'],['attach','Attach file or link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
+ { [['write','Write content'],['upload','Upload file'],['link','Paste link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
- {open&&<AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} onVersion={onVersion} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/>}
- {open&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
+ {visible&&(cardKey||open)&&<div hidden={!open}><AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} onVersion={onVersion} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/></div>}
+ {open&&visible&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
  </section>
 }
 
@@ -56,7 +85,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
  async function saveDraft(){
   requestId.current??=crypto.randomUUID()
   setPendingSave(true)
-  const receipt=await checked(supabase.rpc('save_hybrid_work_draft',{...cardScope,p_request:requestId.current,p_title:draft.title,p_body:draft.body,p_previous:draft.previous}))
+  const receipt=await checked(supabase.rpc('save_hybrid_work_draft',{...cardScope,p_request:requestId.current,p_title:draft.title.trim()||draft.body.trim().split(/\r?\n/)[0].slice(0,80),p_body:draft.body,p_previous:draft.previous}))
   if(receipt?.version_id!==requestId.current||receipt.card_id!==cardId||receipt.project_id!==project.id)throw Error('Save receipt mismatch. Retry the same save to recover its original version.')
   const value=await checked(supabase.rpc('work_content_version',{...scope,p_id:receipt.version_id}))
   if(value?.id!==receipt.version_id)throw Error('Saved draft could not be reopened. Retry the same save.')
@@ -93,7 +122,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
   setUsage({asset,start,rows})
  }
  function row(asset,choose){
-  return <li key={asset.kind+asset.id} className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]"><span className="min-w-0 max-w-full">{asset.label}</span>
+  return <li key={asset.kind+asset.id} className="flex min-w-0 flex-wrap items-center gap-2 border-b py-3 text-sm [overflow-wrap:anywhere]">{!choose&&<SavedPreview asset={asset} project={project}/>}<span className="min-w-0 max-w-full">{asset.label}</span>
    {!choose&&primary?.id===asset.id&&primary?.kind===asset.kind&&<strong>Primary asset</strong>}
    {!choose&&cardKey&&(primary?.id!==asset.id||primary?.kind!==asset.kind)&&<button type="button" onClick={()=>act(async()=>{
      await checked(supabase.rpc('set_work_primary_asset',{...cardScope,p_kind:asset.kind,p_id:asset.id}));refresh(n=>n+1)
@@ -113,21 +142,22 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
    <button type="button" onClick={()=>act(()=>showUsage(asset,0))}>Used on cards</button>
   </li>
  }
- return <fieldset disabled={busy} className="workspace-card min-w-0 max-w-full space-y-3 p-3 [&_input]:max-w-full [&_button]:whitespace-normal">
- {cardKey&&mode!=='write'&&<nav aria-label="Card asset actions" className="flex flex-wrap gap-1">{[['attached','Attached assets'],['choose','Choose project asset'],['upload','Upload file'],['link','Paste link']].map(([v,label])=><button className="workspace-button" type="button" key={v} aria-pressed={v===mode} onClick={()=>{setMode(v);setUsage(null)}}>{label}</button>)}</nav>}
- {cardKey&&mode!=='write'&&<ProjectFigma project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
- {cardKey&&mode!=='write'&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
+ return <fieldset disabled={busy} className="workspace-card min-w-0 w-full max-w-full space-y-3 p-3 [&_input]:max-w-full [&_button]:whitespace-normal">
+ {cardKey&&mode!=='attached'&&<button type="button" className="workspace-button" disabled={pendingSave} onClick={()=>setMode('attached')}>Back to saved work</button>}
+ {cardKey&&mode==='link'&&<ProjectFigma project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
+ {cardKey&&mode==='link'&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
  {pendingSave&&<section role="status"><p>The original save request is retained. Retry without changing its text.</p><button type="button" onClick={()=>act(saveDraft)}>Retry same save</button></section>}
- {mode==='write'&&<section><label>Title <input autoFocus disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>
- <label>Content <textarea aria-label="Content" disabled={pendingSave} className="block w-full" rows={7} maxLength={100000} value={draft.body} onChange={e=>changeDraft({body:e.target.value})}/></label>
- <button type="button" disabled={pendingSave||!draft.title.trim()||!draft.body.trim()} onClick={()=>act(saveDraft)}>Save draft version</button></section>}
+ {mode==='write'&&<section><label>Title (optional) <input placeholder="Use first line" disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>
+ <label>Content <textarea autoFocus placeholder="Write or paste your work here…" aria-label="Content" disabled={pendingSave} className="block w-full" rows={7} maxLength={100000} value={draft.body} onChange={e=>changeDraft({body:e.target.value})}/></label>
+ <button type="button" disabled={pendingSave||!draft.body.trim()} onClick={()=>act(saveDraft)}>Save draft version</button></section>}
  {view&&<section><h4>{view.title} · draft v{view.version}</h4><p className="whitespace-pre-wrap">{view.body}</p>
- <p>Exact version: {view.id}</p>
+ <details><summary>Version details</summary><p>Exact version: {view.id}</p></details>
  {view.recovered&&<p role="status">Original save recovered. Same version: {view.id}. No new version created.</p>}
  {view.editable&&!pendingSave&&<><button type="button" onClick={()=>act(retrySaved)}>Retry original save</button><button type="button" onClick={()=>{requestId.current=null;setDraft({title:view.title,body:view.body,previous:view.id});setMode('write');setView(null)}}>Edit as new version</button></>}
  <button type="button" onClick={()=>setView(null)}>Close draft</button></section>}
  {error&&<p role="alert">{error}</p>}
- {mode==='attached'&&data&&<ul>{data.attached.length?data.attached.map(a=>row(a,false)):<li>No assets attached.</li>}</ul>}
+ {mode==='attached'&&!data&&!error&&<p role="status">Loading saved work…</p>}
+ {mode==='attached'&&data&&<><h4 className="font-semibold">Saved work · {data.attached.length}</h4><ul>{data.attached.length?data.attached.map(a=>row(a,false)):<li>Add notes, a file or a link above.</li>}</ul></>}
  {mode==='choose'&&<><label>Search assets <input maxLength={200} value={search} onChange={e=>{setSearch(e.target.value);setOffset(0)}}/></label>
  {data&&<><ul>{data.options.slice(0,50).map(a=>row(a,true))}</ul>
  <button type="button" disabled={!offset} onClick={()=>setOffset(offset-50)}>Previous assets</button>

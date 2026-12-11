@@ -1,7 +1,7 @@
 export const ACTIVITY_CHANNELS = ['content', 'social', 'email']
 export const ACTIVITY_FIELDS = ['key', 'title', 'channel', 'platform', 'publish_date', 'draft_deadline', 'campaign_id', 'record_kind', 'record_id']
 const clean = value => String(value ?? '').trim()
-const aliases = {key:['key','activity id','external id','calendar key'],title:['title','activity','post','subject'],channel:['channel','type'],platform:['platform','social platform'],publish_date:['publish date','send date','date','planned date'],draft_deadline:['draft deadline','draft due','deadline'],campaign_id:['campaign id','campaign'],record_kind:['record kind'],record_id:['record id','card id']}
+const aliases = {key:['key','activity id','external id','calendar key'],title:['title','activity','post','subject','topic','blog title','post title','content title','headline','task'],channel:['channel','type','content type'],platform:['platform','social platform'],publish_date:['publish date','send date','date','planned date','publishing date','scheduled date','post date','publication date'],draft_deadline:['draft deadline','draft due','deadline'],campaign_id:['campaign id','campaign'],record_kind:['record kind'],record_id:['record id','card id']}
 export function mapActivityColumns(headers) {
   const mapping = {}, issues = []
   for (const [field,names] of Object.entries(aliases)) {
@@ -58,3 +58,22 @@ export function activityCalendarView(entries,{calendar='all',platform='',campaig
   return entries.filter(e=>(calendar==='all'||e.activityChannel===calendar)&&(!platform||e.platform===platform)&&(!campaign||e.campaignId===campaign))
 }
 export function outstandingCampaign(entries,id){return entries.filter(e=>e.campaignId===id&&!['completed','cancelled'].includes(e.calendarState)).length}
+
+export async function calendarSheetRows(sheet,mapping,defaults={},excelEpoch=null){
+ if(mapping.title===undefined)throw Error('Choose the column containing the entry title.')
+ if(sheet.rows.length<2||sheet.rows.length>101)throw Error('Choose a sheet with 1–100 entries below its header row.')
+ return Promise.all(sheet.rows.slice(1).map(async r=>{
+  const row=Object.fromEntries(ACTIVITY_FIELDS.map(k=>[k,mapping[k]===undefined?defaults[k]||'':clean(r.cells[mapping[k]])]))
+  if(excelEpoch!==null)for(const k of ['publish_date','draft_deadline']){
+   if(/^\d{5}(?:\.0+)?$/.test(row[k]))row[k]=new Date(excelEpoch+Number(row[k])*86400000).toISOString().slice(0,10)
+  }
+  if(mapping.channel===undefined&&!row.channel)row.channel='content'
+  row.source_formula=Boolean(sheet.formulas?.some(f=>f.row===r.row))
+  if(!row.key&&!row.record_id){
+   const identity=JSON.stringify([row.title.toLowerCase(),row.publish_date,row.channel.toLowerCase(),row.platform.toLowerCase(),row.campaign_id])
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))
+   row.key='sheet-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
+  }
+  return row
+ }))
+}
