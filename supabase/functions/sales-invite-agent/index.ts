@@ -39,6 +39,9 @@ export async function inviteAgent(req: Request) {
     })
     if (result.error || !result.data.user) {
       await client.rpc('sales_release_agent_reservation', { org, actor, nonce })
+      if (result.error?.status === 429 || result.error?.code === 'over_email_send_rate_limit') {
+        return reply(429, 'Invitation email limit reached. Wait up to an hour, then try again.')
+      }
       return reply(502, 'Invitation was not confirmed. Refresh Team before trying again.')
     }
     return reply(200, 'Sales agent invitation sent.')

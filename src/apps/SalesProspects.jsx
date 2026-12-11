@@ -1,3 +1,4 @@
+import {SalesOwnerResearch} from './SalesOwnerResearch.jsx'
 import HunterSetup,{invoke} from './SalesHunter.jsx'
 import SalesApify from './SalesApify.jsx'
 import {useEffect,useState} from 'react'
@@ -111,6 +112,7 @@ export default function SalesProspects({org,onChange}){
  <p>Up to 1,000 rows. Include company or name, plus phone, email, website, license or place_id. Use source_url and source_date (YYYY-MM-DD) per row or set defaults. For enrichment include a matching key. Hunter results require prospect_id and verification_source for verified_email.</p>
  <button disabled={busy||!sheets.length} onClick={()=>review(mode)}>Preview file</button>
  </details></section>
+ {batch&&rows.length>0&&<SalesOwnerResearch key={batch} org={org} batch={batch} rows={rows} selected={selected}/>}
  <section className="sales-desk-card"><h2>Review and assign</h2>
  <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('all');setQuery('');setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
  <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>

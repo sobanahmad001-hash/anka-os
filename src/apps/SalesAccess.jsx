@@ -18,7 +18,11 @@ export function SalesAccess({org,team,onChange}){
   setNotice('')
   try {
    const {data,error}=await supabase.functions.invoke('invite-user',{body:{action:'invite_sales',organization_id:org,email:values.get('email'),level:values.get('level')}})
-   if(error || !data?.success) throw new Error('Delivery could not be confirmed. Check whether the address already has an account or pending invitation.')
+   if(error || !data?.success) {
+    const reply=await error?.context?.json?.().catch(()=>null)
+    if(error?.context?.status===429||reply?.code==='sales_email_limit')throw new Error('Invitation email limit reached. Wait up to an hour, then retry this address and role. No automatic resend.')
+    throw new Error(reply?.error||'Delivery could not be confirmed. Check whether the address already has an account or pending invitation.')
+   }
    form.reset()
    setNotice('Sales invitation sent.')
    onChange()
