@@ -39,7 +39,7 @@ test('Website connectors use the current project and only the supported organiza
   assert.equal(received.gsc.workspace.project.id,'project-one')
   assert.equal(received.gsc.canConnect,true)
   assert.equal(received.figma.project.id,project.id)
-  assert.match(received.gsc.returnPath,/project-one\?tab=website-work&websiteView=connectors/)
+  assert.match(received.gsc.returnPath,/project-one\?tab=overview&settingsView=connectors&connector=gsc/)
   const other={...project,organization_id:'another-org'}
   render({workspace:{project:other},organizationId:other.organization_id})
   assert.equal(received.wp.canProvision,false)
@@ -88,6 +88,7 @@ test('switching accounts retains the bound property until exact Google verificat
   await act(async()=>reactProps(button('Check live Google access')).onClick())
   assert.equal(calls[0].body.binding,'binding');assert.equal(calls[0].body.action,'check')
   await act(async()=>reactProps(button('Switch Google account')).onClick())
+  assert.equal(calls[1].body.project_id,project.id)
   assert.equal(calls[1].body.public_config.site_url,original.site)
   assert.equal(calls[1].body.connection_id,undefined)
   assert.match(calls[1].body.display_name,/^Example Search Console [a-f0-9-]{36}$/)
@@ -98,4 +99,38 @@ test('switching accounts retains the bound property until exact Google verificat
   assert.equal(reactProps(elements(env.container).find(n=>n.tagName==='SELECT')).value,'candidate')
   await act(async()=>reactProps(button('Verify and bind property')).onClick())
   assert.deepEqual(calls[2].body,{action:'bind',org:project.organization_id,project:project.id,connection:'candidate',site:original.site,revision:4})
+})
+
+test('Google distinguishes domain properties from exact URL prefixes',()=>{
+  const {googleProperty}=component('SearchConsole.jsx',{react:React,'../lib/supabase.js':{}})
+  assert.equal(googleProperty(' Example.COM '),'sc-domain:example.com')
+  assert.equal(googleProperty('sc-domain:example.com'),'sc-domain:example.com')
+  assert.equal(googleProperty('https://example.com'),'https://example.com/')
+  assert.equal(googleProperty('https://example.com/Shop/'),'https://example.com/Shop/')
+  for(const bad of ['','ftp://example.com','https://name:pw@example.com','example.com/path','https://example.com/?test'])assert.equal(googleProperty(bad),'')
+})
+
+test('a pending Google account is visible only on the initiating project and user',async t=>{
+  const env=mountedEnvironment(),old=Object.fromEntries(['window','document','IS_REACT_ACT_ENVIRONMENT','sessionStorage'].map(key=>[key,globalThis[key]]))
+  const items=new Map(),calls=[]
+  Object.assign(env.window,{location:{search:'',assign:()=>{}}})
+  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,sessionStorage:{getItem:k=>items.get(k),setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)}})
+  const db={rpc:async()=>({data:{revision:0,choices:[{connection:'first',site:'https://example.com/',email:'one@example.com'},{connection:'other',site:'https://example.com/',email:'other@example.com'}]}}),functions:{invoke:async(name,{body})=>{calls.push(body);return{data:{authorize_url:'https://accounts.google.com/',connection_id:'first'}}}}}
+  const {SearchConsoleSettings}=component('SearchConsole.jsx',{react:React,'../lib/supabase.js':{supabase:db}})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,old)})
+  const mount=(id,actorId)=>act(async()=>root.render(React.createElement(SearchConsoleSettings,{key:id+actorId,workspace:{project:{...project,id}},actorId,showBinding:true})))
+  const find=tag=>elements(env.container).find(n=>n.tagName===tag)
+  await mount('a','owner')
+  assert.equal(find('SELECT'),undefined)
+  await act(async()=>reactProps(find('INPUT')).onChange({target:{value:'https://example.com'}}))
+  await act(async()=>reactProps(find('BUTTON')).onClick())
+  assert.equal(calls[0].public_config.site_url,'https://example.com/')
+  await mount('b','owner');assert.equal(find('SELECT'),undefined)
+  await mount('a','another');assert.equal(find('SELECT'),undefined)
+  await mount('a','owner');assert.equal(reactProps(find('SELECT')).value,'first')
+  assert.doesNotMatch(find('SELECT').textContent,/other@example/)
+  env.window.location.search='?provider=google_search_console&oauth=error'
+  await mount('b','owner');await mount('a','owner')
+  assert.equal(find('SELECT'),undefined);assert.equal(items.size,0);assert.equal(calls.length,1)
 })
