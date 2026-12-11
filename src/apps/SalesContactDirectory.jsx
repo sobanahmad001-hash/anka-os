@@ -39,7 +39,7 @@ export function ContactUpload({org,manager,onChange}){
  {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}</details>
 }
 
-export default function SalesContactDirectory({org,manager,revision,onChange,onOpen,initialOwner=''}){
+export default function SalesContactDirectory({org,manager,revision,onChange,onOpen,onStartCalling,initialOwner=''}){
  const [industry,S]=useState(''),[owner,O]=useState(initialOwner),[creator,C]=useState(''),[page,P]=useState(0)
  const [snapshot,D]=useState(null),[error,E]=useState(''),[notice,N]=useState(''),[busy,B]=useState(false)
  const [ids,I]=useState([]),[agent,A]=useState(''),[retry,R]=useState(0)
@@ -58,6 +58,7 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  const count=k=>d.sectors.find(s=>s.key===k)?.count||0
  const available=d.rows.filter(r=>!r.owner_id).map(r=>r.id)
  const pageChecked=available.length>0&&available.every(id=>ids.includes(id))
+ const callingContext={contacts:d.rows,label:[industry||'All industries',owner?'Assigned: '+label(owner):'',creator?'Added by: '+label(creator):'','Directory page '+(page+1)].filter(Boolean).join(' · ')}
  function filter(set,value){set(value);P(0);I([]);N('')}
  function toggle(items,remove){I(prev=>remove?prev.filter(id=>!items.includes(id)):[...new Set([...prev,...items])].slice(0,1000))}
  async function assign(){
@@ -84,7 +85,8 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  <button disabled={busy||!ids.length||!agent||!snapshot} onClick={assign}>Assign selected ({ids.length})</button>{ids.length>0&&<button onClick={()=>I([])}>Clear selection</button>}</div></>}
  {error&&<p role="alert">{error} <button onClick={()=>R(n=>n+1)}>Refresh contacts</button></p>}{notice&&<p role="status">{notice}</p>}
  {!snapshot&&!error?<p>Loading contacts…</p>:snapshot&&<><p>{d.matched} {d.matched===1?'contact':'contacts'} in this view</p>
- {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.phone].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small></div></li>)}</ul>}
+ {onStartCalling&&d.rows.length>0&&<button type="button" disabled={busy} onClick={()=>onStartCalling(d.rows[0],callingContext)}>Open call queue for this page ({d.rows.length})</button>}
+ {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r,callingContext)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.phone].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small></div></li>)}</ul>}
  {d.matched>perPage&&<nav aria-label="Directory pages"><button disabled={!page} onClick={()=>P(page-1)}>Previous</button> Page {page+1} of {Math.ceil(d.matched/perPage)} <button disabled={(page+1)*perPage>=d.matched} onClick={()=>P(page+1)}>Next</button></nav>}</>}
  </section>
 }

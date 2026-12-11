@@ -179,3 +179,16 @@ entrypoint = './functions/website-discovery/index.ts'
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/hybrid-mcp/index.ts"
+
+[functions.sales-callhippo]
+enabled = true
+# Provider webhook: the handler checks the secret path token against its stored hash.
+verify_jwt = false
+entrypoint = "./functions/sales-callhippo/index.ts"
+
+[functions.sales-callhippo-dial]
+enabled = true
+# The handler verifies the user with Auth and rechecks scope in the service-only RPC.
+# Outbound calls remain off until the separate environment and database gates agree.
+verify_jwt = false
+entrypoint = "./functions/sales-callhippo-dial/index.ts"
