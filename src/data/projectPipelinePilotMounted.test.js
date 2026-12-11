@@ -9,6 +9,7 @@ import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import * as pipeline from './projectWorkPipeline.js'
 import * as brandAssetGroups from './brandAssetGroups.js'
 import * as websiteNavigation from './websiteWorkspaceNavigation.js'
+import * as websiteDashboard from './websiteDashboard.js'
 import * as stages from './projectStagePlan.js'
 
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
@@ -96,8 +97,7 @@ test('Website opens Site structure and keeps only website records under Work', a
  assert.equal(ui.params().get('tab'),'website-work')
  const labels=nodes(ui.env.container).filter(node=>node.tagName==='BUTTON').map(node=>node.textContent)
  const first=labels.indexOf('Site structure')
- assert.deepEqual(labels.slice(first,first+3),['Site structure','Keyword map','Web pages'])
- assert.equal(ui.find('Page design'),undefined)
+ assert.deepEqual(labels.slice(first,first+7),['Site structure','Keyword map','Web pages','Page design','On-page SEO','Technical SEO','WordPress & live verification'])
  await ui.click('Site structure');assert.equal(ui.params().get('websiteView'),'structure')
  await ui.click('Web pages');assert.equal(ui.params().get('websiteView'),'pages')
  assert.equal(ui.find('Connectors'),undefined)
@@ -133,7 +133,7 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  const source=readFileSync(new URL('../components/WebsiteInventoryViews.jsx',import.meta.url),'utf8')
  const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  const module={exports:{}}
- new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:name.includes('WebsiteDesignCanvas')?{__esModule:true,default:()=>React.createElement('h2',null,'Website canvas')}:{},module,module.exports,React)
+ new Function('require','module','exports','React',code)(name=>name==='react'?React:name.includes('projectWorkPipeline')?pipeline:name.includes('websiteDashboard')?websiteDashboard:name.includes('WebsiteDesignCanvas')?{__esModule:true,default:()=>React.createElement('h2',null,'Website canvas')}:{},module,module.exports,React)
  for(const [view,title] of [['structure','Site structure'],['designs','Website canvas']]){
   const output=renderToStaticMarkup(React.createElement(module.exports.default,{view,workspace:{project:{id:'project',organization_id:'org'}}}))
   assert.ok(output.includes('<h2>'+title+'</h2>'))
