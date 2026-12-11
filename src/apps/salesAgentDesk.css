@@ -13,3 +13,4 @@
 .sales-audit h3,.sales-audit h4,.sales-audit summary{font-weight:650}
 .sales-audit h4{padding-top:8px;border-top:1px solid var(--desk-line)}
 .sales-audit summary{cursor:pointer}.sales-audit ol{list-style:decimal;padding-left:20px}.sales-audit li{margin-top:6px}.sales-audit a{text-decoration:underline}
+.sales-audit fieldset{min-width:0}.sales-audit input,.sales-audit textarea{display:block;width:100%;border:1px solid var(--desk-line);padding:8px;border-radius:8px;background:var(--desk-bg);color:inherit}.sales-run-audit{margin:8px 0;padding:10px 14px;border-radius:9px;background:#55318a;color:white}.sales-run-audit:disabled{opacity:.6}
