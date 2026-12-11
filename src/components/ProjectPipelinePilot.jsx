@@ -1,3 +1,4 @@
+import {MARKETING_CALENDARS, calendarChannel} from '../data/projectMarketingWorkspace.js'
 import BrandGuidelines from './BrandGuidelines.jsx'
 import {groupFor} from '../data/brandAssetGroups.js'
 import BrandWorksheet from './BrandWorksheet.jsx'
@@ -51,6 +52,13 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function navigate(values){const next=new URLSearchParams(searchParams);for(const [key,value] of Object.entries(values)){if(value===null)next.delete(key);else next.set(key,value)}setSearchParams(next);}
  function show(next){setScreen(next);requestAnimationFrame(()=>heading.current?.focus())}
  function openCard(row){navigate({brandView:null,pipelineCard:row.key});requestAnimationFrame(()=>heading.current?.focus())}
+ function openCalendar(channel) {
+  if (allowLeaving && !allowLeaving()) return
+  navigate({tab:'marketing-work', pipelineService:'marketing', marketingView:'calendar',
+    calendarChannel:channel, marketingCampaign:null, pipelineCard:null, websiteView:null})
+  show('pipeline')
+ }
+ const calendarOpen = section === 'marketing-work' && searchParams.get('marketingView') === 'calendar'
  function visitMarketing(){if(allowLeaving&&!allowLeaving())return;navigate({tab:'marketing-work',pipelineService:'marketing',pipelineCard:null});show('pipeline')}
  function visitWebsite(view,extra={}){
   if(allowLeaving&&!allowLeaving())return
@@ -102,7 +110,13 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button></li>)}</ul></details>
   }
   return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={active&&(!external||section==='marketing-work')} onClick={()=>key==='branding'?openBranding('guidelines'):key==='website'?visitWebsite('structure'):onSection?onSection('marketing-work'):visitMarketing()}>{services[key]}</button>
-   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='guidelines'?'page':undefined} onClick={()=>openBranding('guidelines')}>Brand guidelines</button><button type="button" aria-current={website==='designs'?'page':undefined} onClick={()=>visitWebsite('designs')}>Page design</button><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='marketing'?'page':undefined} onClick={()=>openBranding('marketing')}>Marketing creatives</button></div>}{key==='website'&&<div className="brand-tree-links">{websiteEntries.filter(([id])=>!['chat','connectors'].includes(id)).map(([id,label])=><button type="button" key={id} aria-current={(website==='inventory'?'pages':website)===id?'page':undefined} onClick={()=>visitWebsite(id)}>{label}</button>)}</div>}{key==='marketing'&&stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
+   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='guidelines'?'page':undefined} onClick={()=>openBranding('guidelines')}>Brand guidelines</button><button type="button" aria-current={website==='designs'?'page':undefined} onClick={()=>visitWebsite('designs')}>Page design</button><button type="button" aria-current={brandingChat&&searchParams.get('designBranch')==='marketing'?'page':undefined} onClick={()=>openBranding('marketing')}>Marketing creatives</button></div>}{key==='website'&&<div className="brand-tree-links">{websiteEntries.filter(([id])=>!['chat','connectors'].includes(id)).map(([id,label])=><button type="button" key={id} aria-current={(website==='inventory'?'pages':website)===id?'page':undefined} onClick={()=>visitWebsite(id)}>{label}</button>)}</div>}{key==='marketing' && <div className="brand-tree-links">
+     <button type="button" aria-expanded={calendarOpen} onClick={() => openCalendar('all')}>Calendar</button>
+     {calendarOpen && <div className="pipeline-tree-children">{MARKETING_CALENDARS.map(([id, title]) =>
+       <button type="button" key={id} aria-current={calendarChannel(searchParams.get('calendarChannel')) === id ? 'page' : undefined}
+         onClick={() => openCalendar(id)}>{title}</button>
+     )}</div>}
+   </div>}{key==='marketing'&&stages.map(p=>branch(p.label,byPhase.get(p.key)||[]))}
     {key==='marketing'&&branch('Other service cards',other)}
     {!DepartmentBoard&&key!=='website'&&!unique.some(row=>row.group===services[key]||row.evidencePhase?.startsWith(key+'.'))&&rows&&<small>No cards yet</small>}</div>}
   </div>

@@ -36,7 +36,7 @@ export default function DepartmentCards({track,workspace,rows,onRefresh}){
         <p>{r.page?r.page.path:[r.owner||'Unassigned',r.day||'No deadline'].join(' · ')}</p>
         <nav><Link to={r.href}>{r.page?'Manage page':'Manage card'}</Link>
           <Link to={cardDestination(project.id,r.key,true)}>Open in Workshop</Link></nav>
-        {track==='marketing'&&/^(content calendar|social media calendar|email marketing)$/i.test(r.title)&&<Link className="workspace-button" to={'/sphere/workspace/projects/'+project.id+'?tab=marketing-work&pipelineService=marketing&marketingView=calendar&calendarChannel='+(r.title.toLowerCase().startsWith('social')?'social':r.title.toLowerCase().startsWith('email')?'email':'content')}>Open calendar</Link>}
+        {track==='marketing'&&/^(content calendar|social media calendar|email marketing)$/i.test(r.title)&&<Link className="workspace-button" to={'/sphere/workspace/projects/'+project.id+'?tab=marketing-work&pipelineService=marketing&marketingView=calendar&calendarChannel='+(r.title.toLowerCase().startsWith('social')?'social':r.title.toLowerCase().startsWith('email')?'email':'all')}>Open calendar</Link>}
         <WorkCardAssets project={project} cardKey={r.key}/>
       </article>)}
       {starters.map(([title])=><article key={title} className="department-starter">

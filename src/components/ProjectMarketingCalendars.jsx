@@ -6,13 +6,19 @@ import MarketingCalendar from './MarketingCalendar.jsx'
 import MarketingActivityEditor from './MarketingActivityEditor.jsx'
 import ProjectMarketingResults from './ProjectMarketingResults.jsx'
 import {Link} from 'react-router-dom'
-import {campaignMilestones,marketingWorkSummary,MARKETING_VIEWS} from '../data/projectMarketingWorkspace.js'
+import {campaignMilestones,marketingWorkSummary,MARKETING_VIEWS,MARKETING_CALENDARS,calendarChannel} from '../data/projectMarketingWorkspace.js'
 import './marketingCalendars.css'
 export default function ProjectMarketingCalendars(props){
  const {organizationId,engagement,actorId,signal}=props
  const scope=useMemo(()=>({organizationId,projectId:engagement.project_id,engagementId:engagement.id}),[organizationId,engagement.project_id,engagement.id])
  const repository=useMemo(()=>createMarketingActivityRepository(supabase,scope,signal),[scope,signal])
- const [state,setState]=useState(null),[revision,setRevision]=useState(0),[error,setError]=useState(''),[calendar,setCalendar]=useState(['content','email','social'].includes(props.initialChannel)?props.initialChannel:'all'),[platform,setPlatform]=useState(''),[localCampaign,setLocalCampaign]=useState(''),[editing,setEditing]=useState(()=>{try{return sessionStorage.getItem(`anka:calendar-batch:${organizationId}:${engagement.project_id}:${engagement.id}:${actorId}`)?{}:null}catch{return null}}),[campaignDraft,setCampaignDraft]=useState(null),[busy,setBusy]=useState(false)
+ const [state,setState]=useState(null),[revision,setRevision]=useState(0),[error,setError]=useState(''),[localChannel,setLocalChannel]=useState(calendarChannel(props.initialChannel)),[platform,setPlatform]=useState(''),[localCampaign,setLocalCampaign]=useState(''),[editing,setEditing]=useState(()=>{try{return sessionStorage.getItem(`anka:calendar-batch:${organizationId}:${engagement.project_id}:${engagement.id}:${actorId}`)?{}:null}catch{return null}}),[campaignDraft,setCampaignDraft]=useState(null),[busy,setBusy]=useState(false)
+ const calendar = props.onChannel ? calendarChannel(props.initialChannel) : localChannel
+ function selectChannel(id) {
+  if (props.onChannel) props.onChannel(id)
+  else setLocalChannel(id)
+  setPlatform('')
+ }
  const [saved,setSaved]=useState('')
  const requestedCampaign=props.workspaceMode?props.campaignId||'':localCampaign
  const campaign=state&&!state.campaigns.some(c=>c.id===requestedCampaign)?'':requestedCampaign
@@ -24,11 +30,11 @@ export default function ProjectMarketingCalendars(props){
  const view=props.workspaceMode?(props.view||'overview'):'calendar'
  const [links,setLinks]=useState([]),[linkError,setLinkError]=useState('')
  useEffect(()=>{let current=true;props.repository.load(engagement).then(snapshot=>{if(current){setLinks(snapshot.entries);setLinkError('')}}).catch(e=>{if(current)setLinkError(e.message)});return()=>{current=false}},[props.repository,engagement,revision])
- const defaults={channel:calendar==='all'?'content':calendar,platform,campaign_id:campaign}
+ const defaults={channel:calendar==='all'?'content':calendar,platform:calendar==='social'?platform:'',campaign_id:campaign}
  const projected=useMemo(()=>({...props.repository,schedule:async input=>{const receipt=await props.repository.schedule(input);setRevision(x=>x+1);return receipt},load:async e=>{
   const snapshot=await props.repository.load(e)
   const entries=snapshot.entries.filter(x=>x.recordKind!=='campaign_plan_draft').map(entry=>{const a=state?.activities.find(x=>x.record_id===entry.recordId&&x.record_kind===entry.recordKind);const c=state?.campaigns.find(x=>x.id===a?.campaign_id);return {...entry,canSchedule:state?.can_write,plannedDate:entry.endDate,endDate:entry.endDate,activityChannel:a?.channel||'',platform:a?.platform||'',campaignId:a?.campaign_id||entry.campaignId||'',campaignLabel:c?.name||entry.campaignLabel,draftDeadline:a?.draft_deadline,channels:a?.channel?[a.channel,...(a.platform?[a.platform]:[])]:entry.channels}})
-  return {...snapshot,entries:activityCalendarView(entries,{calendar,platform,campaign})}
+  return {...snapshot,entries:activityCalendarView(entries,{calendar,platform:calendar==='social'?platform:'',campaign})}
  }}),[props.repository,state,calendar,platform,campaign])
  function refresh(){setEditing(null);setCampaignDraft(null);setRevision(x=>x+1)}
  async function saveCampaign(){if(busy)return;setBusy(true);setError('');let request=pending
@@ -42,12 +48,12 @@ export default function ProjectMarketingCalendars(props){
  const cardHref=a=>`/sphere/workspace/items/${a.record_kind}/${a.record_id}`
  const activityList=<ul className="project-marketing-activity-list">{visible.map(a=><li key={a.record_kind+':'+a.record_id}><div><Link to={cardHref(a)}>{a.title}</Link><p>{a.channel||'Unclassified'}{a.platform?' · '+a.platform:''} · {a.publish_date||'Unscheduled'} · {a.status}</p></div><div className="calendar-actions">{(links.find(e=>e.recordId===a.record_id&&e.recordKind===a.record_kind)?.creativeLinks||[]).map(link=><Link key={link.id||link.version_id||link.href} to={link.href}>Open linked creative</Link>)}{state.can_write&&<button onClick={()=>setEditing({initial:{...a,key:a.key||`${a.record_kind}:${a.record_id}`},defaults})}>Edit activity</button>}</div></li>)}</ul>
  return <div className="project-marketing-calendars">
-  <header><h2>{props.workspaceMode?'Marketing':'Calendars'}</h2><p>{props.projectName?props.projectName+' · ':''}Plan, review and track delivery using the same Work cards. Publishing and paid campaigns remain separate.</p></header>
+  <header><h2>{view==='calendar' ? MARKETING_CALENDARS.find(([id]) => id === calendar)[1] : 'Marketing'}</h2><p>{props.projectName?props.projectName+' · ':''}Plan, review and track delivery using the same Work cards. Publishing and paid campaigns remain separate.</p></header>
   {props.planningOnly&&<p>Planning only. Calendar entries stay inside this project and do not activate Marketing services.</p>}
   {saved&&!editing&&<p role="status">{saved}</p>}
   {props.workspaceMode&&!props.planningOnly&&<nav aria-label="Project Marketing views">{MARKETING_VIEWS.map(id=><button key={id} aria-pressed={view===id} onClick={()=>props.onView(id)}>{id[0].toUpperCase()+id.slice(1)}</button>)}</nav>}
   {view==='calendar'&&<>
-  <nav aria-label="Marketing calendars">{[['all','All activity'],['content','Content'],['social','Social media'],['email','Email']].map(([id,title])=><button key={id} aria-pressed={calendar===id} onClick={()=>{setCalendar(id);setPlatform('')}}>{title}</button>)}</nav>
+  <nav aria-label="Marketing calendars">{MARKETING_CALENDARS.map(([id,title])=><button key={id} aria-pressed={calendar===id} onClick={()=>selectChannel(id)}>{title}</button>)}</nav>
   <div className="calendar-fields">{calendar==='social'&&<label>Social platform<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">All platforms</option>{[...new Set(state.activities.filter(a=>a.channel==='social').map(a=>a.platform).filter(Boolean))].map(p=><option key={p}>{p}</option>)}</select></label>}<label>Campaign<select aria-label="Campaign" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">All campaigns / standalone</option>{state.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}{c.closed_at?' · Closed':''}</option>)}</select></label></div>
   </>}
   {props.workspaceMode&&view!=='calendar'&&view!=='results'&&<label>Campaign<select aria-label="Campaign" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">All campaigns / standalone</option>{state.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}{c.closed_at?' · Closed':''}</option>)}</select></label>}

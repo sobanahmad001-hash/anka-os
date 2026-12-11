@@ -1,3 +1,14 @@
+export const MARKETING_CALENDARS = [
+  ['all', 'Primary calendar'],
+  ['content', 'Blogs & articles'],
+  ['social', 'Social media'],
+  ['email', 'Email'],
+]
+
+export function calendarChannel(value) {
+  return MARKETING_CALENDARS.some(([id]) => id === value) ? value : 'all'
+}
+
 export const MARKETING_VIEWS=['overview','campaigns','calendar','results']
 export function projectMarketingAccess(workspace){
  if(!workspace.engagement?.id)return {ready:false,message:'Set up a project engagement before planning Marketing work.'}
