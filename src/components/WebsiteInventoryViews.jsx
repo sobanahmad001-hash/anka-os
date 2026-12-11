@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import './websiteInventoryViews.css'
-import { displayPageTitle } from '../data/projectWorkPipeline.js'
 import { supabase } from '../lib/supabase.js'
+import WebsiteDashboard from './WebsiteDashboard.jsx'
+import {inventoryHierarchy} from '../data/websiteDashboard.js'
 import WebsiteKeywordMap from './WebsiteKeywordMap.jsx'
 import WebsiteDesignCanvas from './WebsiteDesignCanvas.jsx'
 
@@ -64,15 +65,13 @@ function ProductStructure({ title, pages, project, onOpenPage, onManageInventory
       setMessage('Structure saved.')
     } catch (e) { setMessage(e.message) } finally { setBusy(false) }
   }
-  const groups = (plan?.groups || []).map(group => ({ ...group, kind: 'group' }))
-  const placements = plan?.placements || {}
-  const pageRows = pages.map(p => ({ kind: 'page', key: p.id, label: displayPageTitle(p.title) || p.path, path: p.path, parent: placements[p.id] || root }))
+  const {groups,rows:pageRows} = inventoryHierarchy(pages,plan || emptyPlan)
   const rows = [...groups, ...pageRows]
   return <section className="website-inventory-view" aria-label={title}><h2>{title}</h2>
     {message && <p role="status">{message} <button onClick={() => setReload(n => n + 1)}>Reload structure</button></p>}
     {plan ? <>      <details><summary>Edit structure</summary>
         <label>Parent <select value={parent} onChange={e => setParent(e.target.value)}>
-          <option value="">Website root</option>{rows.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
+          <option value="">Website root</option>{rows.filter(r => !r.key.startsWith('path:')).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
         <form onSubmit={e => { e.preventDefault(); save({ action: 'add_group', label: group.trim(), parent }) }}>
           <label>Group name <input value={group} maxLength={100} onChange={e => setGroup(e.target.value)} /></label>
           <button disabled={busy || !group.trim()}>Add group</button></form>
@@ -84,19 +83,11 @@ function ProductStructure({ title, pages, project, onOpenPage, onManageInventory
     <button onClick={onManageInventory}>Add or import pages</button></section>
 }
 export default function WebsiteInventoryViews({ view, pages = [], workspace, loading, error, onOpenPage, onManageInventory }) {
-  const [search, setSearch] = useState('')
-  const [limit, setLimit] = useState(50)
   if (loading) return <p role="status">Loading website pages…</p>
   if (error) return <p role="alert">{String(error.message || error)}</p>
   if (view === 'designs') return <WebsiteDesignCanvas key={workspace.project.id} project={workspace.project} pages={pages} onManageInventory={onManageInventory}/>
   if (view === 'keywords') return <WebsiteKeywordMap project={workspace.project} pages={pages} onOpenPage={onOpenPage}/>
   if (view === 'structure') return <ProductStructure title="Site structure" key={workspace.project.id} project={workspace.project} pages={pages} onOpenPage={onOpenPage} onManageInventory={onManageInventory}/>
-  const visible = pages.filter(p => [displayPageTitle(p.title), p.path].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
-  return <section className="website-inventory-view" aria-label="Web pages"><h2>Web pages</h2><label>Find a page <input type="search" value={search} onChange={e => { setSearch(e.target.value); setLimit(50) }}/></label>
-    <button onClick={onManageInventory}>Manage inventory</button><p>{visible.length} pages</p>
-    <div className="overflow-x-auto"><table><thead><tr><th>Page</th><th>Path</th><th>Status</th></tr></thead><tbody>
-      {visible.slice(0, limit).map(p => <tr key={p.id}><td><button onClick={() => onOpenPage(p.id)}>{displayPageTitle(p.title) || p.path}</button></td><td>{p.path}</td><td>{p.state || 'Unspecified'}</td></tr>)}
-    </tbody></table></div>{visible.length > limit && <button onClick={() => setLimit(n => n + 50)}>Show more pages</button>}
-    {!visible.length && <p>{search ? 'No matching pages.' : 'Add or import your first page.'}</p>}</section>
+  return <WebsiteDashboard key={workspace.project.id+view} project={workspace.project} pages={pages} view={view} onManageInventory={onManageInventory}/>
 }
 

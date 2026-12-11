@@ -3,6 +3,10 @@ export const websiteEntries = [
   ['structure', 'Site structure'],
   ['keywords', 'Keyword map'],
   ['pages', 'Web pages'],
+  ['design-queue', 'Page design'],
+  ['onpage', 'On-page SEO'],
+  ['technical', 'Technical SEO'],
+  ['wordpress', 'WordPress & live verification'],
   ['connectors', 'Connectors'],
 ]
 
