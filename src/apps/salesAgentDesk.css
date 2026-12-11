@@ -1,7 +1,8 @@
-.sales-agent-desk{--desk-line:var(--anka-line,#85858b);--desk-bg:var(--anka-surface,#24252b);--desk-accent:var(--anka-violet,#975edd);color:var(--anka-ink,inherit);width:min(100%,1120px);margin:auto;padding:clamp(16px,4vw,48px) clamp(12px,3vw,36px) 100px;display:grid;gap:18px}
+.sales-workspace,.sales-agent-desk{--desk-line:var(--anka-line,#85858b);--desk-bg:var(--anka-surface,#24252b);--desk-accent:var(--anka-violet,#975edd);color:var(--anka-ink,inherit);}
+.sales-agent-desk{grid-template-columns:minmax(0,1fr);width:min(100%,1120px);margin:auto;padding:clamp(16px,4vw,48px) clamp(12px,3vw,36px) 100px;display:grid;gap:18px}
 .sales-desk-title,.sales-call-queue button,.sales-assistant-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sales-desk-title h1{font-size:clamp(1.8rem,4vw,2.7rem);margin:2px 0;font-weight:650;letter-spacing:-.04em}.sales-desk-title small,.sales-desk-title>span,.sales-call-queue small,.sales-assistant-body small{color:var(--anka-muted,inherit)}
-.sales-desk-nav{display:flex;gap:.5rem;border-bottom:1px solid var(--desk-line)}.sales-desk-nav button{padding:.65rem 1rem;border-bottom:3px solid transparent}.sales-desk-nav [aria-current=page]{border-color:var(--desk-accent);font-weight:650}
+
 .sales-desk-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.sales-desk-stats>*{text-align:left}.sales-desk-stats b{display:block;font-size:1.8rem}
 .sales-desk-stats>*,.sales-desk-card{padding:clamp(12px,2vw,24px);background:var(--desk-bg);border:1px solid var(--desk-line);border-radius:14px}.sales-desk-card h2,.sales-desk-card h3{font-weight:650;margin-bottom:.65rem}.sales-desk-card summary{cursor:pointer;font-weight:600}.sales-desk-card label{display:block;margin:.5rem 0}.sales-desk-card th,.sales-desk-card td{padding:.5rem;text-align:left}
 .sales-call-queue{list-style:none;padding:0;margin:12px 0}.sales-call-queue li{border-top:1px solid var(--desk-line)}.sales-call-queue button{width:100%;padding:12px 4px;text-align:left}.sales-call-queue small{display:block}.sales-desk-card :is(input,select,textarea),.sales-assistant-panel :is(input,select,textarea){max-width:100%;background:var(--anka-surface-raised,var(--desk-bg));color:inherit;border:1px solid var(--desk-line);border-radius:7px;padding:.45rem .65rem}
@@ -14,3 +15,45 @@
 .sales-audit h4{padding-top:8px;border-top:1px solid var(--desk-line)}
 .sales-audit summary{cursor:pointer}.sales-audit ol{list-style:decimal;padding-left:20px}.sales-audit li{margin-top:6px}.sales-audit a{text-decoration:underline}
 .sales-audit fieldset{min-width:0}.sales-audit input,.sales-audit textarea{display:block;width:100%;border:1px solid var(--desk-line);padding:8px;border-radius:8px;background:var(--desk-bg);color:inherit}.sales-run-audit{margin:8px 0;padding:10px 14px;border-radius:9px;background:#55318a;color:white}.sales-run-audit:disabled{opacity:.6}
+
+/* The OS locks the document. Give the Sales route its own bounded scroll area. */
+main:has(> .sales-workspace){
+ display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;
+ grid-template-columns:minmax(0,1fr);overflow:hidden;background:var(--anka-canvas)
+}
+main:has(> .sales-workspace)>header{border-bottom:1px solid var(--desk-line,var(--anka-line));background:var(--anka-surface);padding:14px 22px}
+.sales-workspace{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
+.sales-scroll,.sales-sidebar,.sales-drawer{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:90px}
+.sales-scroll{min-width:0;scrollbar-gutter:stable}
+.sales-sidebar,.sales-drawer{background:var(--desk-bg);border-right:1px solid var(--desk-line);padding:20px 12px}
+.sales-workspace :is(.sales-sidebar,.sales-drawer) nav{display:grid;gap:5px}
+.sales-workspace nav small{font-size:.72rem;text-transform:uppercase;letter-spacing:.085em;font-weight:650;color:var(--anka-muted);padding:10px 12px}
+.sales-workspace :is(.sales-sidebar,.sales-drawer) button,.sales-menu-trigger{display:flex;align-items:center;gap:11px;padding:12px;border-radius:9px;font-size:.93rem;font-weight:550;text-align:left}
+.sales-workspace button:enabled{cursor:pointer}
+.sales-workspace button:disabled{opacity:.5}
+.sales-workspace :is(.sales-sidebar,.sales-drawer,.sales-call-queue) button:hover{background:var(--anka-surface-raised)}
+.sales-workspace nav button[aria-current=page]{color:var(--desk-accent);background:var(--anka-violet-soft);font-weight:700}
+.sales-workspace .sales-menu-trigger{display:none}
+.sales-drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(85vw,285px);max-height:100dvh;height:100dvh;color:inherit}
+.sales-drawer::backdrop{background:rgb(12 10 23 / 48%)}
+.sales-agent-desk :is(.sales-desk-card,.sales-manager-overview,.sales-manager-event,.sales-desk-stats>*){min-width:0;overflow-wrap:anywhere}
+.sales-manager-overview,.sales-manager-event{grid-template-columns:minmax(0,1fr)}
+.sales-workspace audio{max-width:100%}
+.sales-agent-desk .sales-import{overflow-x:auto}
+.sales-pager{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:14px;font-size:.875rem}
+.sales-pager button,.sales-desk-card>details{border-radius:8px;padding:8px 12px;border:1px solid var(--desk-line)}
+.sales-desk-card>details summary,.sales-link{color:var(--desk-accent);font-weight:600}
+.sales-link{margin-top:12px}
+.sales-desk-card form>button,.sales-desk-card>button:has(+ p + form){background:var(--desk-accent);color:var(--anka-on-violet);border-radius:8px;padding:10px 14px}
+.sales-desk-card form{min-width:0;grid-template-columns:minmax(0,1fr)}
+.sales-desk-card form label :is(input,textarea,select){display:block;width:100%;min-width:0}
+@media(max-width:760px){
+ .sales-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .sales-sidebar{display:none}
+ .sales-workspace .sales-menu-trigger{display:flex;justify-self:start;margin-left:4px;color:var(--desk-accent)}
+ .sales-scroll{scrollbar-gutter:auto}
+ .sales-desk-title>span{font-size:.8rem;text-align:right}
+ .sales-agent-desk{padding-top:6px}
+ .sales-manager-overview header select{max-width:100%}
+ .sales-call-queue button>span:last-child{flex-shrink:0;max-width:45%}
+}

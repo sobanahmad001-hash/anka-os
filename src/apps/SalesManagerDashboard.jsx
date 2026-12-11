@@ -36,7 +36,7 @@ function summarize(roster, activities, tasks) {
   return [...agents.values()]
 }
 
-export default function SalesManagerDashboard({org,revision,managerId}) {
+export default function SalesManagerDashboard({org,revision,managerId,view='today'}) {
   const [days,setDays]=useState(1), [reload,setReload]=useState(0), [selected,select]=useState('')
   const [agents,setAgents]=useState(null), [error,setError]=useState('')
   useEffect(()=>{
@@ -60,18 +60,20 @@ export default function SalesManagerDashboard({org,revision,managerId}) {
     return ()=>{current=false}
   },[org,revision,reload,days,managerId])
   const active=agents?.find(a=>a.id===selected)
-  const calls=(active?[active]:agents||[]).flatMap(a=>a.events.filter(e=>e.kind==='Call').map(e=>({...e,agent:a.name}))).sort((a,b)=>b.time.localeCompare(a.time))
+  const events=(active?[active]:agents||[]).flatMap(a=>a.events.map(e=>({...e,agent:a.name}))).sort((a,b)=>b.time.localeCompare(a.time))
+  const calls=events.filter(e=>e.kind==='Call')
   return <section className="sales-manager-overview" aria-label="Sales performance">
-    <header><h2>Team performance</h2><div><select aria-label="Reporting period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select> <button onClick={()=>setReload(n=>n+1)}>Refresh</button></div></header>
+    <header>{view==='today'?<h2>Team performance</h2>:<select aria-label="Filter by agent" value={active?.id||''} onChange={e=>select(e.target.value)}><option value="">Whole team</option>{agents?.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>}<div><select aria-label="Reporting period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select> <button onClick={()=>setReload(n=>n+1)}>Refresh</button></div></header>
     {error?<p role="alert">{error}</p>:!agents?<p role="status">Loading team performance…</p>:<>
-      <div className="sales-manager-metrics">{fields.map((label,i)=><div key={label}><span>{label}</span><strong>{agents.reduce((n,a)=>n+a.counts[i],0)}</strong><small>{['Logged calls in period','Open through today, including overdue','Booking outcomes logged in period'][i]}</small></div>)}</div>
+      {view==='today'&&<><div className="sales-manager-metrics">{fields.map((label,i)=><div key={label}><span>{label}</span><strong>{agents.reduce((n,a)=>n+a.counts[i],0)}</strong><small>{['Logged calls in period','Open through today, including overdue','Booking outcomes logged in period'][i]}</small></div>)}</div>
       <section className="sales-desk-card"><h2>Agent activity</h2>{agents.length?<div style={{overflowX:'auto'}}><table><thead><tr><th>Agent</th>{fields.map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{agents.map(a=><tr key={a.id}><td><button aria-expanded={active?.id===a.id} onClick={()=>select(active?.id===a.id?'':a.id)}>{a.name} ›</button></td>{a.counts.map((n,i)=><td key={i}>{n}</td>)}</tr>)}</tbody></table></div>:<p>No agents or activity recorded yet.</p>}</section>
-      <section className="sales-desk-card"><h2>Recordings</h2>
+      </>}
+      {view==='recordings'&&<section className="sales-desk-card"><h2>Call recordings</h2>
         <p>{active?.name||'Whole team'} · {calls.filter(c=>c.media).length} recordings across {calls.length} calls in this period</p>
         {!calls.length&&<p>Calls appear here once logged. Choose a longer period to check earlier calls.</p>}
         {calls.map(e=><div key={e.id} className="sales-manager-event"><strong>{e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media?<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>:<small>No linked audio received</small>}</div>)}
-      </section>
-      {active&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active.name} · Activity</h2><button onClick={()=>select('')}>Close</button></header>{active.events.length?active.events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media&&<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>}</p>):<p>No activity in this period or callbacks due.</p>}</section>}
+      </section>}
+      {(view==='activity'||(view==='today'&&active))&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active?.name||'Whole team'} · Activity</h2>{active&&<button onClick={()=>select('')}>{view==='today'?'Close':'Show all'}</button>}</header>{events.length?events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media&&<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>}</p>):<p>No activity in this period or callbacks due.</p>}</section>}
     </>}
   </section>
 }
