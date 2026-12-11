@@ -10,7 +10,7 @@ import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
 import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,onWorkshopCommand,unified=false}){
+export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,onWorkshopCommand,unified=false,workTarget}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -41,7 +41,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
    const returnChannel=pending.current.workshopChannel||scope.channel
    const result=await supabase.rpc('finish_project_shared_ai',{p_org:scope.organizationId,p_project:scope.projectId,p_channel:returnChannel,p_request:id})
    if(result.error||result.data?.evidence?.request_id!==id||result.data?.project_id!==scope.projectId||result.data?.channel!==returnChannel)throw Error('No audited reply could be reopened. The original outcome is unresolved.')
-   if(alive.current){await onAnswer(result.data,pending.current.input);sessionStorage.removeItem(key);pending.current=null;setText('')}
+   if(alive.current){await onAnswer(result.data,pending.current.input,pending.current.workTarget);sessionStorage.removeItem(key);pending.current=null;setText('')}
   }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  async function send(){
@@ -84,11 +84,11 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
     }
    }
    if(prepareBody&&!pending.current)request.body=await prepareBody(request.body)
-   if(unified&&!pending.current)request.workshopChannel=branding?'branding':'project'
+   if(unified&&!pending.current){request.workshopChannel=branding?'branding':'project';request.workTarget=workTarget||null}
    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
    const answer=await execute(request.workshopChannel?{...scope,channel:request.workshopChannel}:scope,request,{signal})
    if(!alive.current||signal?.aborted)return
-   await onAnswer(answer,request.input);
+   await onAnswer(answer,request.input,request.workTarget);
    const action=onWorkshopAction&&suggestedWorkshopAction(request.body)
    if(action)onWorkshopAction(action.panel)
    sessionStorage.removeItem(key);pending.current=null;setText('');setDocument(null);setExcerpt('')

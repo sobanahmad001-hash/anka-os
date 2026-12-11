@@ -1,0 +1,15 @@
+.department-cards{margin-bottom:1.5rem;color:inherit;min-width:0}
+.department-cards>header,.department-cards nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.department-cards>header{margin-bottom:.8rem}
+.department-cards>header h3{font-size:1.14rem;font-weight:650;margin:0}
+.department-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
+.department-grid article{display:flex;flex-direction:column;align-items:flex-start;gap:.6rem;min-width:0;padding:1rem;border:1px solid color-mix(in srgb,currentColor 24%,transparent);border-radius:14px;overflow-wrap:anywhere;background:color-mix(in srgb,currentColor 3%,transparent)}
+.department-grid article.department-starter{border-style:dashed;background:transparent}
+.department-grid article:has(details[open]){grid-column:1/-1}
+.department-grid details{max-width:100%}
+.department-grid summary{cursor:pointer}
+.department-grid .department-title,.department-grid strong{font-size:1rem;font-weight:650}
+.department-grid a:hover,.department-grid nav a{text-decoration:underline;text-underline-offset:3px}
+.department-grid nav,.department-grid .workspace-button{margin-top:auto}
+.department-grid nav,.department-grid summary,.department-cards>p,.department-cards>header span,.department-grid small,.department-grid p{font-size:.84rem;line-height:1.45}
+.department-cards>p{margin:.8rem 0}
