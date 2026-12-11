@@ -2,7 +2,7 @@ import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
-import SalesAgentImport from './SalesAgentImport'
+import SalesProspects, {ProspectEvidence} from './SalesProspects.jsx'
 import {useAuth} from '../context/AuthContext'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -177,7 +177,7 @@ export default function SalesOnlyWorkspace(){
  <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<section className="sales-desk-card sales-import"><h2>Team assignments and batch import</h2><SalesAgentImport org={org} onChange={()=>refresh(n=>n+1)}/></section>}
+ {manager&&view==='assign'&&<SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/>}
  {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact}/>}
  {role==='rep'&&view==='today'&&<div className="sales-desk-stats"><button onClick={()=>setView('contacts')}><span>My contacts</span><b>{total??'…'}</b></button><div><span>Overdue callbacks & tasks</span><b>{dueCounts?.[0]??'…'}</b></div><div><span>Due today</span><b>{dueCounts?.[1]??'…'}</b></div></div>}
  {(taskList||view==='today')&&<section className="sales-desk-card"><h2 className="font-semibold">My next follow-ups</h2>
@@ -192,7 +192,7 @@ export default function SalesOnlyWorkspace(){
  <ul className="sales-call-queue">{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>openContact(c)}><span><strong>{c.name}</strong><small>{[c.details?.company_name,c.details?.industry].filter(Boolean).join(' · ')}</small></span><span>{c.details?.phone||'Open contact'} →</span></button></li>)}</ul>
  <Pages label="Contact pages" page={page} more={(page+1)*pageSize<total} change={setPage}/>
  </section>}{selected&&view==='record'&&<article className="sales-desk-card space-y-3"><button onClick={()=>setView('contacts')}>← Contact directory</button><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
- <CompanyResearch details={selected.details}/>
+ {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
  {['manager','rep'].includes(role)&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
  <p>If CallHippo already logged this call, choose Note to add the outcome and callback without counting another call.</p>
  <form className="grid gap-2" onSubmit={e=>save(e,'activity')}><label>Activity <select name="kind">{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>

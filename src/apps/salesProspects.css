@@ -1,0 +1,13 @@
+.prospect-pool{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.prospect-pool p,.prospect-evidence p{margin:.45rem 0;font-size:.91rem}
+.prospect-pool button{border-radius:8px;border:1px solid var(--desk-line);padding:8px 12px;margin:4px 4px 4px 0;font-size:.9rem}
+.prospect-pool button:enabled:hover{background:var(--anka-violet-soft)}
+.prospect-fields,.prospect-evidence dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:6px 14px}
+.prospect-fields :is(input,select){width:100%;display:block;margin-top:4px}
+.prospect-row,.prospect-evidence{border-top:1px solid var(--desk-line);padding:12px 0;overflow-wrap:anywhere}
+.prospect-pool :is(summary,a),.prospect-evidence :is(summary,a){cursor:pointer;color:var(--desk-accent);font-size:.91rem}
+.prospect-pool a,.prospect-evidence a{text-decoration:underline}
+.prospect-evidence dt{font-size:.81rem;color:var(--anka-muted)}
+.prospect-preview{max-height:260px;overflow:auto}
+.prospect-pool [role=alert]{color:var(--anka-danger)}
+.prospect-pool h3{margin-top:1rem}

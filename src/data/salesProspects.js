@@ -1,0 +1,62 @@
+const aliases = {
+ name:['contact_name','agent_name','full_name'], company:['business_name','company_name','contractor_company_name','contractor_company','title','business','contractor_business_name'],
+ industry:[],category:['categoryname','category_name','primary_category'],listing_id:[],review_group:[],hold_reason:[],other_emails:[], license:['license_number','license_no','license_','contractor_license_number','contractor_license','tdlr_number'],
+ licensee:['license_holder','licensee_name','license_holder_name','contractor_full_name'], license_status:['license_state_status'],
+ permit:['permit_number','permit_id','permit_num','permit_no'],permit_date:['issue_date','issued_date','permit_issue_date'],
+ place_id:['placeid','google_place_id'],website:['company_website','domain'], city:['business_city'], address:['business_address','street_address'],
+ owner:['confirmed_owner','owner_name'], owner_source:['owner_source_url','owner_evidence_url'],
+ main_phone:['phone','business_phone','company_phone','phoneunformatted','phone_number','contractor_phone'],
+ direct_phone:['direct_line','direct_number'], public_email:['email','email_address','business_email'],
+ verified_email:[],verification_source:['email_verification_url','verified_email_source'],research:['summary','research_summary','evidence','notes'],
+ source_url:['source_link','google_maps_url','url','evidence_url','maps_url'],source_date:['observed_at','checked_at','scrapedat','retrieved_at','date_checked'],
+ prospect_id:[],suppressed:[],do_not_call:[],do_not_contact:[],opt_out:[],dnc:[],unsubscribed:[],archived:[],suppression:[],blocked:[]
+}
+const clean = v=>String(v??'').trim()
+export function parseProspects(rows,defaults) {
+ const header=rows[0]?.map(v=>clean(v).toLowerCase().replace(/[^a-z0-9]+/g,'_'))||[]
+ const data=rows.slice(1).filter(row=>row.some(v=>clean(v)))
+ if(!data.length||data.length>1000)throw Error('Use 1 to 1,000 data rows per batch.')
+ if(new Set(header.filter(Boolean)).size!==header.filter(Boolean).length)throw Error('Use distinct column names.')
+ return data.map((row,index)=>{
+  const entry={...defaults}
+  for(const [key,names] of Object.entries(aliases)){
+   const found=[key,...names].map(name=>clean(row[header.indexOf(name)])).find(Boolean)
+   if(found)entry[key]=found
+  }
+  if(defaults.source==='Apify'&&!entry.company&&entry.name){entry.company=entry.name;delete entry.name}
+  if(defaults.source==='License'&&!entry.licensee&&entry.name){entry.licensee=entry.name;delete entry.name}
+  if(defaults.source==='Permit'){delete entry.name;delete entry.owner}
+  if(entry.source_date)entry.source_date=entry.source_date.split('T')[0]
+  if(!/^https?:\/\/[^\s]+$/i.test(entry.source_url)||!/^\d{4}-\d\d-\d\d$/.test(entry.source_date))throw Error('Check source URL and date on row '+(index+2)+'.')
+  return entry
+ })
+}
+export function prepareEvidence(entries,selected) {
+ const seen=new Set()
+ return entries.map((d,i)=>{
+  const matches=selected.filter(r=>d.prospect_id ? r.id===d.prospect_id :
+   ['license','place_id','main_phone','direct_phone','website','public_email'].some(k=>{
+    const norm=v=>k.endsWith('phone')?clean(v).replace(/\D/g,'').replace(/^1(?=\d{10}$)/,''):clean(v).toLowerCase().replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'')
+    return norm(d[k])&&norm(d[k])===norm(r.person[k])
+   }))
+  if(matches.length!==1||seen.has(matches[0].id))throw Error('Row '+(i+2)+' needs one distinct selected prospect. Check the match or use prospect_id.')
+  const r=matches[0];seen.add(r.id)
+  if(d.source==='Hunter'&&!d.prospect_id)throw Error('Include prospect_id for every Hunter result.')
+  return {...d,id:r.id,revision:r.revision}
+ })
+}
+export function splitPlan(rows,agents,counts) {
+ const distribution=agents.flatMap(a=>{
+  const n=Number(counts[a.agent_id]||0)
+  if(!Number.isInteger(n)||n<0||n>rows.length)throw Error('Use whole counts within the selection.')
+  return Array(n).fill(a)
+ })
+ if(!rows.length||distribution.length!==rows.length)throw Error('Counts must total the selected leads.')
+ return rows.map((r,i)=>({id:r.id,revision:r.revision,owner:r.owner,agent:distribution[i].agent_id}))
+}
+export function hunterEstimate(rows){
+ const available=rows.filter(r=>['review','ready'].includes(r.state)&&!r.person.verified_email)
+ const find=available.filter(r=>!r.person.public_email&&r.person.website&&(r.person.owner||r.person.name)).length
+ const verify=available.filter(r=>r.person.public_email).length
+ return {find,verify,skipped:rows.length-find-verify,credits:find+verify/2}
+}
