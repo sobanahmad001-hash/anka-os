@@ -49,3 +49,48 @@ Deno.test('Manager-only Hunter account check and one confirmed lookup', async ()
   keys.forEach((k,i)=>old[i]===undefined?Deno.env.delete(k):Deno.env.set(k,old[i]!))
  }
 })
+
+Deno.test('Scoped Apify verification checks authorization before a single read and saves only after success',async()=>{
+ const original=globalThis.fetch
+ const vars=['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY']
+ const prior=vars.map(k=>Deno.env.get(k))
+ let status=403, manager=false, failStorage=false, reads=0, writes=0
+ const token='synthetic-only-token'
+ try{
+  Deno.env.set(vars[0],'https://example.invalid')
+  Deno.env.set(vars[1],'fake-only')
+  globalThis.fetch=async(input,init)=>{
+   const req=new Request(input,init)
+   const url=new URL(req.url)
+   if(url.pathname==='/auth/v1/user')return Response.json({id:'fixture',app_metadata:{workspace_scope:'sales'}})
+   if(url.pathname.endsWith('/sales_apify_service')){
+    const body=await req.json()
+    if(!manager)return Response.json({message:'denied'},{status:403})
+    if(body.op==='status')return Response.json({connected:false})
+    if(body.op!=='connect'||body.input.token!==token)throw Error('Unexpected operation')
+    writes++
+    return failStorage?Response.json({message:token},{status:500}):Response.json({connected:true})
+   }
+   if(req.method!=='GET'||req.url!=='https://api.apify.com/v2/actors/nwua9Gu5YrADL7ZDj/runs?limit=1')throw Error('Unexpected provider request')
+   reads++
+   return status===200?Response.json({data:{items:[]}}):new Response(token,{status})
+  }
+  async function attempt(expected:number){
+   const r=await handler(new Request('https://example.invalid',{method:'POST',headers:{Authorization:'Bearer simulated'},body:JSON.stringify({action:'apify_connect',token})}))
+   if(r.status!==expected||(await r.text()).includes(token))throw Error('Unexpected or unsafe response')
+  }
+  await attempt(409)
+  if(reads||writes)throw Error('Manager authorization bypass')
+  manager=true
+  await attempt(403)
+  if(writes)throw Error('Unverified key stored')
+  status=200;failStorage=true
+  await attempt(503)
+  failStorage=false
+  await attempt(200)
+  if(Number(reads)!==3||Number(writes)!==2)throw Error('Unexpected retry')
+ }finally{
+  globalThis.fetch=original
+  vars.forEach((k,i)=>prior[i]===undefined?Deno.env.delete(k):Deno.env.set(k,prior[i]!))
+ }
+})

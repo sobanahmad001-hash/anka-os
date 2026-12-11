@@ -111,7 +111,7 @@ export default function SalesOnlyWorkspace(){
  useEffect(()=>{
   if(!['manager','rep'].includes(role))return
   let active=true
-  supabase.from('sales_tasks').select('id,title,due_at,contact:sales_records!inner(id,name,details,organization_id,kind,archived)').eq('assignee_id',user.id).eq('contact.organization_id',org).eq('contact.kind','contact').eq('contact.archived',false).is('completed_at',null).order('due_at').order('id').range(taskList?taskPage*pageSize:0,taskList?(taskPage+1)*pageSize:4)
+  supabase.from('sales_tasks').select('id,title,due_at,contact:sales_records!record_id!inner(id,name,details,organization_id,kind,archived)').eq('assignee_id',user.id).eq('contact.organization_id',org).eq('contact.kind','contact').eq('contact.archived',false).is('completed_at',null).order('due_at').order('id').range(taskList?taskPage*pageSize:0,taskList?(taskPage+1)*pageSize:4)
    .then(({data,error})=>{if(active){setFollowups(data||[]);if(error)setError(error.message)}})
   return ()=>{active=false}
  },[role,user.id,revision,taskList,taskPage])
@@ -120,7 +120,7 @@ export default function SalesOnlyWorkspace(){
   let active=true
   const start=new Date();start.setHours(0,0,0,0)
   const end=new Date(start);end.setDate(end.getDate()+1)
-  const count=()=>supabase.from('sales_tasks').select('id,contact:sales_records!inner(organization_id,kind,archived)',{head:true,count:'exact'}).eq('assignee_id',user.id).eq('contact.organization_id',org).eq('contact.kind','contact').eq('contact.archived',false).is('completed_at',null)
+  const count=()=>supabase.from('sales_tasks').select('id,contact:sales_records!record_id!inner(organization_id,kind,archived)',{head:true,count:'exact'}).eq('assignee_id',user.id).eq('contact.organization_id',org).eq('contact.kind','contact').eq('contact.archived',false).is('completed_at',null)
   Promise.all([count().lt('due_at',start.toISOString()),count().gte('due_at',start.toISOString()).lt('due_at',end.toISOString())]).then(results=>{
    if(!active)return
    const failure=results.find(r=>r.error)

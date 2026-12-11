@@ -44,10 +44,24 @@ export async function handler(req:Request){
     if(action==='apify_status')return reply(200,state)
     if(action==='apify_connect'){
      const token=String(body.token||'').trim()
-     if(token.length<12||token.length>512)throw Error('Invalid token')
-     const account=await apifyAccount(token)
-     await apify('connect',{token})
-     return reply(200,account)
+     if(token.length<12||token.length>512||/\s/.test(token))return reply(400,{error:'Check the Apify token format.'})
+     try{
+      await apifyAccount(token)
+     }catch(error){
+      const code=error instanceof Error && 'status' in error && typeof error.status==='number' ? error.status : 0
+      console.warn('apify_connect:list_runs',code)
+      if(code===401)return reply(401,{error:'Apify rejected the token. Check that it is current.'})
+      if(code===403||code===404)return reply(403,{error:'Allow List runs for Google Maps Scraper in Apify.'})
+      return reply(502,{error:'Could not read the Apify runs list. Try again later.'})
+     }
+     try{
+      const saved=await apify('connect',{token})
+      if(saved?.connected!==true)throw Error('Unconfirmed')
+     }catch{
+      console.warn('apify_connect:storage')
+      return reply(503,{error:'Maps access verified. Credential storage was not confirmed.'})
+     }
+     return reply(200,{connected:true})
     }
     if(action==='apify_pilot')return reply(200,await apify('pilot'))
     if(action==='apify_start'){
