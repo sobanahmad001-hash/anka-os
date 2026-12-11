@@ -1,3 +1,4 @@
+import {PageKeywords,PageAudit} from './PageAudit.jsx'
 import WebsitePageContent from './WebsitePageContent.jsx'
 import {pageAreas,pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import WebsitePageArticleLinks from './WebsitePageArticleLinks.jsx'
@@ -10,7 +11,6 @@ import {usePageHealth} from './WebsitePageHealth.jsx'
 import {SearchConsolePage} from './SearchConsole.jsx'
 import GoogleIndexInspection from './GoogleIndexInspection.jsx'
 import WebsitePageResearch from './WebsitePageResearch.jsx'
-import {summarizePageHealth} from '../data/websitePageHealth.js'
 import {recordedNextAction} from '../data/projectWorkPipeline.js'
 
 export default function PageSeoDetails({project,pageId,page:provided,refresh,initialArea='content'}){
@@ -54,14 +54,14 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
    <div hidden><WebsitePageDesign project={project} page={page} onContentChange={setContent} renderDesign={false}/></div>
    {area==='brand'&&<section><h4>Brand context</h4><p>Use the project’s saved brand guidance and approvals. A design proposal does not approve its wording.</p><a href={'?tab=project-chat&workView=pipeline&pipelineService=branding&channel=branding&designBranch=guidelines'}>Open saved brand guidelines</a><p className="whitespace-pre-wrap">{page.brief||'No page brief recorded.'}</p></section>}
    {visited.keywords&&<div hidden={area!=='keywords'} className="space-y-3">
-   <section aria-label="Assigned page targets"><h4>{page.mode==='undecided'?'Saved strategy targets · no manual override':'Assigned page targets'}</h4><p>Planned keywords are separate from measured Google queries.</p>
-    {targets.length?<ul>{targets.map((t,i)=><li key={i}><strong>{t.query}</strong> · {t.role} · {t.intent||'Intent unspecified'} · {t.locale||'Locale unspecified'}</li>)}</ul>:<p>{page.mode==='none'?'No organic target selected.':'No keyword targets assigned.'}</p>}
-   </section>
+   <PageKeywords key={'keywords:'+page.id+':'+page.revision} page={page} project={project} targets={targets} onSaved={onSaved}/>
    <SearchConsolePage key={page.id+':'+refresh} project={project} page={page}/>
 
    <WebsitePageResearch project={project} page={page}/>
    <KeywordAssessment project={project} page={page} onChanged={onSaved}/>
    </div>}
+   {['onpage','technical'].includes(area)&&<PageAudit key={page.id} page={page} project={project} row={row} targets={targets} onSaved={onSaved}/>}
+   {health.error&&['onpage','technical'].includes(area)&&<p role="alert">{health.error}</p>}
    {visited.technical&&<div hidden={area!=='technical'} className="space-y-3">
    <GoogleIndexInspection project={project} page={page}/>
    <WebsiteSchemaReview key={page.id+':'+page.revision} project={project} page={page} onSaved={onSaved}/>
@@ -72,12 +72,12 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
     {check?.evidence?.evidence_url&&<p>Inspection evidence: {check.evidence.evidence_url}</p>}
     <p>Search impressions, HTTP success and canonical tags do not establish current Google indexation.</p>
    </details>
-   <section><h4>Technical page observations</h4><p>Observation date: {source?.observedAt||'Unknown'}</p><p>Canonical: {meta?.canonical||'Not observed'}</p><p>HTTP: {meta?.status??'Not observed'}</p><p>Robots: {meta?.robots?JSON.stringify(meta.robots):'Not observed'} · Header: {meta?.robotsHeader||'Not observed'}</p><p>Sitemap membership: no retained page-level membership evidence is available in this view.</p>{row&&summarizePageHealth(row).aspects.filter(a=>a.key==='technical').map(a=><ul key={a.key}>{a.checks.map(c=><li key={c.label}>{c.label}: {c.state} · {c.detail}</li>)}</ul>)}<a href="?tab=website-work&websiteView=connectors&pipelineService=website&workView=pipeline">Shared site settings and connectors</a><p>These are observations. Canonical, robots and sitemap writes depend on the connected site’s supported receiver.</p></section>
+   <section><h4>Technical page observations</h4><p>Observation date: {source?.observedAt||'Unknown'}</p><p>Canonical: {meta?.canonical||'Not observed'}</p><p>HTTP: {meta?.status??'Not observed'}</p><p>Robots: {meta?.robots?JSON.stringify(meta.robots):'Not observed'} · Header: {meta?.robotsHeader||'Not observed'}</p><p>Sitemap membership: no retained page-level membership evidence is available in this view.</p><a href="?tab=website-work&websiteView=connectors&pipelineService=website&workView=pipeline">Shared site settings and connectors</a><p>These are observations. Canonical, robots and sitemap writes depend on the connected site’s supported receiver.</p></section>
    </div>}
    {visited.onpage&&<div hidden={area!=='onpage'}>   <section aria-label="On-page fields and findings"><h4>On-page fields and findings</h4>
     <p>Page observation: {source?.observedAt||'No dated observation recorded'} · Latest check: {row?.observation?.checkedAt||'Not recorded'}</p>
     <dl>{[['title','Title'],['description','Meta description'],['h1','H1']].map(([key,label])=><div key={key}><dt><strong>{label}</strong></dt><dd>{meta?.[key]??'Not observed'}{meta?.[key]===''?'Missing in retained observation':''}</dd></div>)}</dl>
-    {health.error?<p role="alert">{health.error}</p>:!row?<p>Loading health evidence…</p>:summarizePageHealth(row).aspects.filter(a=>a.key==='onpage').map(a=><div key={a.key}><h5>{a.label}: {a.status}{a.stale?' · Recheck due':''}</h5><p>Checked: {a.lastChecked||'Unknown'}{a.dataThrough?' · Data through '+a.dataThrough:''}</p><ul>{a.checks.filter(c=>c.state!=='checked').map(c=><li key={c.label}>{c.label}: {c.state==='issue'?'Needs attention':'Not checked'} · {c.detail}</li>)}</ul></div>)}
+
    </section></div>}
    {area==='wordpress'&&<section><h4>WordPress preview, publication and live verification</h4><p>Open the exact saved design to inspect the current receiver capability, approval and draft/publication receipts. Draft-only receivers cannot publish. A draft receipt does not verify a live page.</p><a href={pageWorkspacePath(project.id,page.id,'design')}>Open this page’s exact design and WordPress controls</a><p>Observed live page: {source?.observedAt||'Not observed'}</p>{page.url&&<a href={page.url} target="_blank" rel="noreferrer">Open intended live URL</a>}</section>}
    {visited.articles&&<div hidden={area!=='articles'}><WebsitePageArticleLinks project={project} page={page}/></div>}
