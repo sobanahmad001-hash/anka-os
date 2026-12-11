@@ -1,3 +1,4 @@
+import { SalesResendLink, usePendingInvitations } from './SalesResendLink.jsx'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import './salesTeam.css'
@@ -11,6 +12,7 @@ const number = value => Number(value).toLocaleString()
 export default function SalesTeam({ org, onChange }) {
   const [rows, setRows] = useState(null)
   const [version, reload] = useState(0)
+  const pending = usePendingInvitations(org, version)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -83,6 +85,7 @@ export default function SalesTeam({ org, onChange }) {
       </form>
     </section>
     {error && <p role="alert">{error}</p>}
+    {pending.error && <p role="alert">{pending.error}</p>}
     {notice && <p role="status">{notice}</p>}
     <section className="sales-desk-card">
       <header><h2>Sales agents {rows && '· ' + rows.length}</h2>
@@ -101,9 +104,15 @@ export default function SalesTeam({ org, onChange }) {
             <div key={label}><dt>{label}</dt><dd>{number(value)}</dd></div>)}</dl>
           {row.status === 'organization' ? <small>Managed by an organization administrator</small>
             : !row.agent_id ? <small>Check delivery before retrying. Unused reservations expire after 24 hours.</small>
-            : <button disabled={busy} onClick={() => toggle(row)}>
+            : <div style={{ display: 'grid', justifyItems: 'start', gap: 8, minWidth: 0 }}>
+              {row.status === 'invited' && pending.rows.filter(item => item.member_id === row.agent_id && item.access_level === 'rep').map(item =>
+                <SalesResendLink key={item.member_id} invitation={item} disabled={busy}
+                  onSent={message => { setError(''); setNotice(message); reload(v => v + 1) }}/>
+              )}
+              <button disabled={busy} onClick={() => toggle(row)}>
               {row.status === 'paused' ? 'Restore access' : 'Pause access'}
-            </button>}
+              </button>
+            </div>}
         </li>)}</ul>
         : !error && <p>{filter.trim() ? 'No agents match this search.' : 'No agents yet. Invite your first agent above.'}</p>}
     </section>
