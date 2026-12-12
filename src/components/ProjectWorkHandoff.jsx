@@ -5,6 +5,7 @@ import {approvedBrandVersion} from '../data/manualBranding.js'
 import {isFoundationCard} from '../data/projectBrandFoundation.js'
 import {departmentCards} from '../data/departmentCards.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
+import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 import {createMarketingActivityRepository} from '../data/marketingActivityRepository.js'
 import {summarizePageHealth} from '../data/websitePageHealth.js'
 import './projectWorkHandoff.css'
@@ -81,6 +82,7 @@ function WebsiteLane({project, pages, selected, onSelect}) {
   const structure = projectPath(project.id,{tab:'website-work',websiteView:'structure'})
   return <section className="handoff-lane" aria-label="Website production">
     <h4>Website production</h4>
+    <Link to={brandGuidelinePath(project.id,'website')}>Website brand guidelines</Link>
     <p>{pages.length} {pages.length===1?'page':'pages'} in the site structure</p>
     {row ? <>
       <label>Website page<select value={pageId} onChange={e=>onSelect(e.target.value)}>{pages.map(r=><option key={r.key} value={r.page.id}>{r.title} · {r.page.path}</option>)}</select></label>
@@ -113,6 +115,7 @@ function MarketingLane({project, engagementId, selected, onSelect}) {
   const calendar = href('calendar',{calendarChannel:'all'})
   return <section className="handoff-lane" aria-label="Marketing production">
     <h4>Marketing</h4>
+    <Link to={brandGuidelinePath(project.id,'marketing')}>Marketing brand guidelines</Link>
     {!engagementId ? <p>Set up a project engagement to start planning.</p> :
       !state ? <p role="status">Loading calendar activities…</p> :
       state.error ? <p role="status">Calendar activities couldn’t be loaded. <button onClick={()=>{setState(null);retry(n=>n+1)}}>Retry</button></p> :
@@ -125,7 +128,7 @@ function MarketingLane({project, engagementId, selected, onSelect}) {
     <details><summary>Marketing stages</summary><ol>
       <li><Link to={href('campaigns')}>Campaign plan</Link></li>
       <li><Link to={calendar}>Calendar & activities</Link></li>
-      <li><Link to={projectPath(project.id,{tab:'branding-work',workView:'pipeline',designBranch:'marketing',pipelineService:'branding'})}>Marketing creatives</Link></li>
+      <li><Link to={projectPath(project.id,{tab:'branding-work',workView:'pipeline',designBranch:'marketing',pipelineService:'marketing'})}>Marketing creatives</Link></li>
       {activity&&<li><Link to={'/sphere/workspace/items/'+activity.record_kind+'/'+activity.record_id}>Review activity & delivery evidence</Link></li>}
       <li><Link to={href('results')}>Campaign results</Link></li>
     </ol></details>
@@ -147,7 +150,7 @@ export default function ProjectWorkHandoff({workspace,rows,selectedServices,para
           <p>{foundations.length?'Foundation card saved · no linked approval recorded.':'Set up the brand foundation for this project.'}</p>}</div>
       <div className="handoff-links">
         <Link className="handoff-action" to={projectPath(project.id,{tab:'work',workView:'pipeline',brandView:'foundation',pipelineService:'branding'})}>{foundations.length?'Open brand foundation':'Set up brand foundation'}</Link>
-        <Link to={projectPath(project.id,{tab:'branding-work',designBranch:'guidelines',workView:'pipeline',pipelineService:'branding'})}>All brand guidelines</Link>
+        <Link to={brandGuidelinePath(project.id,'general')}>General brand guidelines</Link>
       </div>
     </div>}
     <div className="handoff-lanes">

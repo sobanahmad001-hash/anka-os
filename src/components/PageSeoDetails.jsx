@@ -1,6 +1,7 @@
 import {PageKeywords,PageAudit} from './PageAudit.jsx'
 import WebsitePageContent from './WebsitePageContent.jsx'
 import {pageAreas,pageWorkspacePath} from '../data/websitePageWorkspace.js'
+import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 import WebsitePageArticleLinks from './WebsitePageArticleLinks.jsx'
 import KeywordAssessment from './KeywordAssessment.jsx'
 import WebsiteSchemaReview from './WebsiteSchemaReview.jsx'
@@ -52,7 +53,12 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
    <nav aria-label="Page workspace" className="flex flex-wrap gap-2">{Object.entries(areas).map(([key,label])=><button key={key} type="button" className={area===key?'workspace-button workspace-button-primary':'workspace-button'} aria-pressed={area===key} onClick={()=>choose(key)}>{key==='design'?'Design this page':label}</button>)}</nav>
    <div hidden={area!=='content'}><WebsitePageContent project={project} page={page} design={content.row} designLoading={content.loading} designError={content.error}/></div>
    <div hidden><WebsitePageDesign project={project} page={page} onContentChange={setContent} renderDesign={false}/></div>
-   {area==='brand'&&<section><h4>Brand context</h4><p>Use the project’s saved brand guidance and approvals. A design proposal does not approve its wording.</p><a href={'?tab=project-chat&workView=pipeline&pipelineService=branding&channel=branding&designBranch=guidelines'}>Open saved brand guidelines</a><p className="whitespace-pre-wrap">{page.brief||'No page brief recorded.'}</p></section>}
+   {area==='brand'&&<section className="space-y-3">
+    <h4>Brand context</h4>
+    <a className="workspace-button" href={brandGuidelinePath(project.id,'website',{pageId:page.id})}>Open website brand guidelines</a>
+    <h5>Page brief</h5>
+    <p className="whitespace-pre-wrap">{page.brief||'No page brief recorded.'}</p>
+   </section>}
    {visited.keywords&&<div hidden={area!=='keywords'} className="space-y-3">
    <PageKeywords key={'keywords:'+page.id+':'+page.revision} page={page} project={project} targets={targets} onSaved={onSaved}/>
    <SearchConsolePage key={page.id+':'+refresh} project={project} page={page}/>

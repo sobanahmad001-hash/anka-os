@@ -1,4 +1,5 @@
 import * as pageWorkspace from './websitePageWorkspace.js'
+import * as brandGuidelineContext from './brandGuidelineContext.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -16,6 +17,7 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
  const page={id:'page',url:'https://example.com/',mode:'targets',targets:[{query:'Planned term',role:'primary'}],brief:'Historical review\nNext action: Recheck title.'}
  const stub={__esModule:true,default:()=>null}
  const modules={react:React,'./PageAudit.jsx':{PageAudit:()=>null,PageKeywords:({targets})=>React.createElement('p',null,targets.map(t=>t.query).join(', '))},'./WebsitePageContent.jsx':stub,'../data/websitePageWorkspace.js':pageWorkspace,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
+ modules['../data/brandGuidelineContext.js']=brandGuidelineContext
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/PageSeoDetails.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const root=createRoot(env.container),render=(project,provided)=>root.render(React.createElement(module.exports.default,{project:{id:project,organization_id:'org'},pageId:'page',page:provided}))
@@ -26,6 +28,12 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
   await act(async()=>render('second',page))
   const findButton=(node,label)=>node.tagName==='BUTTON'&&node.textContent===label?node:node.childNodes.map(n=>findButton(n,label)).find(Boolean)
   const choose=async label=>{const node=findButton(env.container,label);assert.ok(node);await act(async()=>node.dispatchEvent(new env.window.Event('click',{bubbles:true})))}
+  await choose('Brand context')
+  const findLink=node=>node.tagName==='A'&&node.textContent==='Open website brand guidelines'?node:node.childNodes.map(findLink).find(Boolean)
+  const brandLink=new URL(findLink(env.container).getAttribute('href'),'https://anka.example')
+  assert.equal(brandLink.pathname,'/sphere/workspace/projects/second')
+  assert.equal(brandLink.searchParams.get('designBranch'),'website-guidelines')
+  assert.equal(brandLink.searchParams.get('fromPage'),page.id)
   await choose('Keywords')
   assert.match(env.container.textContent,/Planned term/)
   await choose('Technical SEO')
