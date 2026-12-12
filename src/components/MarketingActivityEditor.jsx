@@ -3,6 +3,7 @@ import {ACTIVITY_FIELDS,calendarSheetRows,previewActivities,mapActivityColumns} 
 import {parseImportCsv,parseImportXlsx,unpackImportXlsx} from '../data/projectSpreadsheetSource.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import MarketingLandingPage from './MarketingLandingPage.jsx'
+import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 const names={key:'Stable activity key',title:'Title',channel:'Channel',platform:'Platform',publish_date:'Publish / send date',draft_deadline:'Draft deadline',campaign_id:'Campaign',record_kind:'Card kind',record_id:'Card ID'}
 export default function MarketingActivityEditor({scope,actorId,state,repository,defaults={},initial,initialMode='manual',onSaved,onClose,signal}){
  const recoveryKey=`anka:calendar-batch:${scope.organizationId}:${scope.projectId}:${scope.engagementId}:${actorId}`
@@ -53,6 +54,7 @@ export default function MarketingActivityEditor({scope,actorId,state,repository,
  return <section className="marketing-activity-editor" aria-label="Review Marketing activities">
   <header><h3>{initial?'Edit activity':mode==='upload'?'Import your calendar':'Add calendar entry'}</h3><button disabled={locked} onClick={onClose}>Close</button></header>
   <p>Each entry becomes a Work card. Nothing is posted or emailed.</p>
+  <a href={brandGuidelinePath(scope.projectId,'marketing',{recordKind:initial?.record_kind,recordId:initial?.record_id})} target="_blank" rel="noopener noreferrer">Marketing brand guidelines (opens in a new tab)</a>
   {initial?.record_id && <MarketingLandingPage key={[scope.projectId,initial.record_kind,initial.record_id].join(':')} organizationId={scope.organizationId} projectId={scope.projectId} recordKind={initial.record_kind} recordId={initial.record_id}/>}
   <div className="calendar-actions">{['manual','chat','upload'].map(m=><button key={m} aria-pressed={mode===m} disabled={locked||mapped||planned||Boolean(initial)} onClick={()=>{setMode(m);setError('');setReview(null)}}>{m==='manual'?'Manual':m==='chat'?'Plan with Marketing chat':'Excel / CSV'}</button>)}</div>
   {mode==='chat'&&!locked&&<ProjectSharedAiAction scope={{...scope,channel:'marketing'}} actorId={actorId} signal={signal} requestKey="calendar-plan" prepareBody={aiBody} onAnswer={acceptAnswer}/>}

@@ -8,6 +8,7 @@ import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import * as manualBranding from './manualBranding.js'
 import * as foundation from './projectBrandFoundation.js'
 import * as pageWorkspace from './websitePageWorkspace.js'
+import * as brandContext from './brandGuidelineContext.js'
 import * as calendar from './marketingActivityRepository.js'
 import * as pageHealth from './websitePageHealth.js'
 import * as department from './departmentCards.js'
@@ -37,6 +38,7 @@ async function mount(t, response, options={}) {
     '../lib/supabase.js':{supabase:client}, '../data/marketingActivityRepository.js':calendar,
     '../data/manualBranding.js':manualBranding, '../data/projectBrandFoundation.js':foundation,'../data/departmentCards.js':department,
     '../data/websitePageWorkspace.js':pageWorkspace, '../data/websitePageHealth.js':pageHealth,
+    '../data/brandGuidelineContext.js':brandContext,
     './projectWorkHandoff.css':{},
   }
   new Function('require','module','exports','React',code)(name=>dependencies[name],module,module.exports,React)

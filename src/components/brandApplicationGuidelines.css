@@ -1,0 +1,48 @@
+.brand-application {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  padding: clamp(1rem, 3vw, 2rem);
+  min-width: 0;
+}
+.brand-application-source, .brand-application-toolbar, .brand-application-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+}
+.brand-application-source a { text-decoration: underline; }
+.brand-application-toolbar { justify-content: space-between; }
+.brand-application-form, .brand-application-values {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 80rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.brand-application-form label, .brand-application-values dt { font-weight: 600; }
+.brand-application-form textarea, .brand-application select {
+  width: 100%;
+  margin-block-start: .4rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--anka-line);
+  border-radius: .45rem;
+  background: var(--anka-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: normal;
+}
+.brand-application-form textarea { display: block; resize: vertical; }
+.brand-application-values dd { margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.brand-application-actions { grid-column: 1 / -1; }
+.brand-application button {
+  width: fit-content;
+  min-height: 2.5rem;
+  padding: .4rem .9rem;
+  border: 1px solid var(--anka-line);
+  border-radius: .45rem;
+}
+.brand-application button:disabled { opacity: .55; }
+.brand-application button[type="submit"] {
+  background: var(--anka-violet);
+  color: var(--anka-on-violet);
+}
