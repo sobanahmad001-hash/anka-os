@@ -1,4 +1,5 @@
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
+import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
@@ -149,7 +150,7 @@ export default function SalesOnlyWorkspace(){
   setBusy(true);setError('')
   try{
    const result=mode==='contact'?await supabase.rpc('sales_contact_intake',{org,entries:[Object.fromEntries(values)]}):
-   await supabase.rpc('sales_log_entry',{entry_id:crypto.randomUUID(),target:selected.id,entry_kind:values.get('kind'),happened:new Date().toISOString(),body:[outcome,values.get('summary')].filter(Boolean).join(' · '),metadata:{},next_title:outcome==='Appointment booked'?'Founder appointment':values.get('next')||null,next_due:values.get('due')?new Date(values.get('due')).toISOString():null})
+   await supabase.rpc('sales_log_entry',{entry_id:crypto.randomUUID(),target:selected.id,entry_kind:values.get('kind'),happened:new Date().toISOString(),body:[outcome,values.get('summary')].filter(Boolean).join(' · '),metadata:outcome?{outcome}:{},next_title:outcome==='Appointment booked'?'Founder appointment':values.get('next')||null,next_due:values.get('due')?new Date(values.get('due')).toISOString():null})
    if(result.error)throw result.error
    if(mode==='contact'){
     if(!result.data.added)throw Error('This contact already exists or is restricted.')
@@ -178,6 +179,8 @@ export default function SalesOnlyWorkspace(){
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
+ {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
+ {role==='rep'&&view==='today'&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><section className="sales-desk-card scd"><h2>Import named contacts</h2><p>Upload people directly into Contacts, then assign them to an agent. Use the private lead pool below for businesses that still need research or approval.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/></>}
  {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact}/>}
@@ -198,7 +201,7 @@ export default function SalesOnlyWorkspace(){
  {['manager','rep'].includes(role)&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
  <p>If CallHippo already logged this call, choose Note to add the outcome and callback without counting another call.</p>
  <form className="grid gap-2" onSubmit={e=>save(e,'activity')}><label>Activity <select name="kind">{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>
- <label>Call outcome <select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose an outcome</option>{['No answer','Left voicemail','Not interested','Callback requested','Appointment booked'].map(o=><option key={o}>{o}</option>)}</select></label><label>Call notes <textarea name="summary" required/></label><label>Next task <input name="next" key={outcome} defaultValue={outcome==='Appointment booked'?'Founder appointment':outcome==='Callback requested'?'Call back':''} readOnly={outcome==='Appointment booked'}/></label><label>Due <input type="datetime-local" name="due" required={['Appointment booked','Callback requested'].includes(outcome)}/></label><button disabled={busy}>Log activity</button></form></>}
+ <label>Call outcome <select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose an outcome</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Appointment booked'].map(o=><option key={o}>{o}</option>)}</select></label><label>Call notes <textarea name="summary" required/></label><label>Next task <input name="next" required={['Interested','Callback requested'].includes(outcome)} key={outcome} defaultValue={outcome==='Appointment booked'?'Founder appointment':['Interested','Callback requested'].includes(outcome)?'Call back':''} readOnly={outcome==='Appointment booked'}/></label><label>Due <input type="datetime-local" name="due" required={['Appointment booked','Callback requested','Interested'].includes(outcome)}/></label><button disabled={busy}>Log activity</button></form></>}
  <h3>Activity and recordings</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
  <h3>Tasks</h3>{tasks.map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</article>}</div></div><SalesCallAssistant actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={c=>{setSelected(c);if(!c&&view==='record')setView('contacts')}}/></section>
 }
