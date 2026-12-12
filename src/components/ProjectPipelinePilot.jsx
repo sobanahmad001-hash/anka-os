@@ -1,7 +1,8 @@
 import {MARKETING_CALENDARS, calendarChannel} from '../data/projectMarketingWorkspace.js'
 import BrandGuidelines from './BrandGuidelines.jsx'
 import {groupFor} from '../data/brandAssetGroups.js'
-import BrandWorksheet from './BrandWorksheet.jsx'
+import ProjectBrandFoundationStart from './ProjectBrandFoundationStart.jsx'
+import ProjectWorkHandoff from './ProjectWorkHandoff.jsx'
 import {PipelineBrandPreviews} from './BrandAssetPreview.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
@@ -31,6 +32,7 @@ const selectedServices=params=>{
 export default function ProjectPipelinePilot({workspace,rows,error,searchParams,setSearchParams,onRefresh,onOpenSetup,section="work",sectionContent,onSection,allowLeaving,DepartmentBoard,stageRepository=repository}){
  const [result,setResult]=useState(null),[refresh,setRefresh]=useState(0),[screen,setScreen]=useState('pipeline'),[choices,setChoices]=useState(()=>selectedServices(searchParams))
  const heading=useRef(null)
+ const [showDepartmentBoard,setShowDepartmentBoard]=useState(false)
  const {project,engagement}=workspace
  useEffect(()=>{
   const controller=new AbortController();setResult(null)
@@ -95,8 +97,6 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   show('pipeline')
  }
  const foundationView=section==='work'&&searchParams.get('brandView')==='foundation'
- const foundations=unique.filter(row=>row.evidencePhase==='branding.positioning'||row.brandKind==='brand_statement')
- const foundation=foundations.find(row=>row.key===card?.key)||foundations[0]
  const workOpen=['work','website-work','marketing-work','branding-work'].includes(section)&&website!=='connectors'
  const currentDestination=workOpen?'work':website==='connectors'?'overview':destination
  const board=DepartmentBoard&&rows&&!error?<DepartmentBoard key={project.id+track} track={track} rows={unique} workspace={workspace} onRefresh={onRefresh}/>:null; const serviceTree=<nav aria-label="Project work tree">{destinations.map(([id,title])=><div key={id}>
@@ -129,7 +129,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
-   {external?<div className="pipeline-pilot-layout">{serviceTree}<div className="pipeline-project-panel">{(section==='marketing-work'&&!searchParams.get('marketingView')&&!searchParams.get('source')||website==='structure'||brandingChat&&searchParams.get('designBranch')==='guidelines')&&board}{brandingChat&&searchParams.get('designBranch')==='guidelines'?<BrandGuidelines rows={unique} project={project} records={records}/>:['structure','keywords','pages','designs','design-queue','onpage','technical','wordpress'].includes(website)?<WebsiteInventoryViews view={website} workspace={workspace} pages={pages.map(row=>row.page).filter(Boolean)} loading={!rows&&!error} error={error} onOpenPage={id=>visitWebsite(website,{tab:'work',pipelineCard:'page:'+id})} onManageInventory={()=>visitWebsite('pages',{websiteInventory:'manage'})}/>:sectionContent}</div></div>:foundationView?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">{foundation?<><BrandWorksheet key={project.id+foundation.key} project={project} cardKey={foundation.key} positioning={records.get(foundation.key)?.description} kind="foundation"/><details><summary>Foundation sources and work cards</summary>{foundations.map(row=><button type="button" key={row.key} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button>)}<WorkCardAssets project={project} cardKey={foundation.key}/></details></>:<><p>Create a brand statement card to start the foundation worksheet.</p><button onClick={()=>onSection('branding-work')}>Open Branding cards</button></>}</article></div>:card&&website==='designs'?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">
+   {external?<div className="pipeline-pilot-layout">{serviceTree}<div className="pipeline-project-panel">{(section==='marketing-work'&&!searchParams.get('marketingView')&&!searchParams.get('source')||website==='structure'||brandingChat&&searchParams.get('designBranch')==='guidelines')&&board}{brandingChat&&searchParams.get('designBranch')==='guidelines'?<BrandGuidelines rows={unique} project={project} records={records}/>:['structure','keywords','pages','designs','design-queue','onpage','technical','wordpress'].includes(website)?<WebsiteInventoryViews view={website} workspace={workspace} pages={pages.map(row=>row.page).filter(Boolean)} loading={!rows&&!error} error={error} onOpenPage={id=>visitWebsite(website,{tab:'work',pipelineCard:'page:'+id})} onManageInventory={()=>visitWebsite('pages',{websiteInventory:'manage'})}/>:sectionContent}</div></div>:foundationView?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages"><ProjectBrandFoundationStart workspace={workspace} rows={rows} error={error} preferredKey={card?.key} onRefresh={onRefresh} onSetup={onOpenSetup}/></article></div>:card&&website==='designs'?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">
     <button type="button" onClick={back}>{fromPageCard?'Back to page card':'Back to page designs'}</button>
     {card.page?<WebsitePageDesign key={card.key} project={project} page={card.page} designOnly/>:<p>Page design unavailable.</p>}
    </article></div>:card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
@@ -154,7 +154,9 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <footer><button onClick={()=>show('services')}>Back</button><button className="pipeline-pilot-primary" disabled={!ready} onClick={()=>{navigate({pipelineServices:choices.join(','),pipelineService:choices.includes(track)?track:choices[0],pipelineCard:null});show('pipeline')}}>Apply preview</button></footer>
    </>:<>
     <div className="pipeline-pilot-layout">{serviceTree}
-     <div className="pipeline-pilot-stages"><h3>{services[track]}</h3>{board}
+     <div className="pipeline-pilot-stages">
+      {rows&&!error&&<ProjectWorkHandoff workspace={workspace} rows={unique} selectedServices={selected} params={searchParams} onSelect={(key,value)=>navigate({[key]:value})}/>}
+      <details className="handoff-existing" onToggle={event=>setShowDepartmentBoard(event.currentTarget.open)}><summary>{services[track]} work cards and stage evidence</summary>{showDepartmentBoard&&board}
       {PROJECT_STAGE_PHASES.filter(p=>p.track===track).map(p=>{
        const cards=byPhase.get(p.key)||[]
        if(!cards.length&&!(p.key==='website.seo_review'&&pages.length))return null
@@ -162,6 +164,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
       })}
       {!board&&(byService.get(services[track])||[]).filter(row=>!row.key.startsWith('page:')).length>0&&<section className="pipeline-pilot-stage"><h4>Other service cards</h4><ul>{byService.get(services[track]).filter(row=>!row.key.startsWith('page:')).map(rowView)}</ul></section>}
       {!board&&!unique.some(row=>row.evidencePhase?.startsWith(track+'.')||row.group===services[track])&&rows&&<p>No recorded cards.</p>}
+      </details>
      </div></div>
     <details className="pipeline-pilot-advanced"><summary>Saved plan and evidence settings</summary><p>{result?.header?.plan_version?'Saved plan v'+result.header.plan_version:'No saved plan yet'}. Work status and execution mapping remain separate.</p><button onClick={()=>{setRefresh(n=>n+1);onRefresh?.()}}>Refresh saved records</button>{result?.header?.can_manage&&<><button onClick={onOpenSetup}>Manage saved project scope</button><PipelineEvidenceEditor workspace={workspace} rows={rows} onRefresh={onRefresh}/></>}{result?.header&&!result.header.can_manage&&<p>Read-only project access. Preview controls do not change saved records.</p>}</details>
    </>}
