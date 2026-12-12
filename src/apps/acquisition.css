@@ -1,0 +1,6 @@
+.sales-desk-card .acquisition-form {display:grid; gap:.85rem; margin-top:1rem}
+.acquisition-form fieldset {min-width:0}
+.acquisition-days {display:flex; flex-wrap:wrap; gap:.65rem}
+.sales-desk-card .acquisition-form label:has(input[type=checkbox]) {display:flex; align-items:center; gap:.4rem}
+.sales-desk-card .acquisition-form label input[type=checkbox] {width:auto}
+.acquisition-form select {max-width:100%}
