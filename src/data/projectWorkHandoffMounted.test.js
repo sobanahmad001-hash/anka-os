@@ -1,0 +1,108 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import React, {act} from 'react'
+import {createRoot} from 'react-dom/client'
+import {transformSync} from 'esbuild'
+import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
+import * as manualBranding from './manualBranding.js'
+import * as foundation from './projectBrandFoundation.js'
+import * as pageWorkspace from './websitePageWorkspace.js'
+import * as calendar from './marketingActivityRepository.js'
+import * as pageHealth from './websitePageHealth.js'
+import * as department from './departmentCards.js'
+
+const source = readFileSync(new URL('../components/ProjectWorkHandoff.jsx', import.meta.url), 'utf8')
+const code = transformSync(source, {loader:'jsx', format:'cjs', jsxFactory:'React.createElement'}).code
+const project = {id:'project', organization_id:'org'}
+const workspace = {project, engagement:{id:'engagement'}, deliverables:[]}
+const rows = ['home','cctv'].map(id => ({
+  key:'page:'+id, title:id, page:{id, path:id==='home'?'/':'/services/cctv/'},
+}))
+const activity = {record_kind:'project_task', record_id:'planned-post', title:'CCTV launch', status:'planned'}
+const subscribers = element => [element, ...element.childNodes.flatMap(subscribers)]
+
+async function mount(t, response, options={}) {
+  const env = mountedEnvironment()
+  const previous = {window:globalThis.window, document:globalThis.document, IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+  Object.assign(globalThis, {window:env.window, document:env.document, IS_REACT_ACT_ENVIRONMENT:true})
+  const calls = []
+  const client = {rpc(name,args) {
+    calls.push({name,args})
+    return {abortSignal:signal=>response(name,args,signal)}
+  }}
+  const module = {exports:{}}
+  const dependencies = {
+    react:React, 'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
+    '../lib/supabase.js':{supabase:client}, '../data/marketingActivityRepository.js':calendar,
+    '../data/manualBranding.js':manualBranding, '../data/projectBrandFoundation.js':foundation,'../data/departmentCards.js':department,
+    '../data/websitePageWorkspace.js':pageWorkspace, '../data/websitePageHealth.js':pageHealth,
+    './projectWorkHandoff.css':{},
+  }
+  new Function('require','module','exports','React',code)(name=>dependencies[name],module,module.exports,React)
+  const root = createRoot(env.container)
+  const props = {workspace, rows, selectedServices:['branding','website','marketing'], onSelect:()=>{}, ...options}
+  const render = async query => {
+    await act(async()=>root.render(React.createElement(module.exports.default,{...props,params:new URLSearchParams(query)})))
+  }
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  await render('')
+  const href = text => subscribers(env.container).find(n=>n.tagName==='A'&&n.textContent===text)?.getAttribute('href')
+  return {render, href, calls, text:()=>env.container.textContent}
+}
+
+test('changing the selected page ignores its predecessor’s late response and keeps the independent activity available',async t=>{
+  let pending, originalSignal
+  const screen = await mount(t,(name,args,signal)=>{
+    if(name==='marketing_activity_state') return {data:{organization_id:'org',project_id:'project',activities:[activity]}}
+    if(name==='website_page_content_state') return {data:{approved:[]}}
+    assert.equal(name,'website_page_health')
+    const pageId=args.p_pages[0]
+    if(pageId==='home') {
+      originalSignal=signal
+      return new Promise(resolve=>{pending=()=>resolve({data:[{id:'home',targets:[]}]})})
+    }
+    return {data:[{id:pageId,targets:[{query:'CCTV installer'}]}]}
+  })
+  assert.equal(screen.href('Open activity card'),'/sphere/workspace/items/project_task/planned-post')
+  await screen.render('handoffPage=cctv')
+  assert.equal(originalSignal.aborted,true)
+  await act(async()=>pending())
+  assert.equal(screen.href('Review page copy'),pageWorkspace.pageWorkspacePath('project','cctv','content'))
+  assert.equal(screen.href('Review keyword targets'),undefined)
+  assert(screen.calls.every(c=>c.args.p_org==='org'&&c.args.p_project==='project'))
+  assert.equal(screen.calls.find(c=>c.name==='marketing_activity_state').args.p_engagement,'engagement')
+})
+
+test('a marketing read error leaves Website usable and a done brand card alone does not imply approval',async t=>{
+  const savedFoundation={key:'engagement_work_item:brand',brandKind:'brand_statement',group:'Branding & Design',
+    title:'Brand foundation',deliverableId:'v-doc',workStatus:'done'}
+  const screen=await mount(t,(name,args)=>{
+    if(name==='marketing_activity_state')return {error:{message:'Access unavailable'}}
+    return {data:[{id:args.p_pages[0],targets:[]}]}
+  },{rows:[savedFoundation,...rows]})
+  assert.match(screen.text(),/no linked approval recorded/i)
+  assert.match(screen.text(),/Calendar activities couldn’t be loaded/)
+  assert.equal(screen.href('Open activity card'),undefined)
+  assert.equal(screen.href('Review keyword targets'),pageWorkspace.pageWorkspacePath('project','home','keywords'))
+})
+
+test('hidden departments do not query their data',async t=>{
+  const screen=await mount(t,()=>assert.fail('unexpected department query'),{selectedServices:['branding']})
+  assert.deepEqual(screen.calls,[])
+  assert.match(screen.href('Set up brand foundation'),/brandView=foundation/)
+  assert.equal(screen.href('Open planning calendar'),undefined)
+})
+
+test('Work by priority opens the original scoped record and excludes completed and hidden-department work', async t=>{
+  const items = [
+    {key:'project_task:b',title:'Brand review',group:'Branding & Design',workStatus:'in_review',href:'/original/brand'},
+    {key:'project_task:a',title:'Brand blocked',group:'Branding & Design',workStatus:'blocked',href:'/original/block'},
+    {key:'project_task:d',title:'Finished',group:'Branding & Design',workStatus:'done',href:'/original/done'},
+    {key:'project_task:m',title:'Calendar review',group:'Marketing',workStatus:'in_review',href:'/original/marketing'},
+  ]
+  const screen=await mount(t,()=>assert.fail('unexpected query'),{selectedServices:['branding'],rows:items})
+  assert.equal(screen.href('Continue next task · Brand blocked'),'/original/block')
+  assert.match(screen.text(),/Brand review/)
+  assert.doesNotMatch(screen.text(),/Finished|Calendar review/)
+})

@@ -10,14 +10,17 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
  const view=views.includes(requested)?requested:views[0]
  const pipeline=section!=='work'||view==='pipeline'
  const [revision,refresh]=useState(0)
- const [rows,setRows]=useState(null),[error,setError]=useState('')
+ const scopeKey=[workspace.project.organization_id,workspace.project.id,workspace.engagement?.id].join(':')
+ const [snapshot,setSnapshot]=useState(null)
+ const rows=snapshot?.scopeKey===scopeKey?snapshot.rows:null
+ const error=snapshot?.scopeKey===scopeKey?snapshot.error:''
  useEffect(()=>{
    const controller=new AbortController()
-   setRows(null);setError('')
-   readSharedWork(workspace,controller.signal,{includePageAssets:true,includePipelineEvidence:pipeline}).then(items=>{if(!controller.signal.aborted)setRows(items)})
-     .catch(e=>{if(!controller.signal.aborted)setError(e.message)})
+   setSnapshot(null)
+   readSharedWork(workspace,controller.signal,{includePageAssets:true,includePipelineEvidence:pipeline}).then(items=>{if(!controller.signal.aborted)setSnapshot({scopeKey,rows:items,error:''})})
+     .catch(e=>{if(!controller.signal.aborted)setSnapshot({scopeKey,rows:null,error:e.message})})
    return ()=>controller.abort()
- },[workspace,pipeline,revision,section])
+ },[workspace,scopeKey,pipeline,revision,section])
  const group=searchParams.get('serviceGroup')||''
  const month=searchParams.get('workMonth')||new Date().toISOString().slice(0,7)
  function change(key,value){const next=new URLSearchParams(searchParams);next.set(key,value);if(key!=='workOffset')next.delete('workOffset');setSearchParams(next,{replace:true})}
