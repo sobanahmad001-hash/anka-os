@@ -1,3 +1,4 @@
+import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
 import SalesLeadCycle from './SalesLeadCycle'
@@ -131,6 +132,7 @@ export default function SalesWorkspace() {
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
+    {['admin','manager'].includes(access)&&<SalesEmailCampaigns org={org}/>}
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
