@@ -133,4 +133,12 @@ assert next(c for c in campaigns if c['id']==uncertain)['state']=='accepted'
 assert len(command('calendar',{'project':project}))==4
 assert sql('select count(*) from sales_private.reach_approvals')=='4'
 assert sql('select count(*) from sales_private.reach_dispatches')=='2'
+# Simulate remaining Anka allowance on the same day, including unresolved reservations.
+sql(f"update sales_private.reach_dispatches set addresses=array(select 'limit'||g||'@fixture.invalid' from generate_series(1,499) g) where campaign_id='{cid}';")
+limited=saved([people[0]['id']],2);transition('approve',limited);transition('schedule',limited,local_time=when(0),zone='UTC')
+assert step()=='blocked' and len(provider.sent)==2
+# A marketing unsubscribe cannot be cleared by importing consent again.
+command('consent',dict(address=people[1]['address'],evidence='Second synthetic intake',consent_at=(now-timedelta(days=1)).isoformat()))
+deny(lambda:saved([people[1]['id']],3))
+print('PASS daily cap, held reservations and repeated consent intake.')
 print('PASS manager, admin and owner campaigns; rep and cross-organization API/calendar denials; consent preview, approval, reschedule, browser-closed dispatch, concurrent workers, cancel during preparation, late unsubscribe, unknown acknowledgement and read-only reconciliation.')

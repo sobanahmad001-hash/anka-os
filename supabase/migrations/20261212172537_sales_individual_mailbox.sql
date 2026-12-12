@@ -56,6 +56,17 @@ begin
     update sales_private.agent_mailboxes set reconnect=true where id=box.id and checked_at=(payload->>'version')::timestamptz;
     return '{}';
   end if;
+  if op='finish' then
+    select * into strict msg from sales_private.agent_mail m where m.mailbox_id=box.id and m.contact_id=(payload->>'contact')::uuid and m.request_id=(payload->>'request')::uuid;
+    if msg.state='pending' and payload->>'state' in ('accepted','rejected','unknown') then
+      update sales_private.agent_mail set state=payload->>'state' where id=msg.id returning * into msg;
+      if msg.state='accepted' then
+        insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details)
+          values(msg.id,msg.contact_id,actor,'Email',msg.occurred_at,'Individual email accepted for sending','{"direction":"out"}');
+      end if;
+    end if;
+    return jsonb_build_object('state',msg.state);
+  end if;
   select * into rec from public.sales_records r where r.id=(payload->>'contact')::uuid and r.organization_id=org
     and r.owner_id=actor and r.kind='contact' and not r.archived for share;
   if not found then raise exception 'Assigned contact required'; end if;
@@ -64,17 +75,6 @@ begin
     return (select coalesce(jsonb_agg(jsonb_build_object('id',m.id,'subject',m.subject,'body',m.body,'direction',m.direction,
       'thread',m.thread_id,'state',m.state,'at',m.occurred_at,'peer',m.peer) order by m.occurred_at,m.id),'[]')
       from (select * from sales_private.agent_mail where mailbox_id=box.id and contact_id=rec.id order by occurred_at desc,id desc limit 100) m);
-  end if;
-  if op='finish' then
-    select * into strict msg from sales_private.agent_mail m where m.mailbox_id=box.id and m.contact_id=rec.id and m.request_id=(payload->>'request')::uuid;
-    if msg.state='pending' and payload->>'state' in ('accepted','rejected','unknown') then
-      update sales_private.agent_mail set state=payload->>'state' where id=msg.id returning * into msg;
-      if msg.state='accepted' then
-        insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details)
-          values(msg.id,rec.id,actor,'Email',msg.occurred_at,'Individual email accepted for sending','{"direction":"out"}');
-      end if;
-    end if;
-    return jsonb_build_object('state',msg.state);
   end if;
   if peer is null or peer !~ '^[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+[.][A-Za-z]+$' or length(peer)>254 then raise exception 'Choose one valid contact email'; end if;
   if box.reconnect then raise exception 'Reconnect your mailbox'; end if;
@@ -103,7 +103,8 @@ begin
         then raise exception 'Request content changed'; end if;
       return jsonb_build_object('state',msg.state,'duplicate',true);
     end if;
-    if sales_private.prospect_blocked(rec.details) or exists(select from public.sales_records r where r.organization_id=org and r.kind='contact'
+    if sales_private.prospect_blocked(rec.details) or exists(select from sales_private.prospects p where p.org_id=org
+      and (p.state='blocked' or sales_private.prospect_blocked(p.person)) and ('e:'||mail_action.peer)=any(p.match_keys)) or exists(select from public.sales_records r where r.organization_id=org and r.kind='contact'
       and sales_private.prospect_blocked(r.details) and ('e:'||mail_action.peer)=any(sales_private.prospect_keys(r.details)))
       then raise exception 'Email suppressed'; end if;
     if exists(select from sales_private.agent_mail m where m.mailbox_id=box.id and m.contact_id=rec.id and m.peer=mail_action.peer

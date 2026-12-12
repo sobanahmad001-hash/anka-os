@@ -33,6 +33,8 @@ create function sales_private.reach_eligible(org uuid, selected uuid[]) returns 
 language sql stable security definer set search_path='' as $$
   select coalesce(array_agg(p.address order by p.address),'{}') from sales_private.reach_people p
   where p.org_id=org and p.id=any(selected) and p.revoked_at is null and p.consent_at<=now()
+    and not exists(select from sales_private.prospects z where z.org_id=org and (z.state='blocked' or sales_private.prospect_blocked(z.person))
+      and ('e:'||p.address)=any(z.match_keys))
     and not exists(select from public.sales_records r where r.organization_id=org and r.kind='contact'
       and sales_private.prospect_blocked(r.details) and ('e:'||p.address)=any(sales_private.prospect_keys(r.details)))
 $$;
