@@ -3,10 +3,12 @@ on:
   pull_request:
     paths:
       - 'src/apps/Sales*'
-      - 'src/apps/salesWorkspace.css'
+      - 'src/apps/sales*.css'
       - 'src/data/salesCsv*'
+      - 'src/data/salesCalling*'
       - 'scripts/sales/**'
       - 'supabase/migrations/*_sales_*.sql'
+      - 'supabase/functions/sales-callhippo*/**'
       - '.github/workflows/sales-crm.yml'
 permissions:
   contents: read
@@ -25,8 +27,25 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: node --test src/data/salesCsv.test.js
+      - run: node --test src/data/salesCalling.test.js
+      - run: node --test supabase/functions/sales-callhippo-dial/handler.test.mjs
+      - run: deno check --frozen supabase/functions/sales-callhippo/index.ts supabase/functions/sales-callhippo-dial/index.ts
       - run: psql -X -v ON_ERROR_STOP=1 -f scripts/sales/permission-fixture.sql
+        env:
+          PGHOST: localhost
+          PGUSER: fixture
+          PGPASSWORD: fixture
+          PGDATABASE: fixture
+      - run: psql -X -v ON_ERROR_STOP=1 -f scripts/sales/callhippo-fixture.sql
         env:
           PGHOST: localhost
           PGUSER: fixture

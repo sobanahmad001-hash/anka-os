@@ -1,3 +1,5 @@
+import SalesCallOutcome from './SalesCallOutcome.jsx'
+import SalesCallWorkspace from './SalesCallWorkspace.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
@@ -55,21 +57,21 @@ function SalesNavigation({items,current,onChange,manager}){
  </>
 }
 
-function AgentRecordings({actor,org,openContact}){
+function AgentRecordings({actor,org,openContact,revision}){
  const [rows,setRows]=useState(null),[page,setPage]=useState(0),[error,setError]=useState('')
  useEffect(()=>{
   let active=true
   setRows(null);setError('')
-  supabase.from('sales_activities').select('id,summary,occurred_at,sales_call_recordings!inner(media_url),contact:sales_records!record_id!inner(id,name,details,organization_id,owner_id,kind,archived)')
+  supabase.from('sales_activities').select('id,kind,summary,details,occurred_at,sales_call_recordings!inner(media_url),contact:sales_records!record_id!inner(id,name,details,organization_id,owner_id,kind,archived)')
    .eq('contact.organization_id',org).eq('contact.owner_id',actor).eq('contact.kind','contact').eq('contact.archived',false).eq('kind','Call')
    .order('occurred_at',{ascending:false}).order('id').range(page*pageSize,(page+1)*pageSize)
    .then(({data,error})=>{if(active){setRows(data||[]);setError(error?.message||'')}})
   return ()=>{active=false}
- },[actor,org,page])
+ },[actor,org,page,revision])
  return <section className="sales-desk-card"><h2>Recordings on my contacts</h2>
  {error?<p role="alert">{error}</p>:!rows?'Loading recordings…':rows.length?rows.slice(0,pageSize).map(a=><div className="sales-manager-event" key={a.id}>
  <button className="text-left underline" onClick={()=>openContact(a.contact)}>{a.contact.name}</button>
- <small>{new Date(a.occurred_at).toLocaleString()}</small>{a.summary}
+ <small>{new Date(a.occurred_at).toLocaleString()}</small>{a.summary}<SalesCallOutcome activity={a}/>
  <audio controls preload="none" src={a.sales_call_recordings?.media_url}/>
  </div>):'No recordings linked to your contacts yet.'}
  <Pages label="Recording pages" page={page} more={rows?.length>pageSize} change={setPage}/>
@@ -84,6 +86,7 @@ export default function SalesOnlyWorkspace(){
  const {user}=useAuth()
  const pane=useRef(null)
  const [directoryOwner,setDirectoryOwner]=useState('')
+ const [callRequest,setCallRequest]=useState(null),[contactOrigin,setContactOrigin]=useState(null)
  const [taskPage,setTaskPage]=useState(0)
  const [view,setView]=useState('today'),[loadedFor,setLoadedFor]=useState(null)
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
@@ -105,7 +108,7 @@ export default function SalesOnlyWorkspace(){
  useEffect(()=>{let active=true
   setLoadedFor(null);setEntries([]);setTasks([])
   if(selected)Promise.all([
-   supabase.from('sales_activities').select('id,kind,occurred_at,summary,sales_call_recordings(media_url)').eq('record_id',selected.id).order('occurred_at',{ascending:false}),
+   supabase.from('sales_activities').select('id,kind,occurred_at,summary,details,sales_call_recordings(media_url)').eq('record_id',selected.id).order('occurred_at',{ascending:false}),
    supabase.from('sales_tasks').select('id,title,due_at,completed_at').eq('record_id',selected.id).order('due_at')
   ]).then(([a,t])=>{if(active){setEntries(a.data||[]);setTasks(t.data||[]);if(a.error||t.error)setError((a.error||t.error).message);else setLoadedFor(selected.id)}})
   return ()=>{active=false}
@@ -138,7 +141,7 @@ export default function SalesOnlyWorkspace(){
   const fields='contact:sales_records!record_id!inner(id,name,details,organization_id,owner_id,kind,archived)'
   function owned(query){return query.eq('contact.organization_id',org).eq('contact.owner_id',user.id).eq('contact.kind','contact').eq('contact.archived',false)}
   Promise.all([
-   owned(supabase.from('sales_activities').select('id,kind,summary,occurred_at,sales_call_recordings(media_url),'+fields)).gte('occurred_at',today.toISOString()).order('occurred_at',{ascending:false}).limit(50),
+   owned(supabase.from('sales_activities').select('id,kind,summary,details,occurred_at,sales_call_recordings(media_url),'+fields)).gte('occurred_at',today.toISOString()).order('occurred_at',{ascending:false}).limit(50),
    owned(supabase.from('sales_tasks').select('id,title,due_at,'+fields)).eq('assignee_id',user.id).eq('title','Founder appointment').is('completed_at',null).gte('due_at',new Date().toISOString()).order('due_at').limit(10)
   ]).then(([a,b])=>{if(active){setDaily(a.error?null:a.data);setAppointments(b.error?null:b.data);if(a.error||b.error)setError((a.error||b.error).message)}})
   return ()=>{active=false}
@@ -160,7 +163,10 @@ export default function SalesOnlyWorkspace(){
    form.reset();setOutcome('');refresh(n=>n+1)
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
- function openContact(contact){setOutcome('');setSelected(contact);setView('record')}
+ function openContact(contact,origin=null){setOutcome('');setSelected(contact);setContactOrigin(origin);setView('record')}
+ function openCalling(contact,origin=contactOrigin){
+  setCallRequest({id:crypto.randomUUID(),org,actorId:user.id,contact,contacts:origin?.contacts||[contact],label:origin?.label||'Selected contact'})
+ }
  const dayStart=new Date();dayStart.setHours(0,0,0,0)
  const tomorrow=new Date(dayStart);tomorrow.setDate(tomorrow.getDate()+1)
  if(!['rep','manager'].includes(role))return <section className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></section>
@@ -176,29 +182,29 @@ export default function SalesOnlyWorkspace(){
  return <section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
- <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
+ <div className="sales-agent-desk"><SalesCallWorkspace key={org+':'+user.id} org={org} actorId={user.id} request={callRequest} onContactChange={openContact} onSaved={()=>refresh(n=>n+1)}/><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><section className="sales-desk-card scd"><h2>Import named contacts</h2><p>Upload people directly into Contacts, then assign them to an agent. Use the private lead pool below for businesses that still need research or approval.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/></>}
- {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact}/>}
+ {!manager&&view==='recordings'&&<AgentRecordings actor={user.id} org={org} openContact={openContact} revision={revision}/>}
  {role==='rep'&&view==='today'&&<div className="sales-desk-stats"><button onClick={()=>setView('contacts')}><span>My contacts</span><b>{total??'…'}</b></button><div><span>Overdue callbacks & tasks</span><b>{dueCounts?.[0]??'…'}</b></div><div><span>Due today</span><b>{dueCounts?.[1]??'…'}</b></div></div>}
  {(taskList||view==='today')&&<section className="sales-desk-card"><h2 className="font-semibold">My next follow-ups</h2>
  {followups===null?<p>Loading follow-ups…</p>:followups.length?<ul>{followups.slice(0,taskList?pageSize:5).map(t=><li key={t.id}><button className="py-2 text-left underline" onClick={()=>openContact(t.contact)}>{t.title} · {t.contact.name}</button> <small>{!t.due_at?'Unscheduled · ':new Date(t.due_at)<dayStart?'Overdue · ':new Date(t.due_at)<tomorrow?'Today · ':''}{t.due_at&&new Date(t.due_at).toLocaleString()}</small></li>)}</ul>:<p>No follow-ups scheduled. Add a next task when you log a call.</p>}{taskList?<Pages label="Task pages" page={taskPage} more={followups?.length>pageSize} change={setTaskPage}/>:<button className="sales-link" onClick={()=>navigate('followups')}>All follow-ups →</button>}</section>}
  {role==='rep'&&view==='today'&&<section className="sales-desk-card"><h2>Upcoming founder appointments</h2>{appointments===null?'Loading appointments…':appointments.length?appointments.map(t=><p key={t.id}><button onClick={()=>openContact(t.contact)}>{t.contact.name} · {new Date(t.due_at).toLocaleString()}</button></p>):'No upcoming appointments recorded.'}</section>}
- {role==='rep'&&view==='activity'&&<section className="sales-desk-card"><h2>Today on my contacts</h2>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{a.sales_call_recordings?.media_url&&<audio controls preload="none" style={{maxWidth:'100%'}} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</section>}
+ {role==='rep'&&view==='activity'&&<section className="sales-desk-card"><h2>Today on my contacts</h2>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}<SalesCallOutcome activity={a}/>{a.sales_call_recordings?.media_url&&<audio controls preload="none" style={{maxWidth:'100%'}} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</section>}
  {(view==='contacts'||view==='today')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':view==='today'?'Call queue':'Contact directory'}</h2>
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
  <label>Company <input name="company" maxLength={300}/></label><label>Industry <input name="industry" list="sales-intake-industries" maxLength={80} placeholder="Choose or type an industry"/></label><datalist id="sales-intake-industries"><option>HVAC</option><option>U.S. Real Estate</option></datalist><p>{manager?'This contact will start unassigned.':'This contact will be assigned to you.'}</p><button disabled={busy}>Save contact</button></form></details>}
- {view==='today'&&<><ul className="sales-call-queue">{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>openContact(c)}><span><strong>{c.name}</strong><small>{[c.details?.company_name,c.details?.industry].filter(Boolean).join(' · ')}</small></span><span>{c.details?.phone||'Open contact'} →</span></button></li>)}</ul>
+ {view==='today'&&<>{contacts.length>0&&<button type="button" onClick={()=>openCalling(contacts[0],{contacts:contacts.slice(0,pageSize),label:'My Day · page '+(page+1)})}>Open call queue for this page</button>}<ul className="sales-call-queue">{contacts.slice(0,pageSize).map(c=><li key={c.id}><button onClick={()=>openContact(c,{contacts:contacts.slice(0,pageSize),label:'My Day · page '+(page+1)})}><span><strong>{c.name}</strong><small>{[c.details?.company_name,c.details?.industry].filter(Boolean).join(' · ')}</small></span><span>{c.details?.phone||'Open contact'} →</span></button></li>)}</ul>
  <Pages label="Contact pages" page={page} more={(page+1)*pageSize<total} change={setPage}/><button className="sales-link" onClick={()=>navigate('contacts')}>Open organized contact directory →</button></>}
- </section>}{view==='contacts'&&<SalesContactDirectory org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}{selected&&view==='record'&&<article className="sales-desk-card space-y-3"><button onClick={()=>setView('contacts')}>← Contact directory</button><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
+ </section>}{view==='contacts'&&<SalesContactDirectory org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact} onStartCalling={openCalling}/>}{selected&&view==='record'&&<article className="sales-desk-card space-y-3"><button onClick={()=>setView('contacts')}>← Contact directory</button><h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
- {['manager','rep'].includes(role)&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
+ {['manager','rep'].includes(role)&&<><button type="button" onClick={()=>openCalling(selected)}>Open calling workspace</button>
  <p>If CallHippo already logged this call, choose Note to add the outcome and callback without counting another call.</p>
  <form className="grid gap-2" onSubmit={e=>save(e,'activity')}><label>Activity <select name="kind">{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>
  <label>Call outcome <select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose an outcome</option>{['No answer','Left voicemail','Not interested','Callback requested','Appointment booked'].map(o=><option key={o}>{o}</option>)}</select></label><label>Call notes <textarea name="summary" required/></label><label>Next task <input name="next" key={outcome} defaultValue={outcome==='Appointment booked'?'Founder appointment':outcome==='Callback requested'?'Call back':''} readOnly={outcome==='Appointment booked'}/></label><label>Due <input type="datetime-local" name="due" required={['Appointment booked','Callback requested'].includes(outcome)}/></label><button disabled={busy}>Log activity</button></form></>}
- <h3>Activity and recordings</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
+ <h3>Activity and recordings</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p><SalesCallOutcome activity={a}/>{a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
  <h3>Tasks</h3>{tasks.map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</article>}</div></div><SalesCallAssistant actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={c=>{setSelected(c);if(!c&&view==='record')setView('contacts')}}/></section>
 }

@@ -1,3 +1,4 @@
+import SalesCallOutcome from './SalesCallOutcome.jsx'
 import {useEffect, useState} from 'react'
 import {supabase} from '../lib/supabase'
 
@@ -23,8 +24,8 @@ function summarize(roster, activities, tasks) {
   for (const row of activities) {
     const owner = agent(row.author_id)
     if (row.kind === 'Call') owner.counts[0]++
-    if (row.summary.split(' · ')[0] === 'Appointment booked' || row.details?.outcome === 'Appointment booked') owner.counts[2]++
-    owner.events.push({id:row.id,kind:row.kind,time:row.occurred_at,name:row.contact.name,text:row.summary,media:row.sales_call_recordings?.media_url})
+    if (row.summary.split(' · ')[0] === 'Appointment booked' || row.details?.outcome === 'Appointment booked' || row.details?.rep_outcome === 'Appointment booked') owner.counts[2]++
+    owner.events.push({id:row.id,kind:row.kind,time:row.occurred_at,name:row.contact.name,text:row.summary,details:row.details,media:row.sales_call_recordings?.media_url})
   }
   for (const row of tasks) {
     if (!/\bcall[\s-]*backs?\b|\breturn (the )?call\b/i.test(row.title)) continue
@@ -71,9 +72,9 @@ export default function SalesManagerDashboard({org,revision,managerId,view='toda
       {view==='recordings'&&<section className="sales-desk-card"><h2>Call recordings</h2>
         <p>{active?.name||'Whole team'} · {calls.filter(c=>c.media).length} recordings across {calls.length} calls in this period</p>
         {!calls.length&&<p>Calls appear here once logged. Choose a longer period to check earlier calls.</p>}
-        {calls.map(e=><div key={e.id} className="sales-manager-event"><strong>{e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media?<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>:<small>No linked audio received</small>}</div>)}
+        {calls.map(e=><div key={e.id} className="sales-manager-event"><strong>{e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span><SalesCallOutcome activity={e}/>{e.media?<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>:<small>No linked audio received</small>}</div>)}
       </section>}
-      {(view==='activity'||(view==='today'&&active))&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active?.name||'Whole team'} · Activity</h2>{active&&<button onClick={()=>select('')}>{view==='today'?'Close':'Show all'}</button>}</header>{events.length?events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media&&<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>}</p>):<p>No activity in this period or callbacks due.</p>}</section>}
+      {(view==='activity'||(view==='today'&&active))&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active?.name||'Whole team'} · Activity</h2>{active&&<button onClick={()=>select('')}>{view==='today'?'Close':'Show all'}</button>}</header>{events.length?events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span><SalesCallOutcome activity={e}/>{e.media&&<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>}</p>):<p>No activity in this period or callbacks due.</p>}</section>}
     </>}
   </section>
 }

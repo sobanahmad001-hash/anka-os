@@ -1,3 +1,5 @@
+import SalesCallWorkspace from './SalesCallWorkspace.jsx'
+import {callPhone} from '../data/salesCalling.js'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
 import SalesLeadCycle from './SalesLeadCycle'
@@ -16,7 +18,7 @@ import SalesTasks from './SalesTasks'
 import {useSalesPipelines,PipelineSettings,DealBoard} from './SalesPipelines'
 import SalesRelationships from './SalesRelationships'
 import SalesTimeline from './SalesTimeline'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOrganization } from '../context/OrganizationContext'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -29,13 +31,18 @@ const fields = {
 const button = 'rounded-lg border px-3 py-2'
 const input = 'w-full rounded-lg border border-slate-500 bg-slate-900 px-3 py-2 text-white'
 
-function dialNumber(row){
-  const raw=String(row?.details?.phone||'').trim().replace(/[ ().-]/g,'').replace(/^00/,'+')
-  return /^\+?[0-9]{7,15}$/.test(raw)?raw:''
-}
+function dialNumber(row){return callPhone(row?.details?.phone)}
 export default function SalesWorkspace() {
   const { activeOrganizationId: org } = useOrganization()
   const { user } = useAuth()
+  const callingScope = useRef(null)
+  const scopeKey = org+':'+user.id
+  if (callingScope.current?.key !== scopeKey) callingScope.current = {key:scopeKey,active:true}
+  const scope = callingScope.current
+  useEffect(()=>{
+    scope.active=true
+    return ()=>{scope.active=false}
+  },[scope])
   const [kind, setKind] = useState('contact')
   const [access,setAccess] = useState(null)
   const [rows,setRows] = useState([])
@@ -53,7 +60,7 @@ export default function SalesWorkspace() {
   const [filterValue,setFilterValue]=useState('')
   const [columns,setColumns]=useState([])
   const [researchSelection,setResearchSelection]=useState(null)
-  const [dialLead,setDialLead]=useState(null)
+  const [callRequest,setCallRequest]=useState(null),[contactOrigin,setContactOrigin]=useState(null)
   const [checked,setChecked]=useState([])
   const [mine,setMine]=useState(false)
   const [order,setOrder]=useState('name')
@@ -91,7 +98,7 @@ export default function SalesWorkspace() {
     supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',selected).maybeSingle().then(({data,error})=>{
       if(!active)return
       if(error||!data)setError(error?.message||'This record is unavailable.')
-      else {setDashboard(false);setTasks(false);setKind(data.kind);setRecord(data)}
+      else {setDashboard(false);setTasks(false);setKind(data.kind);setContactOrigin(null);setRecord(data)}
     })
     return ()=>{active=false}
   },[org])
@@ -125,19 +132,29 @@ export default function SalesWorkspace() {
       setRecord(null);refresh(n=>n+1)
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
-  if(researchSelection)return <SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>
-  return <section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-    {dialLead&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Dial starts the call in a compact CallHippo window.</p><button className={button} onClick={()=>{const url='https://dialer.callhippo.com/dial?to='+encodeURIComponent(dialNumber(dialLead));window.open(url,'_blank','popup,width=440,height=680,noopener,noreferrer');setDialLead(null)}}>Dial</button> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
+  function openCalling(contact,origin=contactOrigin){
+    setCallRequest({id:crypto.randomUUID(),org,actorId:user.id,contact,contacts:origin?.contacts||[contact],label:origin?.label||'Selected contact'})
+  }
+  async function showCallingContact(contact){
+    if (!scope.active || callingScope.current !== scope) throw Error('The Sales workspace changed before this contact could be opened.')
+    const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',contact.id).single()
+    if (!scope.active || callingScope.current !== scope) throw Error('The Sales workspace changed before this contact could be opened.')
+    if(error)throw error
+    setDashboard(false);setTasks(false);setKind('contact');setRecord(data)
+  }
+  return <>
+    {['admin','manager','rep'].includes(access)&&<div className="mx-auto max-w-5xl px-4"><SalesCallWorkspace key={org+':'+user.id} org={org} actorId={user.id} request={callRequest} onContactChange={showCallingContact} onSaved={()=>refresh(n=>n+1)}/></div>}
+    {researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
-    {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
+    {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setContactOrigin(null);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setContactOrigin(null);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       {editable&&record.id&&!record.archived&&['contact','company'].includes(record.kind)&&<button type="button" className={button} onClick={()=>setResearchSelection([record])}>Sales Research</button>}
-      {record.id&&record.kind==='contact'&&editable&&!record.archived&&<button type="button" disabled={!dialNumber(record)} onClick={()=>setDialLead(record)}>Call</button>}
+      {record.id&&record.kind==='contact'&&(editable||access==='manager')&&!record.archived&&<button type="button" disabled={!dialNumber(record)} onClick={()=>openCalling(record)}>Call</button>}
       {record.id&&<a href={'/sphere/sales?record='+encodeURIComponent(record.id)}>Permanent record link</a>}
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input autoFocus={!record.id} required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
@@ -149,7 +166,7 @@ export default function SalesWorkspace() {
         {record.id&&<label><input type="checkbox" checked={record.archived} onChange={e=>setRecord({...record,archived:e.target.checked})}/> Archived</label>}
       </fieldset>
       {editable&&<button className={button} disabled={busy}>Save {kind}</button>} <button className={button} type="button" disabled={busy} onClick={()=>setRecord(null)}>Back to list</button>
-    </form>{record.id&&record.kind==='contact'&&editable&&!record.archived&&<SalesLeadCycle key={record.id} record={record} onResearch={()=>setResearchSelection([record])} onUpdated={status=>{setRecord({...record,details:{...record.details,status}});refresh(n=>n+1)}}/>}{record.id&&record.kind!=='contact'&&<SalesWorkshopReferences key={'workshop'+record.id} record={record} editable={editable}/>} {record.id&&record.kind!=='deal'&&<SalesDuplicates key={'review'+record.id+revision} record={record} isAdmin={access==='admin'} onOpen={related=>{setKind(related.kind);setRecord(related)}} onChange={async()=>{const {data,error}=await supabase.from('sales_records').select('*').eq('id',record.id).single();if(error)setError(error.message);else setRecord(data);refresh(n=>n+1)}}/>} {record.id&&<SalesDocuments key={'docs'+record.id} recordId={record.id} editable={editable}/>} {record.id&&record.kind==='deal'&&<SalesHandoff key={'handoff'+record.id} record={record} isAdmin={access==='admin'} won={catalog.stages.some(s=>s.id===record.stage_id&&s.outcome==='won')}/>} {record.id&&<SalesTasks key={'tasks'+record.id} record={record} org={org} userId={user.id} access={access}/>} {record.id&&<SalesRelationships key={'links'+record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setRecord(related)}}/>}{record.id&&<SalesTimeline key={'timeline'+record.id} recordId={record.id} editable={editable}/>}</>:<>
+    </form>{record.id&&record.kind==='contact'&&editable&&!record.archived&&<SalesLeadCycle key={record.id} record={record} onResearch={()=>setResearchSelection([record])} onUpdated={status=>{setRecord({...record,details:{...record.details,status}});refresh(n=>n+1)}}/>}{record.id&&record.kind!=='contact'&&<SalesWorkshopReferences key={'workshop'+record.id} record={record} editable={editable}/>} {record.id&&record.kind!=='deal'&&<SalesDuplicates key={'review'+record.id+revision} record={record} isAdmin={access==='admin'} onOpen={related=>{setKind(related.kind);setContactOrigin(null);setRecord(related)}} onChange={async()=>{const {data,error}=await supabase.from('sales_records').select('*').eq('id',record.id).single();if(error)setError(error.message);else setRecord(data);refresh(n=>n+1)}}/>} {record.id&&<SalesDocuments key={'docs'+record.id} recordId={record.id} editable={editable}/>} {record.id&&record.kind==='deal'&&<SalesHandoff key={'handoff'+record.id} record={record} isAdmin={access==='admin'} won={catalog.stages.some(s=>s.id===record.stage_id&&s.outcome==='won')}/>} {record.id&&<SalesTasks key={'tasks'+record.id} record={record} org={org} userId={user.id} access={access}/>} {record.id&&<SalesRelationships key={'links'+record.id} record={record} editable={editable} onOpen={related=>{setKind(related.kind);setContactOrigin(null);setRecord(related)}}/>}{record.id&&<SalesTimeline key={'timeline'+record.id} recordId={record.id} editable={editable} revision={revision}/>}</>:<>
       <div className="flex flex-wrap items-center gap-3"><label>Search by name<input className={input} value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
       <label><input type="checkbox" checked={archive} onChange={e=>{setArchive(e.target.checked);setPage(0)}}/> Archived</label>
       {editable&&<button className={button} onClick={()=>setRecord({name:'',details:{},visibility:'private'})}>New {kind}</button>}</div>
@@ -158,7 +175,7 @@ export default function SalesWorkspace() {
       <label>Filter field<select value={filterKey} onChange={e=>{setFilterKey(e.target.value);setPage(0)}}><option value="">None</option>{fields[kind].map(k=><option key={k}>{k}</option>)}{custom.fields.filter(f=>!f.retired).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
       {filterKey&&<label>Equals<input value={filterValue} onChange={e=>{setFilterValue(e.target.value);setPage(0)}}/></label>}
       <label>Sort<select value={order} onChange={e=>{setOrder(e.target.value);setPage(0)}}><option value="name">Name</option><option value="created_at">Newest first</option><option value="updated_at">Recently updated</option></select></label></div>
-      {kind==='contact'&&!archive&&['rep','manager','admin'].includes(access)&&<SalesContactDirectory org={org} manager={access!=='rep'} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else setRecord(data)}}/>}
+      {kind==='contact'&&!archive&&['rep','manager','admin'].includes(access)&&<SalesContactDirectory org={org} manager={access!=='rep'} revision={revision} onChange={()=>refresh(n=>n+1)} onStartCalling={openCalling} onOpen={async (r,origin)=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(!scope.active||callingScope.current!==scope)return;if(error)setError(error.message);else {setContactOrigin(origin);setRecord(data)}}}/>}
       {kind==='contact'&&editable&&!archive&&<SalesB2BIntake org={org} onChange={()=>refresh(n=>n+1)}/>}
       <SalesCsvPanel key={kind} org={org} kind={kind} columns={[...fields[kind].map(k=>[k,k]),...custom.fields.filter(f=>!f.retired).map(f=>[f.id,f.label,f.field_type,f.options])]} allowImport={editable} buildQuery={buildQuery} onChange={()=>refresh(n=>n+1)}/>
       <SalesViews org={org} kind={kind} settings={{columns,mine,filterKey,filterValue,order,search,archive,board}} apply={s=>{setColumns(Array.isArray(s.columns)?s.columns:[]);setMine(Boolean(s.mine));setFilterKey(s.filterKey||'');setFilterValue(s.filterValue||'');setOrder(s.order||'name');setSearch(s.search||'');setArchive(Boolean(s.archive));setBoard(Boolean(s.board));setPage(0)}}/>
@@ -167,8 +184,8 @@ export default function SalesWorkspace() {
       <details><summary>Table columns</summary>{listedColumns.map(c=><label key={c.key} className="mr-3"><input type="checkbox" checked={columns.includes(c.key)} onChange={e=>setColumns(e.target.checked?[...columns,c.key]:columns.filter(k=>k!==c.key))}/>{c.label}</label>)}</details>
       {editable&&!archive&&['contact','company'].includes(kind)&&<button className={button} disabled={!rows.slice(0,25).some(r=>checked.includes(r.id))} onClick={()=>setResearchSelection(rows.slice(0,25).filter(r=>checked.includes(r.id)))}>Sales Research for selected records</button>}
       {checked.some(id=>rows.some(r=>r.id===id))&&<form onSubmit={bulkUpdate} className="flex flex-wrap gap-2"><label>Add tag<input name="tag"/></label>{access==='admin'&&<label>Assign owner<select name="owner"><option value="">Keep current owner</option>{directory.team.filter(m=>['rep','admin'].includes(m.access_level)).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}<button disabled={busy}>Apply to selected records</button></form>}
-      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button>{kind==='contact'&&!r.archived&&(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<button className={button} disabled={!dialNumber(r)} aria-label={'Call '+r.name} onClick={()=>setDialLead(r)}>Call</button>}</td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
+      {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>{setContactOrigin(kind==='contact'?{contacts:rows.slice(0,25).filter(row=>access==='admin'||access==='manager'||row.owner_id===user.id),label:'Contacts · current filters · page '+(page+1)}:null);setRecord(r)}}>{r.name}</button>{kind==='contact'&&!r.archived&&(access==='admin'||access==='manager'||(access==='rep'&&r.owner_id===user.id))&&<button className={button} disabled={!dialNumber(r)} aria-label={'Call '+r.name} onClick={()=>openCalling(r,{contacts:rows.slice(0,25).filter(row=>access==='admin'||access==='manager'||row.owner_id===user.id),label:'Contacts · current filters · page '+(page+1)})}>Call</button>}</td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
     </>}</>}
-  </section>
+  </section>}</>
 }
