@@ -9,7 +9,7 @@ const requestId='40000000-0000-4000-8000-000000000001'
 const attemptId='50000000-0000-4000-8000-000000000001'
 const environment={
  CALLHIPPO_ORGANIZATION_ID:org,CALLHIPPO_CALLING_ENABLED:'true',
- CALLHIPPO_EMBED_CONFIGURATION_ID:'fixture-verified-contract',CALLHIPPO_API_TOKEN:'fixture-provider-token',
+ CALLHIPPO_REST_CONFIGURATION_ID:'fixture-rest-contract',CALLHIPPO_API_TOKEN:'fixture-provider-token',
  SUPABASE_URL:'https://fixture.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture-service-key',
 }
 const payload={organization_id:org,contact_id:contact,request_id:requestId}
@@ -42,7 +42,7 @@ test('default-off configuration cannot reserve or dispatch a call',async()=>{
  assert.equal(h.rpcCalls.length,0);assert.equal(h.providerCalls.length,0)
 })
 test('both supported embed configuration and organization binding are required',async()=>{
- const missing=harness({env:{CALLHIPPO_EMBED_CONFIGURATION_ID:''}})
+ const missing=harness({env:{CALLHIPPO_REST_CONFIGURATION_ID:''}})
  assert.equal((await missing.handler(request())).status,503)
  const other=harness()
  assert.equal((await other.handler(request({...payload,organization_id:'10000000-0000-4000-8000-000000000002'}))).status,403)

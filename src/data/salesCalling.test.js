@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {callPhone,callQueue,nextCallContact,freshCallDraft,prepareCallOutcome,restoreCallWorkspace,callWorkspaceKey,canResetOutcomeRequest,EMBEDDED_CALLHIPPO_AVAILABLE} from './salesCalling.js'
+import {callPhone,callQueue,nextCallContact,freshCallDraft,prepareCallOutcome,restoreCallWorkspace,callWorkspaceKey,canResetOutcomeRequest} from './salesCalling.js'
 
 const rows = [
   {id: 'b', name: 'B', details: {phone: '(212) 555-0123'}},
@@ -64,8 +64,10 @@ test('tab-scoped restore preserves uncertain requests and saved contact order ac
   assert.equal(restoreCallWorkspace('{broken'),null)
   assert.equal(restoreCallWorkspace(JSON.stringify({version:1,queue:rows,currentId:'outside'})),null)
 })
-test('calling remains unavailable until a supported embedded transport is implemented', () => {
-  assert.equal(EMBEDDED_CALLHIPPO_AVAILABLE,false)
+test('pending dial identity survives refresh', () => {
+  const target='10000000-0000-0000-0000-000000000001', dialRequest='40000000-0000-0000-0000-000000000006'
+  const restored=restoreCallWorkspace(JSON.stringify({version:1,queue:[{id:target,name:'Contact'}],currentId:target,drafts:{[target]:{...freshCallDraft(),dialRequest}}}))
+  assert.equal(restored.drafts[target].dialRequest,dialRequest)
 })
 test('restored uncertain requests discard unexpected fields and block corrupted request IDs', () => {
   const target='10000000-0000-0000-0000-000000000001'

@@ -3,10 +3,10 @@
 create table sales_private.callhippo_config (
  organization_id uuid primary key references public.organizations(id),
  calling_enabled boolean not null default false,
- embed_configuration_id text,
- embed_verified_at timestamptz,
+ rest_configuration_id text,
+ rest_verified_at timestamptz,
  updated_at timestamptz not null default now(),
- check (not calling_enabled or (embed_configuration_id is not null and length(trim(embed_configuration_id)) between 1 and 200 and embed_verified_at is not null))
+ check (not calling_enabled or (rest_configuration_id is not null and length(trim(rest_configuration_id)) between 1 and 200 and rest_verified_at is not null))
 );
 create table sales_private.callhippo_agents (
  organization_id uuid not null references public.organizations(id),
@@ -98,10 +98,10 @@ create function public.sales_callhippo_configure(org uuid, configuration_id text
 returns void language plpgsql security definer set search_path='' as $$
 begin
  if enabled is null or (enabled and (configuration_id is null or length(trim(configuration_id)) not between 1 and 200)) then raise exception 'Verified embed configuration required';end if;
- insert into sales_private.callhippo_config(organization_id,calling_enabled,embed_configuration_id,embed_verified_at)
+ insert into sales_private.callhippo_config(organization_id,calling_enabled,rest_configuration_id,rest_verified_at)
  values(org,enabled,nullif(trim(configuration_id),''),case when enabled then now() end)
- on conflict(organization_id) do update set calling_enabled=excluded.calling_enabled,embed_configuration_id=excluded.embed_configuration_id,
- embed_verified_at=excluded.embed_verified_at,updated_at=now();
+ on conflict(organization_id) do update set calling_enabled=excluded.calling_enabled,rest_configuration_id=excluded.rest_configuration_id,
+ rest_verified_at=excluded.rest_verified_at,updated_at=now();
 end $$;
 revoke all on function public.sales_callhippo_configure(uuid,text,boolean) from public,anon,authenticated,anka_sales_only;
 grant execute on function public.sales_callhippo_configure(uuid,text,boolean) to service_role;
@@ -112,20 +112,20 @@ declare actor uuid=auth.uid(); mapped boolean; configured boolean; current_attem
 begin
  if sales_private.callhippo_role(org,actor) is null then raise exception 'Sales access required';end if;
  select exists(select from sales_private.callhippo_agents m where m.organization_id=org and m.user_id=actor) into mapped;
- select coalesce(c.calling_enabled and c.embed_configuration_id is not null and c.embed_verified_at is not null,false) into configured
+ select coalesce(c.calling_enabled and c.rest_configuration_id is not null and c.rest_verified_at is not null,false) into configured
  from sales_private.callhippo_config c where c.organization_id=org;
  select jsonb_build_object('attempt_id',a.id,'contact_id',a.contact_id,'state',a.state,'call_sid',a.call_sid,'activity_id',a.activity_id)
  into current_attempt from sales_private.callhippo_attempts a where a.organization_id=org and a.actor_id=actor and a.state in ('dispatching','initiated','uncertain');
  return jsonb_build_object('agent_mapped',mapped,'calling_enabled',mapped and coalesce(configured,false) and current_attempt is null,
  'reason',case when current_attempt is not null then 'Resolve the current call before dialing again.' when not mapped then 'A manager must link your CallHippo agent.'
- when not coalesce(configured,false) then 'Calling is waiting for the supported embedded dialer to be verified and enabled.' else 'Configured. The supported embedded session must also be ready.' end,
+ when not coalesce(configured,false) then 'Calling is waiting for the configured REST dialer to be verified and enabled.' else 'Configured. Keep the CallHippo app signed in.' end,
  'active_attempt',current_attempt);
 end $$;
 revoke all on function public.sales_callhippo_readiness(uuid) from public,anon,authenticated,anka_sales_only;
 grant execute on function public.sales_callhippo_readiness(uuid) to authenticated,anka_sales_only;
 
 -- Only the authenticated edge adapter can claim a dispatch. A replay never dispatches again.
-create function public.sales_callhippo_claim(org uuid, actor uuid, target uuid, request_id uuid, embed_configuration text)
+create function public.sales_callhippo_claim(org uuid, actor uuid, target uuid, request_id uuid, rest_configuration text)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare rec public.sales_records; role_name text=sales_private.callhippo_role(org,actor); mapping sales_private.callhippo_agents;
  attempt sales_private.callhippo_attempts; configured sales_private.callhippo_config; number text;
@@ -141,7 +141,7 @@ begin
   return jsonb_build_object('should_dispatch',false,'attempt_id',attempt.id,'state',attempt.state,'call_sid',attempt.call_sid);
  end if;
  select * into configured from sales_private.callhippo_config c where c.organization_id=org for share;
- if not found or configured.calling_enabled is not true or configured.embed_verified_at is null or embed_configuration is null or configured.embed_configuration_id is distinct from embed_configuration then raise exception 'Supported embedded calling has not been enabled';end if;
+ if not found or configured.calling_enabled is not true or configured.rest_verified_at is null or rest_configuration is null or configured.rest_configuration_id is distinct from rest_configuration then raise exception 'Supported REST calling has not been enabled';end if;
  select * into mapping from sales_private.callhippo_agents m where m.organization_id=org and m.user_id=actor for share;
  if not found then raise exception 'CallHippo agent mapping required';end if;
  number=sales_private.call_number(rec.details->>'phone');
@@ -301,3 +301,16 @@ begin
 end $$;
 revoke all on function public.sales_save_call_outcome(uuid,uuid,text,text,timestamptz,uuid) from public,anon,authenticated,anka_sales_only;
 grant execute on function public.sales_save_call_outcome(uuid,uuid,text,text,timestamptz,uuid) to authenticated,anka_sales_only;
+
+-- Read-only status for a stable request, scoped to the authenticated caller.
+create function public.sales_callhippo_attempt_status(org uuid, request_id uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare actor uuid=auth.uid(); attempt sales_private.callhippo_attempts;
+begin
+ if sales_private.callhippo_role(org,actor) is null then raise exception 'Sales access required';end if;
+ select * into attempt from sales_private.callhippo_attempts a where a.organization_id=org and a.actor_id=actor and a.request_id=sales_callhippo_attempt_status.request_id;
+ if not found then return null;end if;
+ return jsonb_build_object('attempt_id',attempt.id,'contact_id',attempt.contact_id,'state',attempt.state,'call_sid',attempt.call_sid,'activity_id',attempt.activity_id);
+end $$;
+revoke all on function public.sales_callhippo_attempt_status(uuid,uuid) from public,anon,authenticated,anka_sales_only;
+grant execute on function public.sales_callhippo_attempt_status(uuid,uuid) to authenticated,anka_sales_only;

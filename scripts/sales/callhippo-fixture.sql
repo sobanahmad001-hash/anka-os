@@ -78,7 +78,7 @@ select public.fixture_error($q$select public.sales_configure_callhippo_agent('10
 select public.fixture_error($q$select public.sales_configure_callhippo_agent('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000005','provider-other','other@callhippo.example','+12025550196')$q$,'active Sales user');
 
 set local role service_role;
-select public.fixture_error($q$select public.sales_callhippo_claim('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','fixture-contract')$q$,'embedded calling');
+select public.fixture_error($q$select public.sales_callhippo_claim('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','fixture-contract')$q$,'REST calling');
 select public.sales_callhippo_configure('10000000-0000-4000-8000-000000000001','fixture-contract',true);
 select public.fixture_error($q$select public.sales_callhippo_claim('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000001','fixture-contract')$q$,'Assigned contact');
 insert into public.fixture_state values('first',public.sales_callhippo_claim('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','fixture-contract'));
@@ -181,4 +181,11 @@ update public.fixture_state set data=public.sales_callhippo_settle((data->>'atte
 reset role;
 select public.fixture_assert((select record_id='30000000-0000-4000-8000-000000000060' from public.sales_activities where details->>'call_sid'='edit-race-sid'),'Phone edit moved the call away from the original dispatch contact');
 select public.fixture_assert((select data->>'state'='completed' from public.fixture_state where tag='edit-race'),'Phone-edit callback left its attempt unresolved');
+set local role anka_sales_only;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000001';
+select public.fixture_assert(public.sales_callhippo_attempt_status('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000060')->>'state'='completed','Own terminal request status not visible');
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
+select public.fixture_assert(public.sales_callhippo_attempt_status('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000060') is null,'Rep can see another caller request');
+reset role;
+select public.fixture_assert(not has_function_privilege('anon','public.sales_callhippo_attempt_status(uuid,uuid)','execute'),'Anonymous attempt status');
 rollback;

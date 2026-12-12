@@ -1,10 +1,6 @@
 export const CALL_OUTCOMES = ['Connected', 'No answer', 'Left voicemail', 'Busy', 'Wrong number', 'Not interested', 'Callback requested', 'Appointment booked']
 export const ACTIVE_CALL_STATES = ['reserved', 'dispatching', 'initiated', 'uncertain']
 
-// A REST call request does not establish an embedded browser audio session.
-// Replace this boundary only after CallHippo supplies its supported embed contract.
-export const EMBEDDED_CALLHIPPO_AVAILABLE = false
-
 export function callPhone(value) {
   const number = String(value || '').trim().replace(/[\s().-]/g, '').replace(/^00/, '+')
   if (/^[2-9]\d{9}$/.test(number)) return '+1' + number
@@ -36,7 +32,7 @@ export function nextCallContact(queue, currentId, savedTarget = currentId) {
 }
 
 export function freshCallDraft() {
-  return {outcome: '', notes: '', due: '', activityId: '', pending: null, invalidPending: false, saved: false}
+  return {outcome: '', notes: '', due: '', activityId: '', pending: null, invalidPending: false, saved: false, dialRequest: ''}
 }
 
 export function canResetOutcomeRequest(error, wasPending) {
@@ -105,7 +101,7 @@ export function restoreCallWorkspace(value) {
         notes: draft.notes, due: typeof draft.due === 'string' ? draft.due : '',
         activityId: uuid.test(draft.activityId || '') ? draft.activityId : '',
         pending, invalidPending: Boolean(draft.pending && !pending) || draft.invalidPending === true,
-        saved: draft.saved === true,
+        saved: draft.saved === true, dialRequest: uuid.test(draft.dialRequest || '') ? draft.dialRequest : '',
       }
     }
     return {version: 1, queue, currentId: data.currentId, label: String(data.label || 'Saved queue').slice(0, 240), drafts, open: data.open !== false}

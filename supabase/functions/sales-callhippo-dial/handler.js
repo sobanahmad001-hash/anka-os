@@ -1,5 +1,5 @@
 // REST click-to-call adapter only. It is not a browser audio SDK.
-// The separate supported embedded transport must be verified before both gates open.
+// The separate configured REST transport must be verified before both gates open.
 const endpoint = 'https://web.callhippo.com/v1/call'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const number = /^\+[1-9][0-9]{6,14}$/
@@ -38,12 +38,12 @@ export function createDialHandler({ env, createClient, fetchImpl = fetch }) {
       return reply(400, { error: 'Valid JSON required.' })
     }
     const binding = env('CALLHIPPO_ORGANIZATION_ID')
-    const configuration = env('CALLHIPPO_EMBED_CONFIGURATION_ID')
+    const configuration = env('CALLHIPPO_REST_CONFIGURATION_ID')
     const token = env('CALLHIPPO_API_TOKEN')
     if (binding !== body.organization_id) return reply(403, { error: 'Calling is not configured for this organization.' })
     if (env('CALLHIPPO_CALLING_ENABLED') !== 'true' || !configuration?.trim() || configuration.length > 200 ||
         !token || !env('SUPABASE_URL') || !env('SUPABASE_SERVICE_ROLE_KEY')) {
-      return reply(503, { error: 'Supported embedded calling has not been verified and enabled.' })
+      return reply(503, { error: 'Supported REST calling has not been verified and enabled.' })
     }
     const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -60,7 +60,7 @@ export function createDialHandler({ env, createClient, fetchImpl = fetch }) {
     try {
       const { data, error } = await admin.rpc('sales_callhippo_claim', {
         org: body.organization_id, actor, target: body.contact_id,
-        request_id: body.request_id, embed_configuration: configuration,
+        request_id: body.request_id, rest_configuration: configuration,
       })
       if (error || !data || !uuid.test(data.attempt_id)) throw Error('claim unavailable')
       claim = data
