@@ -88,7 +88,9 @@ begin
 end;$$;
 rollback;
 `
-const sql = [prior,setup,functions,read(migrations+'20261215150000_assigned_design_card_work.sql'),checks].join('\n')
+const [sourceSetup,sourceChecks]=read('./design-source-assignment.sql').split('-- ASSIGNMENT CHECKS')
+const sql = [prior,setup,functions,read(migrations+'20261215150000_assigned_design_card_work.sql'),sourceSetup,
+  read(migrations+'20261215183000_source_design_assignments.sql'),checks.replace('rollback;',()=>sourceChecks+'\nrollback;')].join('\n')
 const run=spawnSync(process.env.PSQL || 'psql',['-X','-v','ON_ERROR_STOP=1'],{input:sql,encoding:'utf8'})
 if(run.error)throw run.error
 if(run.status!==0){console.error(run.stderr);process.exit(1)}

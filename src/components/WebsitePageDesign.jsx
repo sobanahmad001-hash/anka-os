@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
+import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {supabase} from '../lib/supabase.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import {useAuth} from '../context/AuthContext.jsx'
@@ -88,6 +89,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
  return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Page design and WordPress">
   <p>{page.url} · Page revision {page.revision}</p>
   <nav><a href={pageWorkspacePath(project.id,page.id,'content')}>Back to this page’s Content</a> · <a href={pageWorkspacePath(project.id,page.id,'onpage')}>Continue to on-page SEO</a></nav>
+  <DesignSourceAssignment projectId={project.id} kind="page" sourceId={page.id}/>
   <WebsiteFigmaBuild key={page.id} project={project} pages={[page]}/>
   {(current||history.length>0)&&<details open={showHistory} onToggle={e=>setShowHistory(e.currentTarget.open)}>
   <summary>Previously saved Anka designs</summary>
