@@ -167,6 +167,7 @@ function listResult(data: Json, paid: boolean) {
   const remaining_microusd = enabled && Number.isSafeInteger(remaining) && remaining > 0 ? remaining : 0
   return response({
     enabled, available_kinds, remaining_microusd,
+    ...(data.test_authorized === true && data.budgeted_repeats === true ? {direct_generation:true} : {}),
     can_generate: data.can_generate === true && remaining_microusd > 0 && available_kinds.length > 0,
     jobs: enabled ? data.jobs.map(({id, kind, aspect, prompt, status, created_at, outputs}: Json) =>
       ({id, kind, aspect, prompt, status, created_at, outputs: (outputs || []).map(outputFields)})) : [],
@@ -309,16 +310,26 @@ async function generate(admin: Admin, actor: string, body: Json, media: Media, p
   if (mediaRequestIdentity(prepared.request) !== identity) return unavailable()
   const source = body.reference ? await privateReferenceUrl(admin, actor, selection, prepared.request) : undefined
   const credential = await media.pinnedMediaCredential(admin, prepared.request)
-  const inBudget = await checkPrice(reader, credential, prepared.request, prepared.prompt,
-    source, original.total_max_charge_microusd).catch(() => false)
-  if (!inBudget) return response({error: 'Could not verify the current price. Nothing was submitted. Check the price again.'}, 409)
+  // Only a server-enrolled repeat grant may use the current reviewed rate
+  // directly. SQL also enforces these ceilings, the cumulative cap and the
+  // shared reservation under locks. The browser cannot opt into this path.
+  const direct = checked.test_authorized === true && checked.budgeted_repeats === true
+  if (direct) {
+    if (original.total_max_charge_microusd > (body.kind === 'image' ? 3200 : 375000) ||
+        !/^[^\s:]+:[^\s:]+$/.test(credential)) return unavailable()
+  } else {
+    const inBudget = await checkPrice(reader, credential, prepared.request, prepared.prompt,
+      source, original.total_max_charge_microusd).catch(() => false)
+    if (!inBudget) return response({error: 'Could not verify the current price. Nothing was submitted. Check the price again.'}, 409)
+  }
 
-  // Recheck access and reserve atomically only after the provider estimate has passed.
+  // Recheck both authorization and quote identity before the atomic claim.
   const data = await projectRpc(admin, actor, body)
   if (data instanceof Response) return data
   if (data.org !== checked.org) return denied()
   if (data.job_id != null) return recovered(data)
-  if ((!paid && data.test_authorized !== true) || !verifiedSelection(data, body) ||
+  if ((direct && (data.test_authorized !== true || data.budgeted_repeats !== true)) ||
+      (!paid && data.test_authorized !== true) || !verifiedSelection(data, body) ||
       data.creative_brief_id !== checked.creative_brief_id || data.quote.id !== original.id ||
       data.quote.request_checksum !== original.request_checksum ||
       mediaRequestIdentity(data.quote.request) !== identity) return unavailable()

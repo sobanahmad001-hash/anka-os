@@ -247,3 +247,36 @@ test('local image editor crops and captions a PNG without generation or upload',
   assert.deepEqual(downloads,[['design-1x1.png','data:image/png']])
   assert.deepEqual(ui.calls,[{action:'list',project_id:'assigned'}])
 })
+
+for (const kind of ['image','video']) {
+  test(kind+' repeat grant confirms in one click and keeps the same operation on retry', async t => {
+    let attempts = 0
+    const cost = kind === 'image' ? 3200 : 375000
+    const ui = setup(t, body => {
+      if (body.action === 'attach') return {id:'asset',checksum:body.checksum}
+      if (body.action === 'quote') return {cost_microusd:cost,expires_at:new Date(Date.now()+60000).toISOString()}
+      if (body.action === 'generate') {
+        if (++attempts === 1) throw Error('Offline')
+        return {id:'job',status:'provider_pending'}
+      }
+      return {...state,can_generate:true,direct_generation:true,available_kinds:['image','video']}
+    })
+    const ref = referenceUI(t,ui)
+    await ui.mount('assigned')
+    if (kind === 'video') await ui.click('Video')
+    await ui.change(ui.all('textarea')[0],{value:'Sunlit exterior'})
+    assert.equal(ui.find('Check price'),undefined)
+    await ref.attach()
+    assert.equal(props(ui.find('Confirm and generate')).disabled,true)
+    await ref.consent(true)
+    await ui.click('Confirm and generate')
+    assert.deepEqual(ui.calls.map(c=>c.action),['list','attach','quote','generate'])
+    await ui.click('Confirm and generate')
+    assert.deepEqual(ui.calls[3],ui.calls[4])
+    assert.equal(ui.calls[5].action,'list')
+    assert.ok(!props(ui.find('Confirm and generate')).disabled)
+    await ui.click('Confirm and generate')
+    assert.notEqual(ui.calls[6].operation_id,ui.calls[2].operation_id)
+    assert.equal(ui.calls[7].action,'generate')
+  })
+}

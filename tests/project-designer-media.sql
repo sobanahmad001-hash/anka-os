@@ -187,6 +187,7 @@ end $$;
 \ir ../supabase/migrations/20261215162000_project_designer_media.sql
 \ir ../supabase/migrations/20261215183000_project_designer_references.sql
 \ir ../supabase/migrations/20261215183100_project_designer_test_guard.sql
+\ir ../supabase/migrations/20261215184500_project_designer_budgeted_repeats.sql
 create trigger test_original_debit before insert on private.ai_execution_budget_reservations
 for each row execute function private.reserve_design_media_test_budget();
 
@@ -645,6 +646,50 @@ begin
     or (select count(*) from private.ai_execution_step_budget_reservations
       where cycle_month=date '2020-02-01' and status='uncertain')<>1 then
     raise exception 'Historic holds were rewritten'; end if;
+end $$;
+
+-- Only the explicitly upgraded pair can continue using the same shared balance.
+reset role;
+do $$
+declare
+  proj uuid:=md5('Pilot')::uuid; actor uuid:=md5('designer')::uuid;
+  req jsonb:=jsonb_build_object('action','list','project_id',proj);
+  ref jsonb:=jsonb_build_object('id',md5('original')::uuid,'checksum',repeat('a',64),'consent',true);
+  sel jsonb; result jsonb; current_balance bigint:=5000000-378200; cost bigint;
+begin
+  if public.project_designer_media(actor,req)->>'budgeted_repeats' is distinct from 'false' then
+    raise exception 'Repeated use was granted by default'; end if;
+  update private.project_designer_test_grants set allow_repeats=true where project_id=proj and actor_id=actor;
+  result:=public.project_designer_media(actor,req);
+  if result->>'budgeted_repeats' is distinct from 'true' or result->'available_kinds'<>'["image","video"]'::jsonb then
+    raise exception 'Repeat grant unavailable'; end if;
+  for i in 1..15 loop
+    sel:=req||jsonb_build_object('action','quote','operation_id',gen_random_uuid(),
+      'kind',case when i=1 then 'video' else 'image' end,
+      'aspect',case when i=1 then '9:16' else '16:9' end,'prompt','Create another draft','reference',ref);
+    result:=public.project_designer_media(actor,sel);
+    cost:=(result->>'cost_microusd')::bigint;
+    if cost is distinct from (case when i=1 then 375000 else 3200 end) then raise exception 'Wrong rate';end if;
+    sel:=sel||jsonb_build_object('action','generate','cost_microusd',cost);
+    result:=public.project_designer_media(actor,sel);
+    if result->>'budgeted_repeats' is distinct from 'true' then raise exception 'Missing repeat authority'; end if;
+    perform public.project_designer_media(actor,sel);
+    current_balance:=current_balance-cost;
+    if (public.project_designer_media(actor,req)->>'remaining_microusd')::bigint is distinct from current_balance then
+       raise exception 'Replay changed cumulative budget'; end if;
+  end loop;
+  sel:=sel||jsonb_build_object('action','quote','operation_id',gen_random_uuid());
+  perform public.project_designer_media(actor,sel);
+  update private.project_designer_workshops set cap_microusd=5000000-current_balance+1
+     where project_id=proj and actor_id=actor;
+  begin
+    perform public.project_designer_media(actor,sel||'{"action":"generate"}');
+    raise exception 'Accepted an old quote beyond the cap';
+  exception when object_not_in_prerequisite_state then null;end;
+  update private.project_designer_test_grants set allow_repeats=false where project_id=proj and actor_id=actor;
+  update private.project_designer_workshops set cap_microusd=5000000 where project_id=proj and actor_id=actor;
+  if public.project_designer_media(actor,req)->'can_generate' is distinct from 'false'::jsonb then
+    raise exception 'Revocation failed'; end if;
 end $$;
 
 rollback;
