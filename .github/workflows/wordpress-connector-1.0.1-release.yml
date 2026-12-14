@@ -1,0 +1,41 @@
+name: Publish verified WordPress Connector 1.0.1
+on:
+  push:
+    branches:
+      - release/wordpress-connector-v1.0.1-once
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'sobanahmad001-hash/anka-os' && github.event.before == '5190f743cd41bd9dae3a57de3a3e5b5ce92e429c'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify and publish the approved connector
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sobanahmad001-hash/anka-os
+          RELEASE_TAG: wordpress-connector-v1.0.1
+          SOURCE_SHA: 5190f743cd41bd9dae3a57de3a3e5b5ce92e429c
+          ZIP_BLOB: 5a5f17c78aeae793aacfa19e8553a56e19b49440
+          ZIP_SHA256: a631b418b501b194e8cb945504fabbb102e7cd78a1bfb601aca5ee514fdb7ae1
+        run: |
+          set -euo pipefail
+          file=anka-connector-1.0.1.zip
+          gh api "repos/$GH_REPO/git/blobs/$ZIP_BLOB" --jq '.content' | base64 --decode > "$file"
+          printf '%s  %s\n' "$ZIP_SHA256" "$file" | sha256sum --check
+          test "$(wc -c < "$file")" -eq 478601
+          refs="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG")"
+          jq -e --arg tag "refs/tags/$RELEASE_TAG" --arg source "$SOURCE_SHA" 'all(.[] | select(.ref == $tag); .object.type == "commit" and .object.sha == $source)' <<< "$refs" >/dev/null
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists. No asset will be replaced."
+          else
+            gh release create "$RELEASE_TAG" "$file" --repo "$GH_REPO" --target "$SOURCE_SHA" --latest=false --title "Anka WordPress Connector 1.0.1" --notes "Adds support for private page drafts on WordPress 7.1.5 with PHP 8.3. Site administrators authorize the connection in WordPress."
+          fi
+          mkdir verify
+          gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern "$file" --dir verify
+          printf '%s  %s\n' "$ZIP_SHA256" "verify/$file" | sha256sum --check
