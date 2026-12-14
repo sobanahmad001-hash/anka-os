@@ -404,3 +404,30 @@ Deno.test('private uploads require exact consent, identity, scope and checksum b
     equal(attempt.run.storage.some(item=>item.action==='sign'),false)
   }
 })
+
+Deno.test('repeat grants use the exact reviewed rate for all four models without a provider estimate', async () => {
+  for (const video of [false,true]) for (const guided of [false,true]) {
+    const row = {...approved(video,guided),test_authorized:true,budgeted_repeats:true}
+    if (!video) row.quote.request.settings.aspect_ratio='1:1'
+    const body = {...generate,kind:video?'video':'image',aspect:video?'9:16':'1:1',
+      cost_microusd:video?375000:3200,...(guided?{reference}:{})}
+    const run = setup(row,{paid:false,grant:{...grant,budgeted_repeats:true},networkError:true,realExecution:true})
+    equal((await run.post(list)).data.direct_generation,true)
+    equal((await run.post(body)).status,200)
+    equal(run.estimates,[])
+    equal(run.submissions.length,1)
+    equal(run.calls.filter(call=>call==='claim_design_media_generation').length,1)
+    equal(run.calls.at(-1),'record_design_media_generation')
+    const changed = setup(row,{paid:true,accepted:{...row,budgeted_repeats:false}})
+    equal((await changed.post(body)).status,409)
+    equal(changed.executions,[])
+    const higher = body.cost_microusd + 1
+    const denied = setup({...row,quote:{...row.quote,total_max_charge_microusd:higher}})
+    equal((await denied.post({...body,cost_microusd:higher})).status,409)
+    equal(denied.executions,[])
+    equal(denied.rpcInputs.map(call=>call.p_input.action),['check_generate'])
+  }
+  const spoof = setup(approved())
+  equal((await spoof.post({...generate,budgeted_repeats:true})).status,400)
+  equal(spoof.executions,[])
+})

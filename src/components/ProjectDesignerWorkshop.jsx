@@ -47,6 +47,7 @@ function Workshop({session, project, actorId}) {
   const lock = useRef(false)
   const access = useMemo(() => originalReader(invoke), [invoke])
   const canCreate = state.can_generate && state.available_kinds?.includes(kind)
+  const direct = state.direct_generation === true
   const canPrice = canCreate && prompt.trim() && (!reference || consent)
   const jobs = state.jobs.map(job => ({
     ...job,
@@ -63,10 +64,10 @@ function Workshop({session, project, actorId}) {
     if (!quote) return
     const timer = setTimeout(() => {
       setQuote(null)
-      setNotice('Price expired. Check the current price before generating.')
+      setNotice(state.direct_generation ? 'Request expired. Refresh media to check its status.' : 'Price expired. Check the current price before generating.')
     }, Date.parse(quote.expires_at) - Date.now())
     return () => clearTimeout(timer)
-  }, [quote])
+  }, [quote, state.direct_generation])
 
   async function run(action) {
     if (lock.current || signal.aborted) return
@@ -106,10 +107,19 @@ function Workshop({session, project, actorId}) {
     const next = {selection, cost_microusd:result.cost_microusd, expires_at:result.expires_at}
     confirmedRequest(next, state)
     setQuote(next)
+    return next
   }
   async function generate() {
-    if (!canPrice || !quote) return
-    const request = confirmedRequest(quote, state)
+    if (!canPrice || (!direct && !quote)) return
+    // Keep the same operation after a lost response. A fresh click after
+    // a confirmed job creates a separate draft only after state reloads.
+    const current = quote || await price()
+    if (!current || signal.aborted) return
+    const request = confirmedRequest(current, state)
+    if (direct && request.cost_microusd > (kind === 'image' ? 3200 : 375000)) {
+      setQuote(null)
+      throw Error('This request exceeds the approved rate. No generation was submitted.')
+    }
     const job = await invoke('generate', request)
     if (!job.id) throw Error('Check the latest project status before retrying.')
     removeReference()
@@ -158,7 +168,10 @@ function Workshop({session, project, actorId}) {
       </button>)}
     </div>
     {kind !== 'reel' && <>
-      <p className="dw-muted">Pilot limit of one image and one 5-second video. {money(state.remaining_microusd)} remaining across both.</p>
+      <p className="dw-muted">{direct
+        ? 'Create images and 5-second videos within the shared project budget. '
+        : 'Pilot limit of one image and one 5-second video. '}
+        {money(state.remaining_microusd)} remaining across both.</p>
       <fieldset disabled={busy}>
         <label>{kind === 'image' ? 'Describe your image' : 'Describe your 5-second video'}
           <textarea rows={3} value={prompt} maxLength={2000}
@@ -187,7 +200,7 @@ function Workshop({session, project, actorId}) {
             {reference && <button type="button" onClick={removeReference}>Remove image</button>}
           </div>
           <p className="dw-muted">Use one PNG or JPEG up to 5 MB as a visual reference for this {kind}.
-            {' '}It stays on this device until you consent and check the price.</p>
+            {' '}It stays on this device until you consent and {direct ? 'confirm generation' : 'check the price'}.</p>
           {reference && <label className="dw-consent">
             <input type="checkbox" checked={consent} onChange={e => {
               setConsent(e.target.checked)
@@ -201,7 +214,9 @@ function Workshop({session, project, actorId}) {
             {Object.entries(formats).filter(([ratio]) => kind === 'image' || ratio !== '1:1')
               .map(([ratio, label]) => <option key={ratio} value={ratio}>{label}</option>)}
           </select></label>
-          {quote ? <button type="button" className="dw-primary" onClick={() => run(generate)}>
+          {direct ? <button type="button" className="dw-primary" disabled={!canPrice} onClick={() => run(generate)}>
+            Confirm and generate {kind === 'video' ? '5-second video' : 'image'}
+          </button> : quote ? <button type="button" className="dw-primary" onClick={() => run(generate)}>
             Confirm and generate {kind} for {money(quote.cost_microusd)}
           </button> : <button type="button" className="dw-primary" disabled={!canPrice}
             onClick={() => run(price)}>Check price</button>}
