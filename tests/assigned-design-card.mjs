@@ -91,7 +91,10 @@ rollback;
 const [sourceSetup,sourceChecks]=read('./design-source-assignment.sql').split('-- ASSIGNMENT CHECKS')
 const sql = [prior,setup,functions,read(migrations+'20261215150000_assigned_design_card_work.sql'),sourceSetup,
   read(migrations+'20261216121047_source_design_assignments.sql'),checks.replace('rollback;',()=>sourceChecks+'\nrollback;')].join('\n')
-const run=spawnSync(process.env.PSQL || 'psql',['-X','-v','ON_ERROR_STOP=1'],{input:sql,encoding:'utf8'})
+const [teamSetup,teamChecks]=read('./project-role-work.sql').split('-- TEAM ROLE CHECKS')
+const teamMigration=read(migrations+'20261216164937_project_team_work.sql')
+const checked=sql.replace('rollback;',()=>[teamSetup,teamMigration,teamChecks,'rollback;'].join('\n'))
+const run=spawnSync(process.env.PSQL || 'psql',['-X','-v','ON_ERROR_STOP=1'],{input:checked,encoding:'utf8'})
 if(run.error)throw run.error
 if(run.status!==0){console.error(run.stderr);process.exit(1)}
 console.log('Assigned design save, file isolation, Figma, review, retry, reassignment and both card types passed.')

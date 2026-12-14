@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import {SourceRoleBrief} from './ProjectRoleWork.jsx'
 import {supabase} from '../lib/supabase'
 
 export function FrameLinks({desktop, mobile}) {
@@ -68,5 +69,6 @@ function SourcePanel({projectId, kind, sourceId}) {
   </section>
 }
 export default function DesignSourceAssignment(props){
-  return <SourcePanel key={[props.projectId,props.kind,props.sourceId].join('/')} {...props}/>
+  return <><SourcePanel key={[props.projectId,props.kind,props.sourceId].join('/')} {...props}/>
+    {['page','project_task','engagement_work_item','guideline_general'].includes(props.kind)&&<SourceRoleBrief key={props.kind+props.sourceId} project={props.projectId} kind={props.kind} id={props.sourceId}/>}</>
 }

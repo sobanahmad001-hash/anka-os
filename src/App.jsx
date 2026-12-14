@@ -9,6 +9,7 @@ import { featureFlags } from './config/featureFlags'
 
 const SalesOnlyWorkspace = lazy(() => import('./apps/SalesOnlyWorkspace'))
 const ProjectDesignQueues = lazy(() => import('./apps/ProjectDesignQueues'))
+const ProjectRoleWork = lazy(() => import('./components/ProjectRoleWork.jsx'))
 const SalesWorkspace = lazy(() => import('./apps/SalesWorkspace'))
 const Login = lazy(() => import('./pages/Login'))
 const HybridConsent = lazy(() => import('./pages/HybridConsent'))
@@ -58,7 +59,7 @@ function ProtectedRoute({ children }) {
   
   if (user?.app_metadata?.workspace_scope === 'design') {
     if (pathname !== '/sphere/design') return <Navigate to="/sphere/design" replace />
-    return <ProjectDesignQueues key={user.id} />
+    return user.app_metadata.project_team === true ? <ProjectRoleWork key={user.id} /> : <ProjectDesignQueues key={user.id} />
   }
   if (user?.app_metadata?.workspace_scope === 'sales') {
     if (pathname !== '/sphere/sales') return <Navigate to="/sphere/sales" replace />
