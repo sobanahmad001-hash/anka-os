@@ -2,9 +2,9 @@ import {FigmaReadError} from './provider.ts'
 
 /** Export only image layers from the exact reviewed version, never whole page frames. */
 export async function retainBuildAssets(builds:any[],token:string,fetcher=fetch){
- const requests=builds.flatMap(b=>b.assets.map((a:any)=>({build:b,asset:a})))
+ if(builds.reduce((n,b)=>n+b.assets.length,0)>12)throw new FigmaReadError(400,'A batch supports at most 12 image layers. Split this batch.')
+ const requests=builds.flatMap(b=>b.assets.filter((a:any)=>!a.workshop).map((a:any)=>({build:b,asset:a})))
  if(!requests.length)return
- if(requests.length>12)throw new FigmaReadError(400,'A batch supports at most 12 image layers. Split this batch.')
  const source=builds[0].source
  const url=new URL('https://api.figma.com/v1/images/'+source.file_key)
  url.searchParams.set('ids',[...new Set(requests.map(r=>r.asset.node_id))].join(','));url.searchParams.set('version',source.file_version)

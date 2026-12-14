@@ -1,9 +1,13 @@
 .work-handoff{display:grid;gap:1.2rem;min-width:0}
 .work-handoff p{margin:.35rem 0;color:var(--anka-muted);overflow-wrap:anywhere}
 .handoff-foundation,.handoff-lane{border:1px solid var(--anka-line);border-radius:12px;padding:1.25rem;min-width:0}
-.handoff-foundation{display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--anka-surface-raised)}
+.handoff-foundation,.handoff-lane{background:var(--anka-surface);overflow-wrap:anywhere}
+.handoff-foundation{display:flex;flex-direction:column;align-items:flex-start;gap:1rem}
+.handoff-lanes h3{font-size:1.05rem;line-height:1.35;font-weight:650;margin:0}
+.work-handoff :is(a,button,select,summary):focus-visible{outline:2px solid var(--anka-focus);outline-offset:2px}
 .handoff-lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
 .handoff-links,.handoff-lane{display:flex;align-items:flex-start;flex-direction:column;gap:.6rem}
+.handoff-media{display:flex;flex-wrap:wrap;gap:.6rem 1.25rem}
 .work-handoff a,.handoff-existing summary{color:var(--anka-info);text-decoration:underline;text-underline-offset:2px}
 .work-handoff .handoff-action{background:var(--anka-violet);color:var(--anka-on-violet);border-radius:8px;padding:.6rem .85rem;font-weight:600;text-decoration:none}
 .work-handoff label{display:grid;gap:.2rem;font-weight:600;width:100%}
@@ -21,4 +25,8 @@
 .handoff-status{padding:4px 9px;border-radius:14px;background:var(--anka-surface-raised);font-size:.8rem;text-transform:capitalize}
 .work-handoff .handoff-continue{display:none}
 @media(max-width:760px){.work-handoff .handoff-continue{display:inline-block;margin:.5rem 0}}
-@media(max-width:760px){.handoff-foundation{align-items:flex-start;flex-direction:column}.handoff-lanes{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .handoff-lanes{grid-template-columns:1fr;gap:.75rem}
+  .handoff-foundation,.handoff-lane{padding:1rem}
+  .work-handoff .handoff-action{display:inline-flex;min-height:44px;align-items:center;justify-content:center;box-sizing:border-box;width:100%}
+}

@@ -23,8 +23,11 @@ export async function publicationCommand(review, command, bundle, actorId, now =
   if ((!native && bundle.compiler !== 'anka-publication-v1') || bundle.site_version_id !== review.snapshot.site_version_id || !hash(payload_sha256) || await websiteNativeSnapshotChecksum(payload) !== payload_sha256 || !Array.isArray(bundle.pages) || bundle.pages.length !== review.snapshot.pages.length) throw Error('Original compiled publication payload differs')
   if (native) {
     const m = bundle.design_source?.manifest, target = review.snapshot.target
-    if (review.snapshot.theme_change.mode !== 'retain' || m?.target_id !== target.target_id || m.site_id !== target.site_id || m.origin !== target.origin || m.scope?.organization_id !== review.snapshot.scope.organization_id || m.scope?.project_id !== review.snapshot.scope.project_id || m.page?.path !== review.snapshot.pages[0]?.path) throw Error('Exact saved design destination and retained theme required')
-    const rebuilt = await buildWebsitePublicationBundle({source_kind:'website_design',native_design:bundle.design_source,site_version_id:bundle.site_version_id,pages:review.snapshot.pages,retained_theme_sha256:review.snapshot.inspection.theme_sha256})
+    const themeChange = review.snapshot.theme_change
+    const authorizedTheme = themeChange.mode === 'retain' || (themeChange.mode === 'replace' && m?.renderer === 'anka-figma-blocks-v1' && m.figma_theme && themeChange.sitewide_impact_acknowledged === true)
+    if (!authorizedTheme || m?.target_id !== target.target_id || m.site_id !== target.site_id || m.origin !== target.origin || m.scope?.organization_id !== review.snapshot.scope.organization_id || m.scope?.project_id !== review.snapshot.scope.project_id || m.page?.path !== review.snapshot.pages[0]?.path) throw Error('Exact saved design destination and reviewed theme required')
+    const rebuilt = await buildWebsitePublicationBundle({source_kind:'website_design',native_design:bundle.design_source,site_version_id:bundle.site_version_id,pages:review.snapshot.pages,retained_theme_sha256:review.snapshot.inspection.theme_sha256,theme_mode:themeChange.mode})
+    if (rebuilt.theme.theme_sha256 !== themeChange.reviewed_sha256) throw Error('Reviewed design theme differs from the compiled source')
     if (await websiteNativeSnapshotChecksum(rebuilt) !== await websiteNativeSnapshotChecksum(bundle)) throw Error('Exact saved design publication payload differs')
   } else {
   exact(bundle.theme, ['files', 'file_hashes', 'theme_sha256'])

@@ -24,18 +24,21 @@ export function verifyPublicationIdentity(identity, origin, siteId) {
   return {protocol: identity.protocol, receiver_version: identity.receiver_version, environment: identity.environment, wordpress_version: identity.wordpress_version, php_version: identity.php_version, compiler: identity.compiler, base_url: identity.base_url, site_id: identity.site_id, publication_enabled: true}
 }
 
-export function createPublicationInspection(connection, {env, fetcher = fetch, resolver}) {
+/** @param {Record<string,any>} connection @param {{env:Function,fetcher?:typeof fetch,resolver:Function,applicationPassword?:string}} options */
+export function createPublicationInspection(connection, {env, fetcher = fetch, resolver, applicationPassword}) {
   const origin = stagingOrigin(connection.base_url)
   let allowed
   try {allowed = JSON.parse(env('WEBSITE_PUBLICATION_ALLOWED_ORIGINS') || '[]')} catch {throw Error('Publication origin configuration is invalid')}
   if (!Array.isArray(allowed) || !allowed.includes(origin)) throw Error('Exact publication origin is not enabled by the operator')
   if (typeof resolver !== 'function') throw Error('Public DNS verification is required')
-  if (!/^ANKA_WORDPRESS_[A-Z0-9_]+$/.test(connection.secret_name || '')) throw Error('Scoped WordPress credential reference required')
-  const password = env(connection.secret_name)
+  const paired = connection.project_publication === true
+  if (paired ? !/^[A-Za-z0-9]{24}$/.test(applicationPassword || '') : !/^ANKA_WORDPRESS_[A-Z0-9_]+$/.test(connection.secret_name || '')) throw Error('Scoped WordPress credential required')
+  const password = paired ? applicationPassword : env(connection.secret_name)
   if (!password || typeof connection.username !== 'string' || !connection.username || connection.username.includes(':')) throw Error('Publication connection credential unavailable')
   const authorization = 'Basic ' + btoa(connection.username + ':' + password)
   async function read(route, command = null) {
-    if (!(command ? /^\/(?:publish|rollback)$/.test(route) : /^\/(?:identity|inventory|requests\/[0-9a-f-]{36})$/.test(route))) throw Error('Read-only publication inspection route required')
+    const seoRoute = /^\/page-seo\/[1-9][0-9]{0,14}$/.test(route)
+    if (!seoRoute && !(command ? /^\/(?:publish|rollback|figma-theme-preview)$/.test(route) : /^\/(?:identity|inventory|requests\/[0-9a-f-]{36})$/.test(route))) throw Error('Read-only publication inspection route required')
     if (command && new TextEncoder().encode(JSON.stringify(command)).byteLength > 6291456) throw Error('Original command exceeds its bound')
     const addresses = await resolver(new URL(origin).hostname)
     if (!Array.isArray(addresses) || addresses.length === 0 || addresses.some(address => !publicAddress(address))) throw Error('Publication DNS target is not public')
@@ -48,11 +51,27 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
   }
   return Object.freeze({
     origin,
+    async themePreview(manifest,candidate) {
+      const result=await read('/figma-theme-preview',{manifest,...candidate})
+      if(result.site_id!==manifest.site_id || result.version!==manifest.source_draft.version || result.theme_sha256!==candidate.theme.theme_sha256 ||
+        typeof result.html!=='string'||!result.html.startsWith('<!doctype html>')||new TextEncoder().encode(result.html).length>360000)throw Error('The WordPress theme preview changed.')
+      return result
+    },
+    /** @param {number} postId @param {Record<string,unknown>|null} command */
+    async pageSeo(postId, command = null) {
+      if (!Number.isSafeInteger(postId) || postId <= 0) throw Error('Exact WordPress page required')
+      const result = await read('/page-seo/' + postId, command)
+      if (result?.protocol !== 'anka-page-seo-v1' || result.post_id !== postId ||
+          !checksum(result.fingerprint) || !uuid(result.site_id) || !['wordpress','yoast','rankmath'].includes(result.provider)) {
+        throw Error('Update the WordPress publication receiver to enable page SEO')
+      }
+      return result
+    },
     async identity(siteId) {return verifyPublicationIdentity(await read('/identity'), origin, siteId)},
     async designCapability(siteId) {
       const raw = await read('/identity'), identity = verifyPublicationIdentity(raw, origin, siteId), cap = raw.design_publication
       if (cap?.protocol !== 'anka-page-design-publication-v1' || !checksum(cap.renderer_sha256) || cap.retain_theme !== true) throw Error('This receiver supports drafts only for saved page designs; exact-version publication capability is unavailable')
-      return {...identity,design_publication:{protocol:cap.protocol,renderer_sha256:cap.renderer_sha256,retain_theme:true}}
+      return {...identity,design_publication:{protocol:cap.protocol,renderer_sha256:cap.renderer_sha256,retain_theme:true,...(cap.figma_renderer==='anka-figma-blocks-v1'&&checksum(cap.figma_renderer_sha256)?{figma_renderer:cap.figma_renderer,figma_renderer_sha256:cap.figma_renderer_sha256}:{})}}
     },
     async inventory(siteId) {
       if (!uuid(siteId)) throw Error('Exact inspected site ID required')

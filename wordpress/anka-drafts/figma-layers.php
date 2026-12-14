@@ -28,3 +28,18 @@ add_action('init','anka_figma_register_layers');
 add_action('wp_enqueue_scripts',static function(){
  if(is_singular('page')&&get_post_status(get_queried_object_id())==='draft'&&current_user_can('read_post',get_queried_object_id()))wp_enqueue_style('anka-figma-layers',plugins_url('figma-layers.css',__FILE__),array(),'1');
 });
+
+// Render the verified stored blocks with the same WordPress layer renderer as the page.
+function anka_figma_preview_document($blocks,$origin) {
+ $root=parse_blocks($blocks)[0]??array();
+ if(($root['blockName']??'')!=='core/group'||!in_array('anka-figma-page',explode(' ',$root['attrs']['className']??''),true)) {
+  throw new Exception('Save the reviewed Figma design into this draft first.');
+ }
+ $css=file_get_contents(__DIR__.'/figma-layers.css');
+ if(!is_string($css)||strlen($css)>20000) {throw new Exception('Figma presentation unavailable.');}
+ $out='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'.
+  '<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src '.esc_attr($origin).'; media-src '.esc_attr($origin).'; style-src &#39;unsafe-inline&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;">'.
+  '<style>body{margin:0;background:white}a{pointer-events:none}'.$css.'</style></head><body>'.do_blocks($blocks).'</body></html>';
+ if(strlen($out)>320000) {throw new Exception('Rendered preview exceeds its display limit.');}
+ return $out;
+}

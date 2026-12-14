@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/native-preview.php';
 require_once __DIR__.'/native-media.php';
 require_once __DIR__.'/figma-layers.php';
+require_once __DIR__.'/paired-draft.php';
 
 // Deployment must supply ANKA_DRAFT_SCOPE as [organization_id, project_id, site_id]
 // and ANKA_DRAFT_ADOPTIONS as [canonical-card-key => existing draft page ID].
@@ -20,6 +21,7 @@ function anka_draft_canonical($v) {
 }
 function anka_draft_hash($v) { return hash('sha256', json_encode(anka_draft_canonical($v), JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_LINE_TERMINATORS|JSON_THROW_ON_ERROR)); }
 function anka_draft_permission() {
+ if (anka_private_draft_context()) { return true; }
  $isolated=wp_get_environment_type()==='staging';
  // A live host can opt into draft-only authoring on an explicit card allowlist.
  // Never change the site's environment or grant publication capabilities.
@@ -37,6 +39,11 @@ function anka_draft_scope($s) {
  $keys=is_array($s)?array_keys($s):array();sort($keys);
  if ($keys!==array('card_id','card_kind','organization_id','project_id') || !in_array($s['card_kind'],array('project_task','engagement_work_item'),true)) { throw new Exception('Exact card scope required'); }
  foreach (array('organization_id','project_id','card_id') as $k) { if (!anka_draft_uuid($s[$k])) { throw new Exception('UUID scope required'); } }
+ $paired=anka_private_draft_context();
+ if ($paired) {
+  if ($paired['scope']!=$s) { throw new Exception('Different paired Work card'); }
+  return implode(':',array($s['organization_id'],$s['project_id'],$s['card_kind'],$s['card_id']));
+ }
  if ($s['organization_id']!==ANKA_DRAFT_SCOPE['organization_id'] || $s['project_id']!==ANKA_DRAFT_SCOPE['project_id']) { throw new Exception('Other project denied'); }
  $key=$s['organization_id'].':'.$s['project_id'].':'.$s['card_kind'].':'.$s['card_id'];
  if (wp_get_environment_type()!=='staging' && (!defined('ANKA_DRAFT_ALLOWED_CARDS') || !in_array($key,ANKA_DRAFT_ALLOWED_CARDS,true))) { throw new Exception('Card not enabled for draft-only authoring'); }
@@ -72,14 +79,15 @@ function anka_draft_blocks($blocks,$existing='',$scope=null,$post_id=0) {
  // Validate only editable native content; never broadly allow HTML or CSS.
  foreach ($protected['raw'] as $raw) { $blocks=str_replace($raw,'',$blocks); }
  $allowed=array('core/group','core/columns','core/column','core/heading','core/paragraph','core/buttons','core/button','core/separator','core/spacer','core/list','core/list-item','core/details','anka/figma-layer');
- if ($scope!==null && $post_id>0) { $allowed[]='core/image'; }
+ if ($scope!==null && $post_id>0) { $allowed[]='core/image'; $allowed[]='core/video'; }
  if ($scope!==null) {
   // Preserve functional content such as an existing form or shortcode. A native
   // draft with unsupported content needs an explicit integration before rewrites.
-  $inspect_existing=function($nodes) use (&$inspect_existing,$allowed) {
+  $inspect_existing=function($nodes) use (&$inspect_existing,$allowed,$post_id) {
    foreach ($nodes as $node) {
     if ($node['blockName']===null && trim($node['innerHTML'])==='') {continue;}
     if ($node['blockName']!=='core/html' && !in_array($node['blockName'],$allowed,true)) {throw new Exception('Existing functional blocks require review');}
+    if ($node['blockName']==='core/video') { anka_native_media_validate_video($node,$post_id); }
     $inspect_existing($node['innerBlocks']);
    }
   };
@@ -90,6 +98,7 @@ function anka_draft_blocks($blocks,$existing='',$scope=null,$post_id=0) {
    if ($b['blockName']===null && trim($b['innerHTML'])==='') { continue; }
    if (!in_array($b['blockName'],$allowed,true)) { throw new Exception('Unsupported or dynamic block'); }
    if ($b['blockName']==='core/image') { anka_native_media_validate_block($b,$scope,$post_id); }
+   if ($b['blockName']==='core/video') { anka_native_media_validate_video($b,$post_id); }
    if ($b['blockName']==='anka/figma-layer') { anka_figma_attributes($b['attrs']); }
    if (isset($b['attrs']['metadata']['bindings']) || isset($b['attrs']['ref']) || isset($b['attrs']['lock'])) { throw new Exception('External bindings and locks unavailable'); }
    $walk($b['innerBlocks']);
@@ -104,19 +113,25 @@ function anka_draft_snapshot($post,$scope) {
  $origin=untrailingslashit(home_url());
  if (!preg_match('~^https://[a-z0-9.-]+$~D',$origin)) { throw new Exception('HTTPS canonical staging origin required'); }
  $version=anka_draft_hash(array('title'=>$post->post_title,'blocks'=>$post->post_content,'status'=>$post->post_status,'modified'=>$post->post_modified_gmt));
- $snapshot=array('scope'=>$scope,'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID. '&action=edit');
+ $snapshot=array('scope'=>$scope,'site_id'=>anka_draft_resolved_site(),'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID. '&action=edit');
  $snapshot['native_style_signature']=anka_native_style_signature();
  $snapshot['figma_renderer']='anka-figma-blocks-v1';
  $snapshot['workspace_interactions']='anka-native-interactions-v1';
  return $snapshot;
 }
-function anka_draft_handle($request,$save) {
+function anka_draft_handle($request,$save,$preview=false) {
  global $wpdb;
  $transaction=false;$lock=null;$post_id=0;$protect_filter=null;$restore_filter=null;
  try {
   if (strlen($request->get_body())>200000) { throw new Exception('Request too large'); }
   $x=$request->get_json_params();$keys=is_array($x)?array_keys($x):array();sort($keys);
   $expected=$save?array('blocks','change_summary','expected_version','request_id','scope','title'):array('scope');
+  if ($preview) {
+   $expected=array('blocks_sha256','expected_version','scope');
+   foreach(array('blocks_sha256','expected_version') as $field) {
+    if(!is_string($x[$field]??null)||!preg_match('/^[a-f0-9]{64}$/D',$x[$field])) {throw new Exception('Exact saved preview required');}
+   }
+  }
   $layout=$save && array_key_exists('expected_layout',$x) ? $x['expected_layout'] : null;
   if ($layout!==null) {
    $expected[]='expected_layout';sort($expected);
@@ -144,7 +159,9 @@ function anka_draft_handle($request,$save) {
   if ($wpdb->query('START TRANSACTION')===false) { throw new Exception('Transaction unavailable'); }$transaction=true;
   $binding=$wpdb->prefix.'anka_draft_bindings';$journal=$wpdb->prefix.'anka_draft_receipts';
   $post_id=(int)$wpdb->get_var($wpdb->prepare("SELECT post_id FROM $binding WHERE card_key=%s FOR UPDATE",$card));
-  $adopt=ANKA_DRAFT_ADOPTIONS[$card]??null;
+  $paired=anka_private_draft_context();
+  if ($paired && $post_id!==$paired['post_id']) { throw new Exception('Paired draft is missing'); }
+  $adopt=$paired ? null : (ANKA_DRAFT_ADOPTIONS[$card]??null);
   if (!$post_id && $adopt!==null) {
    $post_id=(int)$adopt;
    $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$post_id));
@@ -167,11 +184,19 @@ function anka_draft_handle($request,$save) {
    if ($layout!==null && ($post_id!==$layout['post_id'] || ($before['native_style_signature']??null)!==$layout['style_signature'] || (isset($layout['figma_renderer'])&&($before['figma_renderer']??null)!==$layout['figma_renderer']))) { throw new Exception('Installed draft layout changed'); }
    if ($save && $x['expected_version']!==$before['version']) { throw new Exception('Concurrent edit: reopen current draft'); }
   } elseif (!$save || $x['expected_version']!==null) { throw new Exception('No bound draft; create requires null version'); }
-  if (!$save) { $wpdb->query('COMMIT');$transaction=false;return $before; }
+  if (!$save) {
+   $wpdb->query('COMMIT');$transaction=false;
+   if(!$preview) {return $before;}
+   if($before['version']!==$x['expected_version'] || hash('sha256',$before['blocks'])!==$x['blocks_sha256']) {throw new Exception('Draft changed before preview');}
+   anka_draft_blocks($before['blocks'],'',$x['scope'],$post_id);
+   return array('scope'=>$x['scope'],'site_id'=>$before['site_id'],'origin'=>$before['origin'],'post_id'=>$post_id,
+    'version'=>$before['version'],'blocks_sha256'=>$x['blocks_sha256'],'html'=>anka_figma_preview_document($before['blocks'],$before['origin']));
+  }
   // Compare with the locked server revision, after recovery and stale checks.
   anka_draft_blocks($x['blocks'],$post_id?$before['blocks']:'',$layout===null?null:$x['scope'],$post_id);
   $args=array('post_type'=>'page','post_status'=>'draft','post_title'=>$x['title'],'post_content'=>$x['blocks']);
   if ($post_id) { $args['ID']=$post_id; }
+  if ($paired) { $args['post_name']=$row->post_name; }
   // Keep normal WordPress sanitization for all editable content. Restore only
   // exact server-owned protected bytes, during this one write, after KSES.
   $restore=array();
@@ -226,11 +251,12 @@ function anka_draft_inspect($request) {
   anka_draft_scope($x['scope']);
   if (current_user_can('publish_pages') || current_user_can('edit_pages') || current_user_can('manage_options')) { throw new Exception('Dedicated draft-only account required'); }
   return array('protocol'=>'anka-drafts-v1','scope'=>$x['scope'],'origin'=>untrailingslashit(home_url()),
-   'site_id'=>ANKA_DRAFT_SCOPE['site_id'],'draft_only'=>true,'can_publish'=>false,'can_edit_pages'=>false);
+   'site_id'=>anka_draft_resolved_site(),'draft_only'=>true,'can_publish'=>false,'can_edit_pages'=>false);
  } catch (Throwable $e) { return new WP_Error('anka_draft_inspection_failed',$e->getMessage(),array('status'=>409)); }
 }
 add_action('rest_api_init',static function() {
  register_rest_route('anka-drafts/v1','/inspect',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>'anka_draft_inspect'));
+ register_rest_route('anka-drafts/v1','/figma_preview',array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>static function($r){return anka_draft_handle($r,false,true);}));
  foreach (array('read'=>false,'save'=>true) as $path=>$save) {
   register_rest_route('anka-drafts/v1','/'.$path,array('methods'=>'POST','permission_callback'=>'anka_draft_permission','callback'=>static function($r) use ($save) { return anka_draft_handle($r,$save); }));
  }

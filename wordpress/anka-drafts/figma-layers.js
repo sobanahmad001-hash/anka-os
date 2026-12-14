@@ -9,7 +9,7 @@
   edit:function(props){
    const a=props.attributes,block=wp.blockEditor.useBlockProps({style:a.style});
    const text=a.kind==='paragraph'||a.kind==='heading';
-   return el('div',block,text?el(wp.blockEditor.PlainText,{value:decode(a.text),onChange:value=>props.setAttributes({text:encode(value)}),'aria-label':'Figma text '+a.nodeId}):el(wp.blockEditor.InnerBlocks,{allowedBlocks:['anka/figma-layer','core/image']}));
+   return el('div',block,text?el(wp.blockEditor.PlainText,{value:decode(a.text),onChange:value=>props.setAttributes({text:encode(value)}),'aria-label':'Figma text '+a.nodeId}):el(wp.blockEditor.InnerBlocks,{allowedBlocks:['anka/figma-layer','core/image','core/video']}));
   },
   save:function(){return el(wp.blockEditor.InnerBlocks.Content);}
  });

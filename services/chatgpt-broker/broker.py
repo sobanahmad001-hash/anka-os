@@ -42,9 +42,12 @@ class Settings:
     wordpress_password: str = ''
     wordpress_routes: tuple = ()
     work_chat_origins: tuple = ()
+    paired_draft_relay_key: str = ''
 
     def validate(self):
         validate_routes(self.wordpress_routes)
+        if self.paired_draft_relay_key and (len(self.paired_draft_relay_key)!=64 or any(c not in '0123456789abcdef' for c in self.paired_draft_relay_key)):
+            raise ValueError('A dedicated paired draft relay key is required')
         for value in (self.public_url, self.supabase_url, self.upstream_audience, *self.redirect_uris):
             url = urlsplit(value)
             local = self.local_test and url.hostname in ('localhost', '127.0.0.1')
@@ -85,6 +88,7 @@ class Settings:
             wordpress_password=os.environ.get('BROKER_WORDPRESS_PASSWORD', ''),
             wordpress_routes=tuple(json.loads(os.environ.get('BROKER_WORDPRESS_ROUTES', '[]'))),
             work_chat_origins=tuple(json.loads(os.environ.get('WORK_CHAT_ORIGINS', '[]'))),
+            paired_draft_relay_key=os.environ.get('ANKA_PAIRED_DRAFT_RELAY_KEY',''),
         )
 
 
@@ -241,6 +245,8 @@ def create_broker(settings: Settings, *, verifier=None, http_transport=None):
         register_website_design_http(server, settings, receiver, http_transport)
         register_figma_website_http(server, settings, receiver, http_transport)
         register_website_media_http(server, settings, receiver, http_transport)
+    elif settings.paired_draft_relay_key:
+        register_figma_website_http(server, settings, None, http_transport)
     return server, auth
 
 

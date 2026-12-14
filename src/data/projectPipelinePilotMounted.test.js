@@ -139,12 +139,16 @@ test('WordPress setup scopes staging linking to an active project administrator 
   react:React,
   'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
   '../data/websiteStagingClient.js':{websiteStaging:{}},
+  './WordPressConnectorDownload.jsx':{__esModule:true,default:()=>React.createElement('span',null,'Connector setup guide')},
+  './WordPressOwnerPairing.jsx':{__esModule:true,default:({scope,mode})=>React.createElement('span',null,mode+' pairing for '+scope.projectId)},
   './WebsiteStagingConnectionLink.jsx':{__esModule:true,default:({scope})=>React.createElement('span',null,'staging picker for '+scope.projectId)}
  }
  new Function('require','module','exports','React',transformed)(name=>imports[name],module,module.exports,React)
  const props = {project:{id:'project-one',organization_id:'org',name:'Example'},actorId:'actor',organizationId:'org',engagementId:'engagement',membership:{role:'system_owner',status:'active'},initiallyOpen:true}
  const render = overrides => renderToStaticMarkup(React.createElement(module.exports.default,{...props,...overrides}))
  assert.match(render({}),/staging picker for project-one/)
+ assert.match(render({}),/production pairing for project-one/)
+ assert.doesNotMatch(render({organizationId:'another-org'}),/pairing for project-one/)
  assert.match(render({}),/Drafts on a live site/)
  assert.match(render({}),/projects\/project-one\?tab=project-chat&amp;channel=website/)
  assert.doesNotMatch(render({organizationId:'another-org'}),/staging picker/)
@@ -211,7 +215,7 @@ test('legacy creative links reopen with the original selection under Marketing a
  assert.equal(ui.params().get('channel'),null)
  await ui.click('Page design')
  assert.equal(ui.params().get('websiteView'),'design-queue')
- await ui.click('Open website canvas')
+ await ui.click('Open website designs')
  assert.equal(ui.params().get('websiteView'),'designs')
  assert.equal(ui.params().get('pipelineService'),'website')
  assert.equal(props(ui.find('Page design'))['aria-current'],'page')

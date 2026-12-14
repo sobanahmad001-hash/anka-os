@@ -58,6 +58,7 @@ Deno.test('wrong actor future timestamps expired dispatch and modified review ar
 })
 Deno.test('resigning a modified payload cannot substitute executable PHP for the fixed runtime', async () => {
   const f = await fixture()
+  if (Array.isArray(f.bundle.theme.files) || Array.isArray(f.bundle.theme.file_hashes)) throw Error('A packaged site must include its theme files and hashes')
   f.bundle.theme.files['functions.php'] = '<?php exit;'
   f.bundle.theme.file_hashes['functions.php'] = await sha(new TextEncoder().encode(f.bundle.theme.files['functions.php']))
   f.bundle.theme.theme_sha256 = await websiteNativeSnapshotChecksum(f.bundle.theme.files)

@@ -10,6 +10,7 @@ import * as foundation from './projectBrandFoundation.js'
 import * as pageWorkspace from './websitePageWorkspace.js'
 import * as brandContext from './brandGuidelineContext.js'
 import * as calendar from './marketingActivityRepository.js'
+import * as delivery from './marketingDestinationDelivery.js'
 import * as pageHealth from './websitePageHealth.js'
 import * as department from './departmentCards.js'
 
@@ -38,7 +39,7 @@ async function mount(t, response, options={}) {
     '../lib/supabase.js':{supabase:client}, '../data/marketingActivityRepository.js':calendar,
     '../data/manualBranding.js':manualBranding, '../data/projectBrandFoundation.js':foundation,'../data/departmentCards.js':department,
     '../data/websitePageWorkspace.js':pageWorkspace, '../data/websitePageHealth.js':pageHealth,
-    '../data/brandGuidelineContext.js':brandContext,
+    '../data/brandGuidelineContext.js':brandContext, '../data/marketingDestinationDelivery.js':delivery,
     './projectWorkHandoff.css':{},
   }
   new Function('require','module','exports','React',code)(name=>dependencies[name],module,module.exports,React)
@@ -66,7 +67,7 @@ test('changing the selected page ignores its predecessor’s late response and k
     }
     return {data:[{id:pageId,targets:[{query:'CCTV installer'}]}]}
   })
-  assert.equal(screen.href('Open activity card'),'/sphere/workspace/items/project_task/planned-post')
+  assert.equal(screen.href('Open delivery in calendar'),delivery.projectCalendarHref('project','project_task','planned-post'))
   await screen.render('handoffPage=cctv')
   assert.equal(originalSignal.aborted,true)
   await act(async()=>pending())
@@ -85,7 +86,7 @@ test('a marketing read error leaves Website usable and a done brand card alone d
   },{rows:[savedFoundation,...rows]})
   assert.match(screen.text(),/no linked approval recorded/i)
   assert.match(screen.text(),/Calendar activities couldn’t be loaded/)
-  assert.equal(screen.href('Open activity card'),undefined)
+  assert.equal(screen.href('Open delivery in calendar'),undefined)
   assert.equal(screen.href('Review keyword targets'),pageWorkspace.pageWorkspacePath('project','home','keywords'))
 })
 
@@ -94,6 +95,52 @@ test('hidden departments do not query their data',async t=>{
   assert.deepEqual(screen.calls,[])
   assert.match(screen.href('Set up brand foundation'),/brandView=foundation/)
   assert.equal(screen.href('Open planning calendar'),undefined)
+})
+
+const build = (id,page='home')=>({id,evidence:{action:'website_figma_build',page_id:page,checksum:'hash-'+id}})
+const approval = (version,page='home',checksum='hash-'+version)=>({
+  evidence:{action:'website_figma_build_approval',page_id:page,version_id:version,checksum},
+})
+for (const [label,records,action,area] of [
+  ['no page source',[build('other','cctv')],'Choose Figma frames for this page','design'],
+  ['legacy native evidence only',[{id:'old',evidence:{design:{proposal:{}},page_id:'home'}}],'Choose Figma frames for this page','design'],
+  ['older version approved',[approval('v1'),build('v2'),build('v1')],'Review the latest Figma version','design'],
+  ['other page or different checksum',[approval('v2','cctv'),approval('v2','home','other'),build('v2')],'Review the latest Figma version','design'],
+  ['current page and version approved',[approval('v2'),build('v2'),build('v1')],'Review On-page SEO','onpage'],
+]) {
+  test('page handoff with '+label,async t=>{
+    const screen=await mount(t,(name,args)=>{
+      if(name==='website_page_health')return {data:[{id:'home',targets:[{query:'fixture'}]}]}
+      if(name==='website_page_content_state')return {data:{approved:[{version_id:'copy'}]}}
+      assert.equal(name,'read_website_figma_builds')
+      assert.deepEqual(args,{p_org:'org',p_project:'project',p_page:'home'})
+      return {data:records}
+    },{selectedServices:['website']})
+    assert.equal(screen.href(action),pageWorkspace.pageWorkspacePath('project','home',area))
+    assert.ok(screen.href('General brand guidelines'))
+    assert.match(screen.text(),/Previously saved Anka designs/)
+    assert.deepEqual(screen.calls.map(c=>c.name),['website_page_health','website_page_content_state','read_website_figma_builds'])
+  })
+}
+
+test('selected calendar delivery and Workshop retain the item kind even when IDs coincide',async t=>{
+  const kind='engagement_work_item', id=activity.record_id
+  const screen=await mount(t,()=>({data:{organization_id:'org',project_id:'project',
+    activities:[activity,{...activity,record_kind:kind,title:'Second activity'}]}}),{selectedServices:['marketing']})
+  await screen.render('handoffActivity='+kind+':'+id)
+  assert.equal(screen.href('Open delivery in calendar'),delivery.projectCalendarHref('project',kind,id))
+  assert.equal(screen.href('Create or link media for this activity'),delivery.activityCreativeHref('project',kind,id))
+  assert.equal(screen.href('Open shared assets for external originals'),'/sphere/workspace/projects/project?tab=outputs')
+})
+
+test('a failed Figma read offers retry without treating missing evidence as a new version',async t=>{
+  const screen=await mount(t,name=>{
+    if(name==='website_page_health')return {data:[{id:'home',targets:[{query:'fixture'}]}]}
+    if(name==='website_page_content_state')return {data:{approved:[{}]}}
+    return {error:Error('unavailable')}
+  },{selectedServices:['website']})
+  assert.match(screen.text(),/Page progress couldn’t be loaded.*Retry/)
+  assert.equal(screen.href('Choose Figma frames for this page'),undefined)
 })
 
 test('Work by priority opens the original scoped record and excludes completed and hidden-department work', async t=>{

@@ -173,7 +173,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
    {external?<div className="pipeline-pilot-layout">{serviceTree}<div className="pipeline-project-panel">
     {website==='structure'&&<button type="button" className="workflow-guide-link" onClick={()=>openBranding('website-guidelines')}>View website brand guidelines</button>}
-    {website==='design-queue'&&<button type="button" className="workflow-guide-link" onClick={()=>visitWebsite('designs')}>Open website canvas</button>}
+    {website==='design-queue'&&<button type="button" className="workflow-guide-link" onClick={()=>visitWebsite('designs')}>Open website designs</button>}
     {section==='marketing-work'&&(!searchParams.get('marketingView')||searchParams.get('marketingView')==='overview')&&<button type="button" className="workflow-guide-link" onClick={()=>openBranding('marketing-guidelines')}>View marketing brand guidelines</button>}
     {guideline==='guidelines'?<BrandGuidelines rows={unique} project={project} records={records}/>:
      guideline?<BrandApplicationGuidelines key={project.id+guideline} project={project} rows={rows} error={error} kind={guideline==='website-guidelines'?'website':'marketing'}/>:

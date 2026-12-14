@@ -24,6 +24,7 @@ async function fixture() {
 
 Deno.test('publication compiler preserves original exact page content and emits one shared fixed theme', async () => {
   const context = await fixture(), result = await buildWebsitePublicationBundle(context)
+  if (Array.isArray(result.theme.files)) throw Error('A packaged site must include its theme files')
   assertEquals(result.pages.length, 2)
   assertEquals(Object.keys(result.theme.files).sort(), ['functions.php', 'parts/footer.html', 'parts/header.html', 'style.css', 'templates/index.html', 'theme.json'])
   assertEquals(result.theme.files['templates/index.html'], PUBLICATION_TEMPLATE)

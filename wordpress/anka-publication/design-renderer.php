@@ -22,4 +22,3 @@ function anka_published_design_capability() {
 }
 
 require_once __DIR__.'/design-renderer/native-preview.php';
-

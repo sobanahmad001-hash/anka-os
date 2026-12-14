@@ -7,6 +7,11 @@ import {reviewWebsitePublication, reviewWebsiteRollback} from '../_shared/websit
 import {publicationCommand, rollbackCommand, verifyPublicationReceipt} from '../_shared/websitePublicationCommand.js'
 import {websiteNativeSnapshotChecksum} from '../_shared/websiteNativeDesign.js'
 import {designPublicationService} from '../_shared/websiteDesignPublicationService.ts'
+import {figmaSiteCandidate} from '../_shared/figmaSiteTheme.js'
+import {selectSeoPost, reviewSeoObservation, readSeoMarkup} from '../_shared/pageSeoPublication.js'
+import {observeTrackedPage} from '../_shared/observeTrackedPage.ts'
+import {pinSite, readPinned} from '../website-discovery/publicSite.ts'
+import {exchangeWordPressPair} from '../_shared/wordpressPairing.ts'
 
 type Json = Record<string, any>
 const cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS'}
@@ -26,7 +31,7 @@ const resolveHost = async (host: string) => {
 }
 
 // Fixed explicit owner operations; only a newly admitted original command may dispatch.
-export async function handler(req: Request, dependencies: {resolveContext?: typeof resolveServerOrganizationContext; env?: (key: string) => string | undefined; resolver?: (host: string) => Promise<string[]>; fetcher?: typeof fetch} = {}) {
+export async function handler(req: Request, dependencies: {resolveContext?: typeof resolveServerOrganizationContext; env?: (key: string) => string | undefined; resolver?: (host: string) => Promise<string[]>; fetcher?: typeof fetch; publicPageTransport?: {pin:typeof pinSite;read:typeof readPinned}} = {}) {
   if (req.method === 'OPTIONS') return new Response('ok', {headers: cors})
   if (req.method !== 'POST') return reply({error: 'Method not allowed'}, 405)
   try {
@@ -43,22 +48,102 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     const body = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes))
     const fields: Record<string, string[]> = {workspace: [], inventory: ['target_id'], inspect: ['connection_id'], bind: ['connection_id', 'inspection', 'inspection_sha256', 'confirmed', 'request_id'], review: ['target_id', 'pages', 'theme_change', 'request_id'], 'review-rollback': ['publication_request_id', 'theme_change', 'request_id'], publish: ['review_id', 'review_sha256', 'confirmed', 'request_id'], rollback: ['review_id', 'review_sha256', 'confirmed', 'request_id'], recover: ['request_id']}
     Object.assign(fields,{'design-status':['page_id','reply_id'],'prepare-design':['page_id','reply_id','approval_id','target_id','request_id'],'accept-design-qa':['source_id','request_id','desktop','mobile','evidence'],'approve-design-publication':['qa_id','request_id','confirmed']})
+    fields['prepare-figma']=fields['prepare-design']
+    fields['preview-figma-theme']=['page_id','reply_id','approval_id','target_id']
+    if(body.action==='review'&&Object.hasOwn(body,'theme_preview'))fields.review.push('theme_preview')
+    Object.assign(fields, {'seo-review':['page_id','version_id','target_id'],
+      pair:['base_url','code','verifier'],
+      'seo-publish':['page_id','version_id','target_id','fingerprint','confirmed'],
+      'seo-verify':['page_id','version_id','target_id']})
     if (!fields[body?.action]) throw Error('Unsupported publication action; live execution is unavailable')
     exact(body, ['action', 'organization_id', 'project_id', 'engagement_id', ...fields[body.action]])
     for (const key of ['organization_id', 'project_id', 'engagement_id', ...fields[body.action].filter(key => key.endsWith('_id'))]) if (!uuid(body[key])) throw Error('Exact publication identities required')
     const ctx = await (dependencies.resolveContext || resolveServerOrganizationContext)(req, {root: {kind: 'engagement', id: body.engagement_id}, requestedOrganizationId: body.organization_id})
-    if (ctx.organizationId !== body.organization_id || ctx.projectId !== body.project_id || ctx.engagementId !== body.engagement_id || ctx.membership.member_kind !== 'team' || ctx.membership.status !== 'active' || !['system_owner', 'operations_admin'].includes(ctx.membership.role)) return reply({error: 'Current organization owner or operations admin required'}, 403)
+    if (!ctx.projectId || ctx.organizationId !== body.organization_id || ctx.projectId !== body.project_id || ctx.engagementId !== body.engagement_id || ctx.membership.member_kind !== 'team' || ctx.membership.status !== 'active' || !['system_owner', 'operations_admin'].includes(ctx.membership.role)) return reply({error: 'Current organization owner or operations admin required'}, 403)
     const scope = {p_organization_id: ctx.organizationId, p_project_id: ctx.projectId, p_engagement_id: ctx.engagementId, p_actor_id: ctx.user.id}
     const design = designPublicationService(ctx,req,dependencies.fetcher || fetch)
     const targetContext = (target: string | null, connection: string | null) => rpc(ctx.admin, 'get_website_publication_target', {...scope, p_target_id: target, p_connection_id: connection})
-    const transport = (connection: Json) => createPublicationInspection(connection, {env: dependencies.env || realEnv, resolver: dependencies.resolver || resolveHost, fetcher: dependencies.fetcher || fetch})
+    const transportOptions = {env:dependencies.env || realEnv, resolver:dependencies.resolver || resolveHost, fetcher:dependencies.fetcher || fetch}
+    const transport = async (connection: Json) => {
+      const applicationPassword = connection.project_publication === true
+        ? await rpc(ctx.admin,'read_project_wordpress_publication_password',{...scope,p_connection_id:connection.id}) : undefined
+      return createPublicationInspection(connection, {...transportOptions, applicationPassword})
+    }
+    if (body.action === 'pair') {
+      await rpc(ctx.admin, 'get_website_publication_workspace', scope)
+      const credentials = await exchangeWordPressPair({origin:body.base_url, projectId:ctx.projectId, code:body.code,
+        verifier:body.verifier, mode:'production'}, transportOptions)
+      const remote = createPublicationInspection({project_publication:true,base_url:body.base_url,username:credentials.username},
+        {...transportOptions,applicationPassword:credentials.applicationPassword})
+      const identity = await remote.identity(null)
+      const data = await rpc(ctx.admin, 'save_project_wordpress_publication',{...scope,p_identity:identity,
+        p_username:credentials.username, p_password:credentials.applicationPassword})
+      return reply({data})
+    }
     const safe = (status: string, requestId: string, extra: Json = {}) => ({organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId, request_id: requestId, status, ...extra})
     const original = (requestId: string) => rpc(ctx.admin, 'get_website_publication_command', {...scope, p_request_id: requestId})
+    if (['seo-review','seo-publish','seo-verify'].includes(body.action)) {
+      const getPage = async () => {
+        const {data, error} = await ctx.userClient.rpc('website_page_seo_changes', {
+          p_org:ctx.organizationId, p_project:ctx.projectId, p_page:body.page_id
+        })
+        if (error || data?.page !== body.page_id || data.draft?.id !== body.version_id || data.draft.url !== data.url ||
+            !data.targets.some((t:Json) => t.id === body.target_id && t.engagement === ctx.engagementId)) {
+          throw Error('Reopen the current saved SEO version and its bound WordPress destination.')
+        }
+        return data
+      }
+      const page = await getPage()
+      const current = await targetContext(body.target_id, null)
+      const remote = await transport(current.connection)
+      await remote.identity(current.target.site_id)
+      const inventory = await remote.inventory(current.target.site_id)
+      const post = selectSeoPost(page, inventory, remote.origin)
+      const read = async () => {
+        const data = await remote.pageSeo(post.post_id)
+        if (data.site_id !== current.target.site_id || data.path !== post.path) throw Error('WordPress page changed. Review again.')
+        return data
+      }
+      let saved = await read()
+      if (body.action === 'seo-publish') {
+        if (body.confirmed !== true || !/^[a-f0-9]{64}$/.test(body.fingerprint)) throw Error('Review and approve this exact page SEO change.')
+        if (saved.version_id !== body.version_id) {
+          if (saved.fingerprint !== body.fingerprint) throw Error('WordPress changed. Review its current fields again.')
+          await getPage()
+          const latest = await targetContext(body.target_id, null)
+          if (req.signal.aborted || latest.target.site_id !== current.target.site_id ||
+              latest.connection.id !== current.connection.id || latest.connection.revision !== current.connection.revision) {
+            throw Error('WordPress connection changed. Review the destination again.')
+          }
+          saved = await remote.pageSeo(post.post_id, {
+            site_id:current.target.site_id, path:post.path, page_id:body.page_id, managed_page_id:post.managed_page_id || '',
+            version_id:page.draft.id, version:page.draft.version, fields:page.draft.fields,
+            expected:body.fingerprint
+          })
+        }
+        if (saved.site_id !== current.target.site_id || saved.path !== post.path || saved.version_id !== body.version_id) throw Error('Check the original SEO version before trying again.')
+      }
+      const matches = saved.version_id === body.version_id && saved.page_id === body.page_id &&
+        ['title','description','canonical','indexing','schema','breadcrumbs'].every(k=>saved.fields?.[k]===page.draft.fields[k])
+      let verification = null
+      if (matches && body.action !== 'seo-review') {
+        let markup:ReturnType<typeof readSeoMarkup> | null = null
+        const publicPage = dependencies.publicPageTransport || {pin:pinSite,read:readPinned}
+        const observed = await observeTrackedPage(page.url,{pin:publicPage.pin,read:async (url,ip,timeout)=>{
+          const r = await publicPage.read(url,ip,timeout)
+          if (r.status===200 && r.type.toLowerCase().includes('html') && url.pathname!=='/robots.txt') markup=readSeoMarkup(r.text)
+          return r
+        }})
+        verification = {...reviewSeoObservation(page.url,page.draft.fields,observed,markup,saved.trail), checkedAt:new Date().toISOString()}
+      }
+      return reply({data:{page:page.page,versionId:page.draft.id,postId:post.post_id,provider:saved.provider,
+        url:page.url,fingerprint:saved.fingerprint,currentFields:saved.fields,trail:saved.trail,applied:matches,verification}})
+    }
     async function settle(record: Json) {
       if (!record?.command || !record.review || !record.target) throw Error('Original command is unavailable in this project; nothing was resent')
       const command = record.command, review = record.review
       if (record.result) {await design.receipt(record,record.result);return safe(record.result.outcome, command.request_id, {kind: review.kind, projection_status: record.result.projection_status, receipt: record.result.receipt})}
-      const current = await targetContext(record.target.id, null), remote = transport(current.connection)
+      const current = await targetContext(record.target.id, null), remote = await transport(current.connection)
       await remote.identity(record.target.site_id)
       const proof = await remote.outcome(record.target.site_id, command.request_id)
       const receipt = verifyPublicationReceipt(proof.receipt, review, command)
@@ -89,17 +174,30 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       return safe(saved.outcome, command.request_id, {kind: review.kind, projection_status: saved.projection_status, receipt: saved.receipt})
     }
     if (body.action === 'workspace') return reply({data: await rpc(ctx.admin, 'get_website_publication_workspace', scope)})
+    async function themePreview(proof:Json,remote:any,inventory:Json) {
+      const candidate=await figmaSiteCandidate(proof.manifest)
+      const preview=await remote.themePreview(proof.manifest,candidate)
+      const fingerprint=await websiteNativeSnapshotChecksum({source:proof.source_sha256,theme:preview.theme_sha256,version:preview.version,
+        site:preview.site_id,inventory:inventory.inventory_sha256,html:preview.html})
+      return {...preview,fingerprint,affected:inventory.posts.map(({post_id,path,revision,sha256}:Json)=>({post_id,path,revision,sha256}))}
+    }
+    if(body.action==='preview-figma-theme'){
+      const current=await targetContext(body.target_id,null),remote=await transport(current.connection)
+      const proof=await design.read(body.page_id,body.reply_id,body.approval_id,current.target,remote,true)
+      const inventory=await remote.inventory(current.target.site_id)
+      return reply({data:await themePreview(proof,remote,inventory)})
+    }
     if (body.action === 'design-status') return reply({data:await rpc(ctx.admin,'get_website_design_publication_status',{...scope,p_page_id:body.page_id,p_reply_id:body.reply_id})})
-    if (body.action === 'prepare-design') {
-      const current=await targetContext(body.target_id,null),remote=transport(current.connection)
-      const proof=await design.read(body.page_id,body.reply_id,body.approval_id,current.target,remote)
+    if (body.action === 'prepare-design' || body.action === 'prepare-figma') {
+      const current=await targetContext(body.target_id,null),remote=await transport(current.connection)
+      const proof=await design.read(body.page_id,body.reply_id,body.approval_id,current.target,remote,body.action==='prepare-figma')
       return reply({data:await rpc(ctx.admin,'record_website_design_publication_source',{...scope,p_source_id:body.request_id,p_proof:proof})})
     }
     if (body.action === 'accept-design-qa') return reply({data:await rpc(ctx.admin,'accept_website_design_publication_qa',{...scope,p_source_id:body.source_id,p_request_id:body.request_id,p_desktop:body.desktop,p_mobile:body.mobile,p_evidence:body.evidence})})
     if (body.action === 'approve-design-publication') return reply({data:await rpc(ctx.admin,'approve_website_design_publication',{...scope,p_qa_id:body.qa_id,p_request_id:body.request_id,p_confirmed:body.confirmed})})
     if (body.action === 'recover') return reply({data: await settle(await original(body.request_id))})
     if (body.action === 'inventory') {
-      const current = await targetContext(body.target_id, null), remote = transport(current.connection)
+      const current = await targetContext(body.target_id, null), remote = await transport(current.connection)
       await remote.identity(current.target.site_id)
       const inventory = await remote.inventory(current.target.site_id)
       await targetContext(body.target_id, null)
@@ -108,7 +206,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     if (body.action === 'review-rollback') {
       const retained = await original(body.publication_request_id)
       if (retained?.review?.kind !== 'publication' || retained?.result?.outcome !== 'succeeded') throw Error('Select an original successful publication')
-      const current = await targetContext(retained.target.id, null), remote = transport(current.connection)
+      const current = await targetContext(retained.target.id, null), remote = await transport(current.connection)
       await remote.identity(current.target.site_id)
       const proof = await remote.outcome(current.target.site_id, body.publication_request_id)
       verifyPublicationReceipt(proof.receipt, retained.review, retained.command)
@@ -126,7 +224,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       const record = await original(body.request_id)
       if (!claimed.created) return reply({data: await settle(record)})
       try {
-        const current = await targetContext(record.target.id, null), remote = transport(current.connection)
+        const current = await targetContext(record.target.id, null), remote = await transport(current.connection)
         await remote.identity(current.target.site_id)
         const inventory = await remote.inventory(current.target.site_id)
         if (inventory.inventory_sha256 !== record.review.snapshot.inspection.inventory_sha256) throw Error('Exact remote inventory changed before dispatch')
@@ -134,7 +232,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
         if (body.action === 'publish') {
           const sources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: record.review.source_selection})
           await design.verify(sources,current.target,remote)
-          const bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256})
+          const bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256,theme_mode:record.review.snapshot.theme_change.mode})
           envelope = await publicationCommand(record.review, record.command, bundle, ctx.user.id)
           const latest = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: record.review.source_selection})
           if (await websiteNativeSnapshotChecksum(sources) !== await websiteNativeSnapshotChecksum(latest)) throw Error('Publication sources changed before dispatch')
@@ -148,7 +246,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       }
     }
     if (body.action === 'inspect' || body.action === 'bind') {
-      const current = await targetContext(null, body.connection_id), remote = transport(current.connection)
+      const current = await targetContext(null, body.connection_id), remote = await transport(current.connection)
       const identity = await remote.identity(null)
       const inspection = {connection_id: current.connection.id, connection_revision: current.connection.revision, identity}
       const digest = await websiteNativeSnapshotChecksum(inspection)
@@ -161,18 +259,22 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     for (const page of body.pages) exact(page, ['qa_receipt_id', 'approval_id', 'operation', 'post_id', 'expected_post_revision', 'expected_post_sha256',...(page.source_kind==='website_design'?['source_kind','source_id']:[])])
     const sourceSelection=body.pages.map((page:Json)=>({qa_receipt_id:page.qa_receipt_id,approval_id:page.approval_id,...(page.source_kind==='website_design'?{source_kind:page.source_kind,source_id:page.source_id}:{})}))
     exact(body.theme_change, ['mode', 'expected_sha256', 'sitewide_impact_acknowledged', 'affected_posts'])
-    const current = await targetContext(body.target_id, null), remote = transport(current.connection)
+    const current = await targetContext(body.target_id, null), remote = await transport(current.connection)
     await remote.identity(current.target.site_id)
     const sources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: sourceSelection})
     await design.verify(sources,current.target,remote)
-    const inventory = await remote.inventory(current.target.site_id), bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256})
+    const inventory = await remote.inventory(current.target.site_id), bundle = await buildWebsitePublicationBundle({...sources,retained_theme_sha256:inventory.theme_sha256,theme_mode:body.theme_change.mode})
+    if(sources.source_kind==='website_design'&&body.theme_change.mode==='replace'){
+      const preview=await themePreview(sources.native_design,remote,inventory)
+      if(preview.fingerprint!==body.theme_preview)throw Error('Reopen the current WordPress theme preview and review its affected pages.')
+    }
     const selected = sources.pages.map((page: Json) => {
       const operation = body.pages.find((row: Json) => row.qa_receipt_id === page.qa.receipt_id)
       if (!operation) throw Error('Exact selected page operation required')
       return {...page, path: page.path.startsWith('/') ? page.path : '/' + page.path, operation: operation.operation, post_id: operation.post_id, expected_post_revision: operation.expected_post_revision, expected_post_sha256: operation.expected_post_sha256}
     })
     if (body.theme_change.mode === 'retain' && inventory.theme_sha256 !== bundle.theme.theme_sha256) throw Error('Retained active theme differs from the compiled site system; review exact theme replacement')
-    const review = await reviewWebsitePublication({scope: {organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId}, target: {target_id: current.target.id, connection_id: current.target.connection_id, site_id: current.target.site_id, origin: current.target.base_url, environment: 'production', connection_revision: current.target.connection_revision}, inspection: inventory, site_version_id: sources.site_version_id, pages: selected, theme_change: {...body.theme_change, reviewed_sha256: bundle.theme.theme_sha256}})
+    const review = await reviewWebsitePublication({scope: {organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId}, target: {target_id: current.target.id, connection_id: current.target.connection_id, site_id: current.target.site_id, origin: current.target.base_url, environment: 'production', connection_revision: current.target.connection_revision}, inspection: inventory, site_version_id: sources.site_version_id, pages: selected, theme_change: {...body.theme_change, reviewed_sha256: bundle.theme.theme_sha256,...(sources.source_kind==='website_design'&&body.theme_change.mode==='replace'?{figma_preview_sha256:body.theme_preview}:{})}})
     // Recheck authority and all source records after remote awaits. A stale review never becomes executable.
     const latestTarget = await targetContext(body.target_id, null)
     const latestSources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: sourceSelection})

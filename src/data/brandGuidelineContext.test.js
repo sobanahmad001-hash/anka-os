@@ -6,6 +6,7 @@ import {createRoot} from 'react-dom/client'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 import {brandGuidelinePath,brandGuidelineReturn} from './brandGuidelineContext.js'
+import {projectCalendarHref} from './marketingDestinationDelivery.js'
 
 const asURL = route => new URL(route,'https://anka.example')
 
@@ -49,7 +50,9 @@ test('the activity card shows its guideline link only for a matching saved activ
     react:React,
     'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
     '../data/brandGuidelineContext.js':{brandGuidelinePath},
+    '../data/marketingDestinationDelivery.js':{projectCalendarHref},
     './MarketingLandingPage.jsx':{__esModule:true,default:()=>null},
+    './MarketingDestinationPanel.jsx':{__esModule:true,default:()=>null},
     '../lib/supabase.js':{supabase:{rpc:async()=>({data:result})}},
   }
   const module={exports:{}}
@@ -61,6 +64,7 @@ test('the activity card shows its guideline link only for a matching saved activ
   const link=()=>elements(env.container,'a').find(element=>element.textContent==='Open marketing brand guidelines')
   await render('one')
   assert.equal(link().getAttribute('href'),brandGuidelinePath('one','marketing',{recordId:'activity',recordKind:'project_task'}))
+  assert.equal(elements(env.container,'a').find(element=>element.textContent==='Open this activity in the calendar').getAttribute('href'),projectCalendarHref('one','project_task','activity'))
   await render('two')
   assert.equal(link(),undefined)
   assert.match(env.container.textContent,/scope changed/i)

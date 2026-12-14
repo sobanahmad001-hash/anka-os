@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {approvedFigmaCopy,figmaCopyChecksum,orderApprovedFigmaCopy,sameFigmaCopyRequest} from '../../supabase/functions/_shared/figmaCopyLink.js'
+const old='10000000-0000-4000-8000-000000000001',newer='10000000-0000-4000-8000-000000000002'
+const approved=[{version_id:old,approval_id:'approval-old',approved_at:'2026-12-10',version:1},{version_id:newer,approval_id:'approval-new',approved_at:'2026-12-14',version:2}]
+function db({rows=approved,selected=old,body='Original approved wording',error=false}={}){
+ const calls=[]
+ return {calls,rpc:async(name,args)=>{calls.push({name,args});return error?{error:{}}:name==='website_page_content_state'?{data:{approved:rows,selected_approval:rows.find(v=>v.version_id===(args.p_version||selected))||null}}:{data:{id:args.p_id,body}}}}
+}
+test('approved choice order defaults to latest without changing exact older identity',()=>{
+ assert.equal(orderApprovedFigmaCopy(approved)[0].version_id,newer)
+ assert.equal(approved[0].version_id,old)
+})
+test('canonical link reads exact same-page approval and hashes unnormalized body',async()=>{
+ const client=db(),mapping={page_id:'page-a',content_version_id:old}
+ const link=await approvedFigmaCopy(client,'org','project',mapping)
+ assert.deepEqual(link,{version_id:old,approval_id:'approval-old',checksum:await figmaCopyChecksum('Original approved wording')})
+ assert.deepEqual(client.calls[0].args,{p_org:'org',p_project:'project',p_page:'page-a',p_version:old})
+ assert.equal(client.calls[1].args.p_id,old)
+ assert.notEqual(await figmaCopyChecksum('A\r\nB'),await figmaCopyChecksum('A\nB'))
+})
+test('no approved copy remains explicit null; omission cannot bypass existing approval',async()=>{
+ assert.equal(await approvedFigmaCopy(db({rows:[]}), 'o','p',{page_id:'page'}),null)
+ await assert.rejects(()=>approvedFigmaCopy(db(),'o','p',{page_id:'page'}),/Select approved copy/)
+})
+test('unapproved, wrong-page, inaccessible and checksum changes fail closed',async()=>{
+ for(const client of [db({rows:[]}),db({rows:approved.slice(1)}),db({error:true})])await assert.rejects(()=>approvedFigmaCopy(client,'org','project',{page_id:'wrong-page',content_version_id:old}))
+ await assert.rejects(()=>approvedFigmaCopy(db(),'o','p',{content_version_id:old},true),/Preview/)
+ await assert.rejects(()=>approvedFigmaCopy(db(),'o','p',{content_version_id:old,content_checksum:'a'.repeat(64)},true),/changed/)
+})
+test('original retry identity includes exact version and checksum, with legacy no-link compatibility',async()=>{
+ const checksum=await figmaCopyChecksum('Original approved wording'),mapping={content_version_id:old,content_checksum:checksum},build={source:{content:{version_id:old,checksum}}}
+ assert.equal(sameFigmaCopyRequest(mapping,build),true)
+ for(const changed of [{...mapping,content_version_id:newer},{...mapping,content_checksum:'a'.repeat(64)},{content_version_id:old},{}])assert.equal(sameFigmaCopyRequest(changed,build),false)
+ assert.equal(sameFigmaCopyRequest({}, {source:{}}),true)
+ assert.equal(sameFigmaCopyRequest({content_version_id:null,content_checksum:null}, {source:{content:null}}),true)
+ assert.equal(sameFigmaCopyRequest(mapping,{source:{}}),false)
+})

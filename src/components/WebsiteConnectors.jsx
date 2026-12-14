@@ -2,6 +2,7 @@ import {Link} from 'react-router-dom'
 import ProjectWordPressSetup from './ProjectWordPressSetup.jsx'
 import {SearchConsoleSettings} from './SearchConsole.jsx'
 import ProjectFigma from './ProjectFigma.jsx'
+import ProjectMarketingConnection from './ProjectMarketingConnection.jsx'
 import {WebsiteTrackingSettings} from './WebsiteTracking.jsx'
 
 // Credential provisioning currently uses this organization in the existing
@@ -24,8 +25,8 @@ export default function WebsiteConnectors({workspace, organizationId, actorId, m
   const openGoogle = typeof window !== 'undefined' &&
     (new URLSearchParams(window.location.search).get('provider') === 'google_search_console' || new URLSearchParams(window.location.search).get('connector') === 'gsc')
 
-  return <section key={scopeKey} aria-label="Website connectors" className="space-y-3">
-    <h2 className="text-xl font-semibold">Website connectors</h2>
+  return <section key={scopeKey} aria-label="Project connections" className="space-y-3">
+    <h2 className="text-xl font-semibold">Project connections</h2>
     <ProjectWordPressSetup project={project} engagementId={engagement?.id} organizationId={organizationId} actorId={actorId}
       membership={canChange ? {...membership, status:'active', member_kind:'team'} : null} signal={signal} initiallyOpen={initiallyOpenWordPress} onLockChange={onLockChange} canProvision={canProvision}/>
     <SearchConsoleSettings workspace={workspace} actorId={actorId} returnPath={googleReturn} initiallyOpen={openGoogle}
@@ -35,9 +36,10 @@ export default function WebsiteConnectors({workspace, organizationId, actorId, m
       {googleLeader && <details><summary>Daily search tracking</summary><WebsiteTrackingSettings project={project}/></details>}
     </SearchConsoleSettings>
     <section className="workspace-card p-3 space-y-2" aria-label="Optional Figma source">
-      <h3 className="font-semibold">Figma <small>Optional</small></h3>
-      <p>Select a project design file to use its frames as references.</p>
-      {canChange ? <ProjectFigma project={project}/> : <p>Project changes are unavailable.</p>}
+      <h3 className="font-semibold">Figma design source</h3>
+      {canChange ? <ProjectFigma project={project} initiallyOpen={typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('connector')==='figma'}/> : <p>Project changes are unavailable.</p>}
     </section>
+    {canChange&&<ProjectMarketingConnection project={project} signal={signal}
+      initiallyOpen={typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('connector')==='facebook'}/>}
   </section>
 }

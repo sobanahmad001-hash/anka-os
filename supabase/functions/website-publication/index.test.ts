@@ -130,3 +130,102 @@ Deno.test('unchecked confirmation and revoked original sources never dispatch',a
   assertEquals((await (await handler(request(f.publish),f.dependencies)).json()).data.status,'uncertain')
   assertEquals(f.network.some(x=>x.method==='POST'),false)
 })
+
+Deno.test('only the reviewed saved page version can change WordPress and verification checks its public HTML', async () => {
+  const f = await fixture()
+  const page = id(51), version = id(52), path = '/cctv-installation-birmingham', url = origin + path + '/'
+  const fields = {title:'CCTV installation',description:null,canonical:null,indexing:null,schema:null,breadcrumbs:null}
+  const stored = {page,url,draft:{id:version,version:1,url,fields},targets:[{id:target.id,engagement:common.engagement_id}]}
+  const ctx = await f.dependencies.resolveContext(request(common),{})
+  ctx.userClient = {rpc:async(name:string,args:any) => {
+    assertEquals(name,'website_page_seo_changes'); assertEquals(args.p_page,page)
+    return {data:stored,error:null}
+  }}
+  const {inventory_sha256:_original,...base} = f.inspectedInventory
+  const snapshot = {...base,posts:[{post_id:42,revision:17,path,post_type:'page',post_status:'publish',managed_page_id:null,sha256:'a'.repeat(64)}]}
+  const inventory = {...snapshot,inventory_sha256:await websiteNativeSnapshotChecksum(snapshot)}
+  const before = {protocol:'anka-page-seo-v1',provider:'wordpress',post_id:42,site_id:identity.site_id,path,
+    fields:{...fields,title:null},fingerprint:'c'.repeat(64),trail:[],page_id:null,version_id:null}
+  let applied = false, writes = 0, publicTitle = 'Old title'
+  const dependencies = {...f.dependencies,resolveContext:async()=>ctx,
+    publicPageTransport:{
+      pin:async()=> '8.8.8.8',
+      read:async (u:URL)=>u.pathname==='/robots.txt' ? {status:404,text:'',type:'text/plain',location:''}
+        : {status:200,text:'<html><head><title>'+publicTitle+'</title></head><body>CCTV</body></html>',type:'text/html',location:''}
+    },
+    fetcher:(async (address:any,options:any) => {
+      const endpoint = new URL(address).pathname
+      if (options.method==='POST') {
+        assertEquals(endpoint,'/wp-json/anka-publish/v1/page-seo/42')
+        const body = JSON.parse(options.body)
+        assertEquals(body.fields,fields); assertEquals(body.page_id,page)
+        assertEquals(body.version_id,version); assertEquals(body.expected,before.fingerprint)
+        applied=true; writes++
+      }
+      const current = applied ? {...before,fields,page_id:page,version_id:version,fingerprint:'d'.repeat(64)} : before
+      const data = endpoint.endsWith('/identity') ? identity : endpoint.endsWith('/inventory') ? {identity,inventory} : current
+      return Response.json(data,{headers:{'Cache-Control':'private, no-store'}})
+    }) as typeof fetch
+  }
+  const action = async (name:string,extra:Record<string,unknown>={}) => {
+    const response = await handler(request({action:name,...common,page_id:page,version_id:version,target_id:target.id,...extra}),dependencies)
+    return {status:response.status,...await response.json()}
+  }
+  const reviewed = await action('seo-review')
+  assertEquals(reviewed.status,200); assertEquals(reviewed.data.applied,false)
+  assertEquals((await action('seo-publish',{fingerprint:'f'.repeat(64),confirmed:true})).status,400)
+  assertEquals((await action('seo-publish',{fingerprint:before.fingerprint,confirmed:false})).status,400)
+  assertEquals(writes,0)
+  const published = await action('seo-publish',{fingerprint:before.fingerprint,confirmed:true})
+  assertEquals(published.data.applied,true); assertEquals(published.data.verification.state,'different')
+  assertEquals(published.data.verification.mismatches,['title'])
+  publicTitle = fields.title
+  assertEquals((await action('seo-verify')).data.verification.state,'verified')
+  assertEquals((await action('seo-publish',{fingerprint:before.fingerprint,confirmed:true})).data.verification.state,'verified')
+  stored.draft.id = id(53)
+  assertEquals((await action('seo-verify')).status,400); assertEquals(writes,1)
+})
+
+Deno.test('pairing exchanges only the owner-approved project consent, checks receiver identity and returns the binding', async () => {
+  const f = await fixture(), ctx = await f.dependencies.resolveContext(request(common),{})
+  const args = {action:'pair',...common,base_url:origin,code:'a'.repeat(64),verifier:'b'.repeat(64)}
+  const username = 'anka_pair_'+'c'.repeat(32), password = 'V'.repeat(24)
+  const keys = await crypto.subtle.generateKey('Ed25519',true,['sign','verify']) as CryptoKeyPair
+  const signingJwk = await crypto.subtle.exportKey('jwk',keys.privateKey)
+  const bound = {project_id:common.project_id,base_url:origin,site_id:identity.site_id,connection_id:connection.id}
+  let saves = 0, exchanges = 0
+  ctx.admin = {rpc:async (name:string,p:any)=>{
+    if(name==='get_website_publication_workspace') return {data:{},error:null}
+    assertEquals(name,'save_project_wordpress_publication'); assertEquals(p.p_project_id,common.project_id)
+    assertEquals(p.p_identity,identity); assertEquals(p.p_username,username); assertEquals(p.p_password,password)
+    saves++; return {data:bound,error:null}
+  }}
+  const dependencies = {...f.dependencies,resolveContext:async()=>ctx,
+    env:(name:string)=>name==='WORDPRESS_PAIRING_SIGNING_JWK'?JSON.stringify(signingJwk):f.dependencies.env(name),
+    fetcher:(async(address:any,opts:any)=>{
+    if(String(address).endsWith('/exchange')){
+      assertEquals(String(address),origin+'/wp-json/anka-pair/v1/exchange')
+      assertEquals(opts.method,'POST');assertEquals(opts.redirect,'error')
+      const timestamp = opts.headers['X-Anka-Pairing-Time']
+      assertEquals(Math.abs(Math.floor(Date.now()/1000)-Number(timestamp))<=60,true)
+      const message = ['anka-pair-v1',timestamp,origin,opts.body].join('\n')
+      const signature = Uint8Array.from(atob(opts.headers['X-Anka-Pairing-Signature']),char=>char.charCodeAt(0))
+      assertEquals(await crypto.subtle.verify('Ed25519',keys.publicKey,signature,new TextEncoder().encode(message)),true)
+      assertEquals(JSON.parse(opts.body),{project_id:common.project_id,code:args.code,verifier:args.verifier,mode:'production'})
+      exchanges++
+      return Response.json({project_id:common.project_id,mode:'production',base_url:origin,username,application_password:password})
+    }
+    assertEquals(opts.headers.Authorization,'Basic '+btoa(username+':'+password))
+    assertEquals(String(address),origin+'/wp-json/anka-publish/v1/identity')
+    return Response.json(identity,{headers:{'Cache-Control':'private, no-store'}})
+  }) as typeof fetch}
+  f.setRole('contributor')
+  assertEquals((await handler(request(args),dependencies)).status,403)
+  assertEquals(exchanges,0)
+  f.setRole('operations_admin')
+  const response = await handler(request(args),dependencies)
+  const result = await response.json()
+  assertEquals(response.status,200,JSON.stringify({result,exchanges,saves})); assertEquals(result,{data:bound})
+  assertEquals(exchanges,1); assertEquals(saves,1)
+  assertEquals(JSON.stringify(result).includes(password),false); assertEquals(JSON.stringify(result).includes(signingJwk.d!),false)
+})

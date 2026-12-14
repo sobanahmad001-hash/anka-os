@@ -19,7 +19,7 @@ Deno.test('inspection and original receipt recovery remain GET-only; dispatch is
   await transport.identity(site); await transport.inventory(site); await transport.recover(site, request)
   assertEquals(f.calls.map(call => call.method), ['GET', 'GET', 'GET'])
   assertEquals(f.calls.every(call => call.redirect === 'error'), true)
-  assertEquals(Object.keys(transport).sort(), ['execute', 'identity', 'inventory', 'origin', 'outcome', 'recover'])
+  assertEquals(Object.keys(transport).sort(), ['designCapability', 'execute', 'identity', 'inventory', 'origin', 'outcome', 'pageSeo', 'recover', 'themePreview'])
 })
 Deno.test('production inspection cannot reuse the staging allowlist or omit DNS checks', () => {
   const f = fixture({env: (key: string) => key === 'WEBSITE_STAGING_ALLOWED_ORIGINS' ? JSON.stringify([origin]) : undefined})

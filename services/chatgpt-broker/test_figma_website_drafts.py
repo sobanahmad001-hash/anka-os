@@ -1,4 +1,6 @@
 import copy
+import base64
+import hashlib
 import unittest
 from uuid import uuid4
 from figma_website_drafts import FigmaWebsiteDrafts,RENDERER,render_build
@@ -12,6 +14,19 @@ def build_fixture():
 
 
 class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
+    def test_render_requires_independent_video_and_poster_attachments(self):
+        build=build_fixture()
+        build['frames']['desktop']['children'].append(dict(id='1:14',kind='video',asset_id='clip',poster_id='poster',alt='Clip',style={}))
+        clip=dict(mime_type='video/mp4',checksum='a'*64,attachment_id=19,url='https://wp.test/uploads/clip.mp4')
+        poster=dict(mime_type='image/png',checksum='b'*64,attachment_id=20,url='https://wp.test/uploads/still.png')
+        html=render_build(build,{'clip':clip,'poster':poster})
+        self.assertIn('<!-- wp:video',html)
+        self.assertIn('controls="controls" preload="metadata"',html)
+        self.assertIn('poster="'+poster['url']+'"',html)
+        self.assertIn('src="'+clip['url']+'"',html)
+        for invalid in ({'clip':clip},{'clip':poster,'poster':poster}):
+            with self.assertRaises(ValueError):render_build(build,invalid)
+
     async def asyncSetUp(self):
         self.f=DraftRecovery();await self.f.asyncSetUp()
         self.f.page.update(figma_renderer=RENDERER,native_style_signature=STYLE_SIGNATURE)
@@ -40,7 +55,57 @@ class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
         p=await self.adapter.prepare(self.f.scope);request=str(uuid4());self.f.fail_work=True
         with self.assertRaises(TimeoutError):await self.adapter.save(self.f.scope,request,p['draft']['version'])
         await self.adapter.save(self.f.scope,request,p['draft']['version'])
+
+    async def test_preview_requires_the_saved_scoped_revision(self):
+        with self.assertRaises(ValueError):
+            await self.adapter.preview(self.f.scope)
+        prepared=await self.adapter.prepare(self.f.scope)
+        await self.adapter.save(self.f.scope,str(uuid4()),prepared['draft']['version'])
+        original=self.adapter.pipeline.receiver
+        async def preview(action,cmd):
+            if action!='figma_preview':return await original(action,cmd)
+            return dict(scope=cmd['scope'],site_id=self.f.site,origin=self.f.origin,post_id=self.f.page['post_id'],
+                version=cmd['expected_version'],blocks_sha256=cmd['blocks_sha256'],html='<!doctype html><p>Saved page</p>')
+        self.adapter.pipeline.receiver=preview
+        self.assertEqual((await self.adapter.preview(self.f.scope))['post_id'],self.f.page['post_id'])
+        self.f.page['blocks']+='changed'
+        with self.assertRaises(ValueError):
+            await self.adapter.preview(self.f.scope)
         self.assertEqual((self.f.writes,len(self.f.work)),(1,1))
+
+    async def test_workshop_image_uses_checked_original_for_both_frames_and_identical_retry(self):
+        raw=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOe+3KsAAAAASUVORK5CYII=')
+        checksum=hashlib.sha256(raw).hexdigest()
+        version=str(uuid4());original_reads=[];media=[]
+        async def original(requested):
+            self.assertEqual(requested,version)
+            original_reads.append(requested)
+            return raw
+        self.adapter.workshop_photo=original
+        receiver=self.adapter.pipeline.receiver
+        async def route(action,body):
+            if action not in ('read_media','import_media'):return await receiver(action,body)
+            result=dict(scope=self.f.scope,site_id=self.f.site,origin=self.f.origin,post_id=self.f.page['post_id'])
+            if action=='import_media':
+                self.assertEqual(base64.b64decode(body['bytes_base64']),raw)
+                self.assertEqual(media,[])
+                media.append(dict(checksum=checksum,byte_length=len(raw),url=self.f.origin+'/image.png',attachment_id=234))
+                return dict(result,item=media[0])
+            return dict(result,items=media)
+        self.adapter.pipeline.receiver=route
+        build=self.evidence['build']
+        for mode in ('desktop','mobile'):
+            node=build['frames'][mode];slot=mode+':'+node['id']
+            node['children'].append(dict(id=node['id'].split(':')[0]+':4',kind='image',asset_id=slot,alt='Front door',style={}))
+            build['assets'].append(dict(id=slot,workshop=dict(version_id=version,checksum=checksum),mime_type='image/png',checksum=checksum))
+        p=await self.adapter.prepare(self.f.scope)
+        self.assertEqual(len(original_reads),1);self.assertEqual(len(p['pending_media']),2)
+        request=str(uuid4());first=await self.adapter.save(self.f.scope,request,p['draft']['version'])
+        self.assertEqual(first,await self.adapter.save(self.f.scope,request,p['draft']['version']))
+        self.assertEqual((len(media),self.f.writes,len(self.f.work)),(1,1,1))
+        self.assertEqual(first['wordpress']['blocks'].count('alt="Front door"'),2)
+        raw+=b'changed'
+        with self.assertRaises(ValueError):await self.adapter.prepare(self.f.scope)
 
     async def test_cross_project_and_changed_source_cannot_execute(self):
         bad=dict(self.f.scope,project_id=str(uuid4()))

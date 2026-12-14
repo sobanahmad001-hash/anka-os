@@ -11,10 +11,25 @@ permissions:
 jobs:
   wordpress-drafts:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: sh tools/run-editable-wordpress.sh
+      - name: Test editable drafts on the pinned container
+        run: sh tools/run-editable-wordpress.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Test drafts and connector installation on WordPress 7.1.3
+        env:
+          ANKA_TEST_WORDPRESS_ZIP: ${{ runner.temp }}/wordpress-7.1.3.zip
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            https://wordpress.org/wordpress-7.1.3.zip --output "$ANKA_TEST_WORDPRESS_ZIP"
+          printf '%s  %s\n' eb58a90ed55147f90f7bd55d0d3334960a69b7e8a4cc142c8ddfea8965218227 "$ANKA_TEST_WORDPRESS_ZIP" | sha256sum --check
+          sh tools/run-editable-wordpress.sh
+          sh tools/run-installed-connector.sh
   broker:
     runs-on: ubuntu-latest
     steps:
@@ -52,6 +67,12 @@ jobs:
       - run: deno check --frozen supabase/functions/project-search-console/index.ts
       - run: deno test --frozen supabase/functions/project-figma/frames.test.ts
       - run: deno test --frozen supabase/functions/project-figma/buildAssets.test.ts
+      - run: deno test --frozen supabase/functions/project-figma/workshopMedia.test.ts supabase/functions/_shared/wordpressPairing.test.ts
+      - run: deno test --frozen supabase/functions/_shared/projectFigmaAuthorization.test.ts supabase/functions/project-figma-connect/handler.test.ts
+      - run: deno test --allow-read=supabase/functions --frozen supabase/functions/project-figma/authorizationBoundary.test.ts supabase/functions/project-figma/copyLink.test.ts
+      - run: deno test --frozen supabase/functions/website-staging/pair.test.ts supabase/functions/website-private-draft/index.test.ts supabase/functions/_shared/figmaPublicationSource.test.ts
+      - run: deno check --frozen supabase/functions/website-private-draft/index.ts
+      - run: deno check --frozen supabase/functions/project-figma-connect/index.ts supabase/functions/marketing-delivery/index.ts supabase/functions/website-seo-audit/index.ts
       - run: deno check --frozen supabase/functions/project-figma/index.ts
       - run: deno test --allow-env --frozen supabase/functions/artifact-approvals/index.test.ts supabase/functions/artifact-approvals/requestChanges.test.ts
       - run: deno check --frozen supabase/functions/artifact-approvals/index.ts supabase/functions/artifact-approvals/index.test.ts supabase/functions/artifact-approvals/requestChanges.test.ts

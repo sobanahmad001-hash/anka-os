@@ -44,7 +44,9 @@ export async function reviewWebsitePublication(input) {
   exact(input, ['scope', 'target', 'inspection', 'site_version_id', 'pages', 'theme_change'])
   scope(input.scope); target(input.target, input.inspection)
   if (!uuid(input.site_version_id) || !Array.isArray(input.pages) || input.pages.length < 1 || input.pages.length > 100) throw Error('Bounded exact page selection required')
-  exact(input.theme_change, ['mode', 'expected_sha256', 'reviewed_sha256', 'sitewide_impact_acknowledged', 'affected_posts'])
+  const replacingDesignTheme = input.theme_change?.mode === 'replace' && input.pages.some(page => page.qa?.kind === 'website_design')
+  if (replacingDesignTheme && !hash(input.theme_change.figma_preview_sha256)) throw Error('Saved design QA requires the exact private Figma theme preview')
+  exact(input.theme_change, ['mode', 'expected_sha256', 'reviewed_sha256', 'sitewide_impact_acknowledged', 'affected_posts', ...(replacingDesignTheme ? ['figma_preview_sha256'] : [])])
   if (!['retain', 'replace'].includes(input.theme_change.mode) || typeof input.theme_change.sitewide_impact_acknowledged !== 'boolean' || input.theme_change.expected_sha256 !== input.inspection.theme_sha256 || !hash(input.theme_change.reviewed_sha256) || (input.theme_change.mode === 'retain' && input.theme_change.reviewed_sha256 !== input.inspection.theme_sha256) || (input.theme_change.mode === 'replace' && input.theme_change.sitewide_impact_acknowledged !== true)) throw Error('Explicit exact theme impact review required')
   if (!Array.isArray(input.theme_change.affected_posts)) throw Error('Explicit complete theme impact manifest required')
   const affected = input.theme_change.affected_posts
@@ -71,7 +73,7 @@ export async function reviewWebsitePublication(input) {
     if (page.qa?.kind === 'website_design') {
       exact(page.qa, ['kind', 'receipt_id', 'reply_id', 'page_id', 'source_sha256', 'current'])
       exact(page.release_approval, ['kind', 'id', 'qa_receipt_id', 'reply_id', 'decision', 'current'])
-      if (input.pages.length !== 1 || input.theme_change.mode !== 'retain' || !uuid(page.qa.receipt_id) || page.qa.reply_id !== input.site_version_id || page.qa.page_id !== page.page_id || page.qa.source_sha256 !== page.package_sha256 || page.source_review_sha256 !== page.package_sha256 || page.qa.current !== true) throw Error('Current exact saved design QA acceptance required')
+      if (input.pages.length !== 1 || !uuid(page.qa.receipt_id) || page.qa.reply_id !== input.site_version_id || page.qa.page_id !== page.page_id || page.qa.source_sha256 !== page.package_sha256 || page.source_review_sha256 !== page.package_sha256 || page.qa.current !== true) throw Error('Current exact saved design QA acceptance required')
       const approval = page.release_approval
       if (approval.kind !== 'website_design' || !uuid(approval.id) || approval.qa_receipt_id !== page.qa.receipt_id || approval.reply_id !== page.qa.reply_id || approval.decision !== 'approved' || approval.current !== true) throw Error('Separate exact saved design publication approval required')
     } else {

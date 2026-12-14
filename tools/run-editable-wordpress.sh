@@ -19,6 +19,13 @@ i=0
 until docker exec "$wp" php -r 'define("WP_INSTALLING",true); require "/var/www/html/wp-load.php"; exit(defined("WP_CONTENT_DIR") ? 0 : 1);' >/dev/null 2>&1; do
  i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1
 done
+# Optionally exercise the receiver on its reviewed release using cached WordPress core.
+# Only the disposable container's WordPress tree is changed.
+if [ -n "${ANKA_TEST_WORDPRESS_ZIP:-}" ]; then
+ docker cp "$ANKA_TEST_WORDPRESS_ZIP" "$wp:/tmp/anka-cached-core.zip"
+ docker exec "$wp" php -r '$z=new ZipArchive();if($z->open("/tmp/anka-cached-core.zip")!==true||!$z->extractTo("/tmp/anka-test-core"))exit(1);'
+ docker exec "$wp" cp -a /tmp/anka-test-core/wordpress/. /var/www/html/
+fi
 docker exec "$wp" php -l /candidate/wordpress/anka-drafts/anka-drafts.php
 result=$(docker exec "$wp" php /candidate/tools/test-editable-wordpress.php) || { printf '%s\n' "$result"; exit 1; }
 printf '%s\n' "$result"
@@ -27,6 +34,8 @@ printf '%s\n' "$result" | grep -q '"passed":true'
 python3 -B -c 'import sys,json;sys.path.insert(0,"services/chatgpt-broker");from native_website_drafts import render_blocks;print(render_blocks(json.load(open("services/chatgpt-broker/fixtures/homepage225.json"))["evidence"]["design"]["proposal"],{}),end="")' | docker exec -i "$wp" sh -c 'cat >/tmp/anka-native-generated-blocks'
 
 docker exec "$wp" php /candidate/tools/test-production-host-drafts.php
+docker exec "$wp" php /candidate/tools/test-paired-page-draft.php
+docker exec "$wp" php /candidate/tools/test-page-seo-wordpress.php
 
 docker exec "$wp" php /candidate/tools/test-native-wordpress-media.php
 python3 -B -c 'import sys;sys.path.insert(0,"services/chatgpt-broker");from test_figma_website_drafts import build_fixture;from figma_website_drafts import render_build;print(render_build(build_fixture()),end="")' | docker exec -i "$wp" sh -c 'cat >/tmp/anka-figma-generated-blocks'

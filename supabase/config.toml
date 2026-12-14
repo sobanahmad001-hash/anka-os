@@ -165,6 +165,22 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/website-publication/index.ts"
 
+[functions.website-private-draft]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/website-private-draft/index.ts"
+
+[functions.project-figma-connect]
+enabled = true
+# The Figma callback uses a short-lived, single-use server-held authorization.
+verify_jwt = false
+entrypoint = "./functions/project-figma-connect/index.ts"
+
+[functions.marketing-delivery]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/marketing-delivery/index.ts"
+
 [functions.website-rankings]
 enabled = true
 verify_jwt = true
