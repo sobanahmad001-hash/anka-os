@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createMarketingActivityRepository} from '../data/marketingActivityRepository.js'
-import {activityCalendarView,outstandingCampaign} from '../data/marketingActivities.js'
+import {activityCalendarView,isSavedCalendarEntry,outstandingCampaign} from '../data/marketingActivities.js'
 import MarketingCalendar from './MarketingCalendar.jsx'
 import MarketingDestinationPanel from './MarketingDestinationPanel.jsx'
 import MarketingActivityEditor from './MarketingActivityEditor.jsx'
@@ -67,7 +67,11 @@ export default function ProjectMarketingCalendars(props){
   {saved&&!editing&&<p role="status">{saved}</p>}
   {props.workspaceMode&&!props.planningOnly&&<nav aria-label="Project Marketing views">{MARKETING_VIEWS.map(id=><button key={id} aria-pressed={view===id} onClick={()=>props.onView(id)}>{id[0].toUpperCase()+id.slice(1)}</button>)}</nav>}
   {view==='calendar'&&<>
-  {props.deliveryCard&&<section className="workspace-card p-4"><h3>{deliveryActivity?.title||'Calendar entry unavailable'}</h3>{deliveryActivity&&<MarketingDestinationPanel key={deliveryActivity.record_kind+deliveryActivity.record_id} initialOpen organizationId={organizationId} projectId={scope.projectId} recordKind={deliveryActivity.record_kind} recordId={deliveryActivity.record_id} platform={deliveryActivity.platform} onChanged={()=>setRevision(n=>n+1)}/>}<button type="button" onClick={props.onCloseDelivery}>Back to calendar</button></section>}
+  {props.deliveryCard&&<section className="workspace-card p-4"><h3>{deliveryActivity?.title||'Calendar entry unavailable'}</h3>{deliveryActivity && (isSavedCalendarEntry(deliveryActivity) ? <MarketingDestinationPanel key={deliveryActivity.record_kind+deliveryActivity.record_id} initialOpen organizationId={organizationId} projectId={scope.projectId} recordKind={deliveryActivity.record_kind} recordId={deliveryActivity.record_id} platform={deliveryActivity.platform} onChanged={()=>setRevision(n=>n+1)}/> : <>
+    <p>This is a planning Work card. {deliveryActivity.publish_date?'Its Work due date is '+deliveryActivity.publish_date+'. ':''}Choose a channel and save a calendar entry to plan delivery.</p>
+    <Link to={cardHref(deliveryActivity)}>Open original Work card</Link>
+    {state.can_write&&<button type="button" onClick={()=>setEditing({initial:{...deliveryActivity,key:deliveryActivity.key||deliveryActivity.record_kind+':'+deliveryActivity.record_id},defaults})}>Set up calendar entry</button>}
+  </>)}<button type="button" onClick={props.onCloseDelivery}>Back to calendar</button></section>}
   <nav aria-label="Marketing calendars">{MARKETING_CALENDARS.map(([id,title])=><button key={id} aria-pressed={calendar===id} onClick={()=>selectChannel(id)}>{title}</button>)}</nav>
   <div className="calendar-fields">{calendar==='social'&&<label>Social platform<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">All platforms</option>{[...new Set(state.activities.filter(a=>a.channel==='social').map(a=>a.platform).filter(Boolean))].map(p=><option key={p}>{p}</option>)}</select></label>}<label>Campaign<select aria-label="Campaign" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">All campaigns / standalone</option>{state.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}{c.closed_at?' · Closed':''}</option>)}</select></label></div>
   </>}

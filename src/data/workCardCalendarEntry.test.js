@@ -8,6 +8,7 @@ import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 import * as activities from './marketingActivities.js'
 import * as source from './projectSpreadsheetSource.js'
 import * as brandGuidelineContext from './brandGuidelineContext.js'
+import * as workspaceData from './projectMarketingWorkspace.js'
 const props=n=>n?.[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
 test('calendar spreadsheet without IDs keeps duplicate protection, Excel dates and formula review',async()=>{
  const sheet={rows:[{cells:['Topic','Date']},{row:2,cells:['Winter','46023']}]}
@@ -47,4 +48,41 @@ test('manual calendar save and reviewed CSV produce only intended Work entries',
  assert.equal(saved.length,1)
  await click(button('Confirm reviewed batch'))
  assert.deepEqual(saved[1].map(r=>r.title),['One','Two'])
+})
+
+test('delivery bookmarks distinguish planning Work and authored calendar records before opening delivery',async t=>{
+ const env=mountedEnvironment(),previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+ Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+ const root=createRoot(env.container)
+ t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+ const source=readFileSync(new URL('../components/ProjectMarketingCalendars.jsx',import.meta.url),'utf8')
+ const code=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+ const module={exports:{}}, opened=[],edited=[]
+ const projectRows=[
+  {record_kind:'engagement_work_item',record_id:'same',title:'Marketing strategy',publish_date:'2026-12-20',channel:'',metadata_version:0},
+  {record_kind:'project_task',record_id:'same',title:'December newsletter',channel:'email',metadata_version:1},
+ ]
+ const state={activities:projectRows,campaigns:[],can_write:true}
+ const deps={
+  react:React,'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
+  '../data/marketingActivities.js':activities,'../data/projectMarketingWorkspace.js':workspaceData,
+  '../data/marketingActivityRepository.js':{createMarketingActivityRepository:()=>({load:async()=>state})},
+  '../lib/supabase.js':{supabase:{rpc:async name=>{assert.equal(name,'marketing_destination_summary');return {data:[]}}}},
+  './MarketingCalendar.jsx':()=>null,'./MarketingDestinationPanel.jsx':p=>{opened.push([p.recordKind,p.recordId]);return null},
+  './MarketingActivityEditor.jsx':p=>{edited.push(p.initial);return null},
+ }
+ new Function('require','module','exports','React',code)(n=>deps[n]||{},module,module.exports,React)
+ const engagement={organization_id:'org',project_id:'project',id:'engagement'},repository={load:async()=>({entries:[]})}
+ const render=async kind=>act(async()=>root.render(React.createElement(module.exports.default,{organizationId:'org',actorId:'me',engagement,repository,view:'calendar',deliveryKind:kind,deliveryCard:'same'})))
+ await render('engagement_work_item')
+ assert.match(env.container.textContent,/Its Work due date is 2026-12-20/)
+ assert.equal(elements(env.container,'a').find(n=>n.textContent==='Open original Work card').getAttribute('href'),'/sphere/workspace/items/engagement_work_item/same')
+ assert.deepEqual(opened,[])
+ assert.deepEqual(edited,[])
+ const setup=elements(env.container,'button').find(n=>n.textContent==='Set up calendar entry')
+ await act(async()=>props(setup).onClick())
+ assert.equal(edited.at(-1).record_id,'same')
+ assert.equal(edited.at(-1).record_kind,'engagement_work_item')
+ await render('project_task')
+ assert.deepEqual(opened.at(-1),['project_task','same'])
 })

@@ -7,6 +7,7 @@ import {departmentCards} from '../data/departmentCards.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 import {createMarketingActivityRepository} from '../data/marketingActivityRepository.js'
+import {isSavedCalendarEntry} from '../data/marketingActivities.js'
 import {activityCreativeHref, projectCalendarHref} from '../data/marketingDestinationDelivery.js'
 import {summarizePageHealth} from '../data/websitePageHealth.js'
 import './projectWorkHandoff.css'
@@ -113,9 +114,13 @@ function MarketingLane({project, engagementId, selected, onSelect}) {
       .catch(()=>{if(!controller.signal.aborted)setState({error:true})})
     return ()=>controller.abort()
   },[project.id,project.organization_id,engagementId,attempt])
-  const items = state?.items||[]
+  const work = state?.items||[]
+  const items = work.filter(isSavedCalendarEntry)
+  const planningCount = work.length-items.length
   const recordKey = r=>r.record_kind+':'+r.record_id
-  const activity = items.find(r=>recordKey(r)===selected)||items.find(r=>!['completed','done','cancelled'].includes(r.status))||items[0]
+  const selectedWork = work.find(r=>recordKey(r)===selected)
+  const selectedPlanningCard = selectedWork && !isSavedCalendarEntry(selectedWork) ? selectedWork : null
+  const activity = selectedPlanningCard ? null : selectedWork||items.find(r=>!['completed','done','cancelled'].includes(r.status))||items[0]
   const href = (view,extra={})=>projectPath(project.id,{tab:'marketing-work',marketingView:view,...extra})
   const calendar = projectCalendarHref(project.id,activity?.record_kind,activity?.record_id)
   return <section className="handoff-lane" aria-label="Marketing production">
@@ -123,9 +128,13 @@ function MarketingLane({project, engagementId, selected, onSelect}) {
     {!engagementId ? <p>Set up a project engagement to start planning.</p> :
       !state ? <p role="status">Loading calendar activities…</p> :
       state.error ? <p role="status">Calendar activities couldn’t be loaded. <button onClick={()=>{setState(null);retry(n=>n+1)}}>Retry</button></p> :
-      <p>{items.length} {items.length===1?'calendar activity':'calendar activities'}</p>}
+      <p>{items.length} {items.length===1?'calendar activity':'calendar activities'}{planningCount>0&&' · '+planningCount+' planning Work '+(planningCount===1?'card':'cards')}</p>}
+    {selectedPlanningCard && <p><Link to={'/sphere/workspace/items/'+selectedPlanningCard.record_kind+'/'+selectedPlanningCard.record_id}>{selectedPlanningCard.title}</Link> is a planning Work card. Open the calendar to choose an entry for delivery.</p>}
+    {items.length>0&&<label>Marketing activity<select value={activity?recordKey(activity):''} onChange={e=>onSelect(e.target.value)}>
+      {selectedPlanningCard&&<option value="" disabled>Choose a calendar entry</option>}
+      {items.map(r=><option key={recordKey(r)} value={recordKey(r)}>{r.title}</option>)}
+    </select></label>}
     {activity ? <>
-      <label>Marketing activity<select value={recordKey(activity)} onChange={e=>onSelect(e.target.value)}>{items.map(r=><option key={recordKey(r)} value={recordKey(r)}>{r.title}</option>)}</select></label>
       <p>{[activity.channel,activity.publish_date||'Unscheduled',activity.status?.replaceAll('_',' ')].filter(Boolean).join(' · ')}</p>
       <Link className="handoff-action" to={calendar}>Open delivery in calendar</Link>
     </> : engagementId && state?.items && <Link className="handoff-action" to={calendar}>Open planning calendar</Link>}
