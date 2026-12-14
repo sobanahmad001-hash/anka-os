@@ -19,9 +19,11 @@ export function publicationReceipt(result, requestId) {
   return receipt
 }
 
-export function verifyPublicationIdentity(identity, origin, siteId) {
-  if (identity?.protocol !== 'anka-publication-v1' || identity.receiver_version !== '1.0.0' || identity.environment !== 'production' || identity.wordpress_version !== '7.1.3' || !/^8\.3\.[0-9]+$/.test(identity.php_version || '') || identity.compiler !== 'anka-native-block-v1' || identity.base_url !== origin || !uuid(identity.site_id) || (siteId && identity.site_id !== siteId) || identity.publication_enabled !== true) throw Error('Exact enabled production publication receiver identity required')
-  return {protocol: identity.protocol, receiver_version: identity.receiver_version, environment: identity.environment, wordpress_version: identity.wordpress_version, php_version: identity.php_version, compiler: identity.compiler, base_url: identity.base_url, site_id: identity.site_id, publication_enabled: true}
+export function verifyPublicationIdentity(identity, origin, siteId, {allowDraftOnly = false} = {}) {
+  const publishingRuntime = identity?.wordpress_version === '7.1.3' && identity.publication_enabled === true
+  const draftRuntime = allowDraftOnly && identity?.wordpress_version === '7.1.5' && identity.publication_enabled === false
+  if ((!publishingRuntime && !draftRuntime) || identity?.protocol !== 'anka-publication-v1' || identity.receiver_version !== '1.0.0' || identity.environment !== 'production' || !/^8\.3\.[0-9]+$/.test(identity.php_version || '') || identity.compiler !== 'anka-native-block-v1' || identity.base_url !== origin || !uuid(identity.site_id) || (siteId && identity.site_id !== siteId)) throw Error('Exact enabled production publication receiver identity required')
+  return {protocol: identity.protocol, receiver_version: identity.receiver_version, environment: identity.environment, wordpress_version: identity.wordpress_version, php_version: identity.php_version, compiler: identity.compiler, base_url: identity.base_url, site_id: identity.site_id, publication_enabled: publishingRuntime}
 }
 
 /** @param {Record<string,any>} connection @param {{env:Function,fetcher?:typeof fetch,resolver:Function,applicationPassword?:string}} options */
@@ -68,6 +70,7 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
       return result
     },
     async identity(siteId) {return verifyPublicationIdentity(await read('/identity'), origin, siteId)},
+    async pairingIdentity() {return verifyPublicationIdentity(await read('/identity'), origin, null, {allowDraftOnly:true})},
     async designCapability(siteId) {
       const raw = await read('/identity'), identity = verifyPublicationIdentity(raw, origin, siteId), cap = raw.design_publication
       if (cap?.protocol !== 'anka-page-design-publication-v1' || !checksum(cap.renderer_sha256) || cap.retain_theme !== true) throw Error('This receiver supports drafts only for saved page designs; exact-version publication capability is unavailable')

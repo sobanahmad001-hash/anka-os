@@ -88,6 +88,20 @@ wp_cache_flush(); wp_roles()->for_site(get_current_blog_id());
 $receiver=get_user_by('login',$response['username']);
 installed_check($receiver&&$receiver->roles===array('anka_publication_agent')&&get_role('anka_publication_agent')->capabilities==array('read'=>true,'anka_publish_packages'=>true)&&!user_can($receiver,'edit_pages')&&!user_can($receiver,'manage_options'),'exchanged account has only the dedicated receiver role');
 $auth=$response['username'].':'.$response['application_password'];
+$get_auth=array(CURLOPT_USERPWD=>$auth,CURLOPT_HTTPAUTH=>CURLAUTH_BASIC);
+list($identity_status,$identity_body)=installed_http('/?rest_route=/anka-publish/v1/identity',$get_auth);
+$identity=json_decode($identity_body,true);
+$draft_only=get_bloginfo('version')==='7.1.5';
+installed_check($identity_status===200 && $identity['wordpress_version']===get_bloginfo('version') &&
+    $identity['publication_enabled']===!$draft_only,'identity reports the actual WordPress version and publication scope');
+if($draft_only){
+    foreach(array('/publish','/rollback','/figma-theme-preview') as $live_route){
+        list($blocked,$reason)=installed_rest('/anka-publish/v1'.$live_route,array(),array(),$auth);
+        installed_check($blocked===403 && $reason['code']==='anka_publication_runtime','draft-only runtime refuses '.$live_route);
+    }
+    list($inventory_status)=installed_http('/?rest_route=/anka-publish/v1/inventory',$get_auth);
+    installed_check($inventory_status===403,'publication inventory is disabled on the draft-only runtime');
+}
 list($status)=installed_rest('/anka-pair/v1/exchange',$exchange,$headers);
 installed_check($status===403,'used signed consent cannot issue a second application password');
 $scope=array('organization_id'=>wp_generate_uuid4(),'project_id'=>$project,'card_kind'=>'engagement_work_item','card_id'=>wp_generate_uuid4());
@@ -100,6 +114,16 @@ installed_check($status===200&&$second['post_id']===$first['post_id'],'bootstrap
 $authority['post_id']=$first['post_id'];
 list($status,$read)=installed_rest('/anka-publish/v1/private-draft',array('authority'=>$authority,'operation'=>'read','command'=>array('scope'=>$scope)),array(),$auth);
 installed_check($status===200&&($read['post_id']??null)===$first['post_id']&&($read['status']??'')==='draft','receiver reads the private draft using only the project credential');
+$save=array('scope'=>$scope,'request_id'=>wp_generate_uuid4(),'expected_version'=>$read['version'],'title'=>'Private services copy',
+    'blocks'=>"<!-- wp:paragraph -->\n<p>Verified fixture wording.</p>\n<!-- /wp:paragraph -->",'change_summary'=>'Private draft compatibility check');
+$envelope=array('authority'=>$authority,'operation'=>'save','command'=>$save);
+list($status,$saved)=installed_rest('/anka-publish/v1/private-draft',$envelope,array(),$auth);
+installed_check($status===200 && $saved['status']==='draft' && $saved['post_id']===$first['post_id'],'saved version belongs to the same unpublished draft');
+list($status,$retried)=installed_rest('/anka-publish/v1/private-draft',$envelope,array(),$auth);
+installed_check($status===200 && $retried===$saved,'same save request returns the original receipt');
+list($status,$reopened)=installed_rest('/anka-publish/v1/private-draft',array('authority'=>$authority,'operation'=>'read','command'=>array('scope'=>$scope)),array(),$auth);
+installed_check($status===200 && $reopened['status']==='draft' && $reopened['post_id']===$saved['post_id'] && $reopened['version']===$saved['version'] &&
+    $reopened['blocks']===$save['blocks'],'a new request reopens the saved private wording');
 $wrong=$body;$wrong['authority']['scope']['project_id']=wp_generate_uuid4();
 list($status)=installed_rest('/anka-publish/v1/private-draft',$wrong,array(),$auth);
 installed_check($status===409,'same credential is denied on another project');
