@@ -16,6 +16,15 @@ test('every ordinary Edge entrypoint installs the OAuth denial boundary',()=>{
       for(const rpc of ['request_website_observation','configure_website_observations','configure_website_tracking','begin_project_reporting_verification'])assert.ok(source.includes(`user.rpc('${rpc}'`))
       continue
     }
+    if(directory==='project-design-media'){
+      assert.match(source,/Deno\.serve\(rejectOAuthClientsForProjectDesigner\(/)
+      assert.match(source,/await admin\.auth\.getUser\(jwt\)/)
+      assert.match(source,/!Object\.hasOwn\(claims, 'client_id'\)/)
+      assert.match(source,/claims\.role === 'anka_design_only'/)
+      assert.match(source,/if \(!projectClaims\(jwt, user\)\) return denied\(\)/)
+      assert.match(source,/admin\.rpc\('project_designer_media', \{p_actor: actor, p_input: body\}\)/)
+      continue
+    }
     if(directory==='reporting-worker'){
       assert.match(source,/ANKA_REPORTING_WORKER_SECRET/)
       const endpoint=readFileSync(new URL('_shared/reportingWorkerEndpoint.js',root),'utf8')

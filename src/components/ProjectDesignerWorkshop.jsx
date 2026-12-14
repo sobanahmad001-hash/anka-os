@@ -1,0 +1,297 @@
+import {useEffect, useMemo, useRef, useState} from 'react'
+import {supabase} from '../lib/supabase'
+import {verifiedFrameBytes} from '../data/creativeAssembly.js'
+import {confirmedRequest, localReelSource, originalReader, projectMediaClient} from '../data/projectDesignerMedia.js'
+import ReelAssembly from './ReelAssembly.jsx'
+import './projectDesignerWorkshop.css'
+
+const formats = {'16:9':'Landscape · 16:9', '9:16':'Vertical · 9:16', '1:1':'Square · 1:1'}
+const money = value => new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:6}).format(value / 1e6)
+
+export default function ProjectDesignerWorkshop({project, actorId}) {
+  const [session, setSession] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const projectId = project.project_id
+  useEffect(() => {
+    const controller = new AbortController()
+    const {signal} = controller
+    const invoke = projectMediaClient(supabase, projectId, signal, () => {
+      controller.abort()
+      setSession(null)
+    })
+    invoke('list').then(data => {
+      if (!signal.aborted && data.enabled === true) setSession({data, invoke, signal})
+    }).catch(() => { if (!signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [projectId, actorId])
+  if (failed) return <p role="alert">Could not check Workshop access. Use Refresh to try again.</p>
+  if (!session) return null
+  return <Workshop session={session} project={project} actorId={actorId}/>
+}
+
+function Workshop({session, project, actorId}) {
+  const {signal, invoke} = session
+  const [state, setState] = useState(session.data)
+  const [kind, setKind] = useState('image')
+  const [aspect, setAspect] = useState('16:9')
+  const [prompt, setPrompt] = useState('')
+  const [quote, setQuote] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [local, setLocal] = useState([])
+  const [editorAspect, setEditorAspect] = useState(null)
+  const urls = useRef(new Set())
+  const lock = useRef(false)
+  const access = useMemo(() => originalReader(invoke), [invoke])
+  const canCreate = state.can_generate && state.available_kinds?.includes(kind)
+  const jobs = state.jobs.map(job => ({
+    ...job,
+    outputs: (job.outputs || []).map((output, index) => ({
+      ...output, label: (job.prompt || job.kind).slice(0,48) + ' · ' + (index+1),
+    })),
+  }))
+  useEffect(() => {
+    const activeUrls = urls.current
+    return () => activeUrls.forEach(url => URL.revokeObjectURL(url))
+  }, [])
+  useEffect(() => {
+    if (!quote) return
+    const timer = setTimeout(() => {
+      setQuote(null)
+      setNotice('Price expired. Check the current price before generating.')
+    }, Date.parse(quote.expires_at) - Date.now())
+    return () => clearTimeout(timer)
+  }, [quote])
+
+  async function run(action) {
+    if (lock.current || signal.aborted) return
+    lock.current = true
+    setBusy(true)
+    setNotice('')
+    try { await action() }
+    catch (e) { if (!signal.aborted) setNotice(e.message) }
+    finally {
+      lock.current = false
+      if (!signal.aborted) setBusy(false)
+    }
+  }
+  async function reload() {
+    const data = await invoke('list')
+    if (data.enabled === true && !signal.aborted) setState(data)
+  }
+  async function price() {
+    const selection = {operation_id:crypto.randomUUID(), kind, aspect, prompt:prompt.trim()}
+    const result = await invoke('quote', selection)
+    const next = {selection, cost_microusd:result.cost_microusd, expires_at:result.expires_at}
+    confirmedRequest(next, state)
+    setQuote(next)
+  }
+  async function generate() {
+    const request = confirmedRequest(quote, state)
+    const job = await invoke('generate', request)
+    if (!job.id) throw Error('Check the latest project status before retrying.')
+    setQuote(null)
+    setState(old => ({...old, available_kinds:old.available_kinds.filter(item => item !== request.kind)}))
+    setNotice('Request received. Check its status below.')
+    await reload()
+  }
+  async function importFiles(files) {
+    if (files.length + local.length > 10) throw Error('Choose up to 10 local files in this tab.')
+    for (const file of files) {
+      const source = await localReelSource(file, signal)
+      const url = source.outputs[0].signed_url
+      if (signal.aborted) { URL.revokeObjectURL(url); return }
+      urls.current.add(url)
+      setLocal(old => [...old, source])
+    }
+  }
+  async function saveReel({requestId, title, frames}) {
+    if (frames.some(frame => !jobs.some(job => job.id === frame.job_id &&
+      job.outputs.some(o => o.id === frame.output_id && o.checksum === frame.checksum)))) {
+      throw Error('Use only saved project originals in a project version.')
+    }
+    const receipt = await invoke('save_reel', {request_id:requestId, title, frames})
+    if (!receipt.id) throw Error('Save unconfirmed. Retry the same version.')
+    const item = {id:receipt.id, title, frames, format:'reel', delay_ms:1000}
+    setState(old => ({...old, reels:[item, ...old.reels.filter(x => x.id !== item.id)]}))
+  }
+  function choose(next, startAspect = '9:16') {
+    if (next === 'reel' && !editorAspect) setEditorAspect(startAspect)
+    setKind(next)
+    setQuote(null)
+    setNotice('')
+    if (next === 'video' && aspect === '1:1') setAspect('9:16')
+  }
+  return <section aria-label="Creative Workshop" className="workspace-card designer-workshop">
+    <div className="dw-row dw-top">
+      <h2>Creative Workshop</h2>
+      <span>{project.project_name}</span>
+      <button type="button" disabled={busy} onClick={() => run(reload)}>Refresh media</button>
+    </div>
+    <div className="dw-row dw-modes">
+      {['image','video','reel'].map(item => <button type="button" key={item} disabled={busy}
+        aria-pressed={kind===item} onClick={() => choose(item)}>
+        {{image:'Image', video:'Video', reel:'Reel'}[item]}
+      </button>)}
+    </div>
+    {kind !== 'reel' && <>
+      <p className="dw-muted">Pilot limit of one image and one 5-second video. {money(state.remaining_microusd)} remaining across both.</p>
+      {canCreate ? <fieldset disabled={busy}>
+        <label>{kind === 'image' ? 'Describe your image' : 'Describe your 5-second video'}
+          <textarea rows={3} value={prompt} maxLength={2000}
+            placeholder="Include the subject, setting, light and visual style."
+            onChange={e => {setPrompt(e.target.value); setQuote(null)}}/>
+        </label>
+        <div className="dw-row">
+          <label>Format <select value={aspect} onChange={e => {setAspect(e.target.value); setQuote(null)}}>
+            {Object.entries(formats).filter(([ratio]) => kind === 'image' || ratio !== '1:1')
+              .map(([ratio, label]) => <option key={ratio} value={ratio}>{label}</option>)}
+          </select></label>
+          {quote ? <button type="button" className="dw-primary" onClick={() => run(generate)}>
+            Confirm and generate {kind} for {money(quote.cost_microusd)}
+          </button> : <button type="button" className="dw-primary" disabled={!prompt.trim()}
+            onClick={() => run(price)}>Check price</button>}
+        </div>
+      </fieldset> : <p>New {kind} generation is unavailable. You can still edit local files for free.</p>}
+    </>}
+    <div hidden={kind !== 'image'}><LocalImageEditor/></div>
+    {kind === 'video' && <div className="dw-photo">
+      <button type="button" disabled={busy} onClick={() => choose('reel','16:9')}>Edit a local video</button>
+      <p className="dw-muted">Use the Reel editor to trim, crop, caption and download a clip. Choose Landscape 16:9 for your website.</p>
+    </div>}
+    {busy && <p role="status">Working…</p>}
+    {notice && <p role="status">{notice}</p>}
+    <div hidden={kind !== 'reel'}>
+      <label>Local reel files
+        <input type="file" multiple disabled={busy} accept="image/png,image/jpeg,video/mp4,video/quicktime"
+          onChange={e => {
+            const files = Array.from(e.target.files)
+            e.target.value = ''
+            run(() => importFiles(files))
+          }}/>
+      </label>
+      <p className="dw-muted">PNG, JPG, MP4 or MOV, up to 30 MB each. Local files stay in this tab. Download your reel before leaving.</p>
+      {local.length > 0 && <p>{local.length} local files ready in Add reel original.</p>}
+      {editorAspect && <ReelAssembly jobs={[...jobs,...local]} access={access} signal={signal} saved={state.reels}
+        defaultAspect={editorAspect} projectOnly
+        onSave={saveReel} recoveryKey={'designer:' + actorId + ':' + project.project_id}/>}
+    </div>
+    {jobs.length > 0 && <section aria-label="Project media">
+      <h3>Project media</h3>
+      <div className="dw-grid">
+        {jobs.map(job => <article key={job.id}>
+          <strong>{job.kind === 'video' ? 'Video' : 'Image'} · {job.aspect}</strong>
+          <p>{job.prompt}</p>
+          {job.status === 'ready' ? job.outputs.map(output =>
+            <Original key={output.id} job={job} output={output} access={access} signal={signal}/>) :
+            <div className="dw-row"><span>{job.status.replaceAll('_',' ')}</span>
+              {!['failed','rejected','cancelled'].includes(job.status) &&
+                <button type="button" disabled={busy} onClick={() => run(async () => {
+                  await invoke('refresh', {job_id:job.id})
+                  await reload()
+                })}>Check status</button>}
+            </div>}
+        </article>)}
+      </div>
+    </section>}
+  </section>
+}
+
+function LocalImageEditor() {
+  const canvas = useRef(null)
+  const [file, setFile] = useState(null)
+  const [bitmap, setBitmap] = useState(null)
+  const [aspect, setAspect] = useState('16:9')
+  const [caption, setCaption] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!file) return
+    let active = true
+    let decoded
+    createImageBitmap(file).then(image => {
+      if (!active) return image.close()
+      decoded = image
+      setBitmap(image)
+    }).catch(() => { if (active) setError('This image could not be opened.') })
+    return () => { active = false; decoded?.close() }
+  }, [file])
+  useEffect(() => {
+    if (!bitmap) return
+    const output = canvas.current
+    const [width, height] = {'16:9':[1920,1080], '9:16':[1080,1920], '1:1':[1080,1080]}[aspect]
+    output.width = width
+    output.height = height
+    const ctx = output.getContext('2d')
+    const scale = Math.max(width / bitmap.width, height / bitmap.height)
+    const w = bitmap.width * scale, h = bitmap.height * scale
+    ctx.drawImage(bitmap, (width-w)/2, (height-h)/2, w, h)
+    if (caption.trim()) {
+      const shade = ctx.createLinearGradient(0, height*.68, 0, height)
+      shade.addColorStop(0, 'transparent')
+      shade.addColorStop(1, 'rgba(0,0,0,.85)')
+      ctx.fillStyle = shade
+      ctx.fillRect(0, height*.68, width, height*.32)
+      ctx.font = 'bold 64px sans-serif'
+      ctx.fillStyle = 'white'
+      ctx.fillText(caption.trim(), width*.055, height*.92, width*.89)
+    }
+  }, [aspect, bitmap, caption])
+  function download() {
+    const link = document.createElement('a')
+    link.download = 'design-' + aspect.replace(':','x') + '.png'
+    link.href = canvas.current.toDataURL('image/png')
+    link.click()
+  }
+  return <details className="dw-photo">
+    <summary>Crop and caption a local image</summary>
+    <p className="dw-muted">Edit a PNG or JPEG on this device. The centre crop and text are saved in your download.</p>
+    <label>Choose photo<input type="file" accept="image/png,image/jpeg" onChange={e => {
+      const photo = e.target.files[0]
+      if (!photo) return
+      e.target.value = ''
+      setBitmap(null)
+      setFile(null)
+      setError('')
+      if (!['image/png','image/jpeg'].includes(photo.type) || photo.size > 30*1024*1024) {
+        setError('Choose a PNG or JPEG up to 30 MB.')
+      } else setFile(photo)
+    }}/></label>
+    {error && <p role="alert">{error}</p>}
+    {bitmap && <>
+      <canvas ref={canvas} aria-label="Local crop preview"/>
+      <div className="dw-row">
+        <label>Crop <select value={aspect} onChange={e => setAspect(e.target.value)}>
+          {Object.entries(formats).map(([ratio,label]) => <option key={ratio} value={ratio}>{label}</option>)}
+        </select></label>
+        <label>Caption <input value={caption} maxLength={48} onChange={e => setCaption(e.target.value)}/></label>
+        <button type="button" onClick={download}>Download PNG</button>
+      </div>
+    </>}
+  </details>
+}
+
+function Original({job, output, access, signal}) {
+  const [url,setUrl] = useState('')
+  const [error,setError] = useState('')
+  const [busy,setBusy] = useState(false)
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  async function open() {
+    setBusy(true)
+    setError('')
+    try {
+      const {outputs} = await access.read(job)
+      const source = outputs.find(item => item.id === output.id)
+      const bytes = await verifiedFrameBytes(source, fetch, signal)
+      if (!signal.aborted) setUrl(URL.createObjectURL(new Blob([bytes], {type:output.mime_type})))
+    } catch (e) { if (!signal.aborted) setError(e.message) }
+    finally { if (!signal.aborted) setBusy(false) }
+  }
+  const extension = {'image/png':'png','image/jpeg':'jpg','video/mp4':'mp4','video/quicktime':'mov'}[output.mime_type]
+  return <div>
+    {url ? <>
+      {job.kind === 'image' ? <img src={url} alt={job.prompt}/> : <video src={url} controls playsInline/>}
+      <a href={url} download={'original-' + job.id + '.' + extension}>Download original</a>
+    </> : <button type="button" disabled={busy} onClick={open}>{busy ? 'Loading…' : 'Preview original'}</button>}
+    {error && <p role="alert">{error}</p>}
+  </div>
+}

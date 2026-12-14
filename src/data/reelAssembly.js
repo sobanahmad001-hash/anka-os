@@ -8,9 +8,12 @@ export function projectVideoGenerationPath(project,engagement){
 
 export const REEL_MIMES=['image/png','image/jpeg','video/mp4','video/quicktime']
 export const REEL_SIZES={'9:16':[720,1280],'1:1':[720,720],'16:9':[1280,720]}
-export function reelSupport(scope=globalThis){
+export function reelSupport(scope=globalThis,{preferMp4=false}={}){
  if(!scope.MediaRecorder||!scope.HTMLCanvasElement?.prototype.captureStream)return null
- return ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4'].find(type=>scope.MediaRecorder.isTypeSupported(type))||null
+ const webm=['video/webm;codecs=vp9','video/webm;codecs=vp8']
+ // Generic MP4 can select VP9/Opus. Prefer H.264/AAC for social exports.
+ const choices=preferMp4?['video/mp4;codecs=avc1,mp4a.40.2','video/mp4',...webm]:[...webm,'video/mp4']
+ return choices.find(type=>scope.MediaRecorder.isTypeSupported(type))||null
 }
 export function validateReel(frames){
  if(!Array.isArray(frames)||frames.length<1||frames.length>10)throw Error('Choose 1–10 retained clips')
@@ -46,10 +49,10 @@ export async function retainReel(frames,jobs,access,signal){
  return retained
 }
 
-export async function renderReel(frames,{signal,onProgress=()=>{},audio=frames[0]?.audio||'silent'}={}){
+export async function renderReel(frames,{signal,preferMp4=false,onProgress=()=>{},audio=frames[0]?.audio||'silent'}={}){
  validateReel(frames)
  if(!['preserve','silent'].includes(audio))throw Error('Choose original audio or silent export')
- const mime=reelSupport();if(!mime)throw Error('This browser cannot export reels. Use a current Chrome or Edge browser with video recording support.')
+ const mime=reelSupport(globalThis,{preferMp4});if(!mime)throw Error('This browser cannot export reels. Use a current Chrome or Edge browser with video recording support.')
  const [width,height]=REEL_SIZES[frames[0].aspect],canvas=document.createElement('canvas')
  canvas.width=width;canvas.height=height
  const ctx=canvas.getContext('2d'),resources=[],chunks=[]
