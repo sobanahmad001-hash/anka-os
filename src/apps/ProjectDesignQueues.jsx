@@ -1,6 +1,19 @@
 import {useEffect, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
+import AssignedDesignCard from '../components/AssignedDesignCard'
+
+function DesignQueueItem({projectId,item,userId}) {
+  const [opened,setOpened] = useState(false)
+  const assigned = item.assignee === userId
+  return <details className="workspace-card my-2 p-4" onToggle={event => {
+    if (event.currentTarget.open) setOpened(true)
+  }}>
+    <summary><strong>{item.title}</strong> · {item.status.replaceAll('_',' ')} · {assigned ? 'Assigned to you' : item.assignee ? 'Assigned to a teammate' : 'Unassigned'}{item.due && ' · Due '+item.due}</summary>
+    <p className="whitespace-pre-wrap mt-3">{item.brief || 'No brief added yet.'}</p>
+    {assigned && opened && <AssignedDesignCard projectId={projectId} item={item} userId={userId}/>}
+  </details>
+}
 
 export default function ProjectDesignQueues() {
   const {user, signOut} = useAuth()
@@ -43,10 +56,8 @@ export default function ProjectDesignQueues() {
       </select></label>
       <section aria-label="Project design queue"><h2>{project.project_name}</h2>
         {!project.items.length && <p>No design tasks in this project yet.</p>}
-        {project.items.map(item => <details key={item.kind+':'+item.id} className="workspace-card my-2 p-4">
-          <summary><strong>{item.title}</strong> · {item.status.replaceAll('_',' ')} · {item.assignee === user.id ? 'Assigned to you' : item.assignee ? 'Assigned to a teammate' : 'Unassigned'}{item.due && ' · Due '+item.due}</summary>
-          <p className="whitespace-pre-wrap mt-3">{item.brief || 'No brief added yet.'}</p>
-        </details>)}
+        {project.items.map(item => <DesignQueueItem key={project.project_id+':'+item.kind+':'+item.id}
+          projectId={project.project_id} item={item} userId={user.id}/>)}
       </section>
     </>}
   </div></main>
