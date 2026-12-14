@@ -197,7 +197,12 @@ class Mailbox:
         except (smtplib.SMTPException,OSError,TimeoutError): state="unknown"
         return call("finish",{"contact":contact,"request":request,"state":state})
 
+class SetupUnavailable(Exception):
+    pass
+
 def configured_mailbox():
+    if not os.getenv("SALES_MAIL_SUPABASE_URL") or not os.getenv("SALES_MAIL_SERVICE_KEY"):
+        raise SetupUnavailable()
     db=Database(os.environ["SALES_MAIL_SUPABASE_URL"],os.environ["SALES_MAIL_SERVICE_KEY"])
     return Mailbox(db,Hostinger(),os.getenv("SALES_MAIL_CONNECT")=="1",os.getenv("SALES_MAIL_DELIVERY")=="1",
         [v.strip() for v in os.getenv("SALES_MAIL_DOMAINS","").lower().split(",")])
@@ -229,6 +234,7 @@ class handler(BaseHTTPRequestHandler):
             service=self.application()
             actor=service.db.user(token)
             self.respond(200,service.run(actor,data))
+        except SetupUnavailable: self.respond(503,{"code":"mailbox_setup_unavailable","error":"Mailbox transport is not configured."})
         except MailError as exc: self.respond(exc.status,{"error":str(exc)})
         except (ValueError,TypeError): self.respond(400,{"error":"Invalid mailbox request."})
         except Exception: self.respond(503,{"error":"Mailbox service unavailable. Check saved status before retrying."})

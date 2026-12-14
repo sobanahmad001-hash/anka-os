@@ -1,0 +1,24 @@
+.work-handoff{display:grid;gap:1.2rem;min-width:0}
+.work-handoff p{margin:.35rem 0;color:var(--anka-muted);overflow-wrap:anywhere}
+.handoff-foundation,.handoff-lane{border:1px solid var(--anka-line);border-radius:12px;padding:1.25rem;min-width:0}
+.handoff-foundation{display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--anka-surface-raised)}
+.handoff-lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
+.handoff-links,.handoff-lane{display:flex;align-items:flex-start;flex-direction:column;gap:.6rem}
+.work-handoff a,.handoff-existing summary{color:var(--anka-info);text-decoration:underline;text-underline-offset:2px}
+.work-handoff .handoff-action{background:var(--anka-violet);color:var(--anka-on-violet);border-radius:8px;padding:.6rem .85rem;font-weight:600;text-decoration:none}
+.work-handoff label{display:grid;gap:.2rem;font-weight:600;width:100%}
+.work-handoff select{min-width:0;width:100%;max-width:100%;background:var(--anka-surface);color:var(--anka-ink);border:1px solid var(--anka-line);border-radius:6px;padding:.45rem;font:inherit}
+.work-handoff summary,.handoff-existing summary{cursor:pointer;font-weight:600}
+.work-handoff ol{list-style:decimal;padding-inline-start:1.5rem;margin:.45rem 0}
+.work-handoff li{padding:.16rem 0}
+.handoff-existing{margin-top:1.3rem}
+.handoff-priority ul{display:grid;gap:.5rem}
+.handoff-priority li>a{display:flex;align-items:center;gap:1rem;padding:14px;border:1px solid var(--anka-line);border-radius:9px;color:var(--anka-ink);text-decoration:none}
+.handoff-priority li>a:hover{background:var(--anka-surface-raised)}
+.handoff-priority li>a>span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+.handoff-priority strong,.handoff-priority small{display:block}
+.handoff-priority small{color:var(--anka-muted);margin-top:3px}
+.handoff-status{padding:4px 9px;border-radius:14px;background:var(--anka-surface-raised);font-size:.8rem;text-transform:capitalize}
+.work-handoff .handoff-continue{display:none}
+@media(max-width:760px){.work-handoff .handoff-continue{display:inline-block;margin:.5rem 0}}
+@media(max-width:760px){.handoff-foundation{align-items:flex-start;flex-direction:column}.handoff-lanes{grid-template-columns:1fr}}

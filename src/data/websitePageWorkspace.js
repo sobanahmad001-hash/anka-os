@@ -1,6 +1,6 @@
 export const pageAreas = {brand:'Brand context',keywords:'Keywords',content:'Content',design:'Page design',onpage:'On-page SEO',technical:'Technical SEO',wordpress:'WordPress & live verification'}
 export function pageWorkspacePath(projectId,pageId,area='content') {
- const params=new URLSearchParams({tab:'work',workView:'pipeline',pipelineService:area==='design'?'branding':'website',websiteView:area==='design'?'designs':'pages',pipelineCard:'page:'+pageId,pageArea:area})
+ const params=new URLSearchParams({tab:'work',workView:'pipeline',pipelineService:'website',websiteView:area==='design'?'designs':'pages',pipelineCard:'page:'+pageId,pageArea:area})
  if(area==='design'){params.set('designBranch','pages');params.set('returnWebsitePage',pageId)}
  return '/sphere/workspace/projects/'+projectId+'?'+params
 }

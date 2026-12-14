@@ -7,6 +7,7 @@ import {transformSync} from 'esbuild'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 import * as activities from './marketingActivities.js'
 import * as source from './projectSpreadsheetSource.js'
+import * as brandGuidelineContext from './brandGuidelineContext.js'
 const props=n=>n?.[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
 test('calendar spreadsheet without IDs keeps duplicate protection, Excel dates and formula review',async()=>{
  const sheet={rows:[{cells:['Topic','Date']},{row:2,cells:['Winter','46023']}]}
@@ -22,13 +23,19 @@ test('manual calendar save and reviewed CSV produce only intended Work entries',
  const env=mountedEnvironment(),previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT,sessionStorage:globalThis.sessionStorage}
  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true,sessionStorage:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}}})
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/MarketingActivityEditor.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
- new Function('require','module','exports','React',code)(n=>n==='react'?React:n.includes('marketingActivities')?activities:n.includes('SpreadsheetSource')?source:{},module,module.exports,React)
+ new Function('require','module','exports','React',code)(n=>n==='react'?React:n.includes('marketingActivities')?activities:n.includes('SpreadsheetSource')?source:n.includes('brandGuidelineContext')?brandGuidelineContext:{},module,module.exports,React)
  const root=createRoot(env.container),saved=[]
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
  const mount=mode=>act(async()=>root.render(React.createElement(module.exports.default,{key:mode,initialMode:mode,scope:{organizationId:'o',projectId:'p',engagementId:'e'},actorId:'u',state:{activities:[],campaigns:[]},repository:{save:async(id,rows)=>saved.push(rows)},onSaved:()=>{}})))
  const button=s=>elements(env.container,'button').find(n=>n.textContent===s),click=n=>act(async()=>props(n).onClick())
  const field=key=>elements(env.container,'input').find(n=>props(n)['aria-label']===key)
  await mount('manual')
+ const reference=elements(env.container,'a').find(n=>n.textContent.startsWith('Marketing brand guidelines'))
+ assert.equal(props(reference).target,'_blank')
+ const guidance=new URL(props(reference).href,'https://anka.example')
+ assert.equal(guidance.pathname,'/sphere/workspace/projects/p')
+ assert.equal(guidance.searchParams.get('designBranch'),'marketing-guidelines')
+ assert.equal(guidance.searchParams.has('fromActivity'),false)
  await act(async()=>props(field('Title')).onChange({target:{value:'Blog'}}))
  await act(async()=>props(field('Publish / send date')).onChange({target:{value:'2026-12-18'}}))
  await click(button('Save entry'))

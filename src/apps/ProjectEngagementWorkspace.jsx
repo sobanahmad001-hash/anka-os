@@ -75,10 +75,11 @@ export default function ProjectEngagementWorkspace() {
   const [execution,toggleExecution]=useExecutionNavigation(user?.id)
   const originalTab = searchParams.get('tab') ?? 'work'
   const branch = searchParams.get('designBranch')
+  const brandingWorkspace = ['guidelines','website-guidelines','marketing-guidelines','marketing'].includes(branch)
   const legacyWebsite = originalTab === 'website-work' && websiteView(originalTab,searchParams)
   const requestedTab = legacyWebsite === 'connectors' ? 'overview'
     : legacyWebsite === 'chat' ? 'project-chat'
-    : originalTab === 'project-chat' && searchParams.get('channel') === 'branding' && searchParams.get('guideView') !== 'chat' && ['guidelines','marketing'].includes(branch) ? 'branding-work'
+    : originalTab === 'project-chat' && searchParams.get('channel') === 'branding' && searchParams.get('guideView') !== 'chat' && brandingWorkspace ? 'branding-work'
     : originalTab
   const focus=Object.fromEntries(searchParams)
   const tab = [...TABS, ...MORE_TABS, ...WORK_TABS, ...SERVICES_TABS, ['retainer-planning'], ['resources'], ['dashboard']].some(([id]) => id === requestedTab) ? requestedTab : 'overview'
@@ -229,7 +230,7 @@ export default function ProjectEngagementWorkspace() {
         {!project.archived_at && tab !== 'discussion' && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
         </div></details>}</>
   const websiteSection=tab==='project-chat'?null:websiteView(tab,searchParams)
-  const treeWorkspace = Boolean(websiteSection)|| !(execution&&tab==='work') && (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(['guidelines','marketing'].includes(branch)||['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const treeWorkspace = Boolean(websiteSection)|| !(execution&&tab==='work') && (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(brandingWorkspace||['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
   const hasTreeNavigation = treeWorkspace && (tab !== "work" || !["board","list","calendar"].includes(searchParams.get("workView")))
   const panel = <>
     {!execution&&tab==='overview'&&settings}
@@ -244,7 +245,7 @@ export default function ProjectEngagementWorkspace() {
           {(execution||tab==='resources')&&['website-work','resources'].includes(tab)&&<_ProjectScopedPipelineView key={[navigationOwner,tab,searchParams.get('resourceGroupId')||''].join(':')} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind={tab==='website-work'?'website':undefined} resources={tab==='resources'} initialGroupId={tab==='resources'?searchParams.get('resourceGroupId')||'':''} onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/>}
           {execution && tab==='website-work' && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
           {execution && tab==='marketing-work' && <details className="workspace-card mt-4 p-4"><summary>Pipeline resources & existing library</summary><_ProjectScopedPipelineView key={navigationOwner+'-marketing-pipeline'} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind="marketing" onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/><BrandingLibrary key={navigationOwner} workspace={workspace}/></details>}
-          {tab === 'branding-work' && !['guidelines','marketing'].includes(branch) && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
+          {tab === 'branding-work' && !brandingWorkspace && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
           {tab==='overview'&&<ProjectDrive key={navigationOwner} project={workspace.project}/>}
           {tab==='overview'&&<label><input type="checkbox" checked={execution} onChange={e=>toggleExecution(e.target.checked)}/> Show Chat and execution tools on this browser</label>}
           {tab==='dashboard'&&<ProjectOverview workspace={workspace} onNavigate={id=>{

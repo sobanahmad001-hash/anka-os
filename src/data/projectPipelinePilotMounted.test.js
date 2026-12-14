@@ -8,6 +8,7 @@ import {transformSync} from 'esbuild'
 import {mountedEnvironment} from './testSupport/n1bMountedDom.js'
 import * as pipeline from './projectWorkPipeline.js'
 import * as brandAssetGroups from './brandAssetGroups.js'
+import * as marketingWorkspace from './projectMarketingWorkspace.js'
 import * as websiteNavigation from './websiteWorkspaceNavigation.js'
 import * as websiteDashboard from './websiteDashboard.js'
 import * as stages from './projectStagePlan.js'
@@ -15,21 +16,30 @@ import * as stages from './projectStagePlan.js'
 const code=transformSync(readFileSync(new URL('../components/ProjectPipelinePilot.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
 const props=node=>node[Object.keys(node).find(key=>key.startsWith('__reactProps$'))]||{}
 const nodes=node=>[node,...node.childNodes.flatMap(nodes)]
-test('Marketing sidebar opens and reopens the unified workspace with its heading and active state',async t=>{
- const ui=await mount(t)
+test('Marketing sidebar reopens the departmental Work board with its heading and active state',async t=>{
+ const DepartmentBoard=({track})=>React.createElement('p',null,`Saved work for ${track}`)
+ const ui=await mount(t,{DepartmentBoard})
  await ui.click('Marketing')
  assert.equal(ui.params().get('tab'),'marketing-work')
  assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
  assert.ok(nodes(ui.env.container).some(node=>node.tagName==='H2'&&node.textContent==='Marketing'))
  assert.match(ui.env.container.textContent,/Conversation fixture/)
+ assert.match(ui.env.container.textContent,/Saved work for marketing/)
  await act(async()=>ui.render())
  assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
+ await ui.click('View marketing brand guidelines')
+ assert.match(ui.env.container.textContent,/Guidelines for marketing · Raahbaan Properties/)
 })
-async function mount(t,{canManage=false,deferred=false,extraRows=[],query="tab=work&workView=pipeline"}={}){
+async function mount(t,{canManage=false,deferred=false,extraRows=[],DepartmentBoard,query="tab=work&workView=pipeline"}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
- const modules={'./PageSeoDetails.jsx':{__esModule:true,default:({pageId})=>React.createElement('p',null,pageId)},'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ const modules={'./ProjectWorkHandoff.jsx':{__esModule:true,default:()=>null},'./ProjectBrandFoundationStart.jsx':{__esModule:true,default:()=>null},'./PageSeoDetails.jsx':{__esModule:true,default:({pageId})=>React.createElement('p',null,pageId)},'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ modules['./BrandApplicationGuidelines.jsx']={
+  __esModule:true,
+  default:({kind,project})=>React.createElement('p',null,`Guidelines for ${kind} · ${project.name}`),
+ }
+ modules['../data/projectMarketingWorkspace.js']=marketingWorkspace
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
@@ -37,7 +47,7 @@ async function mount(t,{canManage=false,deferred=false,extraRows=[],query="tab=w
  let params=new URLSearchParams(query),resolve
  const stageRepository={read:(scope,options)=>{calls.push({scope,options});return deferred?new Promise(r=>{resolve=r}):Promise.resolve({plan_version:2,can_manage:canManage})}}
  const root=createRoot(env.container)
- const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,section:params.get('tab'),sectionContent:React.createElement('p',null,'Conversation fixture'),searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
+ const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,DepartmentBoard,section:params.get('tab'),sectionContent:React.createElement('p',null,'Conversation fixture'),searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
  await act(async()=>render())
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
  const find=label=>nodes(env.container).find(node=>node.tagName==='BUTTON'&&node.textContent===label)
@@ -75,18 +85,28 @@ test('preview review cannot proceed while saved access has not been checked',asy
  assert.equal(props(ui.find('Choose services to show')).disabled,false)
 })
 
-test('Branding opens the saved guidelines under Work',async t=>{
+test('Branding opens general guidelines and shows the project-specific Website and Marketing guidelines',async t=>{
  const ui=await mount(t,{extraRows:[{key:'engagement_work_item:board',brandKind:'mood_board',deliverableId:'visual',group:'Branding & Design',title:'Approved board'}]})
  await ui.click('Branding & Design')
  assert.equal(ui.params().get('tab'),'branding-work')
  assert.equal(ui.params().get('channel'),null)
  assert.equal(ui.params().get('designBranch'),'guidelines')
- assert.ok(ui.find('Brand guidelines'))
  const menu=nodes(ui.env.container).find(node=>props(node).className==='brand-tree-links')
- assert.deepEqual(menu.childNodes.map(node=>node.textContent),['Brand guidelines','Page design','Marketing creatives'])
+ assert.deepEqual(menu.childNodes.map(node=>node.textContent),['General brand guidelines','Website brand guidelines','Marketing brand guidelines'])
  assert.match(ui.env.container.textContent,/Guide fixture/)
  assert.doesNotMatch(ui.env.container.textContent,/Conversation fixture/)
  assert.equal(ui.find('Branding chat'),undefined)
+ const destinations = new Set([ui.params().toString()])
+ for (const kind of ['website','marketing']) {
+  const label = kind === 'website' ? 'Website brand guidelines' : 'Marketing brand guidelines'
+  await ui.click(label)
+  destinations.add(ui.params().toString())
+  assert.equal(props(ui.find(label))['aria-current'],'page')
+  assert.match(ui.env.container.textContent,new RegExp('Guidelines for '+kind+' · Raahbaan Properties'))
+  assert.doesNotMatch(ui.env.container.textContent,/Conversation fixture/)
+ }
+ assert.equal(destinations.size,3)
+ await ui.click('General brand guidelines')
  assert.match(ui.env.container.textContent,/Guide fixture/)
 })
 
@@ -99,6 +119,9 @@ test('Website opens Site structure and keeps only website records under Work', a
  const first=labels.indexOf('Site structure')
  assert.deepEqual(labels.slice(first,first+7),['Site structure','Keyword map','Web pages','Page design','On-page SEO','Technical SEO','WordPress & live verification'])
  await ui.click('Site structure');assert.equal(ui.params().get('websiteView'),'structure')
+ await ui.click('View website brand guidelines')
+ assert.match(ui.env.container.textContent,/Guidelines for website · Raahbaan Properties/)
+ await ui.click('Website')
  await ui.click('Web pages');assert.equal(ui.params().get('websiteView'),'pages')
  assert.equal(ui.find('Connectors'),undefined)
  assert.equal(ui.find('Website chat'),undefined)
@@ -152,44 +175,64 @@ test('Website hierarchy preserves saved categories, flat pages, and unknown pare
  assert.equal((grouped.match(/class="structure-page"/g)||[]).length,8)
 })
 
-test('Marketing creatives opens its saved records under Work',async t=>{
+test('Marketing opens its campaigns, calendar, saved creative records and results under Work',async t=>{
  const ui=await mount(t)
  const before=JSON.stringify(ui.rows)
- await ui.click('Branding & Design')
+ await ui.click('Marketing')
+ for(const [label,view] of [['Campaigns','campaigns'],['Calendar','calendar'],['Results','results']]){
+  await ui.click(label)
+  assert.equal(ui.params().get('tab'),'marketing-work')
+  assert.equal(ui.params().get('marketingView'),view)
+  if(view==='calendar') {
+   await ui.click('Social media')
+   assert.equal(ui.params().get('calendarChannel'),'social')
+   await ui.click('Primary calendar')
+   assert.equal(ui.params().get('calendarChannel'),'all')
+  }
+ }
  await ui.click('Marketing creatives')
- assert.equal(ui.params().get('tab'),'branding-work')
  assert.equal(ui.params().get('channel'),null)
  assert.equal(ui.params().get('designBranch'),'marketing')
- assert.equal(ui.params().get('pipelineService'),'branding')
+ assert.equal(ui.params().get('pipelineService'),'marketing')
+ assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
  assert.equal(JSON.stringify(ui.rows),before)
- await ui.click('Brand guidelines')
+ await ui.click('Branding & Design')
  assert.equal(ui.params().get('designBranch'),'guidelines')
 })
 
-test('Website navigation clears creative composer scope and preserves return to Marketing creatives',async t=>{
- const ui=await mount(t)
+test('legacy creative links reopen with the original selection under Marketing and can switch to Website design',async t=>{
+ const ui=await mount(t,{query:'tab=branding-work&workView=pipeline&pipelineService=branding&designBranch=marketing&creativeSource=composition:source-one&creativeService=service-one'})
  const before=JSON.stringify(ui.rows)
- await ui.click('Branding & Design');await ui.click('Marketing creatives')
+ assert.equal(props(ui.find('Marketing'))['aria-pressed'],true)
+ assert.equal(ui.params().get('creativeSource'),'composition:source-one')
+ assert.equal(ui.params().get('creativeService'),'service-one')
  await ui.click('Website')
  assert.equal(ui.params().get('designBranch'),null)
  assert.equal(ui.params().get('channel'),null)
- await ui.click('Branding & Design');await ui.click('Page design')
+ await ui.click('Page design')
+ assert.equal(ui.params().get('websiteView'),'design-queue')
+ await ui.click('Open website canvas')
  assert.equal(ui.params().get('websiteView'),'designs')
- await ui.click('Branding & Design');await ui.click('Marketing creatives')
+ assert.equal(ui.params().get('pipelineService'),'website')
+ assert.equal(props(ui.find('Page design'))['aria-current'],'page')
+ await ui.click('Marketing');await ui.click('Marketing creatives')
  assert.equal(ui.params().get('channel'),null)
  assert.equal(ui.params().get('designBranch'),'marketing')
  assert.equal(JSON.stringify(ui.rows),before)
+ assert.equal(ui.params().get('creativeSource'),null)
+ assert.equal(ui.params().get('creativeService'),null)
 })
 
-test('legacy Website editor links open the same page design and return to its Branding list',async t=>{
+test('legacy editor links open the same page design and return to the Website canvas',async t=>{
  const page={id:'original-page',title:'Saved design fixture'}
- const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineService=website&pipelineCard=page:original-page',extraRows:[{key:'page:'+page.id,title:'Original page',group:'Website',page}]})
+ const ui=await mount(t,{query:'tab=work&workView=pipeline&websiteView=designs&pipelineService=branding&pipelineCard=page:original-page',extraRows:[{key:'page:'+page.id,title:'Original page',group:'Website',page}]})
  assert.match(ui.env.container.textContent,/Saved design fixture/)
- assert.ok(ui.env.container.textContent.includes('Branding & Design / Page design'))
+ assert.ok(ui.env.container.textContent.includes('Website / Page design'))
+ assert.equal(props(ui.find('Website'))['aria-pressed'],true)
  assert.ok(ui.find('Page design'))
  await ui.click('Back to page designs')
  assert.equal(ui.params().get('pipelineCard'),null)
- assert.equal(ui.params().get('pipelineService'),'branding')
+ assert.equal(ui.params().get('pipelineService'),'website')
  assert.equal(ui.params().get('websiteView'),'designs')
 })
 test('page-card design returns to the same Website page and originating area',async t=>{

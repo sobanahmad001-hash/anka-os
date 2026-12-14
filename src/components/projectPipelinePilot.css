@@ -17,6 +17,9 @@
 .pipeline-pilot-layout>nav{background:var(--anka-surface-raised);padding:20px 12px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .pipeline-pilot-layout>nav button{background:transparent;border-color:transparent;text-align:left}
 .pipeline-pilot-layout>nav button[aria-pressed=true]{background:var(--anka-violet-soft);color:var(--anka-violet)}
+.pipeline-pilot-layout>nav .pipeline-tree-toggle{display:none}
+.pipeline-tree-destinations{display:contents}
+.pipeline-pilot-layout>nav .brand-tree-links button[aria-current=page]{background:var(--anka-surface);color:var(--anka-violet);border-color:var(--anka-line)}
 .pipeline-pilot-stages{padding:22px 26px;min-width:0}
 .pipeline-pilot-stage{border:1px solid var(--anka-line);border-radius:10px;padding:14px 18px;margin:18px 0}
 .pipeline-pilot ul{list-style:none;margin:0;padding:0}
@@ -59,7 +62,17 @@
 .pipeline-tree-branch button{width:100%;overflow-wrap:anywhere;font-size:13px}
 .pipeline-tree-branch button[aria-current=page]{background:var(--anka-surface);color:var(--anka-violet);font-weight:650}
 .pipeline-pilot-layout>.pipeline-pilot-detail{min-width:0;margin:0}
-@media(max-width:640px){.pipeline-pilot-layout>nav[aria-label="Project work tree"]{display:block}.pipeline-tree-branch ul{max-height:12rem;overflow:auto}}
+@media(max-width:640px){
+ .pipeline-pilot-layout>nav[aria-label="Project work tree"]{display:block;padding:6px 10px;border-bottom:1px solid var(--anka-line)}
+ .pipeline-pilot-layout>nav .pipeline-tree-toggle{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;padding:6px 8px}
+ .pipeline-tree-toggle>span:first-child{color:var(--anka-muted);font-weight:500}
+ .pipeline-tree-toggle strong{margin-inline-start:auto;font-weight:650}
+ .pipeline-tree-chevron{width:8px;height:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline:3px}
+ .pipeline-tree-toggle[aria-expanded=true] .pipeline-tree-chevron{transform:rotate(225deg)}
+ .pipeline-tree-destinations[data-expanded=false]{display:none}
+ .pipeline-tree-destinations[data-expanded=true]{display:block;padding-block:6px}
+ .pipeline-tree-branch ul{max-height:12rem;overflow:auto}
+}
 
 .project-workspace .studio-project-header{padding:clamp(14px,2vw,26px);border:1px solid var(--anka-line);border-radius:12px;background:var(--anka-surface)}
 .project-workspace .project-primary-tabs{gap:4px;max-width:100%;overflow-x:auto}
@@ -71,4 +84,6 @@
 .pipeline-project-panel{min-width:0;padding:clamp(12px,2vw,24px);background:var(--anka-surface,#fff);color:var(--anka-ink,#292735);overflow-wrap:anywhere}
 .pipeline-project-panel :is(input,textarea,select){max-width:100%}
 .pipeline-project-panel button{color:var(--anka-ink);background:var(--anka-surface-raised)}
+.pipeline-project-panel>.workflow-guide-link{display:inline-flex;align-items:center;min-height:44px;margin-bottom:14px;padding:8px 14px;border:1px solid var(--anka-line);background:var(--anka-surface);color:var(--anka-ink)}
+.pipeline-project-panel>.workflow-guide-link:hover{border-color:var(--anka-violet);color:var(--anka-violet);background:var(--anka-violet-soft)}
 .pipeline-project-panel .shared-conversation{width:100%;max-width:none}.pipeline-project-panel .shared-answer p{max-width:85ch}

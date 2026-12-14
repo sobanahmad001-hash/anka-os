@@ -25,7 +25,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   let organization = { activeOrganizationId: 'org-a', scopeRevision: 1, requestSignal: new AbortController().signal,
     activeMembership: { role: 'system_owner' }, handleOrganizationAccessError: () => false }
   let projectId = 'project-a', params = new URLSearchParams(), defer = false, resolveLate
-  let withEngagement=false,stageProps,chatProps
+  let withEngagement=false,stageProps,chatProps,showWorkPanel=false
   const repository = { get: async (id, org) => defer ? new Promise(resolve => { resolveLate = resolve }) : {...workspace(org,id),...(withEngagement?{engagement:{id:'eng-a'}}:{})} }
   const compiled = transformSync(readFileSync(new URL('../apps/ProjectEngagementWorkspace.jsx', import.meta.url), 'utf8'),
     { loader: 'jsx', format: 'cjs', jsxFactory: 'React.createElement' }).code
@@ -38,7 +38,8 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     if (name.includes('workshopNavigation')) return navigation
     if (name === 'react-router-dom') return { Link: props => React.createElement('a', { href: props.to }, props.children),
       useParams: () => ({ projectId }), useNavigate: () => () => {}, useSearchParams: () => [params, next => { params = next }] }
-    if(name.includes('SharedProjectWork.jsx'))return {__esModule:true,default:props=>React.createElement('span',{'data-test-section':props.section},'SharedProjectWork.jsx')}
+    if(name.includes('SharedProjectWork.jsx'))return {__esModule:true,default:props=>React.createElement('div',{'data-test-section':props.section},'SharedProjectWork.jsx',showWorkPanel&&props.children)}
+    if(name.includes('ProjectCreativeLibrary.jsx'))return {__esModule:true,default:({recordsOnly})=>React.createElement('span',null,recordsOnly?'Saved creative records':'Creative studio')}
     if(name.includes('ProjectStagePlanPanel.jsx'))return {__esModule:true,default:props=>{stageProps=props;return null}}
     if(name.includes('ContextConversationPanel.jsx'))return {__esModule:true,default:props=>{chatProps=props;return React.createElement('span',null,'ContextConversationPanel.jsx::'+props.projectId+':'+props.contextKind)}}
     if (name === '../components/SearchConsole.jsx') return { SearchConsoleSettings: () => null }
@@ -74,6 +75,24 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     assert.equal(selected(), tab in treeSections ? 'tree-' + treeSections[tab] : `project-tab-${primary}`, tab)
     if(tab==='overview') assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
   }
+  showWorkPanel=true
+  params = new URLSearchParams('tab=project-chat&channel=branding&designBranch=marketing&creativeSource=composition:saved&creativeService=design-service')
+  await render()
+  assert.match(env.container.textContent,/Saved creative records/)
+  assert.doesNotMatch(env.container.textContent,/ProjectSharedChat.jsx/)
+  assert.equal(params.get('creativeSource'),'composition:saved')
+  assert.equal(params.get('creativeService'),'design-service')
+  params = new URLSearchParams('tab=project-chat&channel=branding&designBranch=guidelines')
+  await render()
+  assert.equal(selected(),'tree-branding-work')
+  assert.doesNotMatch(env.container.textContent,/Saved creative records|ProjectSharedChat.jsx/)
+  for(const branch of ['website-guidelines','marketing-guidelines']) {
+    params=new URLSearchParams({tab:'branding-work',designBranch:branch})
+    await render()
+    assert.equal(selected(),'tree-branding-work',branch)
+    assert.doesNotMatch(env.container.textContent,/Saved creative records|BrandDeliverableCards.jsx|ProjectSharedChat.jsx/)
+  }
+  showWorkPanel=false
   withEngagement=true
   const storage=globalThis.localStorage;globalThis.localStorage={getItem:()=> 'on'}
   t.after(()=>{globalThis.localStorage=storage})

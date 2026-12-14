@@ -1,16 +1,34 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
+let connectionOnlyActor=null
+async function connectionAction(action,fields) {
+  if(!['status','connect','list'].includes(action))throw new Error('Mailbox message transport is inactive.')
+  const {data,error}=await supabase.functions.invoke('sales-mailbox-connect',{body:{action,...fields}})
+  if(error){
+    const details=await error.context?.json?.().catch(()=>null)
+    throw new Error(details?.error||'Mailbox connection could not be confirmed.')
+  }
+  return data
+}
 async function mailbox(action,fields={}) {
   const {data,error}=await supabase.auth.getSession()
   if(error||!data.session)throw new Error('Sign in to Sales again.')
+  const actor=data.session.user?.id
+  if(actor&&connectionOnlyActor===actor&&action!=='status')return connectionAction(action,fields)
   const response=await fetch('/api/sales-mailbox',{
     method:'POST',cache:'no-store',
     headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
     body:JSON.stringify({action,...fields})
   })
   const result=await response.json().catch(()=>({error:'Mailbox service unavailable.'}))
+  if(action==='status'&&response.status===503&&result.code==='mailbox_setup_unavailable'){
+    const status=await connectionAction('status',{})
+    connectionOnlyActor=actor
+    return status
+  }
   if(!response.ok||result.error)throw new Error(result.error||'Mailbox request failed.')
+  if(action==='status')connectionOnlyActor=null
   return result
 }
 
@@ -108,7 +126,7 @@ export function ContactMailbox({contact,actor,onActivity}) {
   return <section aria-label="Individual email"><h3>Individual email</h3>
     {status&&!status.connected&&<p>Connect your mailbox in My Day → My email.</p>}
     {status?.connected&&<><p>From {status.address} · To {peer||'Contact email missing'}</p>
-      <button disabled={busy||!peer||!status.can_connect||status.reconnect} onClick={sync}>Check replies</button>
+      <button disabled={busy||!peer||!(status.can_sync??status.can_connect)||status.reconnect} onClick={sync}>Check replies</button>
       {[...threads].map(([id,messages])=><details key={id}><summary>{messages[0].subject} · {messages.length}</summary>
         {messages.map(item=><article key={item.id}><p>{item.direction==='in'?item.peer:status.address} · {new Date(item.at).toLocaleString()} · {item.state}</p>
           <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{item.body}</p>

@@ -4,6 +4,10 @@ This change is for build and test. Production delivery, credentials, migrations 
 
 ## Agent mail
 
+For connection acceptance, the Vercel endpoint can run without the Supabase service credential. When its status response explicitly reports missing setup, My email uses the `sales-mailbox-connect` Edge Function for status, connection and private message history. The Edge Function validates the signed-in user and active Sales rep role, verifies both Hostinger TLS connections for an @ankasphere.com mailbox and stores the credential through the existing Vault-backed RPC. Sending and inbox synchronization are inactive in this mode. Other provider errors do not switch transports or replay submitted credentials.
+
+Deploy `supabase/functions/sales-mailbox-connect/index.ts` and its sibling `hostinger.ts` together. The function uses the project's automatically injected Supabase URL and keys and has no package imports. The separate SMTP/IMAP transport and Reach worker can be activated after owner acceptance. The owner's manager login can review campaigns. Mailbox acceptance uses a Sales agent login under My Day.
+
 My Day → My email connects one Hostinger work mailbox per Sales agent. The contact screen offers compose, reply and on-demand inbox sync. The API derives the recipient from one currently assigned contact. It rejects recipient overrides and additional fields. Mailbox passwords are stored in Vault. Full text and message headers stay in private mailbox tables. The shared Sales activity timeline records direction and time.
 
 A send UUID reserves one immutable submission before SMTP. A lost acknowledgement can be checked using the same UUID. Ambiguous submissions stay held for review. Sync uses read-only IMAP, UIDVALIDITY, UID checkpoints, sender and recipient checks, and Message-ID deduplication. Reconnecting verifies both IMAP and SMTP before updating the credential. Inbox sync is contact-scoped. Attachments remain in the provider mailbox.
