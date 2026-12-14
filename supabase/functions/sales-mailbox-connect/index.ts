@@ -1,4 +1,5 @@
 import {verifyHostinger} from './hostinger.ts'
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 
 const ORG='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const headers={'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*',
@@ -110,4 +111,4 @@ export function createHandler(service:()=>Services=production) {
     }
   }
 }
-if(import.meta.main)Deno.serve(createHandler())
+if(import.meta.main)Deno.serve(rejectOAuthClients(createHandler()))
