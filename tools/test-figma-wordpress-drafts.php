@@ -5,6 +5,10 @@ require '/var/www/html/wp-load.php';
 require_once '/candidate/wordpress/anka-drafts/anka-drafts.php';
 anka_figma_register_layers();
 function figma_check($ok,$message){if(!$ok)throw new Exception($message);echo "PASS $message\n";}
+$faq_id='I801:22;811:73';
+$faq_attrs=array('nodeId'=>$faq_id,'kind'=>'paragraph','text'=>'Fixture FAQ');
+figma_check(anka_figma_attributes($faq_attrs)['nodeId']===$faq_id
+ && strpos(anka_figma_render($faq_attrs,''),'data-figma-node="'.$faq_id.'"')!==false,'instance child identity survives WordPress draft render');
 function figma_call($action,$body){$r=new WP_REST_Request('POST','/anka-drafts/v1/'.$action);$r->set_header('Content-Type','application/json');$r->set_body(wp_json_encode($body));return anka_draft_handle($r,$action==='save');}
 wp_set_current_user(1);update_option('home','https://figma-fixture.example.test');update_option('siteurl','https://figma-fixture.example.test');
 $one=wp_insert_post(array('post_type'=>'page','post_status'=>'draft','post_title'=>'Buyer fixture'));

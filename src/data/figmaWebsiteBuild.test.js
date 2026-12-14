@@ -13,6 +13,27 @@ test('unsupported visuals and interactions cannot silently execute',()=>{
  const d=frame('1:1');d.layoutMode='NONE';d.effects=[{type:'DROP_SHADOW',visible:true}];d.children.push({id:'1:99',name:'Interactive vector',type:'VECTOR',reactions:[{}]})
  const result=compile(d);assert.equal(result.executable,false);for(const code of ['free-layout','effects','node-type','interaction'])assert.ok(result.issues.some(i=>i.code===code))
 })
+test('homepage FAQ instance children retain distinct identities in desktop and mobile previews',()=>{
+ const desktop=frame('801:11'),mobile=frame('802:11')
+ const copies=[[desktop,'801:22','I801:22;811:73'],[mobile,'802:22','I802:22;812:73']]
+ for(const [root,id,child] of copies){
+  root.children=[{id,type:'INSTANCE',name:'FAQ',layoutMode:'VERTICAL',children:[
+   {id:child,type:'FRAME',name:'Answer',layoutMode:'VERTICAL',children:[
+    {id:child+';813:19',type:'TEXT',name:'Copy',characters:'Fixture FAQ answer'}
+   ]}
+  ]}]
+ }
+ const saved=JSON.parse(JSON.stringify(compile(desktop,mobile)))
+ for(const [index,mode] of ['desktop','mobile'].entries()){
+  const child=copies[index][2]
+  assert.equal(saved.frames[mode].children[0].children[0].id,child)
+  assert.ok(figmaPreviewDocument(saved,mode).includes('data-figma-node="'+child+';813:19"'))
+ }
+ for(const invalid of ['I801:22','801:22;811:73','I801:22;811:73/','I801:22;811:73"','I801:22;811:73'.padEnd(513,'8')]){
+  desktop.children[0].children[0].id=invalid
+  assert.throws(()=>compile(desktop,mobile),/Invalid source layer identifier/)
+ }
+})
 test('images require retained originals, hidden layers do not leak content',()=>{
  const d=frame('1:1');d.children.push({id:'1:95',type:'RECTANGLE',name:'Photo',fills:[{type:'IMAGE',imageRef:'abc'}]},{id:'1:96',type:'TEXT',visible:false,characters:'Private hidden'})
  const result=compile(d);assert.equal(result.assets[0].node_id,'1:95');assert.equal(result.executable,false);assert.doesNotMatch(JSON.stringify(result),/Private hidden/)
@@ -29,4 +50,32 @@ test('source changes remain distinct and unsafe destinations are rejected',()=>{
  const first=compile();const d=frame('1:1');d.children[0].characters='Revised copy';d.children[1].style.hyperlink.url='javascript:alert(1)'
  const second=compile(d);assert.notDeepEqual(second.frames,first.frames);assert.equal(second.executable,false)
  for(const url of ['javascript:alert(1)','//evil.test','https://test/" onload="bad'])assert.equal(safeFigmaLink(url),null)
+})
+test('linked disclosure reads the actual expanded variant text and keeps unrelated prototype controls blocked',()=>{
+ const toggle=destinationId=>[{trigger:{type:'ON_CLICK'},actions:[{type:'NODE',navigation:'CHANGE_TO',destinationId}]}]
+ const variant=(id,prefix,open,destination)=>{
+  const part=(n,type,name,extra={})=>({id:prefix+':'+n,type,name,...extra})
+  return {id,type:'COMPONENT',name:'Expanded='+(open?'True':'False'),children:[part(1,'FRAME','FAQ row',{children:[
+   part(2,'FRAME','Question',{interactions:toggle(destination),children:[
+    part(3,'TEXT','Question label',{characters:'Can I request a quote?'}),part(4,'TEXT','Indicator',{characters:open?'−':'+'})
+   ]}),
+   part(5,'FRAME','Answer',{visible:open,layoutMode:'VERTICAL',children:[part(6,'TEXT','Reply',{characters:open?'Actual expanded copy.':'Obsolete hidden answer.'})]})
+  ]})]}
+ }
+ const closed=variant('66:10','61',false,'66:20'),expanded=variant('66:20','62',true,'66:10')
+ const components=new Map([closed,expanded].map(node=>[node.id,{node,setId:'66:1'}]))
+ const instance={...closed,type:'INSTANCE',id:'77:10',componentId:closed.id}
+ const desktop=frame('77:1'),mobile=frame('78:1')
+ desktop.children=[instance];mobile.children=[{...expanded,type:'INSTANCE',id:'78:10',componentId:expanded.id}]
+ const evaluate=()=>compileFigmaFrames({fileKey:'PrivateFixture',version:'v1',desktop,mobile,components})
+ const saved=JSON.parse(JSON.stringify(evaluate()))
+ assert.ok(saved.executable)
+ assert.equal(saved.frames.desktop.children[0].open,false)
+ assert.equal(saved.frames.mobile.children[0].open,true)
+ assert.equal(saved.frames.desktop.children[0].expanded_component_id,expanded.id)
+ assert.match(figmaPreviewDocument(saved,'desktop'),/<details [\s\S]*?<summary>Can I request a quote\?<\/summary>[\s\S]*?Actual expanded copy\./)
+ assert.match(figmaPreviewDocument(saved,'mobile'),/<details open /)
+ assert.doesNotMatch(JSON.stringify(saved),/Obsolete hidden answer/)
+ components.get(expanded.id).setId='66:999'
+ assert.ok(evaluate().issues.some(i=>i.code==='interaction'&&i.severity==='blocked'))
 })

@@ -2,9 +2,9 @@ import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { FigmaReadError, readDesignFile } from './provider.ts'
 import {figmaProjectFetch,projectAccessToken} from '../_shared/projectFigmaAuthorization.ts'
-import {compileFigmaFrames,validateFrameMappings} from '../_shared/figmaWebsiteBuild.js'
+import {compileFigmaFrames,FigmaFrameError,validateFrameMappings} from '../_shared/figmaWebsiteBuild.js'
 import {approvedFigmaCopy,sameFigmaCopyRequest} from '../_shared/figmaCopyLink.js'
-import {retainBuildAssets} from './buildAssets.ts'
+import {ensureRetainableBatch,retainBuildAssets} from './buildAssets.ts'
 import {approvedPhotos,applyWorkshopMedia,originalResponse,originalClipResponse,publicPhoto,sameWorkshopMedia} from './workshopMedia.ts'
 
 const headers = {
@@ -76,11 +76,15 @@ Deno.serve(async request => {
       if(inventory.error)return reply({error:'Website inventory access required.'},403)
       try { validateFrameMappings(body.mappings,inventory.data||[],design.frames) }
       catch(error){return reply({error:(error as Error).message},400)}
-      const nodes=new Map<string,any>()
-      const visit=(n:any)=>{nodes.set(n.id,n);for(const child of n.children||[])visit(child)}
+      const nodes=new Map<string,any>(),components=new Map<string,{node:any,setId:string}>()
+      const visit=(n:any,parent?:any)=>{
+        nodes.set(n.id,n)
+        if(n.type==='COMPONENT'&&parent?.type==='COMPONENT_SET')components.set(n.id,{node:n,setId:parent.id})
+        for(const child of n.children||[])visit(child,n)
+      }
       visit(design.document)
       const sources=body.mappings.map((m:any)=>({id:m.id,page_id:m.page_id,previous:m.previous||null,
-        build:compileFigmaFrames({fileKey:file.file_key,version:design.version,desktop:nodes.get(m.desktop),mobile:nodes.get(m.mobile)})}))
+        build:compileFigmaFrames({fileKey:file.file_key,version:design.version,desktop:nodes.get(m.desktop),mobile:nodes.get(m.mobile),components})}))
       if (body.action==='inspect-media') return reply({pages:sources.map((s:any)=>({page_id:s.page_id,
         slots:s.build.assets.map((a:any)=>({id:a.id,name:nodes.get(a.node_id)?.name||a.node_id,breakpoint:a.breakpoint}))})),version:design.version})
       for(let i=0;i<sources.length;i++){
@@ -101,6 +105,7 @@ Deno.serve(async request => {
         applyWorkshopMedia(sources,body.mappings,await approvedPhotos(db,body.org,body.project,ids),clips)
       }
       await retainBuildAssets(sources.map((s:any)=>s.build),credential,providerFetch)
+      ensureRetainableBatch(sources)
       // The client supplies only identities. Layout, copy and limitations come from Figma here.
       if(body.action==='preview-build')return reply({sources,version:design.version})
       const saved=await admin.rpc('commit_website_figma_builds',{...scope,p_actor:user.id,p_revision:body.revision,p_sources:sources})
@@ -115,6 +120,7 @@ Deno.serve(async request => {
       p_node:body.node,p_version:design.version,p_card_kind:body.cardKind,p_card_id:body.cardId})
     return saved.error ? reply({error:'The frame could not be attached. Check the card and project access.'},403) : reply({asset:saved.data})
   } catch (error) {
+    if (error instanceof FigmaFrameError) return reply({error:error.message},422)
     return error instanceof FigmaReadError ? reply({error:error.message},error.status) : reply({error:'Figma request failed.'},502)
   }
 })

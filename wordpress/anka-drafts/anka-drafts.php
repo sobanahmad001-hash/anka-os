@@ -72,8 +72,8 @@ function anka_draft_protected_html($blocks) {
  if (count($paths)!==count($matches[0])) { throw new Exception('Malformed protected HTML'); }
  return array('raw'=>$matches[0],'paths'=>$paths);
 }
-function anka_draft_blocks($blocks,$existing='',$scope=null,$post_id=0) {
- if (!is_string($blocks) || strlen($blocks)>160000 || !has_blocks($blocks)) { throw new Exception('Native blocks required'); }
+function anka_draft_blocks($blocks,$existing='',$scope=null,$post_id=0,$figma=false) {
+ if (!is_string($blocks) || strlen($blocks)>($figma?300000:160000) || !has_blocks($blocks)) { throw new Exception('Native blocks required'); }
  $protected=anka_draft_protected_html($blocks);
  if ($protected!==anka_draft_protected_html($existing)) { throw new Exception('Existing HTML and CSS are immutable'); }
  // Validate only editable native content; never broadly allow HTML or CSS.
@@ -123,7 +123,8 @@ function anka_draft_handle($request,$save,$preview=false) {
  global $wpdb;
  $transaction=false;$lock=null;$post_id=0;$protect_filter=null;$restore_filter=null;
  try {
-  if (strlen($request->get_body())>200000) { throw new Exception('Request too large'); }
+  $request_bytes=strlen($request->get_body());
+  if ($request_bytes>600000) { throw new Exception('Request too large'); }
   $x=$request->get_json_params();$keys=is_array($x)?array_keys($x):array();sort($keys);
   $expected=$save?array('blocks','change_summary','expected_version','request_id','scope','title'):array('scope');
   if ($preview) {
@@ -140,6 +141,8 @@ function anka_draft_handle($request,$save,$preview=false) {
        || !is_string($x['expected_version']??null)) { throw new Exception('Existing reviewed draft required'); }
    if(isset($layout['figma_renderer'])&&$layout['figma_renderer']!=='anka-figma-blocks-v1')throw new Exception('Unsupported Figma renderer');
   }
+  $figma=$save && ($layout['figma_renderer']??null)==='anka-figma-blocks-v1';
+  if (!$figma && $request_bytes>200000) { throw new Exception('Request too large'); }
   if ($keys!==$expected) { throw new Exception('Exact request required'); }
   $card=anka_draft_scope($x['scope']);
   if ($save) {
@@ -188,12 +191,12 @@ function anka_draft_handle($request,$save,$preview=false) {
    $wpdb->query('COMMIT');$transaction=false;
    if(!$preview) {return $before;}
    if($before['version']!==$x['expected_version'] || hash('sha256',$before['blocks'])!==$x['blocks_sha256']) {throw new Exception('Draft changed before preview');}
-   anka_draft_blocks($before['blocks'],'',$x['scope'],$post_id);
+   anka_draft_blocks($before['blocks'],'',$x['scope'],$post_id,true);
    return array('scope'=>$x['scope'],'site_id'=>$before['site_id'],'origin'=>$before['origin'],'post_id'=>$post_id,
     'version'=>$before['version'],'blocks_sha256'=>$x['blocks_sha256'],'html'=>anka_figma_preview_document($before['blocks'],$before['origin']));
   }
   // Compare with the locked server revision, after recovery and stale checks.
-  anka_draft_blocks($x['blocks'],$post_id?$before['blocks']:'',$layout===null?null:$x['scope'],$post_id);
+  anka_draft_blocks($x['blocks'],$post_id?$before['blocks']:'',$layout===null?null:$x['scope'],$post_id,$figma);
   $args=array('post_type'=>'page','post_status'=>'draft','post_title'=>$x['title'],'post_content'=>$x['blocks']);
   if ($post_id) { $args['ID']=$post_id; }
   if ($paired) { $args['post_name']=$row->post_name; }

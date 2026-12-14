@@ -1,7 +1,9 @@
 import copy
 import base64
 import hashlib
+import struct
 import unittest
+import zlib
 from uuid import uuid4
 from figma_website_drafts import FigmaWebsiteDrafts,RENDERER,render_build
 from native_website_drafts import STYLE_SIGNATURE
@@ -14,6 +16,18 @@ def build_fixture():
 
 
 class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
+    def test_homepage_faq_instance_layers_preserve_exact_identity(self):
+        build=build_fixture()
+        build['frames']['desktop']['children'][0]['id']='I801:22;811:73'
+        build['frames']['mobile']['children'][0]['id']='I802:22;812:73;813:19'
+        blocks=render_build(build)
+        self.assertIn('"nodeId":"I801:22;811:73"',blocks)
+        self.assertIn('"nodeId":"I802:22;812:73;813:19"',blocks)
+        for value in ('I801:22','801:22;811:73','I801:22;811:73/','I801:22;811:73"','1:'+'0'*511):
+            build['frames']['desktop']['children'][0]['id']=value
+            with self.assertRaisesRegex(ValueError,'Bounded Figma node required'):
+                render_build(build)
+
     def test_render_requires_independent_video_and_poster_attachments(self):
         build=build_fixture()
         build['frames']['desktop']['children'].append(dict(id='1:14',kind='video',asset_id='clip',poster_id='poster',alt='Clip',style={}))
@@ -113,6 +127,85 @@ class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
         self.source['source']['project_id']=str(uuid4())
         with self.assertRaises(PermissionError):await self.adapter.prepare(self.f.scope)
         self.assertEqual(self.f.writes,0)
+
+    async def test_large_page_with_sixteen_images_and_disclosure(self):
+        build=self.evidence['build']
+        receipts={}
+        receiver=self.adapter.pipeline.receiver
+        async def media_route(action,command):
+            if action not in ('read_media','import_media'):
+                return await receiver(action,command)
+            result=dict(scope=self.f.scope,site_id=self.f.site,origin=self.f.origin,post_id=self.f.page['post_id'])
+            sha=command['checksum']
+            if action=='read_media':
+                return dict(result,items=[receipts[sha]] if sha in receipts else [])
+            raw=base64.b64decode(command['bytes_base64'],validate=True)
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),sha)
+            self.assertNotIn(sha,receipts)
+            receipts[sha]=dict(checksum=sha,byte_length=len(raw),url=self.f.origin+'/'+sha+'.png',attachment_id=len(receipts)+1)
+            return dict(result,item=receipts[sha])
+        self.adapter.pipeline.receiver=media_route
+        def chunk(name,data):
+            return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
+        for i in range(16):
+            mode='desktop' if i<8 else 'mobile'
+            ident='54:'+str(i+1)
+            raw=(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,6,0,0,0))+
+                 chunk(b'IDAT',zlib.compress(bytes((0,i,10,25,255))))+chunk(b'IEND',b''))
+            sha=hashlib.sha256(raw).hexdigest()
+            build['assets'].append(dict(id=ident,checksum=sha,byte_length=len(raw),bytes_base64=base64.b64encode(raw).decode(),mime_type='image/png'))
+            build['frames'][mode]['children'].append(dict(id=ident,kind='image',asset_id=ident,alt='Fixture '+str(i),style={}))
+        for pass_index,frame in enumerate(build['frames'].values()):
+            for i in range(270):
+                frame['children'].append(dict(id=f'{60+pass_index}:{i}',kind='paragraph',style={'fontSize':'16px'},text='Fixture page text. '*16))
+            frame['children'].append(dict(kind='disclosure',id=f'I80:{pass_index};81:2',name='Question',summary='Hours & coverage?',
+                open=bool(pass_index),style={},children=[dict(id=f'I80:{pass_index};81:3',kind='paragraph',text='Exact expanded variant answer.',style={})]))
+        prepared=await self.adapter.prepare(self.f.scope)
+        self.assertEqual(len(prepared['pending_media']),16)
+        request=str(uuid4())
+        old=prepared['draft']['version']
+        first=await self.adapter.save(self.f.scope,request,old)
+        self.assertEqual(first,await self.adapter.save(self.f.scope,request,old))
+        reread=await self.adapter.pipeline.read(self.f.scope)
+        blocks=reread['blocks']
+        self.assertEqual(first['wordpress']['blocks'],blocks)
+        self.assertTrue(210000<len(blocks.encode())<=300000)
+        self.assertEqual(blocks.count('<!-- wp:image'),16)
+        self.assertIn('"open":true',blocks)
+        self.assertIn('"open":false',blocks)
+        self.assertIn('Exact expanded variant answer.',blocks)
+        self.assertEqual((len(receipts),self.f.writes,len(self.f.work)),(16,1,1))
+
+    async def test_unusable_build_and_asset_budget_cannot_transfer(self):
+        build=self.evidence['build']
+        old=self.f.page['version']
+        build['assets']=[dict(byte_length=350000) for _ in range(4)]
+        with self.assertRaisesRegex(ValueError,'image budget'):await self.adapter.save(self.f.scope,str(uuid4()),old)
+        build['assets']=[dict(byte_length=1) for _ in range(25)]
+        with self.assertRaisesRegex(ValueError,'image budget'):await self.adapter.save(self.f.scope,str(uuid4()),old)
+        build['issues']=[dict(severity='blocked')]
+        with self.assertRaisesRegex(ValueError,'unsupported source'):await self.adapter.save(self.f.scope,str(uuid4()),old)
+        self.assertEqual(self.f.writes,0)
+
+    def test_disclosure_requires_reviewed_text_and_typed_state(self):
+        build=build_fixture();children=build['frames']['desktop']['children']
+        disclosure=dict(id='I8:2;6:3',kind='disclosure',summary='Hours?',open=False,style={},children=[children[1]])
+        children.append(disclosure)
+        for bad in ({'open':'false'},{'summary':' '},{'summary':'x'*1001},{'children':[]}):
+            children[-1]=dict(disclosure,**bad)
+            with self.assertRaisesRegex(ValueError,'reviewed FAQ'):render_build(build)
+
+    def test_free_layout_styles_use_only_bounded_offsets(self):
+        build=build_fixture()
+        frame=build['frames']['desktop']
+        frame['style']=dict(position='relative',overflow='hidden')
+        layer=frame['children'][0]
+        layer['style']=dict(position='absolute',left='-12.5px',top='32768px')
+        self.assertIn('"left":"-12.5px"',render_build(build))
+        for invalid in ({'position':'fixed'},{'overflow':'scroll'},{'left':'-32769px'},
+                        {'left':'20%'},{'top':2},{'top':'40000px'},{'top':'inherit'}):
+            layer['style']=invalid
+            with self.assertRaises(ValueError):render_build(build)
 
     async def test_stale_draft_and_missing_renderer_fail_closed(self):
         p=await self.adapter.prepare(self.f.scope);self.f.page['version']='b'*64

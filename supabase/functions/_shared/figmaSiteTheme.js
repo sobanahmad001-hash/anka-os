@@ -65,7 +65,7 @@ export async function figmaSiteCandidate(manifest){
    const r=ranges.get(shell[mode][region])
    let i=0
    // Equivalent instances on other pages produce the same shared template-part identity.
-   const content=blocks.slice(r.start,r.end).replace(/"nodeId":"\d+:\d+"/g,()=>'"nodeId":"0:'+ ++i+'"')
+   const content=blocks.slice(r.start,r.end).replace(/"nodeId":"(?:\d+:\d+|I\d+:\d+(?:;\d+:\d+)+)"/g,()=>'"nodeId":"0:'+ ++i+'"')
    return group('anka-figma-'+mode,content)
   }).join(''))
  }

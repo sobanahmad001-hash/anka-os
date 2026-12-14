@@ -10,6 +10,8 @@ from website_design_blocks import group
 from native_website_drafts import STYLE_SIGNATURE, media_blocks
 
 RENDERER = 'anka-figma-blocks-v1'
+PLACEMENT_KEYS={'position','left','top','overflow'}
+FIGMA_LAYER_ID = re.compile(r'(?:[0-9]+:[0-9]+|I[0-9]+:[0-9]+(?:;[0-9]+:[0-9]+)+)')
 STYLE_KEYS = {'boxSizing','minWidth','maxWidth','backgroundColor','color','opacity','borderRadius','borderStyle','borderColor','borderWidth','fontSize','fontWeight','fontFamily','lineHeight','letterSpacing','textAlign','whiteSpace','margin','width','height','display','flexDirection','gap','flexWrap','alignItems','justifyContent','padding','minHeight','flexGrow'}
 
 def layer_block(attributes,inner):
@@ -19,22 +21,33 @@ def layer_block(attributes,inner):
     return '<!-- wp:anka/figma-layer '+encoded+' -->\n'+inner+'\n<!-- /wp:anka/figma-layer -->\n'
 
 
-def render_build(build, images=None):
+def require_executable_build(build):
     if (build.get('schema') != 'anka.figma-website-build.v1' or build.get('renderer') != RENDERER
             or build.get('executable') is not True or any(i['severity']=='blocked' for i in build['issues'])):
         raise ValueError('Resolve unsupported source layers')
+
+def render_build(build, images=None):
+    require_executable_build(build)
     images = images or {}
     count = 0
     def node(n, depth=0):
         nonlocal count
         count += 1
-        if depth>30 or count>1600 or not re.fullmatch(r'\d+:\d+', n['id']):
+        if (depth>30 or count>1600 or not isinstance(n.get('id'),str)
+                or len(n['id'])>512 or not FIGMA_LAYER_ID.fullmatch(n['id'])):
             raise ValueError('Bounded Figma node required')
         style=n['style']
-        if not isinstance(style,dict) or set(style)-STYLE_KEYS or any(not re.fullmatch(r'[\w #.,%+-]{0,120}',str(v)) for v in style.values()):
+        if not isinstance(style,dict) or set(style)-STYLE_KEYS-PLACEMENT_KEYS or any(not re.fullmatch(r'[\w #.,%+-]{0,120}',str(v)) for v in style.values()):
             raise ValueError('Unsupported source style')
+        if ('position' in style and style['position'] not in ('absolute','relative')
+                or 'overflow' in style and style['overflow'] not in ('hidden','visible')):
+            raise ValueError('Unsupported source positioning')
+        for key in ('left','top'):
+            if key in style and (not isinstance(style[key],str) or not re.fullmatch(r'-?\d{1,5}(?:\.\d{1,8})?px',style[key])
+                    or abs(float(style[key][:-2]))>32768):
+                raise ValueError('Bounded Figma pixel offset required')
         kind=n['kind']
-        if kind not in ('group','paragraph','heading','image','video'):
+        if kind not in ('group','paragraph','heading','image','video','disclosure'):
             raise ValueError('Unsupported source node')
         attrs=dict(nodeId=n['id'],kind='image' if kind=='video' else kind)
         if style:attrs['style']=style
@@ -49,6 +62,14 @@ def render_build(build, images=None):
             if n.get('href'):
                 if not re.fullmatch(r'(?:https://[^\s<>"\'\\]+|/(?!/)[^\s<>"\'\\]*|#[a-zA-Z][\w-]*)',n['href']):raise ValueError('Safe source link required')
                 attrs['href']=n['href']
+        elif kind=='disclosure':
+            summary=n.get('summary')
+            if (not isinstance(summary,str) or not summary.strip() or len(summary)>1000
+                    or not isinstance(n.get('open'),bool) or not n.get('children')):
+                raise ValueError('A reviewed FAQ question, answer and initial state are required')
+            attrs['summary']=html.escape(summary,quote=True).replace(':','&#58;').replace('=','&#61;')
+            attrs['open']=n['open']
+            inner=''.join(node(child,depth+1) for child in n['children'])
         elif kind=='video':
             clip,poster=(images.get(n.get(key)) for key in ('asset_id','poster_id'))
             if not clip or not poster or clip.get('mime_type')!='video/mp4' or poster.get('mime_type')!='image/png':
@@ -91,9 +112,14 @@ class FigmaWebsiteDrafts:
                 or e['page_id']!=self.binding['p_page'] or e['work_item_id']!=scope['card_id']
                 or source['approval']['id']!=self.binding['p_approval'] or source['approval']['evidence']['checksum']!=e['checksum']):
             raise PermissionError('Exact saved Figma version required')
+        require_executable_build(build)
         draft=await self.pipeline.read(scope)
         if draft.get('figma_renderer')!=RENDERER or draft.get('native_style_signature')!=STYLE_SIGNATURE:
             raise ValueError('Install the reviewed Figma draft renderer on this destination')
+        retained=[asset for asset in build['assets'] if not asset.get('workshop')]
+        if (len(retained)>24 or any(type(a.get('byte_length')) is not int or not 0<a['byte_length']<=350000 for a in retained)
+                or sum(a['byte_length'] for a in retained)>1100000):
+            raise ValueError('Retained Figma image budget exceeded')
         images={};pending=[];originals={}
         for asset in build['assets']:
             workshop=asset.get('workshop')

@@ -124,6 +124,56 @@ installed_check($status===200 && $retried===$saved,'same save request returns th
 list($status,$reopened)=installed_rest('/anka-publish/v1/private-draft',array('authority'=>$authority,'operation'=>'read','command'=>array('scope'=>$scope)),array(),$auth);
 installed_check($status===200 && $reopened['status']==='draft' && $reopened['post_id']===$saved['post_id'] && $reopened['version']===$saved['version'] &&
     $reopened['blocks']===$save['blocks'],'a new request reopens the saved private wording');
+// Exercise the real private HTTP receiver above the former standalone page limit.
+// Each imported PNG has a distinct pixel and is attached to this bound draft.
+$call_draft=static function($operation,$command) use($authority,$auth){
+    return installed_rest('/anka-publish/v1/private-draft',array('authority'=>$authority,'operation'=>$operation,'command'=>$command),array(),$auth);
+};
+$png_chunk=static function($type,$data){return pack('N',strlen($data)).$type.$data.pack('N',crc32($type.$data));};
+$block=static function($type,$attrs,$inner){
+    return '<!-- wp:'.$type.' '.serialize_block_attributes($attrs).' -->'."\n".$inner."\n".'<!-- /wp:'.$type.' -->'."\n";
+};
+$images='';$ids=array();
+for($i=0;$i<16;$i++){
+    $png="\x89PNG\r\n\x1a\n".$png_chunk('IHDR',pack('NNCCCCC',1,1,8,6,0,0,0)).
+        $png_chunk('IDAT',gzcompress(pack('CCCCC',0,$i,20,80,255))).$png_chunk('IEND','');
+    $sha=hash('sha256',$png);
+    list($status,$media)=$call_draft('import_media',array('scope'=>$scope,'checksum'=>$sha,'byte_length'=>strlen($png),
+        'mime_type'=>'image/png','bytes_base64'=>base64_encode($png)));
+    if($status!==200||($media['item']['checksum']??'')!==$sha)throw new Exception('Scoped PNG import failed at placement '.$i);
+    $item=$media['item'];$id=$item['attachment_id'];$ids[]=$id;$class='anka-image-sha-'.$sha;
+    $image=$block('image',array('id'=>$id,'className'=>$class),'<figure class="wp-block-image '.$class.'"><img src="'.esc_url($item['url']).'" alt="Fixture image '.$i.'" class="wp-image-'.$id.'" /></figure>');
+    $images.=$block('anka/figma-layer',array('nodeId'=>'50:'.($i+1),'kind'=>'image',
+        'style'=>array('position'=>'absolute','left'=>'-12.5px','top'=>'16px')),$image);
+}
+installed_check(count(array_unique($ids))===16,'sixteen exact PNG originals attached to one private page');
+$copy='';
+for($i=0;$i<540;$i++){
+    $copy.=$block('anka/figma-layer',array('nodeId'=>'60:'.($i+1),'kind'=>'paragraph','text'=>str_repeat('Fixture page text. ',16),
+        'style'=>array('fontSize'=>'18px','lineHeight'=>'24px')),'');
+}
+$answer=$block('anka/figma-layer',array('nodeId'=>'I70:1;70:3;70:5','kind'=>'paragraph','text'=>'Exact expanded answer.'),'');
+$faq=$block('anka/figma-layer',array('nodeId'=>'I70:1;70:2','kind'=>'disclosure','summary'=>'When do we reply?','open'=>false),$answer);
+$blocks=$block('group',array('className'=>'anka-figma-page'),'<div class="wp-block-group anka-figma-page">'.$images.$copy.$faq.'</div>');
+installed_check(strlen($blocks)>210000&&strlen($blocks)<=300000,'large fixture stays inside the bounded Figma layout contract');
+$large=array_merge($save,array('request_id'=>wp_generate_uuid4(),'expected_version'=>$reopened['version'],'blocks'=>$blocks));
+list($status)=$call_draft('save',$large);
+installed_check($status===409,'large page is refused without an exact Figma layout');
+$large['expected_layout']=array('post_id'=>$reopened['post_id'],'style_signature'=>$reopened['native_style_signature'],'figma_renderer'=>'anka-figma-blocks-v1');
+list($status,$layout)=$call_draft('save',$large);
+installed_check($status===200&&$layout['blocks']===$blocks,'scoped Figma receipt preserves the full large page'.($status===200?'':' ('.($layout['message']??'request failed').')'));
+list($status,$again)=$call_draft('save',$large);
+installed_check($status===200&&$again===$layout,'large Figma retry returns its original revision');
+list($status,$reread)=$call_draft('read',array('scope'=>$scope));
+installed_check($status===200&&$reread['status']==='draft'&&$reread['blocks']===$blocks&&$reread['version']===$layout['version'],'reopened large page retains the exact private revision');
+list($status,$preview)=$call_draft('figma_preview',array('scope'=>$scope,'expected_version'=>$layout['version'],'blocks_sha256'=>hash('sha256',$blocks)));
+$html=$preview['html']??'';
+installed_check($status===200&&strlen($html)>0,'private preview renders the exact saved revision'.($status===200?'':' ('.($preview['message']??'request failed').')'));
+$dom=new DOMDocument();$dom->loadHTML($html,LIBXML_NOERROR|LIBXML_NOWARNING|LIBXML_NONET);$xpath=new DOMXPath($dom);
+installed_check($xpath->query('//img')->length===16,'private preview includes sixteen original images');
+installed_check(str_contains($xpath->evaluate('string(//*[@data-figma-node="50:1"]/@style)'),'position:absolute;left:-12.5px;top:16px;'),'exact bounded image positioning survives the native render');
+$closed=$xpath->query('//details[@data-figma-node="I70:1;70:2" and not(@open)]');
+installed_check($closed->length===1&&$xpath->evaluate('string(summary)',$closed->item(0))==='When do we reply?'&&str_contains($closed->item(0)->textContent,'Exact expanded answer.'),'preview contains the exact closed native FAQ with its expanded answer');
 $wrong=$body;$wrong['authority']['scope']['project_id']=wp_generate_uuid4();
 list($status)=installed_rest('/anka-publish/v1/private-draft',$wrong,array(),$auth);
 installed_check($status===409,'same credential is denied on another project');

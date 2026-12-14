@@ -9,6 +9,8 @@ import FigmaPageCopyReview from './FigmaPageCopyReview.jsx'
 import FigmaWorkshopMedia,{useWorkshopPhotos} from './FigmaWorkshopMedia.jsx'
 import WebsiteDesignPublication from './WebsiteDesignPublication.jsx'
 import WebsitePrivateDraftSetup from './WebsitePrivateDraftSetup.jsx'
+import FigmaOriginalFrames from './FigmaOriginalFrames.jsx'
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 
 function Preview({project,build,onReady}){
  const [mode,setMode]=useState('desktop')
@@ -86,7 +88,8 @@ function SavedBuild({project,page,row,approval,onChanged}){
  const ownApproval=approval?.author_id===user?.id&&Date.parse(approval.created_at)>Date.now()-86400000
  return <article aria-label={'Saved Figma build '+page.title}>
  <h4>{page.title||page.path} · Saved Figma build</h4><p>{row.created_at} · Version {row.id}</p>
- <p>Figma file version {row.evidence.build.source.file_version} · <a target="_blank" rel="noreferrer" href={'https://www.figma.com/design/'+row.evidence.build.source.file_key+'?node-id='+row.evidence.build.source.desktop_id.replace(':','-')+'&version-id='+encodeURIComponent(row.evidence.build.source.file_version)}>Source desktop frame</a></p>
+ <FigmaOriginalFrames pageTitle={page.title||page.path} fileKey={row.evidence.build.source.file_key} version={row.evidence.build.source.file_version}
+   desktop={row.evidence.build.source.desktop_id} mobile={row.evidence.build.source.mobile_id} workCardHref={pageWorkspacePath(project.id,page.id,'content')}/>
  <Preview project={project} build={row.evidence.build} onReady={setSourceReady}/>
  <FigmaPageCopyReview project={project} page={page} build={row.evidence.build}/>
  {row.evidence.build.assets.some(a=>a.workshop)&&<details><summary>Workshop media used on this page</summary><ul>{row.evidence.build.assets.filter(a=>a.workshop).map(a=><li key={a.id}>{a.breakpoint} · {a.workshop.name}{a.workshop.version_number?' · v'+a.workshop.version_number:''}{a.media_role?' · '+a.media_role:''}</li>)}</ul></details>}
@@ -158,7 +161,28 @@ export default function WebsiteFigmaBuild({project,pages}){
    }
    setFile(next);setMedia(null);setPreview(null);setReview(false)
   })}>{file?'Refresh source frames':'Choose frames from bound file'}</button></>}
- {file&&<><p>Source version {file.version}. Leave both fields empty to skip a page in this batch.</p><div style={{display:'grid',gap:12}}>{pages.map(page=>{const m=mappings.find(m=>m.page_id===page.id)||{};return <fieldset key={page.id} disabled={busy}><legend>{page.title||page.path} · {page.path}</legend>{['desktop','mobile'].map(mode=><label key={mode} style={{display:'block'}}>{mode==='desktop'?'Desktop':'Mobile'} frame<select aria-label={(page.title||page.path)+' '+mode+' frame'} style={{display:'block',width:'100%',maxWidth:600}} value={m[mode]||''} onChange={e=>change(page,mode,e.target.value)}><option value="">Choose frame</option>{file.frames.map(f=><option key={f.id} value={f.id}>{f.page} / {f.name} ({f.id})</option>)}</select></label>)}{(m.desktop||m.mobile)&&<CopySelection key={project.organization_id+':'+project.id+':'+page.id} project={project} page={page} value={m.content_version_id} onChange={value=>change(page,'content_version_id',value)}/>}</fieldset>})}</div><button disabled={busy||!mappings.length} onClick={()=>run(previewBatch)}>Preview mapped pages</button></>}
+ {file&&<>
+   <p>Source version {file.version}. Leave both fields empty to skip a page in this batch.</p>
+   <div style={{display:'grid',gap:12}}>{pages.map(page=>{
+     const mapping=mappings.find(item=>item.page_id===page.id)||{}
+     const title=page.title||page.path
+     return <fieldset key={page.id} disabled={busy}>
+       <legend>{title} · {page.path}</legend>
+       {['desktop','mobile'].map(mode=><label key={mode} style={{display:'block'}}>{mode==='desktop'?'Desktop':'Mobile'} frame
+         <select aria-label={title+' '+mode+' frame'} style={{display:'block',width:'100%',maxWidth:600}}
+           value={mapping[mode]||''} onChange={e=>change(page,mode,e.target.value)}>
+           <option value="">Choose frame</option>
+           {file.frames.map(f=><option key={f.id} value={f.id}>{f.page} / {f.name} ({f.id})</option>)}
+         </select>
+       </label>)}
+       <FigmaOriginalFrames pageTitle={title} fileKey={settings.file?.file_key} version={file.version} desktop={mapping.desktop} mobile={mapping.mobile}
+         workCardHref={pageWorkspacePath(project.id,page.id,'content')}/>
+       {(mapping.desktop||mapping.mobile)&&<CopySelection key={project.organization_id+':'+project.id+':'+page.id}
+         project={project} page={page} value={mapping.content_version_id} onChange={value=>change(page,'content_version_id',value)}/>}
+     </fieldset>
+   })}</div>
+   <button disabled={busy||!mappings.length} onClick={()=>run(previewBatch)}>Preview mapped pages</button>
+ </>}
  {file&&mappings.length>0&&<button disabled={busy} onClick={()=>run(chooseMedia)}>Choose Workshop media</button>}
  {media&&<FigmaWorkshopMedia {...media} project={project} pages={pages} busy={busy} mappings={mappings} onChange={changeMedia} onMore={()=>run(async()=>{
    const next=await invoke('list-workshop-photos',{offset:media.offset})

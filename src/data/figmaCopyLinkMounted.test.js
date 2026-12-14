@@ -6,29 +6,35 @@ import {resolve} from 'node:path'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 import {figmaCopyChecksum,orderApprovedFigmaCopy} from './figmaCopyLink.js'
 import {compareFigmaPageCopy} from './figmaPageCopy.js'
+import {pageWorkspacePath} from './websitePageWorkspace.js'
 const require=createRequire(resolve(process.env.FIGMA_TEST_DEPENDENCIES||'.','package.json'))
 const React=require('react'),{act}=React,{createRoot}=require('react-dom/client'),{transformSync}=require('esbuild')
 const old='10000000-0000-4000-8000-000000000001',newer='10000000-0000-4000-8000-000000000002',page={id:'10000000-0000-4000-8000-000000000003',title:'Page',path:'/page/'},project={id:'project',organization_id:'org'}
 const approvals=[{version_id:old,title:'Original',version:1,approved_at:'2026-12-10'},{version_id:newer,title:'Newer',version:2,approved_at:'2026-12-14'}]
 const props=n=>n?.[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
+function loadComponent(name,resolveImport){
+ const code=transformSync(readFileSync(new URL('../components/'+name+'.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code,mod={exports:{}}
+ new Function('require','module','exports','React',code)(resolveImport,mod,mod.exports,React)
+ return mod.exports
+}
 async function mount(t,name,componentProps,rpc,invoke=async()=>({data:{}})){
  const env=mountedEnvironment(),prior=Object.fromEntries(['window','document','IS_REACT_ACT_ENVIRONMENT','ResizeObserver'].map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,ResizeObserver:class{observe(){}disconnect(){}}})
  const supabase={rpc,functions:{invoke}}
- const code=transformSync(readFileSync(new URL('../components/'+name+'.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code,mod={exports:{}}
  const Empty=()=>null
- new Function('require','module','exports','React',code)(path=>{
+ const component=loadComponent(name,path=>{
   if(path==='react')return React
+  if(path.endsWith('/FigmaOriginalFrames.jsx'))return loadComponent('FigmaOriginalFrames',require)
   if(path.includes('/lib/supabase'))return {supabase}
   if(path.includes('figmaCopyLink'))return {figmaCopyChecksum,orderApprovedFigmaCopy}
   if(path.includes('figmaPageCopy'))return {compareFigmaPageCopy}
-  if(path.includes('websitePageWorkspace'))return {pageWorkspacePath:()=>'/page?tab=content'}
+  if(path.includes('websitePageWorkspace'))return {pageWorkspacePath}
   if(path.includes('figmaWebsiteBuild'))return {figmaPreviewDocument:()=>'<p>fixture</p>',validateFrameMappings:()=>{}}
   if(path.includes('AuthContext'))return {useAuth:()=>({user:{id:'actor'}})}
   if(path.includes('FigmaWorkshopMedia'))return {__esModule:true,default:({onChange})=>React.createElement('button',{onClick:()=>onChange(page.id,'fixture-slot',{version_id:'photo',video_version_id:'video'})},'Use fixture video'),useWorkshopPhotos:(_project,build,ready)=>{React.useEffect(()=>{ready?.(true)},[ready]);return {preview:build}}}
   return {__esModule:true,default:Empty}
- },mod,mod.exports,React)
- const root=createRoot(env.container);await act(async()=>root.render(React.createElement(mod.exports.default,componentProps)))
+ })
+ const root=createRoot(env.container);await act(async()=>root.render(React.createElement(component.default,componentProps)))
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,prior)})
  const button=label=>elements(env.container,'button').find(n=>n.textContent===label)
  const click=async label=>act(async()=>props(button(label)).onClick())
@@ -77,4 +83,45 @@ test('linked checksum failure never substitutes newer wording',async t=>{
  const f=await mount(t,'FigmaPageCopyReview',{project,page,build:{source:{content:{version_id:old,checksum:'a'.repeat(64)}},frames:{}}},async name=>({data:name==='website_page_content_state'?{selected_approval:approvals[0]}:{id:old,body:'Changed'}}))
  await act(async()=>props(elements(f.env.container,'details')[0]).onToggle({currentTarget:{open:true}}));await act(async()=>{await new Promise(r=>setTimeout(r,20))})
  assert.match(f.env.container.textContent,/checksum could not be verified/);assert.doesNotMatch(f.env.container.textContent,/Linked approved copy:/)
+})
+test('original mapped frames open before conversion and survive a failed conversion',async t=>{
+ const calls=[]
+ const rpc=async name=>({data:name==='work_figma_settings'?{revision:3,file:{file_key:'FixtureKey'}}:name==='website_page_content_state'?{approved:[]}:[]})
+ const invoke=async(_name,{body})=>{
+  calls.push(body.action)
+  if(body.action==='frames')return {data:{version:'357100',frames:[{id:'2:3',name:'Desktop',page:'Home'},{id:'2:4',name:'Mobile',page:'Home'}]}}
+  return {error:new Error('Unavailable')}
+ }
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc,invoke)
+ await f.click('Choose frames from bound file');await f.select('Page desktop frame','2:3');await f.select('Page mobile frame','2:4')
+ assert.equal(elements(f.env.container,'iframe').length,0)
+ await f.click('View original Figma design')
+ const original=()=>new URL(props(elements(f.env.container,'iframe')[0]).src)
+ assert.equal(original().origin,'https://embed.figma.com');assert.equal(original().pathname,'/proto/FixtureKey')
+ assert.equal(original().searchParams.get('node-id'),'2-3');assert.equal(original().searchParams.get('version-id'),'357100')
+ await f.click('Mobile');assert.equal(original().searchParams.get('starting-point-node-id'),'2:4')
+ assert.deepEqual(calls,['frames']);await f.click('Preview mapped pages')
+ assert.equal(original().searchParams.get('node-id'),'2-4');assert.equal(original().searchParams.get('version-id'),'357100')
+ const source=new URL(props(elements(f.env.container,'a').find(a=>a.textContent==='Open this frame in Figma')).href)
+ assert.equal(source.origin,'https://www.figma.com');assert.equal(source.searchParams.get('version-id'),'357100');assert.equal(source.searchParams.get('node-id'),'2-4')
+ const work=new URL(props(elements(f.env.container,'a').find(a=>a.textContent.includes('Work card'))).href,'https://app.example')
+ assert.equal(work.searchParams.get('pipelineCard'),'page:'+page.id);assert.equal(work.searchParams.get('pageArea'),'content')
+ await f.click('Hide original Figma design');assert.equal(elements(f.env.container,'iframe').length,0)
+ assert.deepEqual(calls,['frames','preview-build'])
+})
+test('missing version or unsupported source cannot embed a different design',async t=>{
+ const f=await mount(t,'FigmaOriginalFrames',{pageTitle:'Page',fileKey:'https://other.invalid',version:'',desktop:'2:3',mobile:'2:4'},async()=>({}))
+ assert.equal(elements(f.env.container,'button').length,0);assert.equal(elements(f.env.container,'iframe').length,0)
+})
+test('saved original reopens its own file and version after a project reconnect',async t=>{
+ const build={source:{file_key:'OriginalFile',file_version:'5581',desktop_id:'35:65',mobile_id:'44:29'},frames:{},assets:[],issues:[],executable:false}
+ const row={id:'saved',evidence:{action:'website_figma_build',page_id:page.id,build}}
+ const rpc=async name=>({data:name==='work_figma_settings'?{revision:5,file:{file_key:'Replacement',name:'Replacement'}}:name==='read_website_figma_builds'?[row]:null})
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc)
+ await f.click('View original Figma design');await f.click('Mobile')
+ const frame=elements(f.env.container,'iframe').find(n=>props(n).title.includes('original mobile'))
+ const url=new URL(props(frame).src)
+ assert.equal(url.pathname,'/proto/OriginalFile');assert.equal(url.searchParams.get('version-id'),'5581')
+ assert.equal(url.searchParams.get('starting-point-node-id'),'44:29')
+ assert.equal(elements(f.env.container,'button').some(n=>n.textContent==='Approve this version for WordPress draft'),false)
 })
