@@ -88,9 +88,13 @@ class DraftPipeline:
         UUID(request_id)
         if expected_version is not None and (len(expected_version) != 64 or any(c not in '0123456789abcdef' for c in expected_version)):
             raise ValueError('Read the current version before updating')
-        for value, limit in ((title, 240), (blocks, 80000), (change_summary, 1000)):
+        figma_draft = bool(expected_layout and expected_layout.get('figma_renderer') == 'anka-figma-blocks-v1')
+        block_limit = 300000 if figma_draft else 80000
+        for value, limit in ((title, 240), (blocks, block_limit), (change_summary, 1000)):
             if not isinstance(value, str) or not value.strip() or len(value) > limit:
                 raise ValueError('Bounded supplied content required')
+        if figma_draft and len(blocks.encode('utf-8')) > block_limit:
+            raise ValueError('Figma draft blocks exceed the byte limit')
         command = dict(scope=scope, request_id=request_id, expected_version=expected_version,
                        title=title, blocks=blocks, change_summary=change_summary)
         if expected_layout is not None:

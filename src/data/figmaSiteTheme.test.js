@@ -5,7 +5,7 @@ import {WEBSITE_BLOCK_FUNCTIONS} from '../../supabase/functions/_shared/websiteB
 import {PUBLICATION_TEMPLATE} from '../../supabase/functions/_shared/websitePublicationBundle.js'
 
 function fixture(seed){
- const layer=(i,name,children=[],extra={})=>({id:seed+':'+i,name,kind:'group',children,style:{},...extra})
+ const layer=(i,name,children=[],extra={})=>({id:extra.href?'I'+seed+':401;108:'+i:seed+':'+i,name,kind:'group',children,style:{},...extra})
  function frame(n){
   return layer(n,'Page',[
    layer(n+1,'Header',[layer(n+2,'Contact link',[],{kind:'paragraph',text:'Get in touch',href:'/contact/',style:{fontFamily:'Arial',color:'#123456'}})]),

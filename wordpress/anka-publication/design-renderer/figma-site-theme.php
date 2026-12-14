@@ -10,7 +10,7 @@ function anka_figma_site_projection($source,$theme,$body) {
  $ids=array();
  foreach(array('desktop','mobile') as $mode)foreach(array('header','footer') as $region){
   $id=$shell[$mode][$region]??'';
-  if(!is_string($id)||isset($ids[$id])||!preg_match('/^\d+:\d+$/D',$id))throw new Exception('Four unique reviewed header/footer layers required.');
+  if(!is_string($id)||strlen($id)>512||isset($ids[$id])||!preg_match('/^(?:[0-9]+:[0-9]+|I[0-9]+:[0-9]+(?:;[0-9]+:[0-9]+)+)$/D',$id))throw new Exception('Four unique reviewed header/footer layers required.');
   $ids[$id]=true;
  }
  preg_match_all('~<!-- (/?)wp:anka/figma-layer(?: (\{[^\n]*?\}))? -->~',$blocks,$matches,PREG_SET_ORDER|PREG_OFFSET_CAPTURE);
@@ -24,7 +24,7 @@ function anka_figma_site_projection($source,$theme,$body) {
   list($id,$start)=array_pop($stack);if(!isset($ids[$id]))continue;
   if(isset($parts[$id]))throw new Exception('Duplicate shared section.');
   $end=$m[0][1]+strlen($m[0][0]);$fragment=substr($blocks,$start,$end-$start);$i=0;
-  $parts[$id]=preg_replace_callback('/"nodeId":"\d+:\d+"/',static function()use(&$i){return '"nodeId":"0:'.(++$i).'"';},$fragment);
+  $parts[$id]=preg_replace_callback('/"nodeId":"(?:[0-9]+:[0-9]+|I[0-9]+:[0-9]+(?:;[0-9]+:[0-9]+)+)"/',static function()use(&$i){return '"nodeId":"0:'.(++$i).'"';},$fragment);
   $cuts[$start]=$end;
  }
  if($stack||count($parts)!==4)throw new Exception('Shared sections changed.');
