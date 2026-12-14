@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
+import ProjectDesignerWorkshop from '../components/ProjectDesignerWorkshop.jsx'
 
 export default function ProjectDesignQueues() {
   const {user, signOut} = useAuth()
@@ -41,6 +42,7 @@ export default function ProjectDesignQueues() {
         onChange={e => setSelected(e.target.value)}>
         {projects.map(p => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
       </select></label>
+      <ProjectDesignerWorkshop key={user.id + ':' + project.project_id} project={project} actorId={user.id} />
       <section aria-label="Project design queue"><h2>{project.project_name}</h2>
         {!project.items.length && <p>No design tasks in this project yet.</p>}
         {project.items.map(item => <details key={item.kind+':'+item.id} className="workspace-card my-2 p-4">
