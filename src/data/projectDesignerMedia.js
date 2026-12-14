@@ -1,6 +1,48 @@
 const types = new Set(['image/png', 'image/jpeg', 'video/mp4', 'video/quicktime'])
 const maxFileSize = 30 * 1024 * 1024
 
+export async function prepareReference(file, signal) {
+  if (!file || !['image/png','image/jpeg'].includes(file.type) || !file.size || file.size > 5*1024*1024) {
+    throw Error('Choose one PNG or JPEG up to 5 MB.')
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  signal.throwIfAborted()
+  const header = file.type === 'image/png' ? [137,80,78,71,13,10,26,10] : [255,216,255]
+  if (bytes.length !== file.size || !header.every((value,i) => value === bytes[i])) {
+    throw Error('The file does not match its image type. Choose a PNG or JPEG.')
+  }
+  try {
+    const bitmap = await createImageBitmap(file)
+    bitmap.close()
+  } catch { throw Error('This reference image could not be opened. Choose another PNG or JPEG.') }
+  signal.throwIfAborted()
+  return {file, bytes, request_id:crypto.randomUUID(), preview:URL.createObjectURL(file)}
+}
+
+export async function attachReference(reference, consent, invoke, signal) {
+  if (consent !== true) throw Error('Confirm sharing this image with Higgsfield first.')
+  signal.throwIfAborted()
+  const {file, bytes, request_id} = reference
+  const checksum = await sha256(bytes)
+  signal.throwIfAborted()
+  // Keep each chunk on a three-byte boundary to avoid padding in the middle.
+  const chunks = []
+  for (let i=0; i<bytes.length; i+=24576) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))))
+  }
+  const result = await invoke('attach', {request_id, mime_type:file.type, checksum, base64:chunks.join('')})
+  signal.throwIfAborted()
+  if (!result?.id || typeof result.id !== 'string' || result.checksum !== checksum) {
+    throw Error('The uploaded image could not be verified. Try attaching it again.')
+  }
+  return {id:result.id, checksum, consent:true}
+}
+
+async function sha256(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256',bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('')
+}
+
 export function projectMediaClient(client, projectId, signal, deny) {
   return async (action, input = {}) => {
     signal.throwIfAborted()
@@ -28,6 +70,10 @@ export function confirmedRequest(quote, state) {
   if (!(Date.parse(expires_at) > Date.now())) throw Error('Price expired. Check the price again.')
   if (!state.can_generate || !state.available_kinds?.includes(selection.kind)) {
     throw Error('This format is unavailable for generation.')
+  }
+  const ref = selection.reference
+  if (ref !== undefined && (!ref?.id || ref.consent !== true || !/^[a-f0-9]{64}$/.test(ref.checksum))) {
+    throw Error('The reference image is missing or unconfirmed.')
   }
   if (!Number.isSafeInteger(cost_microusd) || cost_microusd <= 0 ||
       !Number.isSafeInteger(state.remaining_microusd) || cost_microusd > state.remaining_microusd) {
@@ -57,9 +103,8 @@ export async function localReelSource(file, signal) {
   if (!types.has(file.type) || !file.size || file.size > maxFileSize) {
     throw Error('Choose a PNG, JPEG, MP4 or MOV up to 30 MB.')
   }
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  const checksum = await sha256(await file.arrayBuffer())
   signal.throwIfAborted()
-  const checksum = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('')
   const id = 'local-' + crypto.randomUUID()
   return {
     id, local:true, status:'ready',

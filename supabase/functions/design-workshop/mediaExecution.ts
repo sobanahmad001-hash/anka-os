@@ -18,6 +18,7 @@ async function connection(admin:any,request:Json){
  const pattern=request.provider==='higgsfield'?/^ANKA_HIGGSFIELD_[A-Z0-9_]+$/:/^ANKA_OPENAI_[A-Z0-9_]+$/;
  if(error||!data||!pattern.test(data.secret_name||''))throw Error('Pinned media connection is unavailable');const credential=Deno.env.get(data.secret_name);if(!credential)throw Error('Pinned media credential is unavailable');return credential;
 }
+export {connection as pinnedMediaCredential}
 async function adapter(credential:string,reader:typeof fetch){const {createHiggsfieldClient}=await import('npm:@higgsfield/client@0.2.6/v2');return createDesignMediaAdapter(createHiggsfieldClient,credential,reader)}
 const withChat=(source:Json,result:Json)=>({...result,...(source.conversation_id?{conversation_id:source.conversation_id,chat_binding:source.chat_binding}:{}),...(Number.isInteger(source.brief_version_number)?{brief_version_number:source.brief_version_number}:{})});
 async function record(admin:any,job:Json,actor:string,state:string,receipt:Json|null){return withChat(job,await rpc(admin,'record_design_media_generation',{p_org:admin.organizationId,p_actor:actor,p_job:job.id,p_claim:job.claim_id,p_state:state,p_receipt:receipt}))}
@@ -46,9 +47,14 @@ export async function originalInputUrl(admin:any,request:Json,actor:string){
 }
 export async function generateMedia(admin:any,body:Json,actor:string,deps:Json={}){
  const operation=uuid(body.operation_key),prepaid=body.acceptance?.provider_prepaid===true,quote=prepaid?null:uuid(body.quote_id);if(body.acceptance?.generate!==true)throw Error('Explicit Generate is required');
- const prepared=await prepareMediaRequest(admin,body,actor),request=prepared.request;
+ const projectReference=!prepaid&&deps.allowPrivateProjectReference===true&&typeof deps.inputUrl==='function';
+ const prepared=await prepareMediaRequest(admin,body,actor,projectReference),request=prepared.request;
  if(prepaid&&(!isHiggsfieldStill(request)||!await ownerPrepaid(admin,actor,request.context)))throw Object.assign(Error('Owner access is required for prepaid image generation.'),{status:403});
- if(!prepaid&&request.provider==='higgsfield'&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,request))throw Error('Media execution is not enabled');
+ // The project broker supplies this dependency only after its server-side grant and live price checks.
+ // Browser input cannot set dependencies. The ordinary atomic claim still authorizes every submission.
+ const projectTest=deps.authorizedProjectTest===true&&!prepaid&&!body.conversation_id&&request.context?.kind==='private'&&request.output_count===1&&
+   [SOUL_MODEL,SOUL_GUIDED_MODEL,'alibaba/wan-3.0/text-to-video','alibaba/wan-3.0/image-to-video'].includes(request.model_id);
+ if(!prepaid&&request.provider==='higgsfield'&&!projectTest&&Deno.env.get('DESIGN_VIDEO_PAID_EXECUTION_ENABLED')!=='true'&&!await moodboardPilotEnabled(admin,actor,request))throw Error('Media execution is not enabled');
  const credential=deps.credential?await deps.credential(request):await connection(admin,request),reader=deps.fetch||fetch;
  const media=request.provider==='higgsfield'&&!prepaid?(deps.adapter||await adapter(credential,reader)):null;
  const source=requiresImage(request.model_id)?(deps.inputUrl?await deps.inputUrl(request):await originalInputUrl(admin,request,actor)):null;
