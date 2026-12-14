@@ -63,6 +63,7 @@ jobs:
       - run: npm test
       - run: deno test --frozen supabase/functions/_shared/pageDesignStudio.test.ts
       - run: deno test --frozen supabase/functions/_shared/oauthBoundary.test.ts
+      - run: deno test --frozen supabase/functions/project-design-media/index.test.ts
       - run: deno check --frozen supabase/functions/hybrid-mcp/index.ts
       - run: deno test --frozen supabase/functions/_shared/observeTrackedPage.test.ts
       - run: deno check --frozen supabase/functions/website-tracking/index.ts
@@ -110,5 +111,3 @@ jobs:
       - run: deno test --frozen supabase/functions/website-publication/index.test.ts supabase/functions/_shared/websiteDesignPublicationService.test.ts
       - run: deno check --frozen supabase/functions/website-publication/index.ts
       - run: npm run build
-
-
