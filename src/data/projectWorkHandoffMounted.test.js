@@ -9,6 +9,7 @@ import * as manualBranding from './manualBranding.js'
 import * as foundation from './projectBrandFoundation.js'
 import * as pageWorkspace from './websitePageWorkspace.js'
 import * as brandContext from './brandGuidelineContext.js'
+import * as activities from './marketingActivities.js'
 import * as calendar from './marketingActivityRepository.js'
 import * as delivery from './marketingDestinationDelivery.js'
 import * as pageHealth from './websitePageHealth.js'
@@ -21,7 +22,7 @@ const workspace = {project, engagement:{id:'engagement'}, deliverables:[]}
 const rows = ['home','cctv'].map(id => ({
   key:'page:'+id, title:id, page:{id, path:id==='home'?'/':'/services/cctv/'},
 }))
-const activity = {record_kind:'project_task', record_id:'planned-post', title:'CCTV launch', status:'planned'}
+const activity = {record_kind:'project_task', record_id:'planned-post', title:'CCTV launch', status:'planned', metadata_version:1}
 const subscribers = element => [element, ...element.childNodes.flatMap(subscribers)]
 
 async function mount(t, response, options={}) {
@@ -36,7 +37,7 @@ async function mount(t, response, options={}) {
   const module = {exports:{}}
   const dependencies = {
     react:React, 'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
-    '../lib/supabase.js':{supabase:client}, '../data/marketingActivityRepository.js':calendar,
+    '../data/marketingActivities.js':activities, '../lib/supabase.js':{supabase:client}, '../data/marketingActivityRepository.js':calendar,
     '../data/manualBranding.js':manualBranding, '../data/projectBrandFoundation.js':foundation,'../data/departmentCards.js':department,
     '../data/websitePageWorkspace.js':pageWorkspace, '../data/websitePageHealth.js':pageHealth,
     '../data/brandGuidelineContext.js':brandContext, '../data/marketingDestinationDelivery.js':delivery,
@@ -131,6 +132,26 @@ test('selected calendar delivery and Workshop retain the item kind even when IDs
   assert.equal(screen.href('Open delivery in calendar'),delivery.projectCalendarHref('project',kind,id))
   assert.equal(screen.href('Create or link media for this activity'),delivery.activityCreativeHref('project',kind,id))
   assert.equal(screen.href('Open shared assets for external originals'),'/sphere/workspace/projects/project?tab=outputs')
+})
+
+test('handoff counts saved calendar entries, keeps original planning work addressable, and prefers an authored entry for delivery',async t=>{
+  const strategy={record_kind:'engagement_work_item',record_id:'strategy',title:'Marketing strategy',metadata_version:0,status:'planned',publish_date:'2026-12-15'}
+  const listed=[strategy,activity]
+  const screen=await mount(t,()=>({data:{organization_id:'org',project_id:'project',activities:listed}}),{selectedServices:['marketing']})
+  assert.match(screen.text(),/1 calendar activity · 1 planning Work card/)
+  assert.equal(screen.href('Open delivery in calendar'),delivery.projectCalendarHref('project',activity.record_kind,activity.record_id))
+  await screen.render('handoffActivity=engagement_work_item:strategy')
+  assert.equal(screen.href('Marketing strategy'),'/sphere/workspace/items/engagement_work_item/strategy')
+  assert.equal(screen.href('Open delivery in calendar'),undefined)
+  assert.equal(screen.href('Open planning calendar'),delivery.projectCalendarHref('project'))
+})
+
+test('a project with only ordinary Marketing work opens the planning calendar',async t=>{
+  const work=[{record_kind:'project_task',record_id:'plan',title:'Marketing plan',metadata_version:0}]
+  const screen=await mount(t,()=>({data:{organization_id:'org',project_id:'project',activities:work}}),{selectedServices:['marketing']})
+  assert.match(screen.text(),/0 calendar activities · 1 planning Work card/)
+  assert.equal(screen.href('Open delivery in calendar'),undefined)
+  assert.equal(screen.href('Open planning calendar'),delivery.projectCalendarHref('project'))
 })
 
 test('a failed Figma read offers retry without treating missing evidence as a new version',async t=>{

@@ -1,5 +1,9 @@
 export const ACTIVITY_CHANNELS = ['content', 'social', 'email']
 export const ACTIVITY_FIELDS = ['key', 'title', 'channel', 'platform', 'publish_date', 'draft_deadline', 'campaign_id', 'record_kind', 'record_id']
+// The project calendar also returns ordinary Work cards with metadata_version zero.
+export function isSavedCalendarEntry(activity) {
+  return Number(activity?.metadata_version) > 0
+}
 const clean = value => String(value ?? '').trim()
 const aliases = {key:['key','activity id','external id','calendar key'],title:['title','activity','post','subject','topic','blog title','post title','content title','headline','task'],channel:['channel','type','content type'],platform:['platform','social platform'],publish_date:['publish date','send date','date','planned date','publishing date','scheduled date','post date','publication date'],draft_deadline:['draft deadline','draft due','deadline'],campaign_id:['campaign id','campaign'],record_kind:['record kind'],record_id:['record id','card id']}
 export function mapActivityColumns(headers) {
