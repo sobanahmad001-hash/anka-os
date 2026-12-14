@@ -72,7 +72,7 @@ function anka_private_draft_post($authority,$scope,$create) {
 function anka_private_draft_request($request) {
     $actor=get_current_user_id();
     try {
-        if (!function_exists('anka_publication_permission') || anka_publication_permission()!==true ||
+        if (!function_exists('anka_paired_site_permission') || anka_paired_site_permission()!==true ||
             !rest_get_authenticated_app_password()) { throw new Exception(); }
         $b=$request->get_json_params(); $a=$b['authority']??null; $scope=$a['scope']??null; $op=$b['operation']??'';
         if (!is_array($scope) || count($scope)!==4 || ($scope['card_kind']??'')!=='engagement_work_item' ||
@@ -108,6 +108,6 @@ function anka_private_draft_request($request) {
     finally { unset($GLOBALS['anka_private_draft_call']); wp_set_current_user($actor); }
 }
 add_action('rest_api_init',static function(){
-    if (function_exists('anka_publication_permission')) { register_rest_route('anka-publish/v1','/private-draft',
-        array('methods'=>'POST','permission_callback'=>'anka_publication_permission','callback'=>'anka_private_draft_request')); }
+    if (function_exists('anka_paired_site_permission')) { register_rest_route('anka-publish/v1','/private-draft',
+        array('methods'=>'POST','permission_callback'=>'anka_paired_site_permission','callback'=>'anka_private_draft_request')); }
 });

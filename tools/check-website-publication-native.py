@@ -186,6 +186,9 @@ release_approval=uid(450)
 run(f"insert into public.artifact_approvals values({q(release_approval)},{q(org)},{q(artifact)},{q(artifact_version)},{q(engagement)},'approved',clock_timestamp());")
 run("""create table public.project_website_page_revisions(id uuid primary key default gen_random_uuid(),organization_id uuid,project_id uuid,page_id uuid,revision_number bigint,architecture_artifact_id uuid,architecture_version_id uuid,architecture_approval_id uuid,architecture_checksum text,planned_path text,planned_url text,recorded_live_url text,redirect_url text,publication_state text,template text,work_item_id uuid,implementation_notes text,qa_evidence text,created_by uuid,created_at timestamptz default clock_timestamp(),unique(page_id,revision_number));""")
 run((repo/'supabase/migrations/20261029100939_website_publication_controls.sql').read_text(encoding='utf-8'))
+run('alter table public.integration_connections add unique(id,organization_id);create table private.project_wordpress_credentials(connection_id uuid primary key);')
+run((repo/'supabase/migrations/20261214221600_project_wordpress_publication_pairing.sql').read_text(encoding='utf-8'))
+run((repo/'supabase/migrations/20261215100500_wordpress_715_private_draft_binding.sql').read_text(encoding='utf-8'))
 checks=[]
 production_origin='https://production.example.test'
 production_site=uid(460)
@@ -201,6 +204,8 @@ try:
  check('unchecked production confirmation denied',bind_production(confirmed='false'),True)
  for key,value in [('environment','staging'),('publication_enabled',False),('php_version',None),('site_id',None),('base_url','https://foreign.example.test')]:
   check('invalid production identity '+key+' denied',bind_production(value={**identity,key:value}),True)
+ for version, enabled in [('7.1.5',True),('7.1.4',False),('7.1.5',None),(None,False)]:
+  check(f'reject unsupported runtime/scope {version}/{enabled}',bind_production(value={**identity,'wordpress_version':version,'publication_enabled':enabled}),True)
  check('credential-shaped identity field rejected',bind_production(value={**identity,'password':'synthetic'}),True)
  bound=json.loads(check('owner binds independently inspected exact production identity',bind_production()))
  assert bound['site_id']==production_site
@@ -307,12 +312,12 @@ try:
  check('expired reviewed snapshot cannot mint a new command window',claim(request=uid(522)),True)
  reviewed=old_review
  schema=json.loads(run("select json_agg(json_build_object('signature',p.oid::regprocedure::text,'body',p.prosrc,'md5',md5(p.prosrc),'config',p.proconfig,'anon',has_function_privilege('anon',p.oid,'execute'),'authenticated',has_function_privilege('authenticated',p.oid,'execute'),'service_role',has_function_privilege('service_role',p.oid,'execute'),'schema',n.nspname) order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proname like '%website_publication%' or p.proname like '%website_rollback%'").stdout)
- assert len(schema)==14
+ assert len(schema)==15
  for fn in schema:
   assert fn['config']==['search_path=""'] and not fn['anon'] and not fn['authenticated']
   assert fn['service_role']==(fn['schema']=='public')
  (qa/'expected-schema.json').write_text(json.dumps(schema,indent=2))
- checks.append('all fourteen function bodies use empty search paths and only server APIs grant service execution')
+ checks.append('all fifteen function bodies use empty search paths and only server APIs grant service execution')
 
  parallel_request=uid(485)
  with ThreadPoolExecutor(max_workers=2) as pool:
@@ -320,6 +325,18 @@ try:
  assert rows[0]['id']==rows[1]['id']
  bound=rows[0]
  checks.append('concurrent original binding request creates one exact immutable version')
+ draft_only={**identity,'wordpress_version':'7.1.5','publication_enabled':False}
+ check('legacy secret cannot bind a draft-only site',bind_production(value=draft_only,request=uid(785)),True)
+ draft_cid,draft_site=uid(786),uid(787)
+ draft_origin='https://draft-only.example.test'
+ draft_identity={**draft_only,'base_url':draft_origin,'site_id':draft_site}
+ run(f"insert into public.integration_connections(id,organization_id,provider,display_name,base_url,public_config,status,last_check_status,created_by,updated_at) values({q(draft_cid)},{q(org)},'wordpress','Paired draft fixture',{q(draft_origin)},{j({'username':'draft-agent','project_publication':True})},'verified','passed',{q(owner)},{q(revision)});insert into private.project_wordpress_publication_credentials values({q(draft_cid)},{q(org)},{q(project)},{q(engagement)},{q(draft_origin)},{q(draft_site)},'draft-agent',{q(uid(789))});insert into public.integration_connection_departments values({q(org)},{q(draft_cid)},'development');insert into public.integration_connection_engagements values({q(org)},{q(draft_cid)},{q(engagement)},'development');")
+ def bind_private(identity):
+  return auth(owner,'service_role')+f"select public.bind_website_publication_target({scope},{q(owner)},{q(draft_cid)},{q(revision)},{j(identity)},true,{q(uid(790))});"
+ check('draft-only identity must match the paired site',bind_private({**draft_identity,'site_id':uid(791)}),True)
+ saved_draft_target=json.loads(check('owner can bind paired 7.1.5 for drafts only',bind_private(draft_identity)))
+ assert saved_draft_target['identity']==draft_identity
+ assert json.loads(check('same draft-only request reopens the bound target',bind_private(draft_identity)))['id']==saved_draft_target['id']
  check('retained target cannot be rewritten directly',f"update private.website_publication_targets set base_url='https://changed.example.test' where id={q(bound['id'])};",True)
  run(f"update public.organization_memberships set status='inactive' where organization_id={q(org)} and user_id={q(owner)};")
  check('revoked operator cannot reuse previous release access',sources(),True)

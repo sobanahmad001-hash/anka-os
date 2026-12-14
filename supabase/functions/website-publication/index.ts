@@ -75,7 +75,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
         verifier:body.verifier, mode:'production'}, transportOptions)
       const remote = createPublicationInspection({project_publication:true,base_url:body.base_url,username:credentials.username},
         {...transportOptions,applicationPassword:credentials.applicationPassword})
-      const identity = await remote.identity(null)
+      const identity = await remote.pairingIdentity()
       const data = await rpc(ctx.admin, 'save_project_wordpress_publication',{...scope,p_identity:identity,
         p_username:credentials.username, p_password:credentials.applicationPassword})
       return reply({data})
@@ -247,7 +247,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     }
     if (body.action === 'inspect' || body.action === 'bind') {
       const current = await targetContext(null, body.connection_id), remote = await transport(current.connection)
-      const identity = await remote.identity(null)
+      const identity = current.connection.project_publication === true ? await remote.pairingIdentity() : await remote.identity(null)
       const inspection = {connection_id: current.connection.id, connection_revision: current.connection.revision, identity}
       const digest = await websiteNativeSnapshotChecksum(inspection)
       if (body.action === 'inspect') return reply({data: {inspection, inspection_sha256: digest, bound: false, publication_authorized: false}})

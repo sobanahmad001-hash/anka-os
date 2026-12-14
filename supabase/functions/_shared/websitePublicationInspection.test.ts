@@ -19,7 +19,7 @@ Deno.test('inspection and original receipt recovery remain GET-only; dispatch is
   await transport.identity(site); await transport.inventory(site); await transport.recover(site, request)
   assertEquals(f.calls.map(call => call.method), ['GET', 'GET', 'GET'])
   assertEquals(f.calls.every(call => call.redirect === 'error'), true)
-  assertEquals(Object.keys(transport).sort(), ['designCapability', 'execute', 'identity', 'inventory', 'origin', 'outcome', 'pageSeo', 'recover', 'themePreview'])
+  assertEquals(Object.keys(transport).sort(), ['designCapability', 'execute', 'identity', 'inventory', 'origin', 'outcome', 'pageSeo', 'pairingIdentity', 'recover', 'themePreview'])
 })
 Deno.test('production inspection cannot reuse the staging allowlist or omit DNS checks', () => {
   const f = fixture({env: (key: string) => key === 'WEBSITE_STAGING_ALLOWED_ORIGINS' ? JSON.stringify([origin]) : undefined})
@@ -38,6 +38,19 @@ Deno.test('staging, disabled and foreign receiver identities are rejected', asyn
     const f = fixture({fetcher: async () => Response.json({...identity, ...patch}, {headers: {'Cache-Control': 'private, no-store'}})})
     await assertRejects(() => createPublicationInspection(connection, f.dependencies).identity(site))
   }
+})
+Deno.test('pairing accepts WordPress 7.1.5 for drafts without granting publication', async () => {
+  const draftOnly = {...identity, wordpress_version: '7.1.5', publication_enabled: false}
+  const remote = (candidate: Record<string, unknown>) => createPublicationInspection(connection, fixture({
+    fetcher: async () => Response.json(candidate, {headers: {'Cache-Control':'no-store'}}),
+  }).dependencies)
+  assertEquals(await remote(draftOnly).pairingIdentity(), draftOnly)
+  await assertRejects(() => remote(draftOnly).identity(site))
+  await assertRejects(() => remote(draftOnly).designCapability(site))
+  for (const patch of [{publication_enabled:true},{publication_enabled:null},{php_version:'8.4.0'},{wordpress_version:'7.2'},{environment:'staging'},{base_url:'https://other.example.test'}]) {
+    await assertRejects(() => remote({...draftOnly,...patch}).pairingIdentity())
+  }
+  assertEquals(await remote(identity).pairingIdentity(), identity)
 })
 Deno.test('inspection refuses cached bodies, non-JSON and oversized responses', async () => {
   for (const response of [Response.json(identity), new Response('private body', {headers: {'Cache-Control': 'no-store'}}), new Response('x'.repeat(2097153), {headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}})]) {

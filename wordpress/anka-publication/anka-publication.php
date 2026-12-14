@@ -16,15 +16,32 @@ function anka_publication_canonical($value) {
  return $value;
 }
 function anka_publication_digest($value) { return hash('sha256',json_encode(anka_publication_canonical($value),JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_LINE_TERMINATORS|JSON_THROW_ON_ERROR)); }
-function anka_publication_permission() {
+function anka_paired_site_permission() {
  if (wp_get_environment_type()!=='production'||!defined('ANKA_PUBLICATION_ENABLED')||ANKA_PUBLICATION_ENABLED!==true||!defined('ANKA_PUBLICATION_SITE_ID')||!anka_publication_uuid(ANKA_PUBLICATION_SITE_ID)) { return new WP_Error('anka_publication_environment','Separate enabled production publication identity required.',array('status'=>403)); }
- if (get_bloginfo('version')!=='7.1.3'||PHP_MAJOR_VERSION!==8||PHP_MINOR_VERSION!==3) { return new WP_Error('anka_publication_runtime','Reviewed WordPress and PHP runtime required.',array('status'=>403)); }
+ if (!in_array(get_bloginfo('version'),array('7.1.3','7.1.5'),true)||PHP_MAJOR_VERSION!==8||PHP_MINOR_VERSION!==3) { return new WP_Error('anka_publication_runtime','Reviewed WordPress and PHP runtime required.',array('status'=>403)); }
  if (!current_user_can('anka_publish_packages')) { return new WP_Error('anka_publication_capability','Dedicated publication capability required.',array('status'=>403)); }
  if (!preg_match('~^https://[a-z0-9.-]+$~i',untrailingslashit(home_url()))) { return new WP_Error('anka_publication_origin','Exact canonical HTTPS production origin required.',array('status'=>403)); }
  return true;
 }
+function anka_publication_permission() {
+ if (get_bloginfo('version')!=='7.1.3') {
+  return new WP_Error('anka_publication_runtime','Live changes require a reviewed publication runtime.',array('status'=>403));
+ }
+ return anka_paired_site_permission();
+}
 register_activation_hook(__FILE__,static function(){add_role('anka_publication_agent','Anka Publication Agent',array('read'=>true,'anka_publish_packages'=>true));});
-function anka_publication_identity() { $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>get_bloginfo('version'),'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>true);if(function_exists('anka_published_design_capability')){$identity['design_publication']=anka_published_design_capability();if(function_exists('anka_published_figma_checksum')){$identity['design_publication']['figma_renderer']='anka-figma-blocks-v1';$identity['design_publication']['figma_renderer_sha256']=anka_published_figma_checksum();}}return $identity; }
+function anka_publication_identity() {
+ $version=get_bloginfo('version');
+ $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>$version,'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>$version==='7.1.3');
+ if($identity['publication_enabled'] && function_exists('anka_published_design_capability')){
+  $identity['design_publication']=anka_published_design_capability();
+  if(function_exists('anka_published_figma_checksum')){
+   $identity['design_publication']['figma_renderer']='anka-figma-blocks-v1';
+   $identity['design_publication']['figma_renderer_sha256']=anka_published_figma_checksum();
+  }
+ }
+ return $identity;
+}
 
 function anka_publication_post($id) {
  clean_post_cache($id);$post=get_post($id);if(!$post){throw new Exception('Exact inspected post unavailable.');}
@@ -544,7 +561,7 @@ function anka_publication_rollback($command) {
 
 add_action('rest_api_init',static function(){
  foreach(array('identity','inventory') as $route){
-  register_rest_route('anka-publish/v1','/'.$route,array('methods'=>'GET','permission_callback'=>'anka_publication_permission','callback'=>static function()use($route){
+  register_rest_route('anka-publish/v1','/'.$route,array('methods'=>'GET','permission_callback'=>$route==='identity'?'anka_paired_site_permission':'anka_publication_permission','callback'=>static function()use($route){
    try{$data=$route==='identity'?anka_publication_identity():array('identity'=>anka_publication_identity(),'inventory'=>anka_publication_inventory());$response=new WP_REST_Response($data);$response->header('Cache-Control','private, no-store, max-age=0');return $response;}
    catch(Throwable $error){return new WP_Error('anka_publication_inspection','Exact bounded production inspection unavailable.',array('status'=>409));}
   }));

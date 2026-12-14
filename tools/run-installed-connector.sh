@@ -3,7 +3,8 @@ set -eu
 # From the repository root, on a Docker host with the pinned images and cached core.
 # Generates a new signing key inside the disposable container. Only its public half
 # reaches the real ZIP builder. No published ports or access to outside networks.
-: "${ANKA_TEST_WORDPRESS_ZIP:?Set the path to the cached WordPress 7.1.3 ZIP}"
+expected_core=${ANKA_TEST_WORDPRESS_VERSION:-7.1.3}
+case "$expected_core" in 7.1.3|7.1.5) ;; *) echo "Select a reviewed fixture version." >&2; exit 1;; esac
 network=anka-installed-connector-$$
 wp=$network-wp
 db=$network-db
@@ -22,9 +23,12 @@ i=0
 until docker exec "$db" mariadb -h127.0.0.1 -uroot -pdisposable-local-only -e 'SELECT 1' wordpress >/dev/null 2>&1 && docker exec "$wp" test -s /var/www/html/wp-config.php; do
  i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1
 done
-docker cp "$ANKA_TEST_WORDPRESS_ZIP" "$wp:/tmp/anka-cached-core.zip"
-docker exec "$wp" php -r '$z=new ZipArchive();if($z->open("/tmp/anka-cached-core.zip")!==true||!$z->extractTo("/tmp/anka-test-core"))exit(1);'
-docker exec "$wp" cp -a /tmp/anka-test-core/wordpress/. /var/www/html/
+if [ -n "${ANKA_TEST_WORDPRESS_ZIP:-}" ]; then
+ docker cp "$ANKA_TEST_WORDPRESS_ZIP" "$wp:/tmp/anka-cached-core.zip"
+ docker exec "$wp" php -r '$z=new ZipArchive();if($z->open("/tmp/anka-cached-core.zip")!==true||!$z->extractTo("/tmp/anka-test-core"))exit(1);'
+ docker exec "$wp" cp -a /tmp/anka-test-core/wordpress/. /var/www/html/
+fi
+docker exec "$wp" php -r 'require "/var/www/html/wp-includes/version.php"; if ($wp_version!==$argv[1]) {fwrite(STDERR,"Unexpected fixture core ".$wp_version."\n");exit(1);}' "$expected_core"
 docker exec "$wp" chown -R www-data:www-data /var/www/html
 docker exec "$wp" sh -ec 'openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout /tmp/anka-local-site.key -out /tmp/anka-local-site.crt -subj "/CN=anka-connector.test" -addext "subjectAltName=DNS:anka-connector.test" 2>/dev/null
  sed -i "s#/etc/ssl/certs/ssl-cert-snakeoil.pem#/tmp/anka-local-site.crt#g;s#/etc/ssl/private/ssl-cert-snakeoil.key#/tmp/anka-local-site.key#g" /etc/apache2/sites-available/default-ssl.conf
