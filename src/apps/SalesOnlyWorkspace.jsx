@@ -1,5 +1,8 @@
+import {activityPayload,prepareActivity} from '../data/salesActivitySave.js'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
+import {MyMailbox,ContactMailbox} from './SalesMailbox.jsx'
+import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
@@ -10,6 +13,11 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
+const emptyActivity={kind:'Call',outcome:'',summary:'',next:'',due:''}
+function suggestedTask(outcome){
+ if(outcome==='Appointment booked')return 'Founder appointment'
+ return ['Interested','Callback requested'].includes(outcome)?'Call back':''
+}
 function publicLink(value){
  try{
   const link=new URL(value)
@@ -84,19 +92,34 @@ function Pages({label,page,more,change}){
 export default function SalesOnlyWorkspace(){
  const {user}=useAuth()
  const pane=useRef(null)
+ const pendingActivity=useRef(new Map())
+ const [drafts,setDrafts]=useState({}),[notices,setNotices]=useState({})
  const [directoryOwner,setDirectoryOwner]=useState('')
  const [taskPage,setTaskPage]=useState(0)
  const [view,setView]=useState('today'),[loadedFor,setLoadedFor]=useState(null)
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([]),[page,setPage]=useState(0)
- const [daily,setDaily]=useState(null),[appointments,setAppointments]=useState(null),[outcome,setOutcome]=useState('')
+ const [daily,setDaily]=useState(null),[appointments,setAppointments]=useState(null)
  const [dueCounts,setDueCounts]=useState(null)
  const [total,setTotal]=useState(null),[followups,setFollowups]=useState(null)
  const [selected,setSelected]=useState(null),[entries,setEntries]=useState([]),[tasks,setTasks]=useState([])
  const [revision,refresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const draftKey=user.id+':'+(selected?.id||'')
+ const draft=drafts[draftKey]||emptyActivity,notice=notices[draftKey]
+ function editActivity(field,value){
+  setDrafts(previous=>{
+   const current=previous[draftKey]||emptyActivity
+   const updated={...current,[field]:value}
+   if(field==='outcome'&&(value==='Appointment booked'||!current.next||current.next===suggestedTask(current.outcome))){
+    updated.next=suggestedTask(value)
+   }
+   return {...previous,[draftKey]:updated}
+  })
+  setNotices(previous=>({...previous,[draftKey]:null}))
+ }
  const taskList=view==='followups'
  useEffect(()=>{pane.current?.scrollTo(0,0)},[view,page,taskPage,selected?.id])
  useEffect(()=>{let active=true
-  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(error)setError(error.message)}})
+  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(data==='manager'&&new URLSearchParams(location.search).has('email_campaign'))setView('emailCampaigns');if(error)setError(error.message)}})
   return ()=>{active=false}
  },[])
  useEffect(()=>{let active=true
@@ -149,19 +172,41 @@ export default function SalesOnlyWorkspace(){
   const form=event.currentTarget,values=new FormData(form)
   setBusy(true);setError('')
   try{
+   let request
+   if(mode==='activity'){
+    request=prepareActivity(pendingActivity.current.get(draftKey),activityPayload(selected.id,values,draft.outcome))
+    pendingActivity.current.set(draftKey,request)
+   }
    const result=mode==='contact'?await supabase.rpc('sales_contact_intake',{org,entries:[Object.fromEntries(values)]}):
-   await supabase.rpc('sales_log_entry',{entry_id:crypto.randomUUID(),target:selected.id,entry_kind:values.get('kind'),happened:new Date().toISOString(),body:[outcome,values.get('summary')].filter(Boolean).join(' · '),metadata:outcome?{outcome}:{},next_title:outcome==='Appointment booked'?'Founder appointment':values.get('next')||null,next_due:values.get('due')?new Date(values.get('due')).toISOString():null})
+   await supabase.rpc('sales_log_entry',request.args)
    if(result.error)throw result.error
    if(mode==='contact'){
     if(!result.data.added)throw Error('This contact already exists or is restricted.')
     const {data,error}=await supabase.from('sales_records').select('id,name,details').eq('id',result.data.contact_id).single()
     if(error)throw error
-    openContact(data)
+    form.reset();openContact(data)
+   }else{
+    const text=request.args.next_due?'Activity and follow-up saved.':'Activity saved.'
+    setNotices(previous=>({...previous,[draftKey]:{text}}))
+    if(pendingActivity.current.get(draftKey)===request)pendingActivity.current.delete(draftKey)
+    setDrafts(previous=>{
+     if((previous[draftKey]||emptyActivity)!==draft)return previous
+     const remaining={...previous}
+     delete remaining[draftKey]
+     return remaining
+    })
    }
-   form.reset();setOutcome('');refresh(n=>n+1)
-  }catch(e){setError(e.message)}finally{setBusy(false)}
+   refresh(n=>n+1)
+  }catch(e){
+   if(mode==='activity')setNotices(previous=>({...previous,[draftKey]:{error:true,text:e.message}}))
+   else setError(e.message)
+  }finally{setBusy(false)}
  }
- function openContact(contact){setOutcome('');setSelected(contact);setView('record')}
+ function openContact(contact){
+  setSelected(contact)
+  if(contact)setView('record')
+  else if(view==='record')setView('contacts')
+ }
  const dayStart=new Date();dayStart.setHours(0,0,0,0)
  const tomorrow=new Date(dayStart);tomorrow.setDate(tomorrow.getDate()+1)
  if(!['rep','manager'].includes(role))return <section className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></section>
@@ -169,7 +214,7 @@ export default function SalesOnlyWorkspace(){
  const items=[
   ['today',manager?'Dashboard':'My Day'],['contacts',manager?'Contacts':'My contacts'],
   ['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],['recordings','Recordings'],
-  ...(manager?[['team','Team'],['assign','Import & assign']]:[])
+  ...(manager?[['team','Team'],['assign','Import & assign'],['emailCampaigns','Email campaigns']]:[])
  ]
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Contact details':items.find(([key])=>key===current)?.[1]
@@ -179,6 +224,8 @@ export default function SalesOnlyWorkspace(){
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk"><div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>{error&&<p role="alert">{error}</p>}
  {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
+ {role==='rep'&&view==='today'&&<MyMailbox key={'mailbox:'+user.id} openContacts={()=>navigate('contacts')}/>}
+ {manager&&view==='emailCampaigns'&&<SalesEmailCampaigns org={org}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
  {role==='rep'&&view==='today'&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
@@ -200,8 +247,16 @@ export default function SalesOnlyWorkspace(){
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
  {['manager','rep'].includes(role)&&<><button disabled={!selected.details.phone} onClick={()=>window.open('https://dialer.callhippo.com/dial?to='+encodeURIComponent(selected.details.phone),'_blank','popup,width=440,height=680,noopener,noreferrer')}>Open dialer</button>
  <p>If CallHippo already logged this call, choose Note to add the outcome and callback without counting another call.</p>
- <form className="grid gap-2" onSubmit={e=>save(e,'activity')}><label>Activity <select name="kind">{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>
- <label>Call outcome <select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose an outcome</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Appointment booked'].map(o=><option key={o}>{o}</option>)}</select></label><label>Call notes <textarea name="summary" required/></label><label>Next task <input name="next" required={['Interested','Callback requested'].includes(outcome)} key={outcome} defaultValue={outcome==='Appointment booked'?'Founder appointment':['Interested','Callback requested'].includes(outcome)?'Call back':''} readOnly={outcome==='Appointment booked'}/></label><label>Due <input type="datetime-local" name="due" required={['Appointment booked','Callback requested','Interested'].includes(outcome)}/></label><button disabled={busy}>Log activity</button></form></>}
+ <form key={draftKey} className="grid gap-2" onSubmit={e=>save(e,'activity')}>
+  <label>Activity <select name="kind" value={draft.kind} onChange={e=>editActivity('kind',e.target.value)}>{['Call','Email','Meeting','Note'].map(k=><option key={k}>{k}</option>)}</select></label>
+  <label>Call outcome <select value={draft.outcome} onChange={e=>editActivity('outcome',e.target.value)}><option value="">Choose an outcome</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Appointment booked'].map(o=><option key={o}>{o}</option>)}</select></label>
+  <label>Activity notes <textarea name="summary" value={draft.summary} onChange={e=>editActivity('summary',e.target.value)}/></label>
+  <label>Next task <input name="next" value={draft.next} onChange={e=>editActivity('next',e.target.value)} required={['Interested','Callback requested'].includes(draft.outcome)} readOnly={draft.outcome==='Appointment booked'}/></label>
+  <label>Due <input type="datetime-local" name="due" value={draft.due} onChange={e=>editActivity('due',e.target.value)} required={['Appointment booked','Callback requested','Interested'].includes(draft.outcome)}/></label>
+  <button disabled={busy}>{busy?'Saving…':'Save activity and follow-up'}</button>
+  {notice&&<p role={notice.error?'alert':'status'}>{notice.text}</p>}
+ </form></>}
  <h3>Activity and recordings</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
- <h3>Tasks</h3>{tasks.map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</article>}</div></div><SalesCallAssistant actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={c=>{setSelected(c);if(!c&&view==='record')setView('contacts')}}/></section>
+ {role==='rep'&&<ContactMailbox key={user.id+selected.id} actor={user.id} contact={selected} onActivity={()=>refresh(n=>n+1)}/>}
+ <h3>Tasks</h3>{tasks.map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section>
 }

@@ -36,8 +36,19 @@ export default function ProjectMarketingCalendars(props){
  const projected=useMemo(()=>({...props.repository,schedule:async input=>{const receipt=await props.repository.schedule(input);setRevision(x=>x+1);return receipt},load:async e=>{
   const snapshot=await props.repository.load(e)
   const entries=snapshot.entries.filter(x=>x.recordKind!=='campaign_plan_draft').map(entry=>{const a=state?.activities.find(x=>x.record_id===entry.recordId&&x.record_kind===entry.recordKind);const c=state?.campaigns.find(x=>x.id===a?.campaign_id);const delivery=destinations.find(d=>d.record_id===entry.recordId&&d.record_kind===entry.recordKind);return {...entry,delivery,externallyPublished:entry.externallyPublished||Number(delivery?.delivered)>0,canSchedule:state?.can_write,plannedDate:entry.endDate,endDate:entry.endDate,activityChannel:a?.channel||'',platform:a?.platform||'',campaignId:a?.campaign_id||entry.campaignId||'',campaignLabel:c?.name||entry.campaignLabel,draftDeadline:a?.draft_deadline,channels:a?.channel?[a.channel,...(a.platform?[a.platform]:[])]:entry.channels}})
+  if((calendar==='all'||calendar==='email')&&!campaign){
+   const {data,error}=await supabase.rpc('sales_email_campaign',{org:organizationId,op:'calendar',input:{project:scope.projectId}})
+   if(error)throw error
+   for(const item of data||[]){
+    const date=new Intl.DateTimeFormat('en-CA',{timeZone:snapshot.timezone||item.zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.due_at))
+    entries.push({id:'sales-mail:'+item.id,recordId:item.id,recordKind:'sales_email_campaign',title:item.title,
+      engagementId:e.id,plannedDate:date,startDate:date,endDate:date,activityChannel:'email',channels:['email'],
+      ownerLabel:'Sales',calendarState:item.state==='accepted'?'completed':item.state==='cancelled'?'cancelled':'planned',
+      canSchedule:false,href:'/sphere/sales?email_campaign='+encodeURIComponent(item.id)})
+   }
+  }
   return {...snapshot,entries:activityCalendarView(entries,{calendar,platform:calendar==='social'?platform:'',campaign})}
- }}),[props.repository,state,calendar,platform,campaign,destinations])
+ }}),[props.repository,state,calendar,platform,campaign,destinations,organizationId,scope.projectId])
  function refresh(){setEditing(null);setCampaignDraft(null);setRevision(x=>x+1)}
  async function saveCampaign(){if(busy)return;setBusy(true);setError('');let request=pending
   try{if(!request){request={id:crypto.randomUUID(),input:campaignDraft};sessionStorage.setItem(campaignKey,JSON.stringify(request));setPending(request)}const result=await repository.campaign(request.id,request.input);sessionStorage.removeItem(campaignKey);if(signal?.aborted)return;setPending(null);setCampaign(result.campaign.id);refresh()}
