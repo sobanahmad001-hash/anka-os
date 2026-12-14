@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
 import {creativeAssetsHref} from '../data/creativeWorkLinks.js'
@@ -69,6 +70,7 @@ export default function MarketingDestinationPanel({organizationId,projectId,reco
   }
   const change=(name,value)=>setDraft(d=>({...d,[name]:value}))
   return <section className="marketing-delivery-panel" aria-label="Calendar delivery">
+    <DesignSourceAssignment projectId={projectId} kind={recordKind} sourceId={recordId}/>
     <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>Destinations &amp; delivery</button>
     {open&&<><h4>Destinations</h4>{error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Reload</button></p>}
     {!snapshot&&!error&&<p role="status">Loading destinations…</p>}{notice&&<p role="status">{notice}</p>}

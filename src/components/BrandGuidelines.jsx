@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {Link} from 'react-router-dom'
 import {assetGroups} from '../data/brandAssetGroups.js'
 import BrandWorksheet from './BrandWorksheet.jsx'
@@ -22,6 +23,7 @@ function GuidelineSection({section,rows,project,records}) {
   return <details onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>{label}</summary>
     {open&&<div className="space-y-3 p-3">
+      <DesignSourceAssignment projectId={project.id} kind={`guideline_${view}`} sourceId={project.id}/>
       {matches.map(row=><article key={row.key}>
         <Link to={row.href}>{row.title}</Link> <small>Work status · {row.workStatus||row.status||'Unrecorded'}</small>
         {view!=='logo-suite'&&<BrandWorksheet project={project} cardKey={row.key} kind={view==='mood-board'?'mood':view} positioning={records.get(row.key)?.description}/>}
@@ -37,6 +39,7 @@ function GuidelineSection({section,rows,project,records}) {
 export default function BrandGuidelines({rows,project,records}){
   return <section className="workspace-card space-y-3 p-4" aria-label="Saved brand guidelines">
     <h3>Saved brand guidelines</h3>
+    <DesignSourceAssignment projectId={project.id} kind="guideline_general" sourceId={project.id}/>
     {sections.map(section=><GuidelineSection key={project.id+section[0]} section={section} rows={rows} project={project} records={records}/>)}
     <Link to="?tab=branding-work&workView=pipeline&pipelineService=branding&brandView=visual_identity_guide">Open visual identity guide and review</Link>
   </section>

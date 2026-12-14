@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {Link, useSearchParams} from 'react-router-dom'
 import {supabase} from '../lib/supabase.js'
 import {brandApplications, brandApplicationRequest, loadBrandApplication, saveBrandApplication} from '../data/brandApplicationGuidelines.js'
@@ -118,6 +119,7 @@ function BrandApplication({project, rows, error, kind}) {
   const card = matches.find(row => row.key === selected) || (matches.length === 1 ? matches[0] : null)
   return <section aria-label={title} className="workspace-card brand-application">
     {back && <Link to={back.href}>{back.label}</Link>}
+    <DesignSourceAssignment projectId={project.id} kind={'guideline_'+kind} sourceId={project.id}/>
     <p>{description} <Link to={brandGuidelinePath(project.id, 'general')}>View general brand guidelines</Link></p>
     {error ? <p role="alert">{error}</p> : !rows ? <p role="status">Loading project work…</p> : <>
       {matches.length > 1 && <label>Shared brand foundation

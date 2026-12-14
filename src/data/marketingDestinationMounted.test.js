@@ -38,7 +38,9 @@ test('opening the exact activity shows its destinations, saves manual proof and 
   }}
   const modules = {react:React,'react-router-dom':{Link:({to,children})=>createElement('a',{href:to},children)},
     '../lib/supabase.js':{supabase:fixture},'../data/creativeWorkLinks.js':creativeLinks,
-    '../data/marketingDestinationDelivery.js':routes}
+    './DesignSourceAssignment.jsx':({projectId,kind,sourceId})=>{
+      assert.deepEqual([projectId,kind,sourceId],[scope.projectId,scope.recordKind,scope.recordId]);return null
+    },'../data/marketingDestinationDelivery.js':routes}
   const code = transformSync(readFileSync(new URL('../components/MarketingDestinationPanel.jsx',import.meta.url),'utf8'),{
     loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'
   }).code

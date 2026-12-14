@@ -49,6 +49,9 @@ async function mounted(t) {
   const dependencies = {
     react:React, 'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children),
       useSearchParams:()=>[new URLSearchParams('fromPage=home')]}, '../lib/supabase.js':{supabase:client},
+    './DesignSourceAssignment.jsx':({projectId,sourceId,kind})=>{
+      assert.equal(sourceId,projectId);assert.ok(['guideline_website','guideline_marketing'].includes(kind));return null
+    },
     '../data/brandApplicationGuidelines.js':applications, '../data/brandGuidelineContext.js':context,
     '../data/departmentCards.js':cards, '../data/projectBrandFoundation.js':foundation,'./brandApplicationGuidelines.css':{},
   }
