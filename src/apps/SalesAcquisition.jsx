@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
+import {Discovery,ExtraLeadRequests} from './SalesLeadDiscovery.jsx'
 import './acquisition.css'
 
 const defaults = {
   enabled: false, batch_id: '', city: '', sector: 'HVAC', timezone: 'America/Chicago',
-  weekdays: [1,2,3,4,5], normal_limit: 50, interest_threshold: 20, reduced_limit: 10
+  weekdays: [1,2,3,4,5], normal_limit: 20, interest_threshold: 20, reduced_limit: 10
 }
 const dayNames = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 
@@ -15,7 +16,7 @@ async function rpc(name, args) {
 }
 
 function AgentPolicy({org, agent, batches, saved}) {
-  const [policy, setPolicy] = useState({...defaults, ...agent.policy})
+  const [policy, setPolicy] = useState({...defaults, ...agent.policy,normal_limit:20,state:agent.policy?.generation_state||'',generation_enabled:agent.policy?.generation_enabled||false})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   function edit(key, value) {
@@ -26,27 +27,29 @@ function AgentPolicy({org, agent, batches, saved}) {
     event.preventDefault()
     setBusy(true)
     try {
-      await rpc('sales_acquisition_configure', {org, agent:agent.id, policy})
-      saved(policy)
+      await rpc('sales_generation_configure', {org, agent:agent.id, policy})
+      saved({...policy,generation_state:policy.state})
       setMessage(policy.enabled ? 'Allowance enabled.' : 'Allowance paused.')
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
   }
   return <form onSubmit={save} className="acquisition-form">
-    <label>Approved source batch<select required value={policy.batch_id} onChange={e=>edit('batch_id',e.target.value)}>
-      <option value="">Choose a batch</option>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} rows</option>)}
+    <label>Optional approved source batch<select value={policy.batch_id} onChange={e=>edit('batch_id',e.target.value)}>
+      <option value="">No approved inventory batch</option>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} rows</option>)}
     </select></label>
     <label>Industry<select value={policy.sector} onChange={e=>edit('sector',e.target.value)}>
       <option>HVAC</option><option>U.S. Real Estate</option></select></label>
-    <label>City<input required maxLength={100} value={policy.city} onChange={e=>edit('city',e.target.value)}/></label>
+    <label>US state (two-letter code)<input required maxLength={2} pattern="[A-Z]{2}" value={policy.state} onChange={e=>edit('state',e.target.value.toUpperCase())}/></label>
+    <label>Dialing city<input required maxLength={80} value={policy.city} onChange={e=>edit('city',e.target.value)}/></label>
     <label>Time zone<input required value={policy.timezone} onChange={e=>edit('timezone',e.target.value)}/></label>
     <fieldset><legend>Working days</legend><div className="acquisition-days">{dayNames.map((d,i)=><label key={d}>
       <input type="checkbox" checked={policy.weekdays.includes(i+1)} onChange={e=>edit('weekdays',e.target.checked ?
         [...policy.weekdays,i+1] : policy.weekdays.filter(n=>n!==i+1))}/>{d}</label>)}</div></fieldset>
-    {[['normal_limit','Daily lead allowance',1,1000],['interest_threshold','Active interested contacts before reduction',1,1000],
+    {[['interest_threshold','Active interested contacts before reduction',1,1000],
       ['reduced_limit','Reduced daily allowance',0,policy.normal_limit]].map(([key,label,min,max])=><label key={key}>{label}
       <input type="number" min={min} max={max} required value={policy[key]} onChange={e=>edit(key,e.target.value)}/></label>)}
-    <label><input type="checkbox" checked={policy.enabled} onChange={e=>edit('enabled',e.target.checked)}/> Enable claims from approved rows for manual calls</label>
+    <label><input type="checkbox" checked={policy.enabled} onChange={e=>edit('enabled',e.target.checked)}/> Enable daily lead allowance (20 leads)</label>
+    <label><input type="checkbox" checked={policy.generation_enabled} onChange={e=>edit('generation_enabled',e.target.checked)}/> Allow fresh Apify searches in this territory · $0.12 maximum per agent per UTC day</label>
     <div><button disabled={busy||!policy.weekdays.length}>Save allowance</button> <span role="status">{message}</span></div>
   </form>
 }
@@ -62,11 +65,12 @@ export function AcquisitionTeam({org}) {
   },[org])
   const agent = team?.agents.find(a=>a.id===selected)
   return <section className="sales-desk-card"><h2>Lead allowances</h2>
-    <p>Approve callable rows in Import &amp; assign, then choose which batch, city and industry each agent can claim. Claims use existing inventory at zero provider cost.</p>
+    <p>Assign an industry and dialing territory. Each agent can generate up to 20 callable leads per working day. Extra leads require manager approval.</p>
     {error && <p role="alert">{error}</p>}
     {team && <label>Sales agent <select value={selected} onChange={e=>setSelected(e.target.value)}>
       <option value="">Choose an agent</option>{team.agents.map(a=><option key={a.id} value={a.id}>{a.label} · {a.policy?.enabled?'Enabled':'Paused'}</option>)}
     </select></label>}
+    <ExtraLeadRequests org={org}/>
     {agent && <AgentPolicy key={agent.id} org={org} agent={agent} batches={team.batches}
       saved={policy=>setTeam(current=>({...current,agents:current.agents.map(a=>a.id===selected?{...a,policy}:a)}))}/>}
   </section>
@@ -139,10 +143,11 @@ export function AcquisitionDay({org, actor, revision, onClaim}) {
     finally {processing.current=false;if(mounted.current)setBusy(false)}
   }
   return <section className="sales-desk-card"><h2>Get new leads</h2>
-    {status?.enabled ? <><p><strong>{status.remaining} available today</strong> · {status.claimed} claimed · {status.interested} interested in follow-up</p>
+    {status && <Discovery key={actor} org={org} status={status} refresh={async()=>{setStatus(await rpc('sales_acquisition_status',{org}));onClaim()}}/>}
+    {status?.enabled ? <><p><strong>{status.remaining} remaining in today’s allowance</strong> · {status.claimed} claimed · {status.interested} interested in follow-up</p>
       <p>{status.city} · {status.sector} · daily limit {status.allowance} ({status.timezone})</p>
       <form onSubmit={request}><label>Contacts to claim <input type="number" min="1" max={Math.max(1,status.remaining)} required value={count} onChange={e=>setCount(e.target.value)}/></label>
-        <button disabled={busy||!status.remaining}>Claim leads</button></form></> :
+        <button disabled={busy||!status.remaining}>Claim reviewed leads</button></form></> :
       status && <p>Your manager can enable a lead allowance from Team. You can still add contacts to your directory.</p>}
     {queue.length>0 && <button disabled={busy} onClick={resume}>Resume website checks ({queue.length})</button>}
     <p role="status">{busy?'Working… ':''}{message}</p>
