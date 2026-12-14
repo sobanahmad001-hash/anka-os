@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 import MarketingLandingPage from './MarketingLandingPage.jsx'
+import MarketingDestinationPanel from './MarketingDestinationPanel.jsx'
+import {projectCalendarHref} from '../data/marketingDestinationDelivery.js'
 import {supabase} from '../lib/supabase.js'
 export default function MarketingActivityCard({organizationId,projectId,recordKind,recordId,signal}){
  const [data,setData]=useState(null),[error,setError]=useState('')
@@ -14,6 +16,7 @@ export default function MarketingActivityCard({organizationId,projectId,recordKi
   <p>Draft deadline: {data.draft_deadline||'Not set'}. The Work card due date is the planned publish/send date.</p>
   <Link className="workspace-button" to={brandGuidelinePath(projectId,'marketing',{recordKind,recordId})}>Open marketing brand guidelines</Link>
   <MarketingLandingPage key={[organizationId,projectId,recordKind,recordId].join(':')} {...{organizationId,projectId,recordKind,recordId}}/>
-  <Link to={`/sphere/marketing/studio?engagement=${encodeURIComponent(data.engagement_id)}&tab=calendar`}>Open calendars to review activity details →</Link>
+  <MarketingDestinationPanel key={'delivery:'+recordId} {...{organizationId,projectId,recordKind,recordId}} platform={data.platform}/>
+  <Link to={projectCalendarHref(projectId,recordKind,recordId)}>Open this activity in the calendar</Link>
  </section>
 }

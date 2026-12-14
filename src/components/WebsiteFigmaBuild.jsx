@@ -1,25 +1,63 @@
-import {useEffect,useRef,useState} from 'react'
+import WordPressFrame from './WebsiteWordPressFrame.jsx'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import {figmaPreviewDocument,validateFrameMappings} from '../data/figmaWebsiteBuild.js'
+import {orderApprovedFigmaCopy} from '../data/figmaCopyLink.js'
 import WorkCardAssets from './WorkCardAssets.jsx'
+import FigmaPageCopyReview from './FigmaPageCopyReview.jsx'
+import FigmaWorkshopMedia,{useWorkshopPhotos} from './FigmaWorkshopMedia.jsx'
+import WebsiteDesignPublication from './WebsiteDesignPublication.jsx'
+import WebsitePrivateDraftSetup from './WebsitePrivateDraftSetup.jsx'
 
-function Preview({build}){
+function Preview({project,build,onReady}){
  const [mode,setMode]=useState('desktop')
+ const images=useWorkshopPhotos(project,build,onReady)
  const host=useRef(null),[available,setAvailable]=useState(1200)
  useEffect(()=>{const observer=new ResizeObserver(entries=>setAvailable(entries[0].contentRect.width));if(host.current)observer.observe(host.current);return()=>observer.disconnect()},[])
  const width=build.source[mode+'_width']||(mode==='mobile'?390:1200),scale=Math.min(1,available/width)
  return <div><div role="group" aria-label="Figma responsive preview">{['desktop','mobile'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='desktop'?'Desktop':'Mobile'}</button>)}</div>
- <div ref={host} style={{maxWidth:'100%',height:624*scale,overflow:'hidden',position:'relative'}}><iframe loading="lazy" title={'Figma '+mode+' converted preview'} sandbox="" srcDoc={figmaPreviewDocument(build,mode)} style={{position:'absolute',transform:'scale('+scale+')',transformOrigin:'top left',width,height:620,border:'1px solid #ccc',background:'white'}}/></div>
+ <div ref={host} style={{maxWidth:'100%',minHeight: images.preview?624*scale:40,overflow:'hidden',position:'relative'}}>{images.preview?<iframe loading="lazy" title={'Figma '+mode+' converted preview'} sandbox="" srcDoc={figmaPreviewDocument(images.preview,mode)} style={{position:'absolute',transform:'scale('+scale+')',transformOrigin:'top left',width,height:620,border:'1px solid #ccc',background:'white'}}/>:<p role="status">{images.error||'Loading approved images…'}</p>}</div>
  <p>Converted editable layout · {build.executable?'Ready for review':'Execution blocked by unsupported layers'}</p>
  <details open={!build.executable}><summary>Conversion limitations ({build.issues.length})</summary><ul>{build.issues.map((i,k)=><li key={k}><strong>{i.severity==='blocked'?'Blocked':'Review'}</strong> · {i.breakpoint} · {i.node_name} ({i.node_id}): {i.message}</li>)}</ul></details></div>
 }
 
+function BatchPreview({project,page,source,onReady}){
+ const report=useCallback(ready=>onReady(source.id,ready),[source.id,onReady])
+ return <article><h4>{page?.title||page?.path}</h4><Preview project={project} build={source.build} onReady={report}/></article>
+}
+
+function CopySelection({project,page,value,onChange}){
+ const [choices,setChoices]=useState(null),[error,setError]=useState('')
+ const current=useRef({value,onChange});current.current={value,onChange}
+ useEffect(()=>{
+  let active=true
+  supabase.rpc('website_page_content_state',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:null}).then(({data,error})=>{
+   if(!active)return
+   if(error||!Array.isArray(data?.approved))throw Error('Approved copy could not be loaded for this page.')
+   const ordered=orderApprovedFigmaCopy(data.approved);setChoices(ordered)
+   if(current.current.value===undefined)current.current.onChange(ordered[0]?.version_id??null)
+  }).catch(e=>{if(active)setError(e.message)})
+  return()=>{active=false}
+ },[project.organization_id,project.id,page.id])
+ if(error)return <p role="alert">{error}</p>
+ if(!choices)return <p role="status">Loading approved copy choices…</p>
+ if(!choices.length)return <p>No linked copy · this page has no approved copy.</p>
+ return <label>Approved page copy<select aria-label={(page.title||page.path)+' approved page copy'} value={value||''} onChange={e=>onChange(e.target.value)}>
+  {!choices.some(v=>v.version_id===value)&&<option value="">Choose approved copy</option>}
+  {choices.map(v=><option key={v.version_id} value={v.version_id}>{v.title} · v{v.version}</option>)}
+ </select></label>
+}
+
 function SavedBuild({project,page,row,approval,onChanged}){
+ const [sourceReady,setSourceReady]=useState(false)
+ const [wpPreview,setWpPreview]=useState(null),[previewMode,setPreviewMode]=useState('desktop')
+ const [publicationOpen,setPublicationOpen]=useState(false)
  const [history,setHistory]=useState(false)
  const {user}=useAuth(),[reviewed,setReviewed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
  const [target,setTarget]=useState(null),[targetError,setTargetError]=useState('')
- useEffect(()=>{let active=true;supabase.rpc('website_figma_draft_target',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id}).then(({data,error})=>{if(!active)return;if(error)setTargetError(error.message);else setTarget(data)});return()=>{active=false}},[project.organization_id,project.id,page.id,row.id])
+ const [destinationRevision,recheckDestination]=useState(0)
+ useEffect(()=>{let active=true;setTarget(null);setTargetError('');supabase.rpc('website_figma_draft_target',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id}).then(({data,error})=>{if(!active)return;if(error)setTargetError(error.message);else setTarget(data)});return()=>{active=false}},[project.organization_id,project.id,page.id,row.id,destinationRevision])
  const identity=['anka:figma-draft:v1',user?.id,project.id,page.id,row.id,approval?.id].join(':')
  const [state,setState]=useState(()=>{try{return JSON.parse(localStorage.getItem(identity)||'{}')}catch{return {}}})
  function persist(value){localStorage.setItem(identity,JSON.stringify(value));setState(value)}
@@ -49,12 +87,19 @@ function SavedBuild({project,page,row,approval,onChanged}){
  return <article aria-label={'Saved Figma build '+page.title}>
  <h4>{page.title||page.path} · Saved Figma build</h4><p>{row.created_at} · Version {row.id}</p>
  <p>Figma file version {row.evidence.build.source.file_version} · <a target="_blank" rel="noreferrer" href={'https://www.figma.com/design/'+row.evidence.build.source.file_key+'?node-id='+row.evidence.build.source.desktop_id.replace(':','-')+'&version-id='+encodeURIComponent(row.evidence.build.source.file_version)}>Source desktop frame</a></p>
- <Preview build={row.evidence.build}/>
+ <Preview project={project} build={row.evidence.build} onReady={setSourceReady}/>
+ <FigmaPageCopyReview project={project} page={page} build={row.evidence.build}/>
+ {row.evidence.build.assets.some(a=>a.workshop)&&<details><summary>Workshop media used on this page</summary><ul>{row.evidence.build.assets.filter(a=>a.workshop).map(a=><li key={a.id}>{a.breakpoint} · {a.workshop.name}{a.workshop.version_number?' · v'+a.workshop.version_number:''}{a.media_role?' · '+a.media_role:''}</li>)}</ul></details>}
  {target&&<p>Draft destination: {target.base_url} · {page.path} · Site {target.site_id}. This updates this page’s explicitly bound WordPress draft.</p>}
- {targetError&&<p role="status">Draft destination unavailable: {targetError}</p>}
- {user?.id===project.owner_id&&row.evidence.build.executable&&!ownApproval&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I reviewed desktop, mobile, wording, destinations and conversion limitations for this saved version.</label><button disabled={!reviewed||busy||!target} onClick={()=>run(approve)}>Approve this version for WordPress draft</button></>}
+ {targetError&&(user?.id===project.owner_id?<WebsitePrivateDraftSetup project={project} page={page} version={row.id} onBound={destination=>{setMessage('Private WordPress draft #'+destination.post_id+' is ready.');recheckDestination(n=>n+1)}}/>:<p role="status">Ask the project owner to connect this page’s draft.</p>)}
+ {user?.id===project.owner_id&&row.evidence.build.executable&&!ownApproval&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I reviewed desktop, mobile, wording, destinations and conversion limitations for this saved version.</label><button disabled={!reviewed||!sourceReady||busy||!target} onClick={()=>run(approve)}>Approve this version for WordPress draft</button></>}
  {ownApproval&&<><p>Approved for draft only. The destination must have the Figma renderer and an explicit page draft grant.</p><button disabled={busy} onClick={()=>run(save)}>{state.command?'Retry identical draft save':'Save approved version as draft'}</button>
- <button disabled={busy} onClick={()=>run(async()=>{const current=await call('read');if(state.receipt&&current.version!==state.receipt.wordpress.version)throw Error('WordPress draft has changed since this receipt.');setMessage('Reopened draft '+current.post_id+' · current version '+current.version);})}>Reopen WordPress draft</button></>}
+ <button disabled={busy} onClick={()=>run(async()=>{setWpPreview(null);const current=await call('preview');if(state.receipt&&current.version!==state.receipt.wordpress.version)throw Error('WordPress draft changed since the saved receipt.');setWpPreview(current);setMessage('Reopened the saved WordPress draft.');})}>Reopen WordPress draft</button></>}
+ {wpPreview&&<section aria-label="Saved WordPress preview"><h4>WordPress preview</h4><p>Draft {wpPreview.post_id} · {wpPreview.origin} · revision {wpPreview.version.slice(0,8)}</p>
+ <div role="group" aria-label="WordPress preview size">{['desktop','mobile'].map(size=><button key={size} aria-pressed={previewMode===size} onClick={()=>setPreviewMode(size)}>{size==='desktop'?'Desktop':'Mobile'}</button>)}</div>
+ <WordPressFrame html={wpPreview.html} width={previewMode==='desktop'?1200:390}/></section>}
+ {ownApproval&&<details open={publicationOpen} onToggle={e=>setPublicationOpen(e.currentTarget.open)}><summary>Publish reviewed design</summary>
+ {publicationOpen&&<WebsiteDesignPublication project={project} page={page} row={row} approval={approval} actorId={user.id} figma/>}</details>}
  {state.receipt&&<p>Draft {state.receipt.wordpress.post_id} · Revision {state.receipt.wordpress.revision_id} · Work receipt {state.receipt.work.version_id}</p>}
  <button aria-expanded={history} onClick={()=>setHistory(value=>!value)}>Draft revision receipts on this page’s Work card</button>
  {history&&<WorkCardAssets project={project} cardKey={'engagement_work_item:'+row.evidence.work_item_id} initialOpen/>}
@@ -62,25 +107,64 @@ function SavedBuild({project,page,row,approval,onChanged}){
  </article>
 }
 
+
+
 export default function WebsiteFigmaBuild({project,pages}){
+ const [media,setMedia]=useState(null),[ready,setReady]=useState({})
+ const markReady=useCallback((id,value)=>setReady(old=>old[id]===value?old:{...old,[id]:value}),[])
  const [selectedPage,setSelectedPage]=useState(pages[0]?.id||'')
  const [settings,setSettings]=useState(null),[file,setFile]=useState(null),[rows,setRows]=useState([]),[mappings,setMappings]=useState([]),[preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[review,setReview]=useState(false)
  const scope={p_org:project.organization_id,p_project:project.id}
  async function load(){const [a,b]=await Promise.all([supabase.rpc('work_figma_settings',scope),supabase.rpc('read_website_figma_builds',scope)]);if(a.error||b.error)throw a.error||b.error;setSettings(a.data);setRows(b.data||[])}
  useEffect(()=>{let active=true;Promise.all([supabase.rpc('work_figma_settings',scope),supabase.rpc('read_website_figma_builds',scope)]).then(([a,b])=>{if(!active)return;if(a.error||b.error)throw a.error||b.error;setSettings(a.data);setRows(b.data||[])}).catch(e=>{if(active)setMessage(e.message)});return()=>{active=false}},[project.id,project.organization_id])
  async function run(fn){if(busy)return;setBusy(true);setMessage('');try{await fn()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
- async function invoke(action,extra={}){const {data,error}=await supabase.functions.invoke('project-figma',{body:{org:project.organization_id,project:project.id,revision:settings.revision,action,...extra}});if(error)throw Error('Figma action failed. Refresh frames if the source or connection changed.');if(data?.error)throw Error(data.error);return data}
+ async function invoke(action,extra={}){
+  const {data,error}=await supabase.functions.invoke('project-figma',{body:{org:project.organization_id,project:project.id,revision:settings.revision,action,...extra}})
+  if(error){
+   const detail=await error.context?.clone?.().json().catch(()=>null)
+   throw Error(detail?.error||'Figma action failed. Refresh frames if the source or connection changed.')
+  }
+  if(data?.error)throw Error(data.error)
+  return data
+ }
  function latest(page){return rows.find(r=>r.evidence.action==='website_figma_build'&&r.evidence.page_id===page.id)}
- function change(page,key,value){setPreview(null);setReview(false);setMappings(old=>{const m=old.find(m=>m.page_id===page.id)||{id:crypto.randomUUID(),page_id:page.id,previous:latest(page)?.id||null,desktop:'',mobile:''};return [...old.filter(x=>x.page_id!==page.id),{...m,id:crypto.randomUUID(),[key]:value}]})}
- async function previewBatch(){setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);validateFrameMappings(chosen,pages,file.frames);setPreview(await invoke('preview-build',{version:file.version,mappings:chosen}))}
- async function saveBatch(){if(!review||!preview)throw Error('Review the mapping and converted previews first.');const result=await invoke('save-build',{version:preview.version,mappings:mappings.filter(m=>m.desktop||m.mobile)});await load();setPreview(null);setMappings([]);setReview(false);setMessage(result.saved.length+' page source versions saved. Review each exact version for draft execution.')}
+ function change(page,key,value){setPreview(null);setReview(false);if(key!=='content_version_id')setMedia(null);setMappings(old=>{const m=old.find(m=>m.page_id===page.id)||{id:crypto.randomUUID(),page_id:page.id,previous:latest(page)?.id||null,desktop:'',mobile:''};return [...old.filter(x=>x.page_id!==page.id),{...m,id:crypto.randomUUID(),workshop_media:key==='content_version_id'?m.workshop_media||{}:{},content_checksum:null,[key]:value}]})}
+ async function chooseMedia(){
+  const chosen=mappings.filter(m=>m.desktop||m.mobile)
+  validateFrameMappings(chosen,pages,file.frames)
+  const [layers,library]=await Promise.all([invoke('inspect-media',{version:file.version,mappings:chosen}),invoke('list-workshop-photos')])
+  setMedia({slots:layers.pages,photos:library.photos,more:library.more,offset:50})
+ }
+ function changeMedia(pageId,slot,id){
+  setMappings(old=>old.map(m=>{
+   if(m.page_id!==pageId)return m
+   const selected={...m.workshop_media}
+   if(id)selected[slot]=id;else delete selected[slot]
+   return {...m,id:crypto.randomUUID(),workshop_media:selected}
+  }))
+  setPreview(null);setReview(false)
+ }
+ async function previewBatch(){setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);validateFrameMappings(chosen,pages,file.frames);const result=await invoke('preview-build',{version:file.version,mappings:chosen});setMappings(old=>old.map(m=>{const s=result.sources.find(s=>s.id===m.id);return s?{...m,content_checksum:s.build.source.content?.checksum??null}:m}));setPreview(result)}
+ async function saveBatch(){if(!review||!preview||!preview.sources.every(s=>ready[s.id]))throw Error('Review the mapping and converted previews first.');const result=await invoke('save-build',{version:preview.version,mappings:mappings.filter(m=>m.desktop||m.mobile)});await load();setPreview(null);setMappings([]);setMedia(null);setReview(false);setMessage(result.saved.length+' page source versions saved. Review each exact version for draft execution.')}
  return <section aria-label="Build from Figma" style={{minWidth:0,maxWidth:'100%'}}>
- <h3>Build from Figma</h3><p>Map desktop and mobile frames from this project’s connected Figma file to existing pages. Saved imports preserve the source version; native Anka designs remain available.</p>
+ <h3>Build from Figma</h3>
  {!settings&&!message&&<p>Loading project connection…</p>}
- {settings&&!settings.file&&<p>Choose a verified Figma file in this project’s Figma connection settings first.</p>}
- {settings?.file&&<><p>Bound file: {settings.file.name||settings.file.file_key}</p><button disabled={busy} onClick={()=>run(async()=>{setFile(await invoke('frames'));setPreview(null);setReview(false)})}>{file?'Refresh source frames':'Choose frames from bound file'}</button></>}
- {file&&<><p>Source version {file.version}. Leave both fields empty to skip a page in this batch.</p><div style={{display:'grid',gap:12}}>{pages.map(page=>{const m=mappings.find(m=>m.page_id===page.id)||{};return <fieldset key={page.id} disabled={busy}><legend>{page.title||page.path} · {page.path}</legend>{['desktop','mobile'].map(mode=><label key={mode} style={{display:'block'}}>{mode==='desktop'?'Desktop':'Mobile'} frame<select aria-label={(page.title||page.path)+' '+mode+' frame'} style={{display:'block',width:'100%',maxWidth:600}} value={m[mode]||''} onChange={e=>change(page,mode,e.target.value)}><option value="">Choose frame</option>{file.frames.map(f=><option key={f.id} value={f.id}>{f.page} / {f.name} ({f.id})</option>)}</select></label>)}</fieldset>})}</div><button disabled={busy||!mappings.length} onClick={()=>run(previewBatch)}>Preview mapped pages</button></>}
- {preview&&<div>{preview.sources.map(s=><article key={s.id}><h4>{pages.find(p=>p.id===s.page_id)?.title}</h4><Preview build={s.build}/></article>)}<label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> I reviewed these page mappings and source previews.</label><button disabled={busy||!review} onClick={()=>run(saveBatch)}>Save reviewed source versions</button></div>}
+ {settings&&!settings.file&&<p>Choose the Figma file for this project to see its desktop and mobile designs. <a href={'/sphere/workspace/projects/'+project.id+'?tab=overview&settingsView=connectors&connector=figma'}>Open project connections</a></p>}
+ {settings?.file&&<><p>Project file · {settings.file.name||settings.file.file_key}</p><button disabled={busy} onClick={()=>run(async()=>{
+   const next=await invoke('frames')
+   if(file&&next.version!==file.version){
+    const frameIds=new Set(next.frames.map(frame=>frame.id))
+    setMappings(old=>old.map(m=>({...m,id:crypto.randomUUID(),desktop:frameIds.has(m.desktop)?m.desktop:'',mobile:frameIds.has(m.mobile)?m.mobile:'',workshop_media:{}})))
+   }
+   setFile(next);setMedia(null);setPreview(null);setReview(false)
+  })}>{file?'Refresh source frames':'Choose frames from bound file'}</button></>}
+ {file&&<><p>Source version {file.version}. Leave both fields empty to skip a page in this batch.</p><div style={{display:'grid',gap:12}}>{pages.map(page=>{const m=mappings.find(m=>m.page_id===page.id)||{};return <fieldset key={page.id} disabled={busy}><legend>{page.title||page.path} · {page.path}</legend>{['desktop','mobile'].map(mode=><label key={mode} style={{display:'block'}}>{mode==='desktop'?'Desktop':'Mobile'} frame<select aria-label={(page.title||page.path)+' '+mode+' frame'} style={{display:'block',width:'100%',maxWidth:600}} value={m[mode]||''} onChange={e=>change(page,mode,e.target.value)}><option value="">Choose frame</option>{file.frames.map(f=><option key={f.id} value={f.id}>{f.page} / {f.name} ({f.id})</option>)}</select></label>)}{(m.desktop||m.mobile)&&<CopySelection key={project.organization_id+':'+project.id+':'+page.id} project={project} page={page} value={m.content_version_id} onChange={value=>change(page,'content_version_id',value)}/>}</fieldset>})}</div><button disabled={busy||!mappings.length} onClick={()=>run(previewBatch)}>Preview mapped pages</button></>}
+ {file&&mappings.length>0&&<button disabled={busy} onClick={()=>run(chooseMedia)}>Choose Workshop media</button>}
+ {media&&<FigmaWorkshopMedia {...media} project={project} pages={pages} busy={busy} mappings={mappings} onChange={changeMedia} onMore={()=>run(async()=>{
+   const next=await invoke('list-workshop-photos',{offset:media.offset})
+   setMedia(old=>({...old,more:next.more,offset:old.offset+50,photos:[...new Map([...old.photos,...next.photos].map(p=>[p.version_id,p])).values()]}))
+ })}/>}
+ {preview&&<div>{preview.sources.map(s=><BatchPreview key={s.id} project={project} page={pages.find(p=>p.id===s.page_id)} source={s} onReady={markReady}/>)}<label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> I reviewed these page mappings and source previews.</label><button disabled={busy||!review||!preview.sources.every(s=>ready[s.id])} onClick={()=>run(saveBatch)}>Save reviewed source versions</button></div>}
  {pages.some(p=>latest(p))&&<label>Saved page build<select aria-label="Saved page build" value={selectedPage} onChange={e=>setSelectedPage(e.target.value)}>{pages.map(p=><option key={p.id} value={p.id}>{p.title||p.path}{latest(p)?'':' · No Figma build'}</option>)}</select></label>}
  {pages.filter(p=>p.id===selectedPage).map(page=>{const row=latest(page);return row?<SavedBuild key={row.id+':'+rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)?.id} project={project} page={page} row={row} approval={rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)} onChanged={load}/>:null})}
  {rows.filter(r=>r.evidence.action==='website_figma_build').length>pages.filter(p=>latest(p)).length&&<details><summary>Earlier Figma source versions</summary>{rows.filter(r=>r.evidence.action==='website_figma_build'&&pages.some(p=>p.id===r.evidence.page_id)&&latest(pages.find(p=>p.id===r.evidence.page_id))?.id!==r.id).map(r=><p key={r.id}>{r.created_at} · {r.id} · Figma {r.evidence.build.source.file_version}</p>)}</details>}

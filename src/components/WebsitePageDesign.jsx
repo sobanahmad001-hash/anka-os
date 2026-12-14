@@ -20,7 +20,7 @@ function NativeDraftReview({project,page,row,designOnly}) {
  </>
 }
 export default function WebsitePageDesign({project,page,onContentChange,renderDesign=true,designOnly=false,initialSection}){
- const [buildFromFigma,setBuildFromFigma]=useState(false)
+ const [showHistory,setShowHistory]=useState(Boolean(initialSection))
  const {user}=useAuth(),[sources,setSources]=useState(null),[rows,setRows]=useState([]),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  const [editing,setEditing]=useState(false)
  const [approvedCopies,setApprovedCopies]=useState([]),[copyId,setCopyId]=useState(()=>new URLSearchParams(globalThis.location?.search||'').get('contentVersion')||'')
@@ -85,13 +85,13 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
    {board&&research&&cardId&&(!useFigma||(/^[A-Za-z0-9]{10,80}$/.test(file)&&/^\d+:\d+$/.test(node)))&&user?.id&&<ProjectSharedAiAction key={JSON.stringify(input)} scope={scope} actorId={user.id} input={input} requestKey={'page-design:'+JSON.stringify(input)} initialPrompt="Prepare a homepage or page design for this page using the approved mood board and saved research. Match the approved colors and typography. Include desktop and mobile layouts and identify any photography awaiting approval." requestLabel="Prepare a design for review using this page’s approved mood board and saved research." onAnswer={()=>setRefresh(n=>n+1)}/>}
   </>
  if(!renderDesign)return null
- return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Website design chat">
-  <h4>{designOnly?'Page design':'Page design & WordPress draft'}</h4>
-  <div role="group" aria-label="Page design source"><button aria-pressed={!buildFromFigma} onClick={()=>setBuildFromFigma(false)}>Design in Anka</button><button aria-pressed={buildFromFigma} onClick={()=>setBuildFromFigma(true)}>Build from Figma</button></div>
+ return <section className="website-page-research workspace-card p-3 space-y-3" aria-label="Page design and WordPress">
   <p>{page.url} · Page revision {page.revision}</p>
   <nav><a href={pageWorkspacePath(project.id,page.id,'content')}>Back to this page’s Content</a> · <a href={pageWorkspacePath(project.id,page.id,'onpage')}>Continue to on-page SEO</a></nav>
-  {buildFromFigma&&<WebsiteFigmaBuild key={page.id} project={project} pages={[page]}/>}
-  <div hidden={buildFromFigma}>
+  <WebsiteFigmaBuild key={page.id} project={project} pages={[page]}/>
+  {(current||history.length>0)&&<details open={showHistory} onToggle={e=>setShowHistory(e.currentTarget.open)}>
+  <summary>Previously saved Anka designs</summary>
+  {showHistory&&<div>
   <details><summary>This page’s targets and Search Console evidence</summary>
    <ul>{(page.targets||[]).map((target,index)=><li key={index}>{target.query} · {target.role}</li>)}</ul>
    <SearchConsolePage project={project} page={page}/>
@@ -105,7 +105,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
    {!editing&&<details open={copyId?true:undefined}><summary>Start another design</summary>{inputs}</details>}
   </>:inputs}
   {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
-  </div>
+  </div>}</details>}
  </section>
 }
 

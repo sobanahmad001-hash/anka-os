@@ -3,6 +3,7 @@ import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {observeTrackedPage} from '../_shared/observeTrackedPage.ts'
 import {pinSite,readPinned} from '../website-discovery/publicSite.ts'
 import {inspectMarkup} from './inspect.js'
+import {inspectPageSitemap} from './sitemap.js'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers})
 const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v)
@@ -38,7 +39,8 @@ export async function handle(req:Request){
     if(response.status===200&&response.type.toLowerCase().includes('html')&&u.pathname!=='/robots.txt')analysis=inspectMarkup(response.text,u.href)
     return response
    }})
-   const result={...snapshot,analysis:snapshot.state==='observed'?analysis:null}
+   const sitemap = snapshot.state==='observed' ? await inspectPageSitemap(job.url,{pin:pinSite,read:readPinned}) : null
+   const result={...snapshot,analysis:snapshot.state==='observed'?analysis:null,sitemap}
    const saved=await admin.rpc('finish_page_seo_audit',{p_project:job.project,p_page:job.page,p_claim:job.claim,p_snapshot:result})
    if(saved.error||saved.data!==true)return {error:'The page or permissions changed. Reopen the page.'}
    return {state:snapshot.state}

@@ -34,9 +34,9 @@ def render_build(build, images=None):
         if not isinstance(style,dict) or set(style)-STYLE_KEYS or any(not re.fullmatch(r'[\w #.,%+-]{0,120}',str(v)) for v in style.values()):
             raise ValueError('Unsupported source style')
         kind=n['kind']
-        if kind not in ('group','paragraph','heading','image'):
+        if kind not in ('group','paragraph','heading','image','video'):
             raise ValueError('Unsupported source node')
-        attrs=dict(nodeId=n['id'],kind=kind)
+        attrs=dict(nodeId=n['id'],kind='image' if kind=='video' else kind)
         if style:attrs['style']=style
         inner=''
         if kind in ('paragraph','heading'):
@@ -49,6 +49,14 @@ def render_build(build, images=None):
             if n.get('href'):
                 if not re.fullmatch(r'(?:https://[^\s<>"\'\\]+|/(?!/)[^\s<>"\'\\]*|#[a-zA-Z][\w-]*)',n['href']):raise ValueError('Safe source link required')
                 attrs['href']=n['href']
+        elif kind=='video':
+            clip,poster=(images.get(n.get(key)) for key in ('asset_id','poster_id'))
+            if not clip or not poster or clip.get('mime_type')!='video/mp4' or poster.get('mime_type')!='image/png':
+                raise ValueError('Exact local MP4 and poster required')
+            classes='anka-video-sha-'+clip['checksum']+'-poster-'+str(poster['attachment_id'])+'-'+poster['checksum']
+            attributes={'id':clip['attachment_id'],'className':classes}
+            inner='<!-- wp:video '+json.dumps(attributes,separators=(',',':'))+' -->\n'
+            inner+='<figure class="wp-block-video '+classes+'"><video controls="controls" preload="metadata" src="'+html.escape(clip['url'],quote=True)+'" poster="'+html.escape(poster['url'],quote=True)+'"></video></figure>\n<!-- /wp:video -->\n'
         elif kind=='image':
             image=images.get(n['asset_id'])
             if not image:raise ValueError('Original image import required')
@@ -62,7 +70,8 @@ def render_build(build, images=None):
 
 
 class FigmaWebsiteDrafts:
-    def __init__(self,rpc,receiver,origin,site_id,binding):
+    def __init__(self,rpc,receiver,origin,site_id,binding,workshop_photo=None):
+        self.workshop_photo=workshop_photo
         self.rpc,self.binding=rpc,binding
         async def scoped_rpc(name,args):
             if name=='hybrid_wordpress_draft_scope':
@@ -85,30 +94,66 @@ class FigmaWebsiteDrafts:
         draft=await self.pipeline.read(scope)
         if draft.get('figma_renderer')!=RENDERER or draft.get('native_style_signature')!=STYLE_SIGNATURE:
             raise ValueError('Install the reviewed Figma draft renderer on this destination')
-        images={};pending=[]
+        images={};pending=[];originals={}
         for asset in build['assets']:
-            raw=base64.b64decode(asset['bytes_base64'],validate=True)
-            if len(raw)!=asset['byte_length'] or len(raw)>350000 or hashlib.sha256(raw).hexdigest()!=asset['checksum']:
-                raise ValueError('Retained Figma asset changed')
+            workshop=asset.get('workshop')
+            if workshop:
+                version=str(UUID(workshop['version_id']))
+                if (not self.workshop_photo or workshop.get('checksum')!=asset['checksum'] or
+                        asset.get('mime_type') not in ('image/png','video/mp4')):
+                    raise ValueError('Reopen the approved Workshop original')
+                if version not in originals:
+                    originals[version]=await self.workshop_photo(version)
+                raw=originals[version]
+                if not 24<=len(raw)<=10*1024*1024:raise ValueError('Unsupported Workshop media size')
+                if asset['mime_type']=='video/mp4':
+                    if (raw[4:8]!=b'ftyp' or raw[8:12] not in (b'isom',b'iso2',b'mp41',b'mp42',b'avc1',b'M4V ',b'dash')
+                            or workshop.get('page_id')!=self.binding['p_page'] or workshop.get('byte_length')!=len(raw)):
+                        raise ValueError('Invalid Workshop clip for this page')
+                elif not raw.startswith(b'\x89PNG\r\n\x1a\n'):raise ValueError('Invalid Workshop image')
+            else:
+                raw=base64.b64decode(asset['bytes_base64'],validate=True)
+                if len(raw)!=asset['byte_length'] or len(raw)>350000:
+                    raise ValueError('Retained Figma asset size changed')
+            if hashlib.sha256(raw).hexdigest()!=asset['checksum']:
+                raise ValueError('The selected image changed')
             found=await self.pipeline.receiver('read_media',dict(scope=scope,checksum=asset['checksum']))
             item=next((i for i in found.get('items',[]) if i.get('checksum')==asset['checksum']),None)
             if item is None and transfer:
                 if draft['version']!=expected_version:raise ValueError('Draft changed before image transfer')
                 await self.pipeline.authorize(scope)
-                uploaded=await self.pipeline.receiver('import_media',dict(scope=scope,**{k:asset[k] for k in ('bytes_base64','checksum','byte_length','mime_type')}))
+                uploaded=await self.pipeline.receiver('import_media',dict(scope=scope,bytes_base64=base64.b64encode(raw).decode('ascii'),
+                    checksum=asset['checksum'],byte_length=len(raw),mime_type=asset['mime_type']))
                 item=uploaded.get('item');found=uploaded
             if any(found.get(k)!=v for k,v in {'scope':scope,'post_id':draft['post_id'],'site_id':draft['site_id'],'origin':draft['origin']}.items()):
                 raise ValueError('Asset destination mismatch')
             if item:
                 if item['checksum']!=asset['checksum'] or item['byte_length']!=len(raw) or not item['url'].startswith(draft['origin']+'/') or type(item['attachment_id']) is not int:
                     raise ValueError('Asset receipt mismatch')
-                images[asset['id']]=item
+                if item.get('mime_type',asset['mime_type'])!=asset['mime_type']:raise ValueError('Asset receipt type mismatch')
+                images[asset['id']]=dict(item,mime_type=asset['mime_type'])
             else:pending.append(asset['id'])
         blocks=None if pending else render_build(build,images)
         return dict(title=e.get('page_title') or build['frames']['desktop']['name'],blocks=blocks,draft=draft,pending_media=pending,published=False,
                     render_contract=dict(template=RENDERER,version_id=row['id'],payload_checksum=e['checksum'],blocks_sha256=hashlib.sha256(blocks.encode()).hexdigest() if blocks else None))
 
     async def prepare(self,scope):return await self.render(scope)
+
+    async def preview(self,scope):
+        prepared=await self.render(scope)
+        draft=prepared['draft'];checksum=prepared['render_contract']['blocks_sha256']
+        if not checksum or prepared['blocks']!=draft['blocks'] or prepared['title']!=draft['title']:
+            raise ValueError('Save the exact reviewed page before opening its WordPress preview')
+        preview=await self.pipeline.receiver('figma_preview',dict(scope=scope,
+            expected_version=draft['version'],blocks_sha256=checksum))
+        for field in ('scope','origin','site_id','post_id','version'):
+            if preview.get(field)!=draft[field]:
+                raise ValueError('Scoped WordPress preview mismatch')
+        document=preview.get('html')
+        if (preview.get('blocks_sha256')!=checksum or not isinstance(document,str)
+                or not document.startswith('<!doctype html>') or len(document.encode())>320000):
+            raise ValueError('Exact rendered WordPress preview unavailable')
+        return preview
 
     async def save(self,scope,request_id,expected_version):
         UUID(request_id)

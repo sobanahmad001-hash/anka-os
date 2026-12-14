@@ -1,20 +1,27 @@
 import {proveWebsiteDesignPublicationSource,requireWebsiteDesignPublicationCapability} from './websiteDesignPublication.js'
 import {websiteNativeSnapshotChecksum} from './websiteNativeDesign.js'
 import {boundedResponse} from './websiteStaging.js'
+import {FIGMA_RENDERER,proveFigmaPublicationSource} from './figmaPublicationSource.js'
 
 // Fixed broker route: callers cannot supply a URL or publication content.
 const broker = 'https://anka-chatgpt-broker-production-e042e349.up.railway.app'
 export function designPublicationService(ctx:any,req:Request,fetcher:typeof fetch=fetch) {
-  async function read(page:string,reply:string,approval:string,target:any,remote:any) {
-    const {data:source,error}=await ctx.userClient.rpc('read_website_design_draft',{p_org:ctx.organizationId,p_project:ctx.projectId,p_page:page,p_reply:reply})
+  async function read(page:string,reply:string,approval:string,target:any,remote:any,figma=false) {
+    const base={p_org:ctx.organizationId,p_project:ctx.projectId,p_page:page}
+    const {data:source,error}=figma
+      ?await ctx.userClient.rpc('website_figma_execution_source',{...base,p_version:reply,p_approval:approval})
+      :await ctx.userClient.rpc('read_website_design_draft',{...base,p_reply:reply})
     if(error||!source)throw Error('Current signed-in saved design access required')
     const identity=await remote.designCapability(target.site_id)
-    const response=await fetcher(broker+'/website-chat/design-draft',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:req.headers.get('authorization')||'',Origin:req.headers.get('origin')||'','Content-Type':'application/json'},body:JSON.stringify({action:'prepare',scope:{organization_id:ctx.organizationId,project_id:ctx.projectId,card_kind:'engagement_work_item',card_id:source.design.scope.work_item_id},page_id:page,reply_id:reply,approval_id:approval})})
+    if(figma&&identity.design_publication.figma_renderer!==FIGMA_RENDERER)throw Error('Update the publication receiver to support Figma pages')
+    const route=figma?'/website-chat/figma-draft':'/website-chat/design-draft'
+    const cardId=figma?source.source.evidence.work_item_id:source.design.scope.work_item_id
+    const response=await fetcher(broker+route,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:req.headers.get('authorization')||'',Origin:req.headers.get('origin')||'','Content-Type':'application/json'},body:JSON.stringify({action:'prepare',scope:{organization_id:ctx.organizationId,project_id:ctx.projectId,card_kind:'engagement_work_item',card_id:cardId},page_id:page,...(figma?{version_id:reply}:{reply_id:reply}),approval_id:approval})})
     if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Reopen and verify the exact approved WordPress draft before publication')
     const prepared=JSON.parse(await boundedResponse(response,1048576))
-    const proof=await proveWebsiteDesignPublicationSource(source,prepared,target)
-    const renderer_sha256=identity.design_publication.renderer_sha256
-    requireWebsiteDesignPublicationCapability(identity,target,renderer_sha256)
+    const proof=figma?await proveFigmaPublicationSource(source,prepared,target):await proveWebsiteDesignPublicationSource(source,prepared,target)
+    requireWebsiteDesignPublicationCapability(identity,target,identity.design_publication.renderer_sha256)
+    const renderer_sha256=figma?identity.design_publication.figma_renderer_sha256:identity.design_publication.renderer_sha256
     return {manifest:proof.manifest,source_sha256:proof.source_sha256,renderer_sha256}
   }
   return {
@@ -22,7 +29,7 @@ export function designPublicationService(ctx:any,req:Request,fetcher:typeof fetc
     async verify(sources:any,target:any,remote:any) {
       if(sources.source_kind!=='website_design')return
       const m=sources.native_design?.manifest
-      const proof=await read(m.scope.page_id,m.reply_id,m.draft_approval_id,target,remote)
+      const proof=await read(m.scope.page_id,m.reply_id,m.draft_approval_id,target,remote,m.renderer===FIGMA_RENDERER)
       if(await websiteNativeSnapshotChecksum(proof)!==await websiteNativeSnapshotChecksum(sources.native_design))throw Error('Saved design, source draft or receiver changed; review again')
     },
     async receipt(record:any,result:any) {

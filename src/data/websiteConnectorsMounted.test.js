@@ -20,6 +20,41 @@ const reactProps=node=>node[Object.keys(node).find(key=>key.startsWith('__reactP
 const project={id:'project-one',name:'Example',organization_id:'8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'}
 const workspace={project,engagement:{id:'engagement-one'}}
 
+test('a manager connects Facebook before creating a calendar entry and reopens the same project Page',async t=>{
+  const env=mountedEnvironment()
+  const old=Object.fromEntries(['window','document','IS_REACT_ACT_ENVIRONMENT'].map(k=>[k,globalThis[k]]))
+  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true})
+  let account=null
+  const writes=[]
+  const client={
+    rpc:async(name,args)=>{
+      assert.equal(name,'project_marketing_publishing_connection')
+      assert.deepEqual(args,{p_org:project.organization_id,p_project:project.id})
+      return {data:{project_id:project.id,can_connect:true,account}}
+    },
+    functions:{invoke:async(name,{body})=>{
+      assert.equal(name,'marketing-delivery')
+      writes.push(body.action)
+      assert.deepEqual(body,{action:'connect',project:project.id,org:project.organization_id,pageId:'123',token:'test-page-token'})
+      account={name:'Fixture Page',page_id:'123'}
+      return {data:{pageId:'123',name:account.name}}
+    }}
+  }
+  const Panel=component('ProjectMarketingConnection.jsx',{react:React,'../lib/supabase.js':{supabase:client}}).default
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,old)})
+  const render=key=>act(async()=>root.render(React.createElement(Panel,{key,project,initiallyOpen:true})))
+  await render('open')
+  const form=elements(env.container).find(n=>n.tagName==='FORM')
+  const fields={pageId:{value:'123'},token:{value:'test-page-token'}}
+  await act(async()=>reactProps(form).onSubmit({preventDefault(){},currentTarget:{elements:fields}}))
+  assert.equal(fields.token.value,'')
+  assert.match(env.container.textContent,/Connected to Fixture Page/)
+  await render('reopen')
+  assert.match(env.container.textContent,/Connected to Fixture Page/)
+  assert.deepEqual(writes,['connect'])
+})
+
 test('Website connectors use the current project and only the supported organization can start new provisioning',()=>{
   const received={}
   const capture=kind=>props=>{received[kind]=props;return React.createElement('div',null,props.children)}
@@ -27,6 +62,7 @@ test('Website connectors use the current project and only the supported organiza
     './ProjectWordPressSetup.jsx':{__esModule:true,default:capture('wp')},
     './SearchConsole.jsx':{SearchConsoleSettings:capture('gsc')},
     './ProjectFigma.jsx':{__esModule:true,default:capture('figma')},
+    './ProjectMarketingConnection.jsx':{__esModule:true,default:capture('facebook')},
     './WebsiteTracking.jsx':{WebsiteTrackingSettings:capture('daily')},
     'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)}
   }).default
@@ -39,6 +75,7 @@ test('Website connectors use the current project and only the supported organiza
   assert.equal(received.gsc.workspace.project.id,'project-one')
   assert.equal(received.gsc.canConnect,true)
   assert.equal(received.figma.project.id,project.id)
+  assert.equal(received.facebook.project.id,project.id)
   assert.match(received.gsc.returnPath,/project-one\?tab=overview&settingsView=connectors&connector=gsc/)
   const other={...project,organization_id:'another-org'}
   render({workspace:{project:other},organizationId:other.organization_id})

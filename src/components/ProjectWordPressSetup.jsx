@@ -1,3 +1,5 @@
+import WordPressOwnerPairing from './WordPressOwnerPairing.jsx'
+import WordPressConnectorDownload from './WordPressConnectorDownload.jsx'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {websiteStaging} from '../data/websiteStagingClient.js'
@@ -84,14 +86,20 @@ export default function ProjectWordPressSetup({project, engagementId, organizati
     <summary className="cursor-pointer font-semibold">WordPress setup</summary>
     {visited && <div className="mt-3 space-y-3">
       <p>Connect WordPress for {project.name}.</p>
+      <WordPressConnectorDownload/>
       <section className="space-y-2">
         <h3 className="font-semibold">Staging site</h3>
         {canManage ? <>
           {engagementId ? <>
-            <CredentialForm key={engagementId} scope={scope} signal={signal} projectName={project.name} locked={linkLocked} onBusy={changeSaving} onSaved={() => setRevision(value => value + 1)}/>
+            <WordPressOwnerPairing key={[organizationId, project.id, engagementId, actorId, "staging"].join(":")} scope={scope} projectName={project.name} mode="staging" signal={signal} disabled={saving || linkLocked} onBusy={changeSaving} onSaved={() => setRevision(value => value + 1)}/>
+            <details><summary>Manual staging connection</summary><CredentialForm key={engagementId} scope={scope} signal={signal} projectName={project.name} locked={linkLocked || saving} onBusy={changeSaving} onSaved={() => setRevision(value => value + 1)}/></details>
             <WebsiteStagingConnectionLink key={revision} scope={scope} canLink disabled={saving} signal={signal} repository={websiteStaging} onLockChange={linkChanged}/>
           </> : <p>Link an engagement to set up this project’s staging site.</p>}
         </> : <p>An active organization owner or operations administrator can link this project to a staging site.</p>}
+      </section>
+      <section className="space-y-2">
+        <h3 className="font-semibold">Live site</h3>
+        {canManage && engagementId ? <WordPressOwnerPairing key={[organizationId, project.id, engagementId, actorId, "production"].join(":")} scope={scope} projectName={project.name} mode="production" signal={signal} disabled={saving || linkLocked} onBusy={changeSaving} onSaved={() => setRevision(value => value + 1)}/> : <p>An active owner or operations administrator and project engagement are required.</p>}
       </section>
       <section className="space-y-2">
         <h3 className="font-semibold">Drafts on a live site</h3>

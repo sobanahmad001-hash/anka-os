@@ -1,3 +1,4 @@
+import {exchangeWordPressPair} from '../_shared/wordpressPairing.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {resolveServerOrganizationContext,type ServerOrganizationContext} from '../_shared/serverOrganizationContext.ts'
 import {STAGING_PROTOCOL,uuid,sha,createStagingTransport,stagingBundle,stagingCommand,verifyStagingReceipt} from '../_shared/websiteStaging.js'
@@ -20,7 +21,7 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
   if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Staging object required')
   const chat=['dry-run-chat','deploy-chat','recover-chat'].includes(b.action)
   if(!chat&&size>4096)return reply({error:'Staging request exceeds bound'},413)
-  const common=['action','organization_id','project_id','engagement_id'],fields:Record<string,string[]>={connect:['base_url','username','application_password'],inspect:['connection_id'],bind:['connection_id','site_id','base_url','connection_revision','inspection_sha256','request_id'],'dry-run':['target_id','job_id'],deploy:['target_id','job_id','remote_head','review_sha256','previous_run_id','request_id'],recover:['request_id'],'dry-run-chat':['conversation_id','source_message_id','context'],'deploy-chat':['conversation_id','source_message_id','context','remote_head','review_sha256','chat_review_sha256','request_id'],'recover-chat':['conversation_id','source_message_id','request_id']}
+  const common=['action','organization_id','project_id','engagement_id'],fields:Record<string,string[]>={pair:['base_url','code','verifier'],connect:['base_url','username','application_password'],inspect:['connection_id'],bind:['connection_id','site_id','base_url','connection_revision','inspection_sha256','request_id'],'dry-run':['target_id','job_id'],deploy:['target_id','job_id','remote_head','review_sha256','previous_run_id','request_id'],recover:['request_id'],'dry-run-chat':['conversation_id','source_message_id','context'],'deploy-chat':['conversation_id','source_message_id','context','remote_head','review_sha256','chat_review_sha256','request_id'],'recover-chat':['conversation_id','source_message_id','request_id']}
   action=b.action
   if(!fields[b.action])throw Error('Unsupported staging action; client publication is unavailable');exact(b,[...common,...fields[b.action]])
   for(const k of ['organization_id','project_id','engagement_id',...fields[b.action].filter(k=>k.endsWith('_id'))])if(!(k==='previous_run_id'&&b[k]===null)&&!uuid(b[k]))throw Error('Exact staging identities required')
@@ -46,9 +47,14 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
     : undefined
    return createStagingTransport(connection,{...transportOptions,applicationPassword})
   }
-  if (b.action === 'connect') {
+  if (b.action === 'connect' || b.action === 'pair') {
    if (ctx.membership.member_kind!=='team' || ctx.membership.status!=='active' || !['system_owner','operations_admin'].includes(ctx.membership.role))
     return reply({error:'Project administrator access required.'},403)
+   if (b.action === 'pair') {
+    await rpc(ctx.userClient,'get_website_staging_connection_links',{p_organization_id:scope.p_organization_id,p_project_id:scope.p_project_id,p_engagement_id:scope.p_engagement_id})
+    const credentials=await exchangeWordPressPair({origin:b.base_url,projectId:ctx.projectId!,code:b.code,verifier:b.verifier,mode:'staging'},transportOptions)
+    b.username=credentials.username;b.application_password=credentials.applicationPassword
+   }
    if (typeof b.base_url!=='string' || b.base_url.length>500 || typeof b.username!=='string' || !b.username.trim() || b.username.length>120 || /[:\x00-\x1f\x7f]/.test(b.username) ||
        typeof b.application_password!=='string' || !/^[A-Za-z0-9]{24}$/.test(b.application_password.replaceAll(' ','')))
     return reply({error:'Enter the HTTPS site URL, username and a WordPress Application Password.'},400)
@@ -160,6 +166,6 @@ export async function handler(req:Request,dependencies:{resolveContext?:typeof r
    if(chat)return reply({data:{receipt:result.receipt,state:result.state,replayed:false}})
    return reply({data:{...run,status:result.outcome,evidence:result.evidence,published:false}})
   }catch{/* Revocation or receipt uncertainty never permits a replacement write. */}}
-  return reply({error:action==='connect'?'Could not verify the project connection.':e.message||'Staging could not be verified',request_retained:retained,rollback_verified:!retained&&!(['deploy','recover','deploy-chat','recover-chat'].includes(action))&&e.knownRollback===true},e.status||400)}
+  return reply({error:['connect','pair'].includes(action)?'Could not verify the project connection.':e.message||'Staging could not be verified',request_retained:retained,rollback_verified:!retained&&!(['deploy','recover','deploy-chat','recover-chat'].includes(action))&&e.knownRollback===true},e.status||400)}
 }
 if(import.meta.main)Deno.serve(rejectOAuthClients(req=>handler(req)))

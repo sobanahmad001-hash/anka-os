@@ -6,6 +6,7 @@
  */
 if (!defined('ABSPATH')) { exit; }
 if (is_file(__DIR__.'/design-source.php')) { require_once __DIR__.'/design-source.php'; }
+if (is_file(__DIR__.'/page-seo.php')) { require_once __DIR__.'/page-seo.php'; }
 
 function anka_publication_uuid($value) { return is_string($value) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value); }
 function anka_publication_canonical($value) {
@@ -23,7 +24,7 @@ function anka_publication_permission() {
  return true;
 }
 register_activation_hook(__FILE__,static function(){add_role('anka_publication_agent','Anka Publication Agent',array('read'=>true,'anka_publish_packages'=>true));});
-function anka_publication_identity() { $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>get_bloginfo('version'),'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>true);if(function_exists('anka_published_design_capability')){$identity['design_publication']=anka_published_design_capability();}return $identity; }
+function anka_publication_identity() { $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>get_bloginfo('version'),'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>true);if(function_exists('anka_published_design_capability')){$identity['design_publication']=anka_published_design_capability();if(function_exists('anka_published_figma_checksum')){$identity['design_publication']['figma_renderer']='anka-figma-blocks-v1';$identity['design_publication']['figma_renderer_sha256']=anka_published_figma_checksum();}}return $identity; }
 
 function anka_publication_post($id) {
  clean_post_cache($id);$post=get_post($id);if(!$post){throw new Exception('Exact inspected post unavailable.');}
@@ -243,10 +244,13 @@ function anka_publication_theme_payload($command) {
  if(!is_string($bundle['payload_sha256'])||!hash_equals($bundle['payload_sha256'],anka_publication_digest((object)$unsigned))||strlen(json_encode($bundle,JSON_THROW_ON_ERROR))>4194304){throw new Exception('Bounded original compiled payload checksum differs.');}
  if(!is_array($bundle['pages'])||!array_is_list($bundle['pages'])||count($bundle['pages'])<1||count($bundle['pages'])>100||!is_array($review['pages']??null)||count($bundle['pages'])!==count($review['pages'])){throw new Exception('Exact reviewed compiled pages required.');}
  $seen=array();foreach($bundle['pages'] as $page){$keys=is_array($page)?array_keys($page):array();sort($keys);if($keys!==array('job_id','meta_description','package_sha256','page_id','page_key','post_content','title')||!anka_publication_uuid($page['page_id'])||isset($seen[$page['page_id']])){throw new Exception('Distinct exact compiled pages required.');}$seen[$page['page_id']]=true;$matches=array_values(array_filter($review['pages'],static fn($row)=>is_array($row)&&($row['page_id']??null)===$page['page_id']));if(count($matches)!==1){throw new Exception('Compiled page is absent from the original review.');}$selected=$matches[0];foreach(array('page_key','job_id','package_sha256') as $key){if(!is_string($page[$key])||$page[$key]!==($selected[$key]??null)){throw new Exception('Compiled page source differs from the original review.');}}foreach(array('title','meta_description','post_content') as $key){if(!is_string($page[$key])||strpos($page[$key],"\0")!==false){throw new Exception('Bounded compiled page text required.');}}}
- $theme=$bundle['theme'];$keys=is_array($theme)?array_keys($theme):array();sort($keys);
+ return anka_publication_fixed_theme($bundle['theme'],$review['theme_change']['reviewed_sha256']??'');
+}
+function anka_publication_fixed_theme($theme,$reviewed_sha256) {
+ $keys=is_array($theme)?array_keys($theme):array();sort($keys);
  if($keys!==array('file_hashes','files','theme_sha256')||!is_array($theme['files'])||!is_array($theme['file_hashes'])){throw new Exception('Exact compiled theme manifest required.');}
  $paths=array('functions.php','parts/footer.html','parts/header.html','style.css','templates/index.html','theme.json');$keys=array_keys($theme['files']);sort($keys);$hashes=array_keys($theme['file_hashes']);sort($hashes);
- if($keys!==$paths||$hashes!==$paths||!is_string($theme['theme_sha256'])||!hash_equals($theme['theme_sha256'],anka_publication_digest((object)$theme['files']))||($review['theme_change']['reviewed_sha256']??null)!==$theme['theme_sha256']){throw new Exception('Reviewed six-file theme checksum differs.');}
+ if($keys!==$paths||$hashes!==$paths||!is_string($theme['theme_sha256'])||!hash_equals($theme['theme_sha256'],anka_publication_digest((object)$theme['files']))||$reviewed_sha256!==$theme['theme_sha256']){throw new Exception('Reviewed six-file theme checksum differs.');}
  foreach($paths as $path){$body=$theme['files'][$path];$hash=$theme['file_hashes'][$path];if(!is_string($body)||strpos($body,"\0")!==false||!is_string($hash)||!hash_equals($hash,hash('sha256',$body))||($path!=='functions.php'&&strpos($body,'<?')!==false)){throw new Exception('Unsafe or changed fixed theme file.');}}
  // Pinned bytes from WEBSITE_BLOCK_FUNCTIONS / PUBLICATION_TEMPLATE. The local
  // actual WordPress harness also compares these with the JavaScript compiler.

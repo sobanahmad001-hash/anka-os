@@ -90,10 +90,15 @@ export function figmaNodeMarkup(n,assets=[]){
  const style=Object.entries(n.style).map(([k,v])=>k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+v).join(';')
  const tag=n.kind==='heading'?'h'+n.level:n.kind==='paragraph'?'p':'div'
  const asset=assets.find(a=>a.id===n.asset_id)
+ if(n.kind==='video'){
+  const poster=assets.find(a=>a.id===n.poster_id)
+  return asset?.mime_type==='video/mp4'&&asset.bytes_base64&&poster?.mime_type==='image/png'&&poster.bytes_base64?
+   '<video controls preload="metadata" style="width:100%;height:auto" aria-label="'+escape(n.alt||'Video')+'" src="data:video/mp4;base64,'+escape(asset.bytes_base64)+'" poster="data:image/png;base64,'+escape(poster.bytes_base64)+'"></video>':'<p>Video and poster pending</p>'
+ }
  const body=n.kind==='image'?(asset?.bytes_base64?'<img style="width:100%;height:auto" alt="'+escape(n.alt)+'" src="data:image/png;base64,'+escape(asset.bytes_base64)+'">':'<p>Image pending: '+escape(n.alt)+'</p>'):n.text!==undefined?(n.href?'<a href="'+escape(n.href)+'">'+escape(n.text)+'</a>':escape(n.text)):n.children.map(child=>figmaNodeMarkup(child,assets)).join('')
  return '<'+tag+' data-figma-node="'+escape(n.id)+'" style="'+escape(style)+'">'+body+'</'+tag+'>'
 }
 export function figmaPreviewDocument(build,mode){
  if(!['desktop','mobile'].includes(mode))throw Error('Known breakpoint required.')
- return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
+ return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
 }

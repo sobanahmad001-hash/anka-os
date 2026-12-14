@@ -5,6 +5,7 @@ import {brandGuidelinePath} from '../data/brandGuidelineContext.js'
 import WebsitePageArticleLinks from './WebsitePageArticleLinks.jsx'
 import KeywordAssessment from './KeywordAssessment.jsx'
 import WebsiteSchemaReview from './WebsiteSchemaReview.jsx'
+import PageSeoPublication from './PageSeoPublication.jsx'
 import WebsitePageDesign from './WebsitePageDesign.jsx'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
@@ -66,7 +67,7 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
    <WebsitePageResearch project={project} page={page}/>
    <KeywordAssessment project={project} page={page} onChanged={onSaved}/>
    </div>}
-   {['onpage','technical'].includes(area)&&<PageAudit key={page.id} page={page} project={project} row={row} targets={targets} onSaved={onSaved}/>}
+   {['onpage','technical'].includes(area)&&<><PageSeoPublication key={project.id+':'+page.id} page={page} project={project}/><PageAudit key={page.id} page={page} project={project} row={row} targets={targets} onSaved={onSaved}/></>}
    {health.error&&['onpage','technical'].includes(area)&&<p role="alert">{health.error}</p>}
    {visited.technical&&<div hidden={area!=='technical'} className="space-y-3">
    <GoogleIndexInspection project={project} page={page}/>
@@ -78,7 +79,7 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
     {check?.evidence?.evidence_url&&<p>Inspection evidence: {check.evidence.evidence_url}</p>}
     <p>Search impressions, HTTP success and canonical tags do not establish current Google indexation.</p>
    </details>
-   <section><h4>Technical page observations</h4><p>Observation date: {source?.observedAt||'Unknown'}</p><p>Canonical: {meta?.canonical||'Not observed'}</p><p>HTTP: {meta?.status??'Not observed'}</p><p>Robots: {meta?.robots?JSON.stringify(meta.robots):'Not observed'} · Header: {meta?.robotsHeader||'Not observed'}</p><p>Sitemap membership: no retained page-level membership evidence is available in this view.</p><a href="?tab=website-work&websiteView=connectors&pipelineService=website&workView=pipeline">Shared site settings and connectors</a><p>These are observations. Canonical, robots and sitemap writes depend on the connected site’s supported receiver.</p></section>
+   <section><h4>Technical page observations</h4><p>Observation date: {source?.observedAt||'Unknown'}</p><p>Canonical: {meta?.canonical||'Not observed'}</p><p>HTTP: {meta?.status??'Not observed'}</p><p>Robots: {meta?.robots?JSON.stringify(meta.robots):'Not observed'} · Header: {meta?.robotsHeader||'Not observed'}</p><p>Sitemap membership: {({listed:'Listed in sitemap',not_listed:'Absent from inspected sitemaps',partial:'Incomplete sitemap inspection',unavailable:'Unavailable'})[meta?.sitemap?.state] || 'Run the SEO audit to check'}. {meta?.sitemap?.source && <a href={meta.sitemap.source} target="_blank" rel="noreferrer">Open sitemap</a>}</p><a href="?tab=website-work&websiteView=connectors&pipelineService=website&workView=pipeline">Shared site settings and connectors</a><p>Page overrides can be saved above. Site-wide sitemap rules are managed by the connected WordPress site and its SEO provider.</p></section>
    </div>}
    {visited.onpage&&<div hidden={area!=='onpage'}>   <section aria-label="On-page fields and findings"><h4>On-page fields and findings</h4>
     <p>Page observation: {source?.observedAt||'No dated observation recorded'} · Latest check: {row?.observation?.checkedAt||'Not recorded'}</p>

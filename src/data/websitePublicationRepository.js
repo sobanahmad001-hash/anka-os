@@ -16,7 +16,8 @@ export function createWebsitePublicationRepository(client){
  }
  return Object.freeze({
   designStatus:(s,pageId,replyId,{signal}={})=>invoke(s,'design-status',{page_id:id(pageId),reply_id:id(replyId)},signal),
-  prepareDesign:(s,pageId,replyId,approvalId,targetId,requestId,{signal}={})=>invoke(s,'prepare-design',{page_id:id(pageId),reply_id:id(replyId),approval_id:id(approvalId),target_id:id(targetId),request_id:id(requestId)},signal),
+  previewTheme:(s,pageId,replyId,approvalId,targetId,{signal}={})=>invoke(s,'preview-figma-theme',{page_id:id(pageId),reply_id:id(replyId),approval_id:id(approvalId),target_id:id(targetId)},signal),
+  prepareDesign:(s,pageId,replyId,approvalId,targetId,requestId,{signal,figma=false}={})=>invoke(s,figma?'prepare-figma':'prepare-design',{page_id:id(pageId),reply_id:id(replyId),approval_id:id(approvalId),target_id:id(targetId),request_id:id(requestId)},signal),
   acceptDesignQa:(s,sourceId,requestId,desktop,mobile,evidence,{signal}={})=>invoke(s,'accept-design-qa',{source_id:id(sourceId),request_id:id(requestId),desktop,mobile,evidence},signal),
   approveDesign:(s,qaId,requestId,confirmed,{signal}={})=>invoke(s,'approve-design-publication',{qa_id:id(qaId),request_id:id(requestId),confirmed},signal),
   workspace:async(s,{signal}={})=>{const row=await invoke(s,'workspace',{},signal);if(!same(row,s)||['connections','targets','choices','history'].some(k=>!Array.isArray(row[k])))throw Error('Publication workspace belongs to another context');return row},
@@ -24,7 +25,7 @@ export function createWebsitePublicationRepository(client){
   inspect:(s,connectionId,{signal}={})=>invoke(s,'inspect',{connection_id:id(connectionId)},signal),
   bind:(s,inspection,requestId,{signal}={})=>invoke(s,'bind',{connection_id:id(inspection.inspection.connection_id),inspection:inspection.inspection,inspection_sha256:inspection.inspection_sha256,confirmed:true,request_id:id(requestId)},signal),
   inventory:(s,targetId,{signal}={})=>invoke(s,'inventory',{target_id:id(targetId)},signal),
-  review:async(s,targetId,pages,themeChange,{signal}={})=>{const row=reviewed(await invoke(s,'review',{target_id:id(targetId),pages,theme_change:themeChange,request_id:crypto.randomUUID()},signal),s,'publication');if(row.snapshot.target.target_id!==targetId)throw Error('Publication target differs');return row},
+  review:async(s,targetId,pages,themeChange,{signal,themePreview}={})=>{const row=reviewed(await invoke(s,'review',{target_id:id(targetId),pages,theme_change:themeChange,request_id:crypto.randomUUID(),...(themePreview?{theme_preview:themePreview}:{})},signal),s,'publication');if(row.snapshot.target.target_id!==targetId)throw Error('Publication target differs');return row},
   reviewRollback:async(s,requestId,themeChange,{signal}={})=>{const row=reviewed(await invoke(s,'review-rollback',{publication_request_id:id(requestId),theme_change:themeChange,request_id:crypto.randomUUID()},signal),s,'rollback');if(row.snapshot.retained.published_head!==requestId)throw Error('Original rollback publication differs');return row},
   execute:async(s,review,requestId,{confirmed=false,signal}={})=>{if(!confirmed)throw Error('Confirm this exact live operation');const row=await invoke(s,review.kind==='rollback'?'rollback':'publish',{review_id:id(review.review_id),review_sha256:review.review_sha256,confirmed:true,request_id:id(requestId)},signal);if(row.request_id!==requestId)throw Error('Original publication response differs');return row},
   recover:async(s,requestId,{signal}={})=>{const row=await invoke(s,'recover',{request_id:id(requestId)},signal);if(row.request_id!==requestId)throw Error('Original recovery response differs');return row},
