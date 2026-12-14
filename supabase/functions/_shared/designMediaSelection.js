@@ -7,12 +7,14 @@ export const SEEDANCE_TEXT_MODEL='bytedance/seedance-2.5/text-to-video'
 export const SEEDANCE_INPUT_MODEL='bytedance/seedance-2.5/image-to-video'
 export const OPENAI_STILL_MODELS=Object.freeze(['gpt-image-1','gpt-image-1-mini','gpt-image-1.5'])
 function exact(value,keys){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join('|')!==keys.slice().sort().join('|'))throw Error('Exact supported media settings required')}
-export function requireSupportedMediaSelection(provider,model,settings,count,inputs){
+export function requireSupportedMediaSelection(provider,model,settings,count,inputs,allowPrivateProjectReference=false){
  if(!Number.isInteger(count)||!Array.isArray(inputs))throw Error('Exact output count and input selection required')
  if(provider==='higgsfield'&&LINEUP_CONTRACTS[model]){const spec=LINEUP_CONTRACTS[model];if(inputs.length!==(spec.input?1:0)||spec.input&&!['design_asset_version','media_output','private_attachment'].includes(inputs[0]?.kind))throw Error('One exact authorized original is required');buildLineupInput(model,'validated brief',settings,count,spec.input?'https://validated.invalid/original':undefined);return spec.kind}
  if(provider==='higgsfield'&&[SOUL_MODEL,SOUL_GUIDED_MODEL].includes(model)){
   const guided=model===SOUL_GUIDED_MODEL;
-  if(guided&&(inputs.length!==1||!['design_asset_version','media_output'].includes(inputs[0]?.kind)||settings.enhance_prompt!==true))throw Error('One authorized original and enabled reference processing are required');
+  // Only the project-specific broker can opt into private still references after authorization.
+  const projectReference=allowPrivateProjectReference===true&&inputs[0]?.kind==='private_attachment'&&count===1;
+  if(guided&&(inputs.length!==1||(!projectReference&&!['design_asset_version','media_output'].includes(inputs[0]?.kind))||settings.enhance_prompt!==true))throw Error('One authorized original and enabled reference processing are required');
   exact(settings,['resolution','aspect_ratio','enhance_prompt']);if(![1,4].includes(count)||inputs.length!==(guided?1:0)||!['720p','1080p'].includes(settings.resolution)||!['9:16','16:9','4:3','3:4','1:1','2:3','3:2'].includes(settings.aspect_ratio)||typeof settings.enhance_prompt!=='boolean')throw Error('Unsupported image settings');return 'image'
  }
  if(provider==='higgsfield'&&[SEEDANCE_TEXT_MODEL,SEEDANCE_INPUT_MODEL].includes(model)){

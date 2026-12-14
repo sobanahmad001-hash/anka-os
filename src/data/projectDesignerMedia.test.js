@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {confirmedRequest,localReelSource,originalReader,projectMediaClient} from './projectDesignerMedia.js'
+import {attachReference,confirmedRequest,localReelSource,originalReader,prepareReference,projectMediaClient} from './projectDesignerMedia.js'
+import {createHash} from 'node:crypto'
 import {verifiedFrameBytes} from './creativeAssembly.js'
 
 test('project access is pinned to the queue selection and aborts stale responses', async () => {
@@ -32,6 +33,52 @@ test('pilot confirmation uses the exact quote and operation and rejects unavaila
   assert.throws(() => confirmedRequest({...quote,cost_microusd:100001},state), /balance/)
   assert.throws(() => confirmedRequest(quote,{...state,available_kinds:['video']}), /unavailable/)
   assert.throws(() => confirmedRequest(quote,{...state,can_generate:false}), /unavailable/)
+  const reference = {id:'file',checksum:'f'.repeat(64),consent:false}
+  assert.throws(() => confirmedRequest({...quote,selection:{...selection,reference}},state), /unconfirmed/)
+})
+
+test('references reject mismatched, empty, oversized, unsupported and undecodable images locally', async t => {
+  const signal = new AbortController().signal
+  const file = (bytes,type='image/png') => new File([bytes],'sample',{type})
+  await assert.rejects(prepareReference(file(''),signal), /5 MB/)
+  await assert.rejects(prepareReference(file('data','image/svg+xml'),signal), /5 MB/)
+  await assert.rejects(prepareReference(file(new Uint8Array(5*1024*1024+1)),signal), /5 MB/)
+  await assert.rejects(prepareReference(file(Uint8Array.of(255,216,255)),signal), /does not match/)
+  const prior = globalThis.createImageBitmap
+  t.after(() => {globalThis.createImageBitmap = prior})
+  globalThis.createImageBitmap = async () => {throw Error('truncated')}
+  await assert.rejects(prepareReference(file(Uint8Array.of(255,216,255),'image/jpeg'),signal), /could not be opened/)
+})
+
+test('a reference is sent as exact binary base64 with a stable retry key after consent only', async t => {
+  const prior = globalThis.createImageBitmap
+  t.after(() => {globalThis.createImageBitmap = prior})
+  globalThis.createImageBitmap = async () => ({close(){}})
+  const control = new AbortController()
+  const bytes = new Uint8Array(5*1024*1024).fill(200)
+  bytes.set([255,216,255])
+  const file = new File([bytes],'private-name.jpg',{type:'image/jpeg'})
+  const ref = await prepareReference(file,control.signal)
+  t.after(() => URL.revokeObjectURL(ref.preview))
+  const sent = []
+  const checksum = createHash('sha256').update(bytes).digest('hex')
+  const invoke = async (action,body) => {
+    assert.equal(action,'attach')
+    sent.push(body.request_id)
+    assert.deepEqual(Object.keys(body).sort(),['base64','checksum','mime_type','request_id'])
+    assert.equal(body.mime_type,'image/jpeg')
+    assert.equal(body.checksum,checksum)
+    assert.ok(body.base64 === Buffer.from(bytes).toString('base64'))
+    return {id:'asset',checksum:sent.length===1?'modified':checksum}
+  }
+  const attach = consent => attachReference(ref,consent,invoke,control.signal)
+  await assert.rejects(attach(false),/Confirm/)
+  assert.equal(sent.length,0)
+  await assert.rejects(attach(true),/could not be verified/)
+  assert.deepEqual(await attach(true),{id:'asset',checksum,consent:true})
+  control.abort()
+  await assert.rejects(attach(true),{name:'AbortError'})
+  assert.deepEqual(sent,[ref.request_id,ref.request_id])
 })
 
 test('temporary reel material passes byte verification without uploading or requesting project access', async () => {

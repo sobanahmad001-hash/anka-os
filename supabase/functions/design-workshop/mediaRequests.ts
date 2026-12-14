@@ -4,10 +4,11 @@ import {mediaRequestIdentity,requireMediaQuote} from '../_shared/designMediaCost
 import {isHiggsfieldStill,ownerPrepaid,prepaidConfigurations} from './prepaidImages.ts'
 import {moodboardPilotEnabled} from './moodboardPilot.ts'
 type Admin={organizationId:string;rpc:(name:string,args:Record<string,unknown>)=>PromiseLike<{data:any;error:any}>}
-export async function prepareMediaRequest(admin:Admin,body:Record<string,any>,actor:string){
+export async function prepareMediaRequest(admin:Admin,body:Record<string,any>,actor:string,allowPrivateProjectReference=false){
  const input=body.selection;if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Exact media selection required');
  const request={...input,organization_id:admin.organizationId,prompt_checksum:'0'.repeat(64)};
- mediaRequestIdentity(request);requireSupportedMediaSelection(request.provider,request.model_id,request.settings,request.output_count,request.input_versions);
+ mediaRequestIdentity(request);requireSupportedMediaSelection(request.provider,request.model_id,request.settings,request.output_count,request.input_versions,
+  allowPrivateProjectReference===true&&request.context?.kind==='private');
  for(const source of request.input_versions)requireSelectedSourceConsent(source,source,request.provider);
  const {data,error}=await admin.rpc('prepare_design_media_request',{p_org:admin.organizationId,p_actor:actor,p_request:request});
  if(error)throw Object.assign(new Error('The confirmed brief, selected input or media connection is no longer available'),{status:409});

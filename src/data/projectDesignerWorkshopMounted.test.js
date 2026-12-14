@@ -60,6 +60,102 @@ function setup(t, respond) {
 
 const state = {enabled:true, jobs:[], reels:[], can_generate:false, remaining_microusd:5000000, available_kinds:[]}
 
+function referenceUI(t,ui) {
+  const prior = globalThis.createImageBitmap
+  t.after(() => {globalThis.createImageBitmap = prior})
+  globalThis.createImageBitmap = async () => ({close(){}})
+  const input = () => ui.all('input').find(node => props(node)['aria-label'] === 'Reference image')
+  const checkbox = () => ui.all('input').find(node => props(node).type === 'checkbox')
+  const attach = (n=1) => ui.change(input(),{files:[
+    new File([Uint8Array.of(137,80,78,71,13,10,26,10,n)],'sample.png',{type:'image/png'}),
+  ]})
+  return {attach, checkbox, consent:checked => ui.change(checkbox(),{checked})}
+}
+
+for (const kind of ['image','video']) {
+  test(kind+' prompt previews locally and sends one confirmed reference with the exact paid operation', async t => {
+    const ui = setup(t, body => {
+      if (body.action === 'attach') return {id:'asset',checksum:body.checksum}
+      if (body.action === 'quote') return {cost_microusd:100000,expires_at:new Date(Date.now()+60000).toISOString()}
+      if (body.action === 'generate') return {id:'job',status:'pending'}
+      return {...state,can_generate:true,available_kinds:[kind]}
+    })
+    const ref = referenceUI(t,ui)
+    await ui.mount('assigned')
+    if (kind === 'video') await ui.click('Video')
+    await ui.change(ui.all('textarea')[0],{value:'Show a sunlit exterior'})
+    await ref.attach()
+    assert.ok(props(ui.all('img')[0]).src.startsWith('blob:'))
+    assert.equal(props(ui.find('Check price')).disabled,true)
+    await ui.click('Check price')
+    await ref.consent(true)
+    assert.equal(ui.calls.length,1)
+    await ui.click('Check price')
+    assert.deepEqual(ui.calls.map(body => body.action),['list','attach','quote'])
+    const [,upload,quote] = ui.calls
+    assert.equal(upload.project_id,'assigned')
+    assert.equal(quote.kind,kind)
+    assert.deepEqual(quote.reference,{id:'asset',checksum:upload.checksum,consent:true})
+    assert.equal('base64' in quote,false)
+    await ui.click('Confirm and generate')
+    assert.deepEqual(ui.calls[3],{...quote,action:'generate',cost_microusd:100000})
+    assert.equal(ui.all('img').length,0)
+  })
+}
+
+test('editing or removing a reference invalidates quotes and switching format resets consent', async t => {
+  const ui = setup(t, body => {
+    if (body.action === 'attach') return {id:'asset',checksum:body.checksum}
+    if (body.action === 'quote') return {cost_microusd:100000,expires_at:new Date(Date.now()+60000).toISOString()}
+    return {...state,can_generate:true,available_kinds:['image','video']}
+  })
+  const ref = referenceUI(t,ui)
+  await ui.mount('assigned')
+  await ui.change(ui.all('textarea')[0],{value:'Daylight'})
+  await ref.attach()
+  await ref.consent(true)
+  await ui.click('Check price')
+  assert.ok(ui.find('Confirm and generate'))
+  await ref.consent(false)
+  assert.equal(props(ui.find('Check price')).disabled,true)
+  await ref.consent(true)
+  await ui.click('Check price')
+  assert.equal(ui.calls[1].request_id,ui.calls[3].request_id)
+  await ref.attach(2)
+  assert.equal(props(ref.checkbox()).checked,false)
+  assert.equal(props(ui.find('Check price')).disabled,true)
+  await ref.consent(true)
+  await ui.click('Check price')
+  assert.notEqual(ui.calls[1].request_id,ui.calls[5].request_id)
+  await ui.click('Video')
+  assert.equal(props(ref.checkbox()).checked,false)
+  await ref.consent(true)
+  await ui.click('Check price')
+  await ui.click('Remove image')
+  assert.equal(ui.find('Confirm and generate'),undefined)
+  assert.equal(ui.all('img').length,0)
+  await ui.click('Check price')
+  assert.equal(ui.calls.at(-1).action,'quote')
+  assert.equal('reference' in ui.calls.at(-1),false)
+  assert.ok(ui.calls.every(body => body.action !== 'generate'))
+})
+
+test('blocked generation allows drafting and reference preview with no attachment transfer or quote', async t => {
+  const ui = setup(t, () => state)
+  const ref = referenceUI(t,ui)
+  await ui.mount('assigned')
+  await ui.change(ui.all('textarea')[0],{value:'Preview'})
+  await ref.attach()
+  await ref.consent(true)
+  assert.equal(ui.all('img').length,1)
+  assert.equal(props(ui.find('Check price')).disabled,true)
+  await ui.click('Check price')
+  await ui.mount('other')
+  assert.equal(ui.all('img').length,0)
+  assert.equal(props(ui.all('textarea')[0]).value,'')
+  assert.deepEqual(ui.calls.map(body => body.action),['list','list'])
+})
+
 test('scoped exports prefer MP4 while other workflows keep WebM preference', () => {
   const browser = (...formats) => ({
     HTMLCanvasElement:{prototype:{captureStream(){}}},
@@ -99,7 +195,7 @@ test('scope switch removes media and generation only runs after confirming the e
 test('local website clip passes verification and prepares a landscape download without any server write', async t => {
   const ui = setup(t, () => state)
   await ui.mount('assigned')
-  assert.equal(ui.find('Check price'),undefined)
+  assert.equal(props(ui.find('Check price')).disabled,true)
   await ui.click('Video')
   await ui.click('Edit a local video')
   assert.ok(ui.all('p').some(node => node.textContent.includes('WebM only')))
@@ -141,8 +237,8 @@ test('local image editor crops and captions a PNG without generation or upload',
   }
   await ui.mount('assigned')
   const file = new File(['fixture'],'house.png',{type:'image/png'})
-  await ui.change(ui.all('input')[0],{files:[file]})
-  await ui.change(ui.all('select')[0],{value:'1:1'})
+  await ui.change(ui.all('input').find(node => props(node).type === 'file' && !props(node)['aria-label']),{files:[file]})
+  await ui.change(ui.all('select').at(-1),{value:'1:1'})
   await ui.change(ui.all('input').find(node => props(node).maxLength === 48),{value:'Home'})
   assert.equal(ui.all('canvas')[0].width,1080)
   assert.equal(ui.all('canvas')[0].height,1080)

@@ -42,3 +42,13 @@
 .designer-workshop .dw-photo { margin-top: 1rem; border-top: 1px solid var(--anka-line); padding-top: 1rem; }
 .designer-workshop .dw-photo summary { cursor: pointer; color: var(--anka-violet); font-weight: 600; }
 .designer-workshop canvas { margin: .75rem 0; max-height: 21rem; max-width: 100%; border-radius: .5rem; }
+.designer-workshop .dw-reference { margin: .75rem 0 1rem; }
+.designer-workshop .dw-reference img {
+  width: 4.5rem;
+  height: 4.5rem;
+  margin: 0;
+  border: 1px solid var(--anka-line);
+}
+.designer-workshop .dw-attach { display: inline-flex; align-items: center; gap: .5rem; }
+.designer-workshop .dw-consent { display: flex; align-items: flex-start; gap: .55rem; font-weight: 400; }
+.designer-workshop .dw-consent input { margin-top: .25rem; accent-color: var(--anka-violet); flex: none; }

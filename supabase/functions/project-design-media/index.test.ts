@@ -1,4 +1,6 @@
 import { rejectOAuthClientsForProjectDesigner } from './index.ts'
+import { generateMedia } from '../design-workshop/mediaExecution.ts'
+import { requireSupportedMediaSelection } from '../_shared/designMediaSelection.js'
 
 type Json = Record<string, any>
 const id = () => crypto.randomUUID()
@@ -11,15 +13,29 @@ const output = {id: job_id + ':0', mime_type: 'image/png', checksum: 'a'.repeat(
 const frame = {job_id, output_id: output.id, checksum: output.checksum, aspect: '9:16',
   audio: 'silent', fit: 'cover', duration_ms: 3000, start_ms: 0, caption: 'Welcome'}
 const list = {action: 'list', project_id}
+const attachment = {
+  action:'attach', project_id, request_id:id(), mime_type:'image/png',
+  base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  checksum:'431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460',
+}
+const reference = {id:attachment.request_id, checksum:attachment.checksum, consent:true}
+const signUrl = 'https://storage.invalid/temporary-original'
+const grant = {enabled:true, test_authorized:true, can_generate:true, remaining_microusd:5000000,
+  available_kinds:['image','video'], jobs:[], reels:[]}
+const frozenPrompt = 'Frozen project prompt'
+const planned = {kind:'private_attachment', id:reference.id, checksum:reference.checksum,
+  provider_consent:{provider:'higgsfield', source_id:reference.id, checksum:reference.checksum, allow_transfer:true}}
 
-function approved(video = false) {
+function approved(video = false, guided = false) {
   const request = {
-    organization_id: org, provider: 'higgsfield', output_count: 1, input_versions: [],
+    organization_id: org, provider: 'higgsfield', output_count: 1, input_versions: guided ? [planned] : [],
+    prompt_checksum:'93c598be2ed364f0c983718a38833309b773a8d930bd3e414bdb0cafb63c6d0b',
     context: {kind: 'private', id: id()}, connector_connection_id: id(), creative_brief_version_id: id(),
-    model_id: video ? 'alibaba/wan-3.0/text-to-video' : 'higgsfield-ai/soul/v2/standard',
+    model_id: video ? (guided ? 'alibaba/wan-3.0/image-to-video' : 'alibaba/wan-3.0/text-to-video')
+      : (guided ? 'higgsfield-ai/soul/v2/image-to-image' : 'higgsfield-ai/soul/v2/standard'),
     settings: video
       ? {resolution: '720p', aspect_ratio: '9:16', duration: 5, generate_audio: false, enable_thinking: false}
-      : {resolution: '720p', aspect_ratio: '16:9', enhance_prompt: false},
+      : {resolution: '720p', aspect_ratio: '16:9', enhance_prompt: guided},
   }
   return {org, operation_key: operation_id, creative_brief_id: id(),
     quote: {id: id(), request, request_checksum: 'f'.repeat(64), price_basis: 'verified',
@@ -33,9 +49,26 @@ function equal(actual: unknown, expected: unknown) {
 }
 function setup(row: Json = {}, options: Json = {}) {
   const calls: string[] = [], rpcInputs: Json[] = [], executions: Json[] = []
+  const estimates: Json[] = [], storage: Json[] = [], submissions: Json[] = []
   const token = 'header.' + btoa(JSON.stringify({...claims, ...options.claims})).replaceAll('=', '')
     .replaceAll('/', '_').replaceAll('+', '-') + '.signature'
   const createAdmin = () => ({
+    storage: {from: (bucket:string) => ({
+      upload: async (path:string, bytes:Uint8Array, config:Json) => {
+        storage.push({action:'upload', bucket, path, size:bytes.byteLength, ...config})
+        return {error:options.alreadyExists ? {status:409} : null}
+      },
+      download: async (path:string) => {
+        storage.push({action:'download',bucket,path})
+        const bytes = Uint8Array.from(atob(options.stored || attachment.base64), c=>c.charCodeAt(0))
+        if (options.tamper) bytes[12] ^= 1
+        return {data:new Blob([bytes],{type:options.mime || attachment.mime_type}),error:null}
+      },
+      createSignedUrl: async (path:string, ttl:number) => {
+        storage.push({action:'sign',bucket,path,ttl})
+        return {data:{signedUrl:signUrl},error:null}
+      },
+    })},
     auth: {getUser: async (jwt: string) => {
       calls.push('auth')
       equal(jwt, token)
@@ -43,8 +76,26 @@ function setup(row: Json = {}, options: Json = {}) {
     }},
     rpc: async (name: string, args: Json) => {
       calls.push(name)
+      const request = row.quote?.request
+      if (name === 'prepare_design_media_request') return {data:{request, creative_brief_id:row.creative_brief_id,
+        prompt:options.prompt || frozenPrompt}, error:null}
+      if (name === 'read_design_private_attachments') return {data:options.sources || [{
+        organization_id:org,owner_id:actor,conversation_id:request.context.id,id:reference.id,expected_sha256:reference.checksum,
+        declared_bytes:68,verified_mime:'image/png',status:'ready',extraction_kind:'reference_only',
+      }],error:null}
+      if (name === 'claim_design_media_generation') {
+        equal(args.p_actor,actor)
+        equal(args.p_quote,row.quote.id)
+        equal(args.p_request,request)
+        return {data:{id:job_id,claim_id:id(),request},error:null}
+      }
+      if (name === 'record_design_media_generation') return {data:{id:job_id,status:args.p_state,request},error:null}
       rpcInputs.push(args)
-      return {data: row, error: options.rpcError || null}
+      const action = args.p_input.action
+      const data = action === 'list' ? options.grant || row :
+        action === 'finish_attach' ? options.finished || {id:row.id,checksum:reference.checksum} :
+        action === 'generate' ? options.accepted || row : row
+      return {data, error: options.rpcError || null}
     },
   })
   const invoke = (name: string, status: string) => async (admin: Json, body: Json, user: string) => {
@@ -54,11 +105,29 @@ function setup(row: Json = {}, options: Json = {}) {
     return {id: options.returnId || job_id, status, request: {private: true},
       outputs: [{...output, bucket: 'secret', path: 'private', signed_url: 'https://storage.invalid/media'}]}
   }
+  const submit = (params:Json) => {
+    submissions.push(params)
+    return {state:'pending'}
+  }
   const handler = rejectOAuthClientsForProjectDesigner(createAdmin, {
-    generateMedia: invoke('submit', 'provider_pending'),
+    pinnedMediaCredential: async () => 'fixture:only',
+    generateMedia: options.realExecution ? (admin, body, user, deps) =>
+      generateMedia(admin, body, user, {...deps, adapter:{
+        submitImage: submit, submitGuidedImage:submit,
+        submitLineup: (model:string, prompt:string, settings:Json, count:number, source?:string) =>
+          submit({model, prompt, settings, count, source}),
+      }}) : invoke('submit', 'provider_pending'),
     pollMediaGeneration: invoke('poll', options.status || 'provider_completed'),
     ingestMediaGeneration: invoke('ingest', 'ready'), signMediaGeneration: invoke('sign', 'ready'),
-  }, options.paid !== false)
+  }, options.paid !== false, async (url, config) => {
+    calls.push('estimate')
+    equal(config?.method, 'POST')
+    equal(config?.redirect, 'error')
+    equal(new Headers(config?.headers).get('Authorization'), 'Key fixture:only')
+    estimates.push({url:String(url), input:JSON.parse(String(config?.body))})
+    if (options.networkError) throw Error('private provider details')
+    return Response.json({usd:options.estimate ?? '0.0032'}, {status:options.estimateStatus || 200})
+  })
   async function post(body: Json, bearer = 'Bearer ' + token) {
     const result = await handler(new Request('https://edge.invalid', {
       method: 'POST', headers: {'content-type':'application/json', authorization: bearer},
@@ -67,7 +136,7 @@ function setup(row: Json = {}, options: Json = {}) {
     equal(result.headers.get('cache-control'), 'no-store')
     return {status: result.status, data: await result.json()}
   }
-  return {post, calls, rpcInputs, executions}
+  return {post, calls, rpcInputs, executions, estimates, storage, submissions}
 }
 
 Deno.test('Supabase verifies the exact token and both design scopes before project access', async () => {
@@ -109,7 +178,7 @@ Deno.test('paid feature off blocks both kinds while retained jobs and reels rema
     equal((await run.post({...input, kind})).status, 409)
     equal((await run.post({...generate, kind})).status, 409)
   }
-  equal(run.rpcInputs, [{p_actor:actor,p_input:list}])
+  equal(run.rpcInputs, Array(5).fill({p_actor:actor,p_input:list}))
   equal((await setup({...row, available_kinds:[]}).post(list)).data.can_generate, false)
   equal((await setup(row).post(list)).data.can_generate, true)
 })
@@ -130,8 +199,8 @@ Deno.test('one image or five-second video uses the server-only verified selectio
     const body = video ? {...generate, kind:'video', aspect:'9:16', cost_microusd:375000} : generate
     const run = setup(row)
     equal(await run.post(body), {status:200,data:{id:job_id,status:'provider_pending'}})
-    equal(run.calls, ['auth','project_designer_media','submit'])
-    equal(run.rpcInputs, [{p_actor:actor,p_input:body}])
+    equal(run.calls, ['auth','project_designer_media','prepare_design_media_request','estimate','project_designer_media','submit'])
+    equal(run.rpcInputs, [{p_actor:actor,p_input:{...body,action:'check_generate'}},{p_actor:actor,p_input:body}])
     equal(run.executions, [{org,actor,body:{
       operation_key:operation_id, quote_id:q.id, creative_brief_id:row.creative_brief_id,
       selection:q.request, acceptance:{generate:true,quote_id:q.id,request_checksum:q.request_checksum,
@@ -200,5 +269,138 @@ Deno.test('provider errors are sanitized and never cause automatic resubmission'
   const result = await run.post(generate)
   equal(result.status, 503)
   equal(JSON.stringify(result.data).includes('private provider data'), false)
-  equal(run.calls, ['auth','project_designer_media','submit'])
+  equal(run.calls, ['auth','project_designer_media','prepare_design_media_request','estimate','project_designer_media','submit'])
+})
+
+Deno.test('private uploads reserve metadata only, verify immutable bytes and return no storage information', async () => {
+  const jpeg = {...attachment, mime_type:'image/jpeg',
+    checksum:'5fd3bc76dc9268dac560ea1573dc88acae72ef69ab8fd729a4be8ab9cf29f048',
+    base64:'/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z'}
+  for (const a of [attachment, jpeg]) {
+    const row = {org,conversation_id:id(),id:a.request_id}
+    const receipt = {id:row.id,checksum:a.checksum}
+    const run = setup(row, {paid:false, mime:a.mime_type, stored:a.base64, finished:receipt, alreadyExists:true})
+    equal(await run.post(a), {status:200,data:receipt})
+    const metadata = {project_id,request_id:a.request_id,mime_type:a.mime_type,
+      checksum:a.checksum,byte_length:atob(a.base64).length}
+    equal(run.rpcInputs, [
+      {p_actor:actor,p_input:{action:'attach',...metadata}},
+      {p_actor:actor,p_input:{action:'finish_attach',...metadata,attachment_id:row.id}},
+    ])
+    const path = [org,actor,row.conversation_id,row.id,'original'].join('/'), bucket = 'design-private-attachments'
+    equal(run.storage, [
+      {action:'upload',bucket,path,size:metadata.byte_length,contentType:a.mime_type,upsert:false},
+      {action:'download',bucket,path},
+    ])
+    equal(run.estimates, [])
+  }
+})
+
+Deno.test('invalid, oversize, changed and cross-project uploads cannot be finalized', async () => {
+  const run = setup()
+  for (const change of [{path:'other'}, {mime_type:'image/webp'}, {action:'finish_attach'},
+    {base64:'data:image/png;base64,'+attachment.base64}, {base64:'!!!!'}, {checksum:output.checksum},
+    {base64:'A'.repeat(6990508)}, {mime_type:'image/jpeg'}, {checksum:attachment.checksum.toUpperCase()}]) {
+    const {status} = await run.post({...attachment,...change})
+    equal([400,422].includes(status),true)
+  }
+  equal(run.rpcInputs, [])
+  const row = {org,conversation_id:id(),id:reference.id}
+  const denied = setup(row, {rpcError:{code:'42501'}})
+  equal((await denied.post(attachment)).status,403)
+  equal(denied.storage, [])
+  const changed = setup(row, {tamper:true})
+  equal((await changed.post(attachment)).status,503)
+  equal(changed.rpcInputs.length,1)
+  const mismatched = setup(row, {finished:{id:id(),checksum:reference.checksum}})
+  equal((await mismatched.post(attachment)).status,409)
+})
+
+Deno.test('an explicit project grant can display prices with the global flag off, without sharing a file', async () => {
+  const quote = {cost_microusd:3200,expires_at:new Date(Date.now()+60000).toISOString()}
+  const run = setup({...quote,test_authorized:true},{paid:false,grant})
+  const result = await run.post(list)
+  equal(result.data.can_generate,true)
+  equal(result.data.available_kinds,['image','video'])
+  equal(result.data.test_authorized,undefined)
+  equal((await run.post({...input,reference})).data,quote)
+  equal(run.estimates,[])
+  equal(run.storage,[])
+  for (const body of [{...input,reference:{...reference,consent:false}},
+    {...input,reference:{...reference,path:'x'}},{...generate,test_authorized:true},
+    {...generate,authorizedProjectTest:true},{...input,action:'check_generate'}]) {
+    equal((await run.post(body)).status,400)
+  }
+  equal((await setup(quote,{paid:false,grant}).post(input)).status,409)
+  equal((await setup(grant,{paid:false,grant:{...grant,test_authorized:'true'}}).post(input)).status,409)
+  const noGrant = setup(approved(),{paid:false,grant})
+  equal((await noGrant.post(generate)).status,409)
+  equal(noGrant.estimates,[])
+})
+
+Deno.test('project grant with global gate off still prepares, checks live price, claims and records each exact model', async () => {
+  for (const video of [false,true]) for (const guided of [false,true]) {
+    const row = {...approved(video,guided),test_authorized:true}
+    const request = row.quote.request
+    const run = setup(row,{paid:false,grant,realExecution:true,estimate:video?'0.375000':'0.0032'})
+    const body = {...generate,...(video?{kind:'video',aspect:'9:16',cost_microusd:375000}:{}),...(guided?{reference}:{})}
+    equal(await run.post(body),{status:200,data:{id:job_id,status:'provider_pending'}})
+    equal(run.rpcInputs.map(call=>call.p_input.action), ['list','check_generate','generate'])
+    equal(run.calls.filter(call=>call==='claim_design_media_generation').length,1)
+    equal(run.calls.at(-1),'record_design_media_generation')
+    equal(run.estimates.length,1)
+    equal(run.estimates[0].url,'https://api.higgsfield.ai/estimate/'+request.model_id)
+    equal(run.estimates[0].input.prompt,frozenPrompt)
+    equal(run.estimates[0].input.image_url,guided ? signUrl : undefined)
+    equal(run.submissions.length,1)
+    if (video) {
+      equal(run.submissions[0],{model:request.model_id,prompt:frozenPrompt,settings:request.settings,count:1,source:guided?signUrl:undefined})
+      for (const [key,value] of Object.entries(request.settings)) equal(run.estimates[0].input[key],value)
+    } else {
+      equal(run.submissions[0].enhance_prompt,guided)
+      equal(run.submissions[0].image_url,guided?signUrl:undefined)
+      equal(run.submissions[0].batch_size,1)
+    }
+    equal(run.storage.map(item=>item.action),guided ? ['download','sign'] : [])
+  }
+})
+
+Deno.test('untrusted cost, stale grants and changed quotes stop before submission without a retry', async () => {
+  const row = {...approved(),test_authorized:true}
+  for (const options of [{estimate:'0.00320000001'},{estimate:'4e-8'},{estimate:0.0032},
+    {estimate:'0'},{estimateStatus:503},{networkError:true}]) {
+    const run = setup(row,{...options,paid:false,grant})
+    equal((await run.post(generate)).status,409)
+    equal(run.estimates.length,1)
+    equal(run.rpcInputs.map(call=>call.p_input.action),['list','check_generate'])
+    equal(run.executions,[])
+  }
+  for (const accepted of [{...row,test_authorized:false}, {...row,quote:{...row.quote,id:id()}}]) {
+    const run = setup(row,{paid:false,grant,accepted})
+    equal((await run.post(generate)).status,409)
+    equal(run.executions,[])
+  }
+})
+
+Deno.test('private uploads require exact consent, identity, scope and checksum before any transfer', async () => {
+  const row = approved(false,true)
+  const r = row.quote.request
+  let rejected = false
+  try { requireSupportedMediaSelection(r.provider,r.model_id,r.settings,1,r.input_versions) } catch { rejected = true }
+  equal(rejected,true)
+  const badConsent = {...planned,provider_consent:{...planned.provider_consent,allow_transfer:false}}
+  const altered = {...row,quote:{...row.quote,request:{...r,input_versions:[badConsent]}}}
+  for (const attempt of [
+    {run:setup(row), body:generate},
+    {run:setup(row), body:{...generate,reference:{...reference,id:id()}}},
+    {run:setup(altered), body:{...generate,reference}},
+    {run:setup(row,{tamper:true}), body:{...generate,reference}},
+    {run:setup(row,{sources:[]}), body:{...generate,reference}},
+    {run:setup(row,{sources:[{owner_id:id()}]}), body:{...generate,reference}},
+  ]) {
+    equal((await attempt.run.post(attempt.body)).status>=400,true)
+    equal(attempt.run.executions,[])
+    equal(attempt.run.estimates,[])
+    equal(attempt.run.storage.some(item=>item.action==='sign'),false)
+  }
 })

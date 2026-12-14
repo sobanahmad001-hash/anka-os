@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {verifiedFrameBytes} from '../data/creativeAssembly.js'
-import {confirmedRequest, localReelSource, originalReader, projectMediaClient} from '../data/projectDesignerMedia.js'
+import {attachReference, confirmedRequest, localReelSource, originalReader, prepareReference, projectMediaClient} from '../data/projectDesignerMedia.js'
 import ReelAssembly from './ReelAssembly.jsx'
 import './projectDesignerWorkshop.css'
 
@@ -35,6 +35,9 @@ function Workshop({session, project, actorId}) {
   const [kind, setKind] = useState('image')
   const [aspect, setAspect] = useState('16:9')
   const [prompt, setPrompt] = useState('')
+  const [reference, setReference] = useState(null)
+  const [consent, setConsent] = useState(false)
+  const picker = useRef(null)
   const [quote, setQuote] = useState(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,6 +47,7 @@ function Workshop({session, project, actorId}) {
   const lock = useRef(false)
   const access = useMemo(() => originalReader(invoke), [invoke])
   const canCreate = state.can_generate && state.available_kinds?.includes(kind)
+  const canPrice = canCreate && prompt.trim() && (!reference || consent)
   const jobs = state.jobs.map(job => ({
     ...job,
     outputs: (job.outputs || []).map((output, index) => ({
@@ -54,6 +58,7 @@ function Workshop({session, project, actorId}) {
     const activeUrls = urls.current
     return () => activeUrls.forEach(url => URL.revokeObjectURL(url))
   }, [])
+  useEffect(() => () => { if (reference) URL.revokeObjectURL(reference.preview) }, [reference])
   useEffect(() => {
     if (!quote) return
     const timer = setTimeout(() => {
@@ -76,21 +81,38 @@ function Workshop({session, project, actorId}) {
     }
   }
   async function reload() {
+    setQuote(null)
     const data = await invoke('list')
     if (data.enabled === true && !signal.aborted) setState(data)
   }
+  function removeReference() {
+    setQuote(null)
+    setConsent(false)
+    setReference(null)
+    setNotice('')
+  }
+  async function selectReference(files) {
+    removeReference()
+    if (files.length !== 1) throw Error('Choose one reference image.')
+    const next = await prepareReference(files[0],signal)
+    if (signal.aborted) URL.revokeObjectURL(next.preview)
+    else setReference(next)
+  }
   async function price() {
+    if (!canPrice) return
     const selection = {operation_id:crypto.randomUUID(), kind, aspect, prompt:prompt.trim()}
+    if (reference) selection.reference = await attachReference(reference, consent, invoke, signal)
     const result = await invoke('quote', selection)
     const next = {selection, cost_microusd:result.cost_microusd, expires_at:result.expires_at}
     confirmedRequest(next, state)
     setQuote(next)
   }
   async function generate() {
+    if (!canPrice || !quote) return
     const request = confirmedRequest(quote, state)
     const job = await invoke('generate', request)
     if (!job.id) throw Error('Check the latest project status before retrying.')
-    setQuote(null)
+    removeReference()
     setState(old => ({...old, available_kinds:old.available_kinds.filter(item => item !== request.kind)}))
     setNotice('Request received. Check its status below.')
     await reload()
@@ -118,6 +140,7 @@ function Workshop({session, project, actorId}) {
   function choose(next, startAspect = '9:16') {
     if (next === 'reel' && !editorAspect) setEditorAspect(startAspect)
     setKind(next)
+    setConsent(false)
     setQuote(null)
     setNotice('')
     if (next === 'video' && aspect === '1:1') setAspect('9:16')
@@ -136,12 +159,43 @@ function Workshop({session, project, actorId}) {
     </div>
     {kind !== 'reel' && <>
       <p className="dw-muted">Pilot limit of one image and one 5-second video. {money(state.remaining_microusd)} remaining across both.</p>
-      {canCreate ? <fieldset disabled={busy}>
+      <fieldset disabled={busy}>
         <label>{kind === 'image' ? 'Describe your image' : 'Describe your 5-second video'}
           <textarea rows={3} value={prompt} maxLength={2000}
             placeholder="Include the subject, setting, light and visual style."
             onChange={e => {setPrompt(e.target.value); setQuote(null)}}/>
         </label>
+        <div className="dw-reference">
+          <div className="dw-row">
+            <input type="file" ref={picker} accept="image/png,image/jpeg" aria-label="Reference image"
+              style={{display:'none'}} onChange={e => {
+                const files = Array.from(e.target.files)
+                e.target.value = ''
+                if (files.length) return run(() => selectReference(files))
+              }}/>
+            {reference && <>
+              <img src={reference.preview} alt="Visual reference preview"/>
+              <span>{reference.file.name}</span>
+            </>}
+            <button type="button" className="dw-attach" onClick={() => picker.current.click()}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M21 11 12 20A6 6 0 0 1 3.5 11.5L13 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.8L15 5.7"/>
+              </svg>
+              {reference ? 'Replace image' : 'Attach image'}
+            </button>
+            {reference && <button type="button" onClick={removeReference}>Remove image</button>}
+          </div>
+          <p className="dw-muted">Use one PNG or JPEG up to 5 MB as a visual reference for this {kind}.
+            {' '}It stays on this device until you consent and check the price.</p>
+          {reference && <label className="dw-consent">
+            <input type="checkbox" checked={consent} onChange={e => {
+              setConsent(e.target.checked)
+              setQuote(null)
+            }}/>
+            I agree to upload this image to the private project and share it with Higgsfield for this generation.
+          </label>}
+        </div>
         <div className="dw-row">
           <label>Format <select value={aspect} onChange={e => {setAspect(e.target.value); setQuote(null)}}>
             {Object.entries(formats).filter(([ratio]) => kind === 'image' || ratio !== '1:1')
@@ -149,10 +203,11 @@ function Workshop({session, project, actorId}) {
           </select></label>
           {quote ? <button type="button" className="dw-primary" onClick={() => run(generate)}>
             Confirm and generate {kind} for {money(quote.cost_microusd)}
-          </button> : <button type="button" className="dw-primary" disabled={!prompt.trim()}
+          </button> : <button type="button" className="dw-primary" disabled={!canPrice}
             onClick={() => run(price)}>Check price</button>}
         </div>
-      </fieldset> : <p>New {kind} generation is unavailable. You can still edit local files for free.</p>}
+      </fieldset>
+      {!canCreate && <p>New {kind} generation is unavailable. You can draft your prompt, preview a reference or edit local files for free.</p>}
     </>}
     <div hidden={kind !== 'image'}><LocalImageEditor/></div>
     {kind === 'video' && <div className="dw-photo">
