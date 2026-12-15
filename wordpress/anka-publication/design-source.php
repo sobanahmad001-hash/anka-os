@@ -43,7 +43,8 @@ function anka_design_publication_theme_payload($command) {
  if(($page['page_id']??null)!==$source['scope']['page_id']||($selected['path']??null)!==($source['page']['path']??null)||($page['title']??null)!==($source['page']['title']??null)||(!$site_theme&&($page['post_content']??null)!==($source['page']['post_content']??null))||($page['package_sha256']??null)!==$proof['source_sha256']){throw new Exception('Exact reviewed design content required.');}
  $blocks=$source['page']['post_content'];
  if($site_theme)anka_figma_site_projection($source,$theme,$page['post_content']);
- if(!is_string($blocks)||strlen($blocks)>80000||!hash_equals($source['page']['blocks_sha256']??'',hash('sha256',$blocks))||preg_match('/<(script|iframe|object|embed|form|input|style|link|svg)\b|\son[a-z]+\s*=|javascript\s*:|data\s*:/i',$blocks)||wp_kses_post($blocks)!==$blocks){throw new Exception('Bounded editable native content required.');}
+ $max_bytes=($source['renderer']??'')==='anka-figma-blocks-v1'?ANKA_FIGMA_PUBLICATION_BLOCK_BYTES:80000;
+ if(!is_string($blocks)||strlen($blocks)>$max_bytes||!hash_equals($source['page']['blocks_sha256']??'',hash('sha256',$blocks))||preg_match('/<(script|iframe|object|embed|form|input|style|link|svg)\b|\son[a-z]+\s*=|javascript\s*:|data\s*:/i',$blocks)||wp_kses_post($blocks)!==$blocks){throw new Exception('Bounded editable native content required.');}
  $nodes=parse_blocks($blocks);$first=$nodes[0]??array();
  if(($first['blockName']??null)!=='core/group'||!in_array('anka-native-page',explode(' ',$first['attrs']['className']??''),true)){throw new Exception('Exact native page root required.');}
  $figma=($source['renderer']??'')==='anka-figma-blocks-v1';

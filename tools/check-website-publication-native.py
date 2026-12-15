@@ -189,6 +189,7 @@ run((repo/'supabase/migrations/20261029100939_website_publication_controls.sql')
 run('alter table public.integration_connections add unique(id,organization_id);create table private.project_wordpress_credentials(connection_id uuid primary key);')
 run((repo/'supabase/migrations/20261214221600_project_wordpress_publication_pairing.sql').read_text(encoding='utf-8'))
 run((repo/'supabase/migrations/20261215100500_wordpress_715_private_draft_binding.sql').read_text(encoding='utf-8'))
+run((repo/'supabase/migrations/20261217104938_wordpress_715_publication_opt_in.sql').read_text(encoding='utf-8'))
 checks=[]
 production_origin='https://production.example.test'
 production_site=uid(460)
@@ -331,12 +332,18 @@ try:
  draft_origin='https://draft-only.example.test'
  draft_identity={**draft_only,'base_url':draft_origin,'site_id':draft_site}
  run(f"insert into public.integration_connections(id,organization_id,provider,display_name,base_url,public_config,status,last_check_status,created_by,updated_at) values({q(draft_cid)},{q(org)},'wordpress','Paired draft fixture',{q(draft_origin)},{j({'username':'draft-agent','project_publication':True})},'verified','passed',{q(owner)},{q(revision)});insert into private.project_wordpress_publication_credentials values({q(draft_cid)},{q(org)},{q(project)},{q(engagement)},{q(draft_origin)},{q(draft_site)},'draft-agent',{q(uid(789))});insert into public.integration_connection_departments values({q(org)},{q(draft_cid)},'development');insert into public.integration_connection_engagements values({q(org)},{q(draft_cid)},{q(engagement)},'development');")
- def bind_private(identity):
-  return auth(owner,'service_role')+f"select public.bind_website_publication_target({scope},{q(owner)},{q(draft_cid)},{q(revision)},{j(identity)},true,{q(uid(790))});"
+ def bind_private(identity,request=uid(790)):
+  return auth(owner,'service_role')+f"select public.bind_website_publication_target({scope},{q(owner)},{q(draft_cid)},{q(revision)},{j(identity)},true,{q(request)});"
  check('draft-only identity must match the paired site',bind_private({**draft_identity,'site_id':uid(791)}),True)
  saved_draft_target=json.loads(check('owner can bind paired 7.1.5 for drafts only',bind_private(draft_identity)))
  assert saved_draft_target['identity']==draft_identity
  assert json.loads(check('same draft-only request reopens the bound target',bind_private(draft_identity)))['id']==saved_draft_target['id']
+ live_identity={**draft_identity,'publication_enabled':True}
+ live_target=json.loads(check('fresh owner binding captures the paired receiver opt-in',bind_private(live_identity,uid(793))))
+ assert live_target['version_number']==saved_draft_target['version_number']+1 and live_target['identity']==live_identity
+ assert json.loads(check('earlier draft consent remains immutable after opt-in',bind_private(draft_identity)))['identity']['publication_enabled'] is False
+ check('old draft request cannot be reused to enable publishing',bind_private(live_identity),True)
+ check('opt-in cannot bind a different site',bind_private({**live_identity,'site_id':uid(791)},uid(794)),True)
  check('retained target cannot be rewritten directly',f"update private.website_publication_targets set base_url='https://changed.example.test' where id={q(bound['id'])};",True)
  run(f"update public.organization_memberships set status='inactive' where organization_id={q(org)} and user_id={q(owner)};")
  check('revoked operator cannot reuse previous release access',sources(),True)

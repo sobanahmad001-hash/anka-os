@@ -42,10 +42,35 @@ function anka_pair_pending($input) {
  return $saved;
 }
 add_action('admin_menu',static function(){add_management_page('Connect Anka','Connect Anka','manage_options','anka-pair','anka_pair_admin');});
+function anka_pair_publication_settings() {
+ $key='anka_publication_715_consent';
+ if($_SERVER['REQUEST_METHOD']==='POST') {
+  check_admin_referer('anka-pair-live-715');
+  $choice=sanitize_key(wp_unslash($_POST['publication_scope']??''));
+  if($choice==='draft')delete_option($key);
+  elseif($choice==='live'){
+   $project=strtolower(trim(sanitize_text_field(wp_unslash($_POST['project_id']??''))));
+   if(!anka_pair_uuid($project))throw new Exception('Enter your paired Anka project ID.');
+   $user=get_user_by('login','anka_pair_'.substr(hash('sha256',$project.':production'),0,32));
+   if(!$user||$user->roles!==array('anka_publication_agent')||!user_can($user,'anka_publish_packages')||!WP_Application_Passwords::get_user_application_passwords($user->ID))
+    throw new Exception('This project needs a connected production receiver first.');
+   update_option($key,array('project'=>$project,'site'=>ANKA_PUBLICATION_SITE_ID,'receiver'=>$user->ID),false);
+  }else throw new Exception('Choose the allowed site actions.');
+ }
+ $grant=get_option($key);$project=is_array($grant)?($grant['project']??''):'';
+ echo '<div class="wrap"><h1>Anka publication settings</h1><p>Allow one paired project to publish reviewed changes on this site. Each release still requires approval in Anka.</p><form method="post">';
+ wp_nonce_field('anka-pair-live-715');
+ echo '<p><label>Paired Anka project ID <input name="project_id" class="regular-text" value="'.esc_attr($project).'"></label></p>';
+ echo '<p><label><input type="radio" name="publication_scope" value="draft" '.checked($project,'',false).'> Private drafts only</label></p>';
+ echo '<p><label><input type="radio" name="publication_scope" value="live" '.checked($project!=='',true,false).'> Allow reviewed publication and rollback for this project</label></p>';
+ submit_button('Save publication settings');
+ echo '</form></div>';
+}
 function anka_pair_admin() {
  if(!current_user_can('manage_options')) { wp_die('Site owner access required.'); }
  nocache_headers();header('Referrer-Policy: no-referrer');
  try {
+  if(!isset($_GET['code']) && wp_get_environment_type()==='production' && get_bloginfo('version')==='7.1.5' && defined('ANKA_PUBLICATION_ENABLED') && ANKA_PUBLICATION_ENABLED===true && defined('ANKA_PUBLICATION_SITE_ID')){anka_pair_publication_settings();return;}
   $raw=wp_unslash($_GET);$input=anka_pair_input($raw);$pending=anka_pair_pending($raw);$key=anka_pair_key($input['code']);
   if($_SERVER['REQUEST_METHOD']==='POST') {
    check_admin_referer('anka-pair-'.$input['code']);

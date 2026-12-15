@@ -1,12 +1,15 @@
 <?php
 if (!defined('ABSPATH')) {exit;}
 
+// Matches the bounded private Figma draft. Native and arbitrary payloads keep their own limits.
+const ANKA_FIGMA_PUBLICATION_BLOCK_BYTES=300000;
+
 function anka_figma_site_group($class,$inner) {
  return '<!-- wp:group '.wp_json_encode(array('className'=>$class)).' --><div class="wp-block-group '.$class.'">'.$inner.'</div><!-- /wp:group -->';
 }
 function anka_figma_site_projection($source,$theme,$body) {
  $blocks=$source['page']['post_content'];$settings=$source['figma_theme'];$shell=$settings['shell']??null;
- if(!is_string($blocks)||strlen($blocks)>80000||!is_array($shell)||!is_string($body))throw new Exception('Bounded saved Figma source required.');
+ if(!is_string($blocks)||strlen($blocks)>ANKA_FIGMA_PUBLICATION_BLOCK_BYTES||!is_array($shell)||!is_string($body))throw new Exception('Bounded saved Figma source required.');
  $ids=array();
  foreach(array('desktop','mobile') as $mode)foreach(array('header','footer') as $region){
   $id=$shell[$mode][$region]??'';

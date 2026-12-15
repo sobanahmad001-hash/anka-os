@@ -11,6 +11,17 @@ function fixture() {
  return {frames:{desktop,mobile:{...desktop,id:'2:1',children:[]}},issues:[{breakpoint:'desktop',code:'interaction',node_id:'1:2',severity:'blocked'},{breakpoint:'desktop',code:'interaction',node_id:'1:4',severity:'blocked'}],assets:[],executable:false}
 }
 const file=entries=>({children:[{type:'CANVAS',name:'Anka · Website navigation',children:[{type:'TEXT',name:'Navigation for 1:1',characters:JSON.stringify(entries)}]}]})
+test('only the three supported enquiry fragments travel on a known project page',()=>{
+ const path='/services/visits/'
+ for(const fragment of ['hs-quote','hs-contact','hs-postcode']){
+  const build=fixture()
+  applyFigmaNavigation(build,file([{source:'1:2',label:'Quote',path,fragment}]),[{path:path.slice(0,-1)}])
+  assert.equal(build.frames.desktop.children[0].href,path+'#'+fragment)
+ }
+ for(const dest of [{path:'/missing/',fragment:'hs-quote'},{path,fragment:'anything'},{path,fragment:'hs-contact?email=x'},{section:'1:3',fragment:'hs-quote'},{pending:true,fragment:'hs-quote'}]){
+  assert.throws(()=>applyFigmaNavigation(fixture(),file([{source:'1:2',label:'Quote',...dest}]),[{path}]))
+ }
+})
 test('source-pinned navigation preserves a quote destination, renders a keyboard menu and retains the missing-page release hold',()=>{
  const build=fixture()
  applyFigmaNavigation(build,file([{source:'1:2',label:'Quote',section:'1:3'},{source:'1:4',label:'Menu',items:[{label:'CCTV',path:'/cctv/'},{label:'About',pending:true}]}]),[{path:'/cctv/'}])

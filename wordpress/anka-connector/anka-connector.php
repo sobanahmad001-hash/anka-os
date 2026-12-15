@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka WordPress Connector
  * Description: Site-owner consent, isolated staging previews and separately reviewed live drafts/publication.
- * Version: 1.0.2
+ * Version: 1.0.3
  */
 if(!defined('ABSPATH')) { exit; }
 function anka_connector_site_id($mode) {

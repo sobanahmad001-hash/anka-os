@@ -19,7 +19,7 @@ export function designPublicationService(ctx:any,req:Request,fetcher:typeof fetc
     const response=await fetcher(broker+route,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:req.headers.get('authorization')||'',Origin:req.headers.get('origin')||'','Content-Type':'application/json'},body:JSON.stringify({action:'prepare',scope:{organization_id:ctx.organizationId,project_id:ctx.projectId,card_kind:'engagement_work_item',card_id:cardId},page_id:page,...(figma?{version_id:reply}:{reply_id:reply}),approval_id:approval})})
     if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Reopen and verify the exact approved WordPress draft before publication')
     const prepared=JSON.parse(await boundedResponse(response,1048576))
-    const proof=figma?await proveFigmaPublicationSource(source,prepared,target):await proveWebsiteDesignPublicationSource(source,prepared,target)
+    const proof=figma?await proveFigmaPublicationSource(source,prepared,target,identity.design_publication):await proveWebsiteDesignPublicationSource(source,prepared,target)
     requireWebsiteDesignPublicationCapability(identity,target,identity.design_publication.renderer_sha256)
     const renderer_sha256=figma?identity.design_publication.figma_renderer_sha256:identity.design_publication.renderer_sha256
     return {manifest:proof.manifest,source_sha256:proof.source_sha256,renderer_sha256}

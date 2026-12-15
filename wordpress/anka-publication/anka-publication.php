@@ -23,8 +23,20 @@ function anka_paired_site_permission() {
  if (!preg_match('~^https://[a-z0-9.-]+$~i',untrailingslashit(home_url()))) { return new WP_Error('anka_publication_origin','Exact canonical HTTPS production origin required.',array('status'=>403)); }
  return true;
 }
+// Pairing on 7.1.5 starts draft-only. A site administrator must enable the
+// exact project receiver separately. Revocation takes effect on its next request.
+function anka_publication_runtime_enabled() {
+ $version=get_bloginfo('version');
+ if($version==='7.1.3')return true;
+ if($version!=='7.1.5'||!defined('ANKA_PUBLICATION_SITE_ID'))return false;
+ $grant=get_option('anka_publication_715_consent');
+ if(!is_array($grant)||!anka_publication_uuid($grant['project']??null)||($grant['site']??'')!==ANKA_PUBLICATION_SITE_ID)return false;
+ $user=wp_get_current_user();
+ return $user->exists() && $user->ID===($grant['receiver']??null)
+    && $user->user_login==='anka_pair_'.substr(hash('sha256',$grant['project'].':production'),0,32);
+}
 function anka_publication_permission() {
- if (get_bloginfo('version')!=='7.1.3') {
+ if (!anka_publication_runtime_enabled()) {
   return new WP_Error('anka_publication_runtime','Live changes require a reviewed publication runtime.',array('status'=>403));
  }
  return anka_paired_site_permission();
@@ -32,12 +44,13 @@ function anka_publication_permission() {
 register_activation_hook(__FILE__,static function(){add_role('anka_publication_agent','Anka Publication Agent',array('read'=>true,'anka_publish_packages'=>true));});
 function anka_publication_identity() {
  $version=get_bloginfo('version');
- $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>$version,'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>$version==='7.1.3');
+ $identity=array('protocol'=>'anka-publication-v1','receiver_version'=>'1.0.0','environment'=>'production','wordpress_version'=>$version,'php_version'=>PHP_VERSION,'compiler'=>'anka-native-block-v1','base_url'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,'publication_enabled'=>anka_publication_runtime_enabled());
  if($identity['publication_enabled'] && function_exists('anka_published_design_capability')){
   $identity['design_publication']=anka_published_design_capability();
   if(function_exists('anka_published_figma_checksum')){
    $identity['design_publication']['figma_renderer']='anka-figma-blocks-v1';
    $identity['design_publication']['figma_renderer_sha256']=anka_published_figma_checksum();
+   $identity['design_publication']['figma_max_block_bytes']=ANKA_FIGMA_PUBLICATION_BLOCK_BYTES;
   }
  }
  return $identity;

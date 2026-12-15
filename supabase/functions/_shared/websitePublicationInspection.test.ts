@@ -47,7 +47,9 @@ Deno.test('pairing accepts WordPress 7.1.5 for drafts without granting publicati
   assertEquals(await remote(draftOnly).pairingIdentity(), draftOnly)
   await assertRejects(() => remote(draftOnly).identity(site))
   await assertRejects(() => remote(draftOnly).designCapability(site))
-  for (const patch of [{publication_enabled:true},{publication_enabled:null},{php_version:'8.4.0'},{wordpress_version:'7.2'},{environment:'staging'},{base_url:'https://other.example.test'}]) {
+  const enabled = {...draftOnly,publication_enabled:true}
+  assertEquals(await remote(enabled).identity(site),enabled)
+  for (const patch of [{publication_enabled:null},{php_version:'8.4.0'},{wordpress_version:'7.2'},{environment:'staging'},{base_url:'https://other.example.test'}]) {
     await assertRejects(() => remote({...draftOnly,...patch}).pairingIdentity())
   }
   assertEquals(await remote(identity).pairingIdentity(), identity)
