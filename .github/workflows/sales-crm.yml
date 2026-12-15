@@ -4,7 +4,11 @@ on:
     paths:
       - 'src/apps/Sales*'
       - 'src/apps/salesWorkspace.css'
-      - 'src/data/salesCsv*'
+      - 'src/data/sales*'
+      - 'src/apps/sales*'
+      - 'supabase/functions/sales-*/**'
+      - '**/*sales*.py'
+      - '**/sales*/**/*.py'
       - 'scripts/sales/**'
       - 'supabase/migrations/*_sales_*.sql'
       - '.github/workflows/sales-crm.yml'
@@ -25,8 +29,10 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: node --test src/data/salesCsv.test.js
-      - run: psql -X -v ON_ERROR_STOP=1 -f scripts/sales/permission-fixture.sql
+      - run: node --test src/data/salesCsv.test.js src/data/salesWork.test.js
+      - run: |
+          psql -X -v ON_ERROR_STOP=1 -f scripts/sales/permission-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/sales/callhippo-fixture.sql
         env:
           PGHOST: localhost
           PGUSER: fixture

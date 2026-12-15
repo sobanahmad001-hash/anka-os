@@ -28,7 +28,7 @@ export function ContactUpload({org,manager,onChange}){
    const entries=filled.map(r=>Object.fromEntries(keys.map((k,i)=>[k,String(r[i]??'').trim()]))).map(r=>({...r,industry:r.industry||industry}))
    const {data,error}=await supabase.rpc('sales_contact_intake',{org,entries})
    if(error)throw error
-   setMessage(data.added+' added '+(manager?'as unassigned':'to your contacts')+' · '+data.skipped+' existing or restricted rows skipped.');setSheets([]);onChange()
+   setMessage(data.added+' added '+(manager?'as unassigned':'to your contacts')+' · '+data.skipped+' skipped. '+(data.reasons||[]).slice(0,25).map(s=>'Row '+s.row+' · '+s.reason).join(' / '));setSheets([]);onChange()
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
  return <details className="scd-upload"><summary>Upload contacts</summary><p>Use CSV or Excel with Name and Email or Phone. Company and Industry are optional. {manager?'New contacts stay unassigned until you select an agent.':'New contacts are assigned to you.'}</p>

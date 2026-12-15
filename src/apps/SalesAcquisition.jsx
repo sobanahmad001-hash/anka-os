@@ -16,7 +16,7 @@ async function rpc(name, args) {
 }
 
 function AgentPolicy({org, agent, batches, saved}) {
-  const [policy, setPolicy] = useState({...defaults, ...agent.policy,normal_limit:20,state:agent.policy?.generation_state||'',generation_enabled:agent.policy?.generation_enabled||false})
+  const [policy, setPolicy] = useState({...defaults, ...agent.policy,state:agent.policy?.generation_state||'',generation_enabled:agent.policy?.generation_enabled||false})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   function edit(key, value) {
@@ -45,10 +45,10 @@ function AgentPolicy({org, agent, batches, saved}) {
     <fieldset><legend>Working days</legend><div className="acquisition-days">{dayNames.map((d,i)=><label key={d}>
       <input type="checkbox" checked={policy.weekdays.includes(i+1)} onChange={e=>edit('weekdays',e.target.checked ?
         [...policy.weekdays,i+1] : policy.weekdays.filter(n=>n!==i+1))}/>{d}</label>)}</div></fieldset>
-    {[['interest_threshold','Active interested contacts before reduction',1,1000],
+    {[['normal_limit','Daily allocation',1,1000],['interest_threshold','Active interested contacts before reduction',1,1000],
       ['reduced_limit','Reduced daily allowance',0,policy.normal_limit]].map(([key,label,min,max])=><label key={key}>{label}
       <input type="number" min={min} max={max} required value={policy[key]} onChange={e=>edit(key,e.target.value)}/></label>)}
-    <label><input type="checkbox" checked={policy.enabled} onChange={e=>edit('enabled',e.target.checked)}/> Enable daily lead allowance (20 leads)</label>
+    <label><input type="checkbox" checked={policy.enabled} onChange={e=>edit('enabled',e.target.checked)}/> Enable daily lead allowance</label>
     <label><input type="checkbox" checked={policy.generation_enabled} onChange={e=>edit('generation_enabled',e.target.checked)}/> Allow fresh Apify searches in this territory · $0.12 maximum per agent per UTC day</label>
     <div><button disabled={busy||!policy.weekdays.length}>Save allowance</button> <span role="status">{message}</span></div>
   </form>
@@ -65,7 +65,7 @@ export function AcquisitionTeam({org}) {
   },[org])
   const agent = team?.agents.find(a=>a.id===selected)
   return <section className="sales-desk-card"><h2>Lead allowances</h2>
-    <p>Assign an industry and dialing territory. Each agent can generate up to 20 callable leads per working day. Extra leads require manager approval.</p>
+    <p>Assign an industry and dialing territory. Allocation defaults to 20. The provider search budget stays separate.</p>
     {error && <p role="alert">{error}</p>}
     {team && <label>Sales agent <select value={selected} onChange={e=>setSelected(e.target.value)}>
       <option value="">Choose an agent</option>{team.agents.map(a=><option key={a.id} value={a.id}>{a.label} · {a.policy?.enabled?'Enabled':'Paused'}</option>)}

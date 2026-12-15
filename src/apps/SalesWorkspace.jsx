@@ -1,3 +1,4 @@
+import WorkBoard,{CheckedDial} from './SalesWorkBoard.jsx'
 import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
@@ -128,7 +129,7 @@ export default function SalesWorkspace() {
   }
   if(researchSelection)return <SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>
   return <section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-    {dialLead&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Dial starts the call in a compact CallHippo window.</p><button className={button} onClick={()=>{const url='https://dialer.callhippo.com/dial?to='+encodeURIComponent(dialNumber(dialLead));window.open(url,'_blank','popup,width=440,height=680,noopener,noreferrer');setDialLead(null)}}>Dial</button> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
+    {dialLead&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Dial starts the call in a compact CallHippo window.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
@@ -136,6 +137,9 @@ export default function SalesWorkspace() {
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
+    {['rep','manager','admin'].includes(access)&&(!record||record.id&&record.kind==='contact'&&!record.archived)&&<WorkBoard key={org+(record?.id||'queue')} org={org} actor={user.id} revision={revision} manager={access!=='rep'} contact={record} onChange={()=>refresh(n=>n+1)}
+     onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind('contact');setRecord(data)}}}
+     onDeal={async id=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind('deal');setRecord(data)}}}/>}
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       {editable&&record.id&&!record.archived&&['contact','company'].includes(record.kind)&&<button type="button" className={button} onClick={()=>setResearchSelection([record])}>Sales Research</button>}

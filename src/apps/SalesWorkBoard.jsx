@@ -1,0 +1,156 @@
+import {useState,useRef,useEffect} from 'react'
+import {supabase} from '../lib/supabase'
+import {queueItems,matches,localTime,receiptKey} from '../data/salesWork.js'
+import './salesWork.css'
+
+const display=(d,zone)=>d?new Date(d).toLocaleString(undefined,{timeZone:zone||undefined,dateStyle:'medium',timeStyle:'short'}):'Unscheduled'
+const iso=v=>v?new Date(v).toISOString():null
+function Time({value,zone}){
+ let there=''
+ try{if(zone)there=display(value,zone)+' '+zone}catch{there='Check prospect time zone'}
+ return <small>{display(value)} local {there&&' / '+there}</small>
+}
+export function CheckedDial({id}){
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false)
+ async function dial(){
+  setBusy(true);setError('')
+  const w=window.open('about:blank','_blank','popup,width=440,height=680')
+  try{
+   if(!w)throw Error('Allow pop-ups to open CallHippo.')
+   w.opener=null
+   const {data,error}=await supabase.rpc('sales_checked_phone',{target:id})
+   if(error||!data)throw error||Error('Check number')
+   w.location.replace('https://dialer.callhippo.com/dial?to='+encodeURIComponent(data))
+  }catch(e){w?.close();setError(e.message)}finally{setBusy(false)}
+ }
+ return <><button type="button" disabled={busy} onClick={dial}>Open CallHippo</button>{error&&<p role="alert">{error}</p>}</>
+}
+function BookingFields({m,board,row}){
+ return <>
+ <label>Closer<select name="owner" defaultValue={m?.closer||''} required><option value="">Select closer</option>{board.closers?.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
+ <label>Prospect time zone<input name="zone" required defaultValue={m?.zone||row.details.prospect_zone} placeholder="America/New_York"/></label>
+ <label>Starts · your time<input required type="datetime-local" name="due" defaultValue={localTime(m?.starts)}/></label>
+ <label>Ends · your time<input required type="datetime-local" name="end" defaultValue={localTime(m?.ends)}/></label>
+ <label>Invitation<select name="invite" defaultValue="pending"><option value="pending">Pending</option><option value="sent">Sent externally</option><option value="confirmed">Manually confirmed</option></select></label>
+ <label>Meeting link<input name="link" type="url" pattern="https://.+" defaultValue={m?.link}/></label>
+ <label>Business problem<input name="problem" required defaultValue={m?.problem}/></label>
+ <label>Prospect’s answer<input name="answer" required defaultValue={m?.answer}/></label>
+ <label>Proposed next step<input name="step" required defaultValue={m?.next_step}/></label>
+ <small>Saving requests closer acceptance. No invitation is sent.</small>
+ </>
+}
+function Editor({row,actor,board,manager,run,busy}){
+ const [outcome,setOutcome]=useState(''),[op,setOp]=useState('log')
+ const [chosen,choose]=useState('')
+ const booked=op==='book', closed=outcome==='Not interested'
+ const task=row.tasks.find(t=>t.id===chosen)
+ const people=[...board.agents||[],...board.closers||[]]
+ const label=id=>people.find(a=>a.id===id)?.label||'Team member'
+ const submit=(event,extra={})=>{
+  event.preventDefault()
+  const form=event.currentTarget, values=Object.fromEntries(new FormData(form))
+  run(row.id,{...values,...extra,due:iso(values.due),end:iso(values.end)}).then(ok=>{
+   if(ok){form.reset();setOp('log');setOutcome('');choose('')}
+  })
+ }
+ return <div className="sw-editor">
+ <p>{row.blocker||'No phone exception recorded'} · {row.email_stop?'Email restricted':'Check contact preferences before outreach'}</p>
+ {row.details.brief&&<p>{row.details.brief}</p>}
+ {!row.blocker&&<CheckedDial id={row.id}/>}
+ {row.tasks.map(t=><div className="sw-line" key={t.id}><b>{t.title} · {t.category}</b><Time value={t.due_at} zone={row.details.prospect_zone}/><small>{label(t.assignee)}</small></div>)}
+ <form onSubmit={e=>submit(e,{op,task:chosen,original:task?.due_at})}>
+ <label>Action<select value={op} onChange={e=>{setOp(e.target.value);setOutcome('')}}>
+ <option value="log">Log activity</option>{row.tasks.length>0&&<><option value="complete">Complete with result or next step</option><option value="reschedule">Reschedule</option></>}
+ <option value="book">Book a meeting</option></select></label>
+ {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={chosen} onChange={e=>choose(e.target.value)}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
+ {booked?<BookingFields row={row} board={board}/>:<>
+ {op==='log'&&<><label>Activity<select name="kind"><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
+ <label>Call direction<select name="direction"><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label></>}
+ {op!=='reschedule'&&<label>Outcome<select name="outcome" value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose if applicable</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
+ <label>{op==='reschedule'?'Reason':'Result or notes'}<textarea name="note" required={op!=='log'||!outcome}/></label>
+ {!closed&&<>{op!=='reschedule'&&<label>Next task<input name="next" placeholder="Optional with date"/></label>}
+ <label>Due · your time<input name="due" type="datetime-local" required={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
+ {op!=='reschedule'&&<label>Prospect time zone<input name="zone" defaultValue={row.details.prospect_zone} placeholder="America/New_York"/></label>}</>}
+ </>}
+ <button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':chosen?'Complete and save':'Save activity'}</button>
+ </form>
+ <details><summary>Contact preferences {manager?'and ownership':''}</summary>
+ <form onSubmit={e=>submit(e,{op:'stop'})}><label>Record explicit stop<select name="channel" required defaultValue=""><option value="">Choose scope</option><option value="phone">Phone</option><option value="email">Individual email</option><option value="all">All contact</option></select></label><label>Evidence<input name="note" required/></label><button disabled={busy}>Record restriction</button></form>
+ {manager&&row.declined&&<form onSubmit={e=>submit(e,{op:'reopen'})}><label>Reason to reopen<input required name="note"/></label><button disabled={busy}>Reopen decline</button></form>}
+ {manager&&<form onSubmit={e=>submit(e,{op:'transfer',previous:row.owner_id})}><label>Transfer with open tasks<select name="owner" required defaultValue=""><option value="">Select active rep</option>{board.agents?.filter(a=>a.id!==row.owner_id).map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label><button disabled={busy}>Transfer</button></form>}
+ </details>
+ {row.meetings.map(m=><section key={m.id}>
+ <h3>{m.state} · {label(m.closer)}</h3><Time value={m.starts} zone={m.zone}/> – <Time value={m.ends} zone={m.zone}/>
+ <p>Booked by {label(m.booked_by)} · Invite {m.invite} {m.link&&<a href={m.link} target="_blank" rel="noreferrer">Open meeting</a>}</p>
+ <p>{m.problem} · {m.answer} · {m.next_step} {m.result}</p>
+ {['accepted','pending'].includes(m.state)&&<>
+ {m.closer===actor&&m.state==='pending'&&<button disabled={busy||m.invite==='pending'} onClick={()=>run(row.id,{op:'accept',meeting:m.id,revision:m.revision})}>Accept meeting</button>}
+ {(manager||actor===m.booked_by)&&<><details><summary>Reschedule or update invitation</summary><form onSubmit={e=>submit(e,{op:'move',meeting:m.id,revision:m.revision})}><BookingFields row={row} board={board} m={m}/><button disabled={busy}>Update and request acceptance</button></form></details>
+ <button disabled={busy} onClick={()=>run(row.id,{op:'cancel',meeting:m.id,revision:m.revision})}>Cancel meeting</button></>}
+ {m.closer===actor&&m.state==='accepted'&&<form onSubmit={e=>submit(e,{meeting:m.id,revision:m.revision})}><select aria-label="Attendance" name="op"><option value="held">Held</option><option value="missed">No-show</option></select><input aria-label="Discovery result" required name="note" placeholder="Result"/><label>Recovery time for no-show<input type="datetime-local" name="due"/></label><button disabled={busy}>Record attendance</button></form>}
+ </>}
+ {m.deal?<p>Deal linked · Manage delivery from Deals</p>:m.closer===actor&&m.state==='held'&&<form onSubmit={e=>submit(e,{op:'qualify',meeting:m.id,revision:m.revision})}>
+ <label>Opportunity<select name="deal"><option value="">Create new</option>{board.deals?.filter(d=>d.owner===actor&&d.state==='open').map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+ <label>Scope<input name="note" required/></label><label>New deal amount<input name="amount" type="number" min="0" step=".01"/></label><label>Currency<input name="currency" defaultValue="USD"/></label>
+ <label>Decision due<input name="due" type="datetime-local" required/></label><button disabled={busy}>Qualify and link</button></form>}
+ </section>)}
+ </div>
+}
+export default function WorkBoard({org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false}){
+ const [board,setBoard]=useState(),[error,setError]=useState(''),[saved,setSaved]=useState(''),[busy,setBusy]=useState(false)
+ const [q,search]=useState(''),[filter,select]=useState(tasksOnly?'Open tasks':'All'),[limit,more]=useState(25),[now,tick]=useState(Date.now())
+ const pending=useRef(null)
+ useEffect(()=>{
+  let live=true
+  function read(){supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
+   if(!live)return
+   if(error){setError(error.message);setBoard(null)}else setBoard(data)
+   tick(Date.now())
+  })}
+  read();const timer=setInterval(read,60000)
+  return ()=>{live=false;clearInterval(timer)}
+ },[org,actor,revision])
+ async function run(target,p){
+  if(busy)return false
+  setBusy(true);setError('');setSaved('')
+  try{
+   const key=receiptKey(actor,target,p)
+   if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()}
+   const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
+   if(error)throw error
+   pending.current=null;setSaved('Saved');onChange();return true
+  }catch(e){setError(e.message);return false}finally{setBusy(false)}
+ }
+ if(!board)return <p role="status">{error||'Loading Sales work…'}</p>
+ const rows=queueItems(board.rows,now),row=rows.find(r=>r.id===contact?.id)
+ const notices=<>{error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}</>
+ if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy,run}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
+ const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))
+ const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'No action':r=>r.last_touch&&!r.task,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
+ const visible=rows.filter(r=>filters[filter](r)&&matches(r,q))
+ const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
+ return <section className="sales-desk-card sw">{notices}
+ <h2>{manager?'Team work queue':'My work queue'}</h2>
+ {meetings.filter(m=>['pending','accepted'].includes(m.state)).map(m=><button key={m.id} onClick={()=>onOpen(m.row)}>{m.state==='pending'?'Awaiting acceptance':'Confirmed'} · {m.row.name} · {names.get(m.closer)} · {display(m.starts)}</button>)}
+ <div className="sw-tabs">{Object.entries(filters).map(([k,test])=><button key={k} aria-pressed={filter===k} onClick={()=>{select(k);more(25)}}>{k} {rows.filter(test).length}</button>)}</div>
+ <input type="search" value={q} aria-label="Search work" placeholder="Name, company, phone or email" onChange={e=>search(e.target.value)}/>
+ <p>{visible.length} contacts · {Intl.DateTimeFormat().resolvedOptions().timeZone} · Updated {new Date(now).toLocaleTimeString()}</p>
+ {visible.slice(0,limit).map(r=><button className="sw-line" key={r.id} onClick={()=>onOpen(r)}>
+ <span><b>{r.name}</b><small>{r.details.company_name} · {r.owner_id===actor?'Me':names.get(r.owner_id)||'Check ownership'}</small></span>
+ <span>{r.label}{r.reply&&<small>Reply · {display(r.reply)}</small>}{r.task&&<small>{r.task.category} {r.task.category==='appointment'?'· Verify booking':''} {r.tasks.length>1?' · +'+(r.tasks.length-1):''}</small>}</span>
+ <span>{r.due<now&&<strong>Overdue </strong>}{r.task&&<Time value={r.task.due_at} zone={r.details.prospect_zone}/>}</span></button>)}
+ {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
+ {manager&&<>
+ <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
+ {board.deals?.map(d=><p key={d.id}>{d.name} · {d.stage} · {d.state==='won'?d.handed?'Handed off':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
+ <details><summary>CallHippo review · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
+ {board.calls?.map(c=><p key={c.outcome}>{c.outcome.replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
+ <p>Map only individually verified seats. Leave shared logins unmapped. Historical receipts remain in review.</p>
+ <form onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;setBusy(true);setError('');try{const {error}=await supabase.rpc('sales_configure_callhippo_agent',{org,...Object.fromEntries(new FormData(f))});if(error)throw error;f.reset();onChange();setSaved('Mapping saved')}catch(e){setError(e.message)}finally{setBusy(false)}}}>
+ <select required aria-label="Verified rep" name="agent" defaultValue=""><option value="">Verified rep</option>{board.agents?.map(a=><option key={a.id} value={a.id}>{a.label} {a.mapped?'· mapped':''}</option>)}</select>
+ <input required name="provider_agent_id" placeholder="Provider agent ID"/><input required name="provider_email" type="email" placeholder="Provider email"/><input required name="from_number" placeholder="Caller number + country code"/><label><input type="checkbox" required/> Verified dedicated identity</label><button disabled={busy}>Save mapping</button></form>
+ </details>
+ <p>Prospect pool · {Object.entries(board.stock||{}).map(([k,n])=>k+' '+n).join(' · ')||'Empty'}</p>
+ </>}
+ </section>
+}
