@@ -1,3 +1,4 @@
+import PrivateDraft from './PrivateDraft.jsx'
 import {useEffect, useRef, useState} from 'react'
 import WorkshopFilePicker from './WorkshopFilePicker'
 import CreativePreview from './CreativePreview.jsx'
@@ -85,7 +86,7 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
   const canSubmit = !changedCopy && version?.status === 'in_production' && version.created_by === userId && (version.filename || version.figma)
 
   async function run(action) {
-    if (flight.current || draft.conflict || (attachment && !file)) return
+    if (flight.current || draft.locked || draft.conflict || draft.otherSession || (attachment && !file)) return
     setError('');resetMessage()
     flight.current = true; setBusy(true)
     try {
@@ -122,6 +123,7 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
   return <>
     {error&&<p role="alert">{error} <button type="button" className={button} disabled={busy}
       onClick={reload}>Reload saved work</button></p>}
+    {draft.remote&&<PrivateDraft draft={draft}/>}
     {editing&&dirty&&version&&<div className="cp-toggle" role="group" aria-label="Compare design">
       <button type="button" aria-pressed={!original} onClick={()=>compare(false)}>Your draft</button>
       <button type="button" aria-pressed={original} onClick={()=>compare(true)}>Saved v{version.number}</button>
@@ -151,7 +153,7 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
         <button className={button} type="button" onClick={()=>{draft.keep();compare(false)}}>Keep my draft</button>
         <button className={button} type="button" onClick={()=>{setFile(null);setFileKey(n=>n+1);draft.discard();compare(false)}}>Load saved version</button>
       </div>}
-      {dirty&&<p role="status">{draft.stored?'Draft saved in this tab':'Unsaved changes'}{attachment&&' · Files must be reselected if you leave.'}</p>}
+      {dirty&&(!draft.remote||attachment)&&<p role="status">{draft.stored?'Draft saved in this tab':'Unsaved changes'}{attachment&&' · Files must be reselected if you leave.'}</p>}
       {dirty&&version&&<details className="cp-brief" open={draft.conflict}>
         <summary>Compare with saved v{version.number}</summary>
         {['note','desktop','mobile','figma'].filter(k=>initial[k]!==draft.value[k]).map(k=>
@@ -160,7 +162,7 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
           </div>)}
         {attachment&&<div className="cp-pair"><p><strong>Saved file</strong>{version.filename||'None'}</p><p><strong>Selected file</strong>{attachment}</p></div>}
       </details>}
-      <fieldset disabled={busy} className="space-y-3">
+      <fieldset disabled={busy||draft.locked} className="space-y-3">
         <label className="block">Work notes<textarea className={field} rows={3} maxLength={4000} value={note} placeholder="What changed in this version?" onChange={e=>update({note:e.target.value})}/></label>
         {isPage?<>{state.reference&&<div className="cp-bar">
           {['desktop','mobile'].map(key=>{
@@ -178,9 +180,9 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
           <WorkshopFilePicker projectId={projectId} onSelect={choose}/>
         </div>
         {attachment&&<p role="status">{file?'Selected':'Reselect'} · {attachment} <button className={button} type="button" onClick={()=>choose(null)}>Remove pending file</button></p>}
-        <button className={button+(dirty?' cp-primary':'')} type="button" disabled={draft.conflict||Boolean(attachment&&!file)||(!dirty&&!changedCopy&&(!version||version.created_by===userId))} onClick={()=>run('save')}>Save draft</button>
+        <button className={button+(dirty?' cp-primary':'')} type="button" disabled={draft.locked||draft.otherSession||draft.conflict||Boolean(attachment&&!file)||(!dirty&&!changedCopy&&(!version||version.created_by===userId))} onClick={()=>run('save')}>Save draft</button>
       </fieldset>
-      {canSubmit&&<fieldset disabled={busy||dirty||draft.conflict} className="cp-bar">
+      {canSubmit&&<fieldset disabled={busy||dirty||draft.locked||draft.otherSession||draft.conflict} className="cp-bar">
         <label>Reviewer<select className={field} value={reviewer} onChange={e=>setReviewer(e.target.value)}>
           <option value="">Choose a reviewer</option>{(state.reviewers||[]).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
         </select></label>

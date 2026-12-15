@@ -1,5 +1,5 @@
 export const views = {
-  manager: ['Overview', 'Projects', 'Review', 'Calendar', 'Assets', 'Team', 'Results'],
+  manager: ['Overview', 'Projects', 'Review', 'Calendar', 'Assets', 'Team', 'Results', 'Inventory', 'Reconcile'],
   studio: ['My Day', 'Projects', 'Content', 'Calendar', 'Assets'],
   design: ['My Queue', 'Projects', 'Workshop', 'Assets'],
 }
@@ -33,7 +33,28 @@ function nextStep(card,design,calendar) {
   const complete = status => ({status,done:true,nextAction:'View details'})
   const manager = (status,extra) => ({status,nextAction:status,owner:'Manager',lane:'manager',...extra})
   const marketing = (status,nextAction,extra) => ({status,nextAction,owner:'Marketing',lane:'marketing',...extra})
-  if (delivery.some(d=>d.state==='unknown')) return marketing('Check delivery','Check delivery status',{blocked:true})
+  if (card.item_type==='inventory') return {inventory:true,status:'Inventory',owner:'Manager',nextAction:'Select for production'}
+  if (card.item_type==='legacy') return {legacy:true,status:'Unmapped · '+(card.status||'Open').replaceAll('_',' '),owner:card.owner_name||'Manager',nextAction:'Inspect source'}
+  if (card.dependency) return {dependency:card.dependency,blocked:true,status:'Blocked by '+card.dependency.title,owner:card.dependency.owner||'Manager'}
+  if (!design && card.next_owner===null && card.ready && !card.approved && !card.change_target) {
+    return {blocked:true,assignment:true,status:'Independent reviewer needed',owner:'Administrator',lane:'admin'}
+  }
+  const stage=card.execution_state
+  if (!design && (['stale','reconcile'].includes(stage)||delivery.some(d=>['unknown','failed'].includes(d.state))))
+    return manager(stage==='stale'?'Package changed':'Check delivery',{blocked:true,failure:true,nextAction:'Reconcile delivery'})
+  if (!design && card.approved) {
+    if (stage==='verified') return complete('Verified')
+    if (stage==='hold') return manager('Release on hold',{blocked:true,implementation:true})
+    if (stage==='client') return manager('Client decision',{client:true,nextAction:'Check client approval'})
+    if (stage==='verification') return manager('Verification due',{verification:true,nextAction:'Verify release evidence'})
+    if (stage==='release') return manager('Ready for release',{ready:true,nextAction:'Check release authority'})
+    if (stage==='manual') return manager('Manual delivery required',{ready:true,nextAction:'Record delivery evidence'})
+    if (stage==='qa') return manager('Staging QA',{implementation:true,nextAction:'Review staged checks'})
+    if (card.kind==='page') return manager('Implementation',{implementation:true,nextAction:'Check implementation'})
+    if (stage==='implementation') return manager('Publishing setup required',{blocked:true,nextAction:'Check destination'})
+    if (stage==='package') return manager('Ready to deliver',{ready:true,nextAction:'Check approved package'})
+    if (stage==='scheduled') return manager('Scheduled',{scheduled:true,verification:true,nextAction:'Verify publication'})
+  }
   if (card.approved) {
     if (!calendar) return complete('Approved')
     if (!delivery.length) return marketing('Ready to deliver','Check approved package',{ready:true})
@@ -53,18 +74,19 @@ function nextStep(card,design,calendar) {
   const writer = card.owner_name || (card.author?'Author':card.assignee?'Writer':'Unassigned')
   const designer = card.designer_name || 'Designer'
   if (card.change_target==='design') {
-    if (!card.designer) return manager('Assign designer',{blocked:true,changesDue:true})
+    if (!card.designer) return manager('Assign designer',{assignment:true,blocked:true,changesDue:true})
     return {status:'Changes requested',changesDue:true,owner:designer,lane:'design',nextAction:'Revise design'}
   }
   if (!card.ready || card.change_target==='copy') {
-    if (card.writer_removed) return manager('Assignment blocked',{nextAction:'Reassign writer',blocked:true})
+    if (card.writer_removed) return manager('Assignment blocked',{nextAction:'Reassign writer',blocked:true,assignment:true})
+    if (!card.assignee) return manager('Writer needed',{nextAction:'Assign a writer',assignment:true})
     if (card.change_target==='copy') return {status:'Changes requested',changesDue:true,owner:writer,lane:'content',nextAction:'Revise copy'}
     return {status:card.copy_number?'Writing':'Open',owner:writer,lane:'content',
       nextAction:card.copy_number?'Continue writing':'Draft copy'}
   }
   if (card.kind==='page' && !card.copy_approved) return manager('Review copy',{review:true})
   if (card.needs_design) {
-    if (!card.designer) return manager('Assign designer',{blocked:true})
+    if (!card.designer) return manager('Assign designer',{assignment:true,blocked:true})
     if (!card.matches_copy || !reviewStates.has(card.design_status)) {
       const outdated=card.design_number && !card.matches_copy
       return {status:outdated?'Update for new copy':'In design',owner:designer,lane:'design',
@@ -76,6 +98,10 @@ function nextStep(card,design,calendar) {
 
 function groupFor(mode,step,actionable,late,dueToday) {
   if (step.done) return 'Completed'
+  if (step.dependency) return 'Blocked by prerequisites'
+  if (step.assignment && actionable) return 'Assign an owner'
+  if (step.implementation && actionable) return 'Implementation and QA'
+  if (step.verification && actionable) return 'Verify delivery'
   if (!actionable) {
     if (mode==='manager') return late||step.blocked?'At risk':'With the team'
     return step.scheduled?'Scheduled':'Waiting'
@@ -99,7 +125,7 @@ function localDay(value) {
 export function buildQueue(projects,mode,actor,today=dayKey()) {
   const design = mode==='design'
   return projects.flatMap(project => (design?project.designs:project.cards).map(card => {
-    const calendar=!design && ['project_task','engagement_work_item'].includes(card.kind)
+    const calendar=!design && (card.item_type?card.item_type==='activity':['project_task','engagement_work_item'].includes(card.kind))
     const reference=design&&card.kind==='project_task'?'design_assignment':card.kind
     const kind=card.source_kind||reference
     const sourceId=card.source_id||card.id
@@ -109,32 +135,30 @@ export function buildQueue(projects,mode,actor,today=dayKey()) {
     const nextDelivery=(card.deliveries||[]).filter(d=>d.state!=='delivered' && d.due)
       .map(d=>localDay(d.due)).filter(Boolean).sort()[0]
     const publication=nextDelivery || card.calendar_date
-    const writer=(card.change_target==='copy' && card.change_assignee)||card.assignee||card.author
-    const mine=design || (!card.writer_removed && (!writer || writer===actor))
+    const mine=design || (!card.writer_removed && !!card.assignee && card.assignee===actor)
     const manages=mode==='manager' && project.lanes.includes('manager')
     const canWrite=!design && project.lanes.includes('content')
     const canDeliver=!design && project.lanes.includes('marketing')
-    if (manages && step.lane==='content' && !writer) {
-      step.nextAction='Assign a writer'
-      step.owner='Manager'
-      step.assignment=true
-    }
-    const actionable=Boolean(!step.done && (
+    const excluded=step.inventory || step.legacy
+    const ownerMatches=!Object.hasOwn(card,'next_owner') || card.next_owner===actor
+    if (card.next_owner_name && !step.done && !step.dependency) step.owner=card.next_owner_name
+    const actionable=Boolean(!step.done && ownerMatches && !excluded && !step.dependency &&
+      (!step.scheduled || (publication && publication<=today)) && (
       (step.lane==='manager' && manages) ||
       (step.lane==='design' && design) ||
       (step.lane==='content' && canWrite && mine) ||
-      (step.lane==='marketing' && canDeliver && (!step.scheduled || (publication && publication<=today)))
+      (step.lane==='marketing' && canDeliver)
     ))
     // An approved entry has passed its editorial deadline. Only the delivery
     // date can put it back at risk. Publication and work dates stay distinct.
-    const target=step.lane==='marketing'?publication:due
-    const late=Boolean(!step.done && target && target<today)
-    const dueToday=Boolean(!step.done && target===today)
+    const target=step.lane==='marketing'||(calendar && card.approved)?publication:due
+    const late=Boolean(!step.done && !excluded && target && target<today)
+    const dueToday=Boolean(!step.done && !excluded && target===today)
     const rank=step.done?9:!actionable?(late||step.blocked?7:8):
       step.changesDue?0:late?1:card.priority==='urgent'?2:dueToday?3:step.blocked?4:step.review?5:6
-    const nextAction=step.done || actionable ? step.nextAction :
+    const nextAction=excluded || step.done || actionable ? step.nextAction :
       step.scheduled?'Await publication':step.owner==='Unassigned'?'Await assignment':'Waiting for '+step.owner
-    const group=step.assignment?'Assign a writer':groupFor(mode,step,actionable,late,dueToday)
+    const group=groupFor(mode,step,actionable,late,dueToday)
     return {
       project,card,design,calendar,sourceId,kind,due,publication,target,late,dueToday,mine,rank,...step,
       actionable,nextAction,group,
@@ -150,14 +174,30 @@ function calendarKey(row) {
   return [row.due,row.publication,row.card.calendar_date].filter(Boolean).sort()[0] || '9999'
 }
 
+export function ownerKey(row) {
+  if (row.card.next_owner) return row.card.next_owner
+  if (row.dependency) return 'role:'+row.owner
+  return (row.lane==='design'?row.card.designer:row.lane==='content'?row.card.assignee:null)||'role:'+row.owner
+}
+
 export function visibleQueue(rows,view,query='',filter='') {
   const term=query.trim().toLowerCase()
   const results=rows.filter(r=>{
     if (![r.card.title,r.project.project_name,r.owner,r.status,r.nextAction,r.group].some(t=>t?.toLowerCase().includes(term))) return false
+    if (view==='Inventory') return r.inventory
+    if (view==='Reconcile') return r.legacy
+    if (r.inventory || r.legacy) return false
+    if (filter==='waiting') return !r.done&&!r.actionable && (view!=='My Day'||r.mine||r.unread||r.ready||(r.lane==='marketing'&&r.project.lanes.includes('marketing')))
+    if (filter==='at-risk') return r.late||r.blocked
+    if (filter==='for-me') return r.actionable
+    if (filter.startsWith('owner:')) return !r.done && ownerKey(r)===filter.slice(6)
+    if (filter==='changes') return r.actionable&&r.changesDue&&!r.blocked
+    if (filter==='mentioned') return r.mentions>0&&r.unread>0
+    if (['assignment','late','blocked','implementation','client','failure','verification','ready'].includes(filter)) return !!r[filter]&&!r.done
     if (filter==='attention') return r.late||r.blocked||r.changesDue
     if (filter==='messages') return r.unread>0
     if (filter==='review') return r.review
-    if (filter==='delivery') return r.calendar && (r.ready || (r.card.deliveries?.length && !r.done))
+    if (filter==='delivery') return r.ready || r.failure || r.verification || (r.calendar && r.card.deliveries?.length && !r.done)
     if (filter==='all') return true
     switch (view) {
       case 'Review':return r.review

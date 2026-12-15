@@ -1,29 +1,32 @@
-import {visibleQueue} from '../data/teamQueue.js'
+import {visibleQueue,ownerKey} from '../data/teamQueue.js'
 import './teamOverview.css'
 
 const columns = [
-  ['Review',r=>r.review],
-  ['Blocked',r=>r.blocked],
-  ['Overdue',r=>r.late],
-  ['Ready to deliver',r=>r.ready],
+  ['Review','review'],
+  ['Missing owner','assignment'],
+  ['Blocked','blocked'],
+  ['Overdue','late'],
+  ['Implementation','implementation'],
+  ['Client decision','client'],
+  ['Ready to deliver','ready'],
+  ['Delivery issue','failure'],
+  ['Verify','verification'],
 ]
 
-function Stats({items}) {
+function Stats({items,filter,project}) {
   return columns.map(([title,match])=>{
-    const count=items.filter(match).length
-    return <td key={title} data-label={title} data-flag={count?title:null}>{count}</td>
+    const count=items.filter(r=>r[match]).length
+    return <td key={title} data-label={title} data-flag={count?title:null}>{count?<button type="button" aria-label={title+' · '+count+' · '+(project?.project_name||'All projects')} onClick={()=>filter(match,project?.project_id)}>{count}</button>:0}</td>
   })
 }
 
-function Portfolio({projects,items,chooseProject}) {
+function Portfolio({projects,items,chooseProject,filter}) {
   const grouped=new Map(projects.map(project=>[project.project_id,[]]))
   const owners=new Map()
   for (const item of items) {
     grouped.get(item.project.project_id)?.push(item)
     const owner=item.owner || 'Unassigned'
-    const key=item.lane==='design'?item.card.designer:
-      item.lane==='content' && !item.assignment?item.card.assignee||item.card.author:null
-    const id=key || 'role:'+owner
+    const id=ownerKey(item)
     if (!owners.has(id)) owners.set(id,{owner,count:0,late:0})
     const load=owners.get(id)
     load.count++
@@ -35,15 +38,15 @@ function Portfolio({projects,items,chooseProject}) {
         <thead><tr><th scope="col">Project</th>{columns.map(([title])=><th scope="col" key={title}>{title}</th>)}</tr></thead>
         <tbody>{projects.map(p=><tr key={p.project_id}>
           <th scope="row"><button type="button" onClick={()=>chooseProject(p.project_id)}>{p.project_name}</button></th>
-          <Stats items={grouped.get(p.project_id)}/>
+          <Stats items={grouped.get(p.project_id)} filter={filter} project={p}/>
         </tr>)}</tbody>
-        {projects.length>1 && <tfoot><tr><th scope="row">Total</th><Stats items={items}/></tr></tfoot>}
+        {projects.length>1 && <tfoot><tr><th scope="row">Total</th><Stats items={items} filter={filter}/></tr></tfoot>}
       </table>
     </div>
     {items.length>0 && <details className="ops-load">
       <summary>Workload by next owner · {items.length} open</summary>
       <ul>{Array.from(owners).sort((a,b)=>b[1].count-a[1].count).map(([key,{owner,count,late}])=>
-        <li key={key}><span>{owner}</span><strong>{count}</strong>{late>0&&<span className="tw-late">{late} overdue</span>}</li>)}</ul>
+        <li key={key}><button onClick={()=>filter('owner:'+key)}>{owner} · {count}{late>0&&<span className="tw-late"> · {late} overdue</span>}</button></li>)}</ul>
       <p>Each open item counts once, against whoever needs to act next. A role is shown when no name is available.</p>
     </details>}
   </div>
@@ -62,12 +65,12 @@ export default function TeamOverview({rows,projects,mode,select,chooseProject,fi
   return <section className="ops-overview" aria-label="Current work">
     <div className="ops-lead">
       <div aria-live="polite" aria-atomic="true">
-        <h2>{next?actions.length+' for you':waiting?'No action needed right now':'No open work'}</h2>
+        <h2>{next?<button onClick={()=>filter('for-me')}>{actions.length} for you</button>:waiting?'No action needed right now':'No open work'}</h2>
         <div className="ops-summary">
-          {waiting>0 && <span>{waiting} waiting</span>}
-          {revisions>0 && <button onClick={()=>filter('attention')}>{revisions} to revise</button>}
-          {blocked>0 && <button onClick={()=>filter('attention')}>{blocked} blocked or overdue</button>}
-          {mentions>0 && <button onClick={()=>filter('messages')}>Mentioned in {mentions} {mentions===1?'thread':'threads'}</button>}
+          {waiting>0 && <button onClick={()=>filter('waiting')}>{waiting} waiting</button>}
+          {revisions>0 && <button onClick={()=>filter('changes')}>{revisions} to revise</button>}
+          {blocked>0 && <button onClick={()=>filter('at-risk')}>{blocked} blocked or overdue</button>}
+          {mentions>0 && <button onClick={()=>filter('mentioned')}>Mentioned in {mentions} {mentions===1?'thread':'threads'}</button>}
           {next && !waiting && !revisions && !blocked && !mentions && <span>{next.dueToday?"Due today":"Ready to start"}</span>}
         </div>
       </div>
@@ -77,6 +80,6 @@ export default function TeamOverview({rows,projects,mode,select,chooseProject,fi
         <span aria-hidden="true">→</span>
       </button>}
     </div>
-    {manager&&<Portfolio projects={projects} items={items} chooseProject={chooseProject}/>}
+    {manager&&<Portfolio projects={projects} items={items} filter={filter} chooseProject={chooseProject}/>}
   </section>
 }

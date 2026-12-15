@@ -1,3 +1,4 @@
+import PrivateDraft from './PrivateDraft.jsx'
 import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
@@ -129,9 +130,9 @@ const primary=button+' be-primary'
 function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const saved={copy:record.copy||'',instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:kind!=='guideline_general',...record.detail}
   const scope=['brief',project,kind,id].join('/')
-  const draft=useWorkingDraft(scope+'/form',saved,record.version||'new')
+  const draft=useWorkingDraft(scope+'/form',saved,record.version||'new',Boolean(record.editable))
   const design=record.design
-  const feedback=useWorkingDraft(scope+'/reason','',JSON.stringify([record.version,design?.id]))
+  const feedback=useWorkingDraft(scope+'/reason','',JSON.stringify([record.version,design?.id]),Boolean(record.manager&&record.ready&&!record.approved))
   const variants=useWorkingDraft(scope+'/alternatives',[],'local')
   const {value:form,setValue:change}=draft
   const {value:reason,setValue:setReason}=feedback
@@ -145,7 +146,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const attempt=useRef(null)
   const lock=useRef(false)
   const fields=briefFields(kind)
-  const dirty=JSON.stringify(form)!==JSON.stringify(saved)
+  const dirty=Object.keys({...form,...saved}).some(key=>saved[key]!==form[key])
   const review=Boolean(record.manager&&record.ready&&!record.approved)
   const [tab,open]=useState(review||!record.editable?'Preview':'Copy')
   const [request,showRequest]=useState(Boolean(reason))
@@ -164,10 +165,10 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const reviewable=design?.copy===record.version && ['ready_for_internal_review','ready_for_client_review','client_reviewing','client_approved','delivered_published'].includes(design?.status)
   const copyApproved=Boolean(record.version && record.copy_approved===record.version)
   const needsApproval=kind==='page' && designNeeded && !copyApproved
-  const canReview=review&&!dirty&&!draft.conflict
+  const canReview=review&&!dirty&&!draft.locked&&!feedback.locked&&!draft.conflict&&!draft.otherSession&&!feedback.otherSession
   const proposal=suggestion||variant
   const proposingReason=proposal?.target==='reason'
-  const editable=Boolean(record.editable&&!draft.conflict)
+  const editable=Boolean(record.editable&&!draft.locked&&!draft.conflict)
   const tabs=record.editable?['Copy',...(kind==='page'?['SEO']:[]),'Design brief','Preview']:['Preview']
   const activeFields={copy:'Copy',cta:'Copy',keywords:'SEO',seo_title:'SEO',seo_description:'SEO',instructions:'Design brief'}
   const version=record.number?'Copy v'+record.number:'New copy'
@@ -199,7 +200,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
     closeProposal()
   }
   async function act(action){
-    if(lock.current||draft.conflict)return
+    if(lock.current||draft.locked||feedback.locked||draft.conflict||draft.otherSession||feedback.otherSession)return
     lock.current=true;setBusy(true);setError('')
     let approvedHere=false
     try{
@@ -226,7 +227,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
       setError(approvedHere?'Copy approved. Reopen to verify the assignment before retrying. '+e.message:e.message)
     }finally{lock.current=false;setBusy(false)}
   }
-  const status=busy?'Saving…':draft.conflict?'Version conflict':dirty?draft.stored?'Local draft saved':'Unsaved changes':record.version?'Saved':'Ready to write'
+  const status=busy?'Saving…':draft.locked?'':draft.conflict?'Version conflict':dirty?draft.stored?'Local draft saved':'Unsaved changes':record.version?'Saved':'Ready to write'
   const showDesign=design&&designNeeded
   const display=record.editable?form:saved
   const count=display.copy?.trim().split(/\s+/).filter(Boolean).length||0
@@ -242,6 +243,8 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
       <span role="status">{status}</span>
     </div>
     <fieldset className="be-body" disabled={busy}>
+      {draft.remote&&<PrivateDraft draft={draft}/>}
+      {feedback.remote&&<PrivateDraft draft={feedback}/>}
       {(dirty||draft.conflict)&&<div>
         {draft.conflict&&<p className="be-callout workspace-action-warning">The saved version changed. Compare it with your local draft before continuing.</p>}
         <button type="button" className="be-link" aria-expanded={compare} onClick={()=>showCompare(!compare)}>{compare?'Hide comparison':'Compare changes'}</button>
@@ -329,11 +332,11 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
     </fieldset>
     {review&&reviewMode&&canReview?<fieldset disabled={busy} className="be-row be-footer">
       <small>{version}{designNeeded&&reviewable&&!needsApproval&&' · Design v'+design.number}</small>
-      <button className={button} aria-expanded={request} onClick={()=>request?showRequest(false):openFeedback()}>{request?'Close feedback':'Request changes'}</button>
+      <button className={button} aria-expanded={request} onClick={()=>request?showRequest(false):openFeedback()}>{request?'Close feedback':reason?'Continue feedback':'Request changes'}</button>
       {canApprove&&!request&&<button className={primary} onClick={()=>{
         if(!reason.trim()||window.confirm('Approve this version and discard your unsent change request?'))act(needsApproval?'approve_copy':'review')
       }}>{approveTitle}</button>}
-    </fieldset>:record.editable&&<fieldset disabled={busy||!editable||!form.copy?.trim()} className="be-row be-footer">
+    </fieldset>:record.editable&&<fieldset disabled={busy||feedback.locked||draft.otherSession||feedback.otherSession||!editable||!form.copy?.trim()} className="be-row be-footer">
       <button className={button} onClick={()=>act('save')}>Save draft</button>
       {review&&!dirty?<button type="button" className={primary} onClick={()=>open('Preview')}>Review saved version</button>:
         <button className={primary} onClick={()=>act('submit')}>{form.needs_design?(kind==='page'?'Submit copy for approval':'Request design'):'Send for review'}</button>}
@@ -361,7 +364,7 @@ export function AddActivity({project,onSaved}) {
     }catch(err){fail(err.message)}finally{locked.current=false;spin(false)}
   }
   return <details className={box}><summary>Add calendar entry</summary><Feedback result={eng}/>
-    {eng?.data?.length===0&&<p>Set up the project engagement before adding a calendar entry.</p>}
+    {eng?.data?.length===0&&<p>For an internal project, a manager can add a dated activity from Projects under Plan work. Client calendars require an engagement.</p>}
     {!!eng?.data?.length&&<form onSubmit={submit}><fieldset disabled={busy}>
       <label>Title<input required className={field} value={input.title} onChange={e=>update('title',e.target.value)}/></label>
       <label>Date<input required className={field} type="date" value={input.date} onChange={e=>update('date',e.target.value)}/></label>
