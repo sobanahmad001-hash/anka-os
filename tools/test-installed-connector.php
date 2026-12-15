@@ -201,4 +201,35 @@ $wrong=$body;$wrong['authority']['scope']['project_id']=wp_generate_uuid4();
 list($status)=installed_rest('/anka-publish/v1/private-draft',$wrong,array(),$auth);
 installed_check($status===409,'same credential is denied on another project');
 installed_check((int)$wpdb->get_var("SELECT count(*) FROM {$wpdb->prefix}anka_draft_bindings")===1&&$before===$public_state(),'one private Work binding and byte-identical public pages');
+// Run the scoped overlay checks on a disposable front page after the existing isolation checks.
+$overlay_page=wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Overlay fixture','post_content'=>'Original'));
+update_option('show_on_front','page');update_option('page_on_front',$overlay_page);
+update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"original":true}]'));
+$overlay_spec=array('post_id'=>$overlay_page,'path'=>'/','origin'=>untrailingslashit(home_url()),'site_id'=>ANKA_PUBLICATION_SITE_ID,
+ 'project_id'=>wp_generate_uuid4(),'page_id'=>wp_generate_uuid4(),'reply_id'=>wp_generate_uuid4(),'draft_id'=>$overlay_page+1,'adapter_sha256'=>str_repeat('a',64));
+installed_check(anka_overlay_spec($overlay_page)===null,'a protected page has no presentation adapter by default');
+add_filter('anka_design_front_page_overlay_v1',static function($prior,$post)use($overlay_spec){return $post===$overlay_spec['post_id']?$overlay_spec:$prior;},10,2);
+installed_check(anka_overlay_spec($overlay_page)===$overlay_spec&&anka_overlay_spec($overlay_page+1)===null,'site adapter binds only the named existing front page');
+$overlay_text='Private reviewed fixture blocks';
+$source=array('site_id'=>$overlay_spec['site_id'],'origin'=>$overlay_spec['origin'],'scope'=>array_intersect_key($overlay_spec,array_flip(array('project_id','page_id'))),
+ 'reply_id'=>$overlay_spec['reply_id'],'source_draft'=>array('post_id'=>$overlay_spec['draft_id']),'renderer'=>'anka-figma-blocks-v1','page'=>array('post_content'=>$overlay_text));
+$selection=array('post_id'=>$overlay_page,'path'=>'/','operation'=>'replace');
+$envelope=array('request_id'=>wp_generate_uuid4(),'review_sha256'=>str_repeat('b',64),'bundle'=>array('design_source'=>array('source_sha256'=>str_repeat('c',64))),'review_snapshot'=>array('theme_change'=>array('mode'=>'retain')));
+$denied=false;try{anka_overlay_proposal($source,$selection,$envelope);}catch(Throwable $error){$denied=true;}
+installed_check($denied,'an approved Anka command still requires the exact site preview');
+$receipt=array('administrator'=>1,'bind_sha256'=>anka_publication_digest((object)$overlay_spec),'blocks_sha256'=>hash('sha256',$overlay_text),'legacy_sha256'=>anka_overlay_legacy_hash($overlay_page,$overlay_spec));
+update_option(anka_overlay_consent_key($overlay_page),$receipt,false);
+$record=anka_overlay_proposal($source,$selection,$envelope);
+installed_check($record['request_id']===$envelope['request_id'] && anka_overlay_public_body($overlay_page)===null,'preview consent retains a proposal and cannot activate it');
+$wrong=$source;$wrong['scope']['project_id']=wp_generate_uuid4();
+$denied=false;try{anka_overlay_proposal($wrong,$selection,$envelope);}catch(Throwable $error){$denied=true;}
+installed_check($denied,'an otherwise matching source from another project cannot use this presentation');
+$before_original=anka_publication_post($overlay_page);
+add_option(anka_overlay_option($overlay_page),$record,'',false);
+installed_check(anka_overlay_public_body($overlay_page)===$overlay_text && get_post($overlay_page)->post_content==='Original' && anka_publication_post($overlay_page)['sha256']!==$before_original['sha256'],'active overlay changes inspected identity while preserving the native page');
+update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"edit":true}]'));
+installed_check(anka_overlay_public_body($overlay_page)===null,'an edit to the original builder data returns the original presentation');
+update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"original":true}]'));
+anka_overlay_restore(array('post_id'=>$overlay_page,'overlay_sha256'=>anka_publication_digest((object)$record)),$envelope['request_id']);
+installed_check(anka_overlay_public_body($overlay_page)===null && anka_publication_post($overlay_page)===$before_original,'removing the exact overlay restores the original inspected page');
 echo 'Installed connector verification passed on WordPress '.get_bloginfo('version').' and PHP '.PHP_VERSION."\n";
