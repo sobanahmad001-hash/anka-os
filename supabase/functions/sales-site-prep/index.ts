@@ -1,8 +1,9 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {livePage} from '../sales-owner-research/livePage.ts'
 import {reportFor} from '../sales-web-audit/matches.js'
-Deno.serve(async req=>{
+Deno.serve(rejectOAuthClients(async req=>{
  if(req.method!=='POST'||Number(req.headers.get('content-length')||0)>150)return new Response(null,{status:405})
  try{
   const {ticket}=await req.json()
@@ -18,4 +19,4 @@ Deno.serve(async req=>{
   if(saved.error)throw Error()
   return new Response(null,{status:204})
  }catch{return new Response(null,{status:400})}
-})
+}))

@@ -63,6 +63,7 @@ function Editor({row,actor,board,manager,run,busy,cache}){
  }
  return <div className="sw-editor">
  <p>{row.blocker||'No phone exception recorded'} · {row.email_stop?'Email restricted':'Check contact preferences before outreach'}</p>
+ {row.details.owner_source?.startsWith?.('https://')&&<a href={row.details.owner_source} target="_blank" rel="noreferrer">Review ownership evidence</a>}
  {row.details.brief&&<p>{row.details.brief}</p>}
  {row.preparation&&<aside><b>Website review · {row.preparation.state}</b>
  {pitch?.opener&&<><p>{pitch.opener}</p><p>{pitch.service} · {pitch.why}</p><p>{pitch.ask}</p>
