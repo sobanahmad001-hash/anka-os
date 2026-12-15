@@ -25,7 +25,9 @@ export function validatePublicationInventory(inspection) {
   const ids = new Set(), paths = new Set(), pages = new Set()
   for (const post of inspection.posts) {
     exact(post, ['post_id', 'revision', 'path', 'sha256', 'managed_page_id', 'post_type', 'post_status'])
-    pagePath(post.path)
+    const queryAttachment = post.post_type === 'attachment' && post.post_status === 'inherit' &&
+      post.managed_page_id === null && post.path === `/?attachment_id=${post.post_id}`
+    if (!queryAttachment) pagePath(post.path)
     if (typeof post.post_type !== 'string' || !/^[a-z0-9_-]{1,20}$/.test(post.post_type) || !['publish', 'future', 'draft', 'pending', 'private', 'inherit'].includes(post.post_status)) throw Error('Explicit inspected WordPress post type and status required')
     if (!Number.isSafeInteger(post.post_id) || post.post_id <= 0 || !Number.isSafeInteger(post.revision) || post.revision <= 0 || !hash(post.sha256) || (post.managed_page_id !== null && !uuid(post.managed_page_id)) || ids.has(post.post_id) || paths.has(post.path)) throw Error('Exact distinct WordPress post inventory required')
     ids.add(post.post_id); paths.add(post.path)

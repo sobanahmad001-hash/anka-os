@@ -62,10 +62,18 @@ function anka_publication_post($id) {
  // Inspect the intended canonical destination of an unpublished page without publishing it.
  if(in_array($post->post_status,array('draft','pending','future'),true)){if($post->post_name===''){throw new Exception('Unpublished posts need an explicit reviewed slug.');}$link_post->post_status='publish';}
  $url=get_permalink($link_post);$origin=untrailingslashit(home_url());$parts=wp_parse_url($url);
- if(!$url||strpos($url,$origin.'/')!==0||!empty($parts['query'])||!empty($parts['fragment'])){throw new Exception('Inventory requires supported canonical local permalinks.');}
- $path=isset($parts['path'])?rtrim($parts['path'],'/'):'/';if($path===''){$path='/';}
- if(strlen($path)>240||!preg_match('~^/(?:[a-z0-9_-]+/)*[a-z0-9_-]*$~',$path)){throw new Exception('Inventory contains an unsupported canonical page path.');}
+ $media_path='/?attachment_id='.(int)$id;
+ if($post->post_type==='attachment' && $post->post_status==='inherit' && $url===$origin.$media_path){
+  // Core uses this permalink for media parented to a draft. Retain its real
+  // identity in inventory and rollback. Publication still requires a page path.
+  $path=$media_path;
+ }else{
+  if(!$url||strpos($url,$origin.'/')!==0||!empty($parts['query'])||!empty($parts['fragment'])){throw new Exception('Inventory requires supported canonical local permalinks.');}
+  $path=isset($parts['path'])?rtrim($parts['path'],'/'):'/';if($path===''){$path='/';}
+  if(strlen($path)>240||!preg_match('~^/(?:[a-z0-9_-]+/)*[a-z0-9_-]*$~',$path)){throw new Exception('Inventory contains an unsupported canonical page path.');}
+ }
  $managed=get_post_meta($id,'_anka_publication_page_id',true);if($managed!==''&&!anka_publication_uuid($managed)){throw new Exception('Registered page identity is invalid.');}
+ if($path===$media_path && $managed!==''){throw new Exception('An attachment cannot be a registered publication page.');}
  $revisions=wp_get_post_revisions($id,array('posts_per_page'=>1,'orderby'=>'ID','order'=>'DESC'));$latest=reset($revisions);$revision=$latest?(int)$latest->ID:(int)$id;
  $state=(object)array('post_id'=>(int)$id,'post_type'=>$post->post_type,'post_status'=>$post->post_status,'post_title'=>$post->post_title,'post_content'=>$post->post_content,'post_excerpt'=>$post->post_excerpt,'post_name'=>$post->post_name,'post_parent'=>(int)$post->post_parent,'post_modified_gmt'=>$post->post_modified_gmt,'template'=>get_post_meta($id,'_wp_page_template',true),'meta_description'=>get_post_meta($id,'_anka_meta_description',true),'managed_page_id'=>$managed===''?null:$managed,'path'=>$path);
  $overlay=function_exists('anka_overlay_option')?anka_publication_option_read(anka_overlay_option($id)):null;
@@ -434,11 +442,13 @@ function anka_publication_preflight($command) {
   if($page['operation']==='create'){
    if($path==='/'){throw new Exception('Creating a new front page requires separate site-settings review; replace an inspected existing front page instead.');}
    $parent=substr($path,0,strrpos($path,'/'));
+   $parent_id=$parent===''?0:null;
    if($parent!==''){
-    $found=false;foreach($inventory['posts'] as $post){if($post['path']===$parent&&$post['post_type']==='page'&&$post['post_status']==='publish'){$found=true;}}
+    $found=false;foreach($inventory['posts'] as $post){if($post['path']===$parent&&$post['post_type']==='page'&&$post['post_status']==='publish'){$found=true;$parent_id=$post['post_id'];}}
     foreach($review['pages'] as $ancestor){if($ancestor['path']===$parent){$found=true;}}
     if(!$found){throw new Exception('Exact parent page must already exist or be included in this review.');}
    }
+   if($parent_id!==null && wp_unique_post_slug(basename($path),0,'publish','page',$parent_id)!==basename($path)){throw new Exception('WordPress has already reserved this page slug.');}
   }
  }
  anka_publication_backup_snapshot($command,$inventory);return $inventory;

@@ -204,6 +204,17 @@ installed_check((int)$wpdb->get_var("SELECT count(*) FROM {$wpdb->prefix}anka_dr
 // Run the scoped overlay checks on a disposable front page after the existing isolation checks.
 // This CLI request loaded WordPress before the separate browser request activated the plugin.
 require_once WP_PLUGIN_DIR.'/anka-connector/anka-connector.php';
+$unpublished_parent=wp_insert_post(array('post_type'=>'page','post_status'=>'draft','post_name'=>'named-media-fixture','post_title'=>'Private source'));
+$draft_photo=wp_insert_attachment(array('post_title'=>'Scoped fixture photo','post_name'=>'scoped-fixture-photo','post_mime_type'=>'image/png','post_status'=>'inherit'),false,$unpublished_parent);
+$query_path='/?attachment_id='.$draft_photo;
+installed_check(get_permalink($draft_photo)===untrailingslashit(home_url()).$query_path,'WordPress returns its ID query permalink for media parented to a draft');
+$media_state=anka_publication_post($draft_photo);
+installed_check($media_state['path']===$query_path && $media_state['post_type']==='attachment' && in_array($media_state,anka_publication_inventory()['posts'],true),'complete inventory retains the exact draft media record and checksum');
+$bad_media=static function($url,$id)use($draft_photo){return $id===$draft_photo?home_url('/?attachment_id='.($id+1)):$url;};
+add_filter('attachment_link',$bad_media,10,2);
+$denied=false;try{anka_publication_post($draft_photo);}catch(Throwable $error){$denied=true;}
+remove_filter('attachment_link',$bad_media,10);
+installed_check($denied && anka_publication_post($draft_photo)===$media_state,'mismatched media query is rejected and restoring it retains the exact receipt');
 $overlay_page=wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Overlay fixture','post_content'=>'Original'));
 update_option('show_on_front','page');update_option('page_on_front',$overlay_page);
 update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"original":true}]'));
