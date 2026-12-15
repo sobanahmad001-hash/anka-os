@@ -1,0 +1,50 @@
+.tv-calendar, .tv-results { padding:clamp(.75rem,1.5vw,1.25rem); container-type:inline-size; }
+.tv-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.tv-tools h2 { margin-right:auto; font-size:1.05rem; letter-spacing:-.02em; }
+.tv-tools>div { display:flex; gap:.2rem; padding:.2rem; border:1px solid var(--anka-line); border-radius:.75rem; }
+.tv-tools button { min-width:2rem; padding:.45rem .68rem; border-radius:.55rem; font-size:.83rem; font-weight:600; }
+.tv-tools button:hover { background:var(--anka-surface-raised); }
+.tv-tools button[aria-pressed=true] { color:var(--anka-violet); background:var(--anka-violet-soft); }
+.tv-note { margin:.8rem 0 1.1rem; font-size:.8rem; color:var(--anka-muted); }
+.tv-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); min-height:16rem; }
+.tv-week section { padding:0 .3rem; }
+.tv-week section+section { border-left:1px solid var(--anka-line); }
+.tv-calendar h3 { font-size:.82rem; font-weight:650; padding:.5rem; margin-bottom:.5rem; color:var(--anka-muted); }
+.tv-week h3 { text-align:center; }
+.tv-calendar [aria-current=date] h3 { color:var(--anka-violet); background:var(--anka-violet-soft); border-radius:.55rem; }
+.tv-agenda section { display:grid; grid-template-columns:10rem 1fr; border-top:1px solid var(--anka-line); padding:.6rem 0; align-items:start; }
+.tv-calendar .tv-event { display:grid; gap:.23rem; padding:.68rem; margin-bottom:.45rem; text-align:left; width:100%; border-radius:.55rem; background:var(--anka-violet-soft); color:var(--anka-violet); font-size:.78rem; }
+.tv-event[data-tone=work] { background:var(--anka-info-soft); color:var(--anka-info); }
+.tv-event[data-tone=warning] { background:var(--anka-warning-soft); color:var(--anka-warning); }
+.tv-event[data-tone=published] { background:var(--anka-success-soft); color:var(--anka-success); }
+.tv-event span { font-weight:650; }
+.tv-event strong { color:var(--anka-ink); font-size:.86rem; }
+.tv-calendar .tv-event small { font-size:.75rem; color:inherit; }
+.tv-event:hover, .tv-assets .tv-asset:hover { outline:1px solid var(--anka-violet); outline-offset:1px; }
+.tv-assets { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr)); gap:1rem; }
+.tv-assets .tv-asset { padding:0; overflow:hidden; text-align:left; display:flex; flex-direction:column; }
+.tv-preview { aspect-ratio:16/10; position:relative; display:grid; place-items:center; width:100%; background:linear-gradient(125deg,var(--anka-violet-soft),var(--anka-surface-raised)); }
+.tv-format { color:var(--anka-violet); font-weight:650; font-size:1.15rem; }
+.tv-preview img, .tv-preview video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.tv-preview>span:last-child { position:absolute; top:.65rem; right:.65rem; padding:.14rem .45rem; background:var(--anka-surface); font-size:.73rem; font-weight:650; border-radius:.4rem; }
+.tv-meta { display:grid; gap:.4rem; justify-items:start; padding:1rem; width:100%; }
+.tv-meta strong, .tv-delivery strong { display:block; font-size:.95rem; font-weight:650; }
+.tv-delivery { display:grid; width:100%; grid-template-columns:1fr 1fr 8rem; align-items:center; text-align:left; gap:.5rem; border-top:1px solid var(--anka-line); padding:.85rem .5rem; }
+.tv-delivery:hover { background:var(--anka-surface-raised); }
+.tv-delivery small { display:block; }
+.tv-delivery .tw-state { justify-self:end; }
+.tv-empty { padding:1rem; border-radius:.65rem; color:var(--anka-muted); }
+.tv-results .tv-empty { background:var(--anka-surface-raised); margin-top:.65rem; }
+.tv-empty button { color:var(--anka-violet); text-decoration:underline; }
+@container (max-width: 58rem) {
+  .tv-week { display:block; min-height:0; }
+  .tv-week section+section { border-left:none; }
+  .tv-week section, .tv-agenda section { display:grid; grid-template-columns:min(30%,8rem) minmax(0,1fr); align-items:start; border-top:1px solid var(--anka-line); padding:.35rem 0; gap:.5rem; }
+  .tv-week h3 { text-align:left; }
+}
+@container (max-width: 38rem) {
+  .tv-tools h2 { width:100%; }
+  .tv-delivery { grid-template-columns:1fr; }
+  .tv-delivery .tw-state { justify-self:start; }
+  .tv-tools button { padding:.55rem .48rem; }
+}

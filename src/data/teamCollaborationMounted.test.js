@@ -4,6 +4,8 @@ import React,{act,createElement} from 'react'
 import {createRoot} from 'react-dom/client'
 import {readFileSync} from 'node:fs'
 import {transformSync} from 'esbuild'
+import * as assistant from './teamAssistant.js'
+import Markdown from 'react-markdown'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 
 test('team work keeps chat scoped, recovers an interrupted AI response, and separates comments from approvals',async t=>{
@@ -39,7 +41,13 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
     if(!input.recover_only) throw Error('Lost connection')
     detail.questions[0].answer='Saved answer'
   }}
-  const modules={react:React,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:'fixture'}})},
+  const proposals=[]
+  const modules={react:React,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
+    '../hooks/workTools.js':{useWorkTools:()=>({mode:'studio',suggest:p=>proposals.push(p),readEditor:()=>({selection:'A snippet',editable:true})})},
+    '../hooks/useWorkingDraft.js':{useWorkingDraft:(_key,initial)=>{
+      const [value,setValue]=React.useState(initial)
+      return {value,setValue,clear:()=>setValue(initial)}
+    }},'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:'fixture'}})},
     '../data/contextChatRunnerTransport.js':{createContextChatRunnerRepository:()=>runner}}
   const code=transformSync(readFileSync(new URL('../components/TeamCollaboration.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
   const mod={exports:{}}
@@ -52,12 +60,18 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
   const send=()=>act(async()=>props(elements(env.container,'form')[0]).onSubmit({preventDefault(){}}))
   const render=sourceId=>act(async()=>root.render(createElement(mod.exports.default,{projectId:'p',kind:'page',sourceId})))
   await render('home')
+  await click('Improve selection')
+  assert.match(props(elements(env.container,'textarea')[0]).value,/A snippet/)
+  assert.equal(submissions.length,0)
   await enter('Draft a headline')
   await send()
   assert.match(env.container.textContent,/Lost connection/)
   await click('Check saved reply')
   assert.match(env.container.textContent,/Saved answer/)
   assert.deepEqual(submissions.map(s=>[s.message_id,!!s.recover_only]),[['m',false],['m',true]])
+  await click('Preview in editor')
+  assert.deepEqual(proposals.map(p=>[p.target,p.text]),[['copy','Saved answer']])
+  assert.equal(submissions.length,2)
   await click('Team discussion (1)')
   await click('Reply')
   await enter('person','select')

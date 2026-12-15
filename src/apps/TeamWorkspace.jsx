@@ -1,4 +1,9 @@
-import {useEffect, useRef, useState} from 'react'
+import TeamOverview from '../components/TeamOverview.jsx'
+import TeamViews from '../components/TeamViews.jsx'
+import {WorkTools} from '../hooks/workTools.js'
+import {clearWorkingDrafts} from '../hooks/useWorkingDraft.js'
+import {linkedWork,updateLink,queueState} from '../data/teamNavigation.js'
+import {useCallback, useEffect, useRef, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import {buildQueue, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
@@ -90,7 +95,26 @@ function Workshop({project,actor}) {
   </>
 }
 
-function WorkDetail({row,actor,back,refresh}) {
+function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
+  const [suggestion,setSuggestion]=useState(null)
+  const editor=useRef(null)
+  const registerEditor=useCallback(fn=>{
+    editor.current=fn
+    return ()=>{if(editor.current===fn)editor.current=null}
+  },[])
+  const [focus,setFocus]=useState(()=>queueState(actor,mode,'layout').focus??false)
+  function suggest(proposal){
+    setSuggestion(proposal)
+    if(!wide)chatRef.current?.close()
+    requestAnimationFrame(()=>{
+      const preview=document.querySelector('.tw-suggestion')
+      preview?.scrollIntoView({block:'center'})
+      preview?.querySelector('button')?.focus({preventScroll:true})
+    })
+  }
+  const tools={suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+    readEditor:()=>editor.current?.(),suggest,row,mode,overview}
+
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
   const [drawer,open]=useState(false)
   const [wide,setWide]=useState(()=>window.matchMedia('(min-width: 1050px)').matches)
@@ -114,28 +138,33 @@ function WorkDetail({row,actor,back,refresh}) {
   const onSaved=()=>{savedFrom.current=project;refresh()}
   function reopen(){setInitial(snapshot);reset(n=>n+1)}
   const chat=<TeamCollaboration revision={snapshot} projectId={project.project_id} kind={kind} sourceId={sourceId}/>
-  return <div className="tw-detail">
+  return <WorkTools.Provider value={tools}><div className={'tw-detail'+(focus?' tw-focus':'')}>
     <section>
       <div className="tw-line">
         <button className={button} onClick={back}>← Back to queue</button>
+        {wide&&<button className={button} onClick={()=>{queueState(actor,mode,'layout',{focus:!focus});setFocus(!focus)}}>{focus?'Show collaboration':'Focus mode'}</button>}
         {!wide&&<button className={button} aria-expanded={drawer} onClick={()=>open(true)}>Chat & activity {row.unread||''}</button>}
       </div>
       <p className="workspace-eyebrow mt-6">{project.project_name}</p>
       <h1 className="workspace-title">{card.title}</h1>
       <div className="tw-line mt-3"><span className="tw-state">{status}</span>
-        {owner&&<span>Next · {owner}</span>}{row.due&&<span className={row.late?'tw-late':''}>Due {date(row.due)}</span>}
+        {owner&&<span>Next · {owner}</span>}{row.target&&<span className={row.late?'tw-late':''}>{row.lane==='marketing'?'Delivery':'Due'} {date(row.target)}</span>}
         <span>{versionLabel(card)}</span>
       </div>
+      {calendar&&<div className="tw-delivery-info">
+        {card.calendar_date&&<span>Publication target · {date(card.calendar_date)}</span>}
+        {card.deliveries?.map(d=><span key={d.destination}>{d.destination} · {d.state}{d.due?' · '+new Date(d.due).toLocaleString():''}</span>)}
+      </div>}
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
-      {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. <button className={button} onClick={reopen}>Discard local edits & reopen</button></p>}
+      {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. Reopen to compare your working draft with the latest version. <button className={button} onClick={reopen}>Reopen & compare</button></p>}
       {project.lanes.includes('manager')&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       <div key={'editor:'+reload}>
-        {design?<><section className="workspace-card mt-4 p-4"><p className="whitespace-pre-wrap">{card.brief}</p>
+        {design?<><section className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
           <AssignedDesignCard projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
         <details className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
           <Workshop project={project} actor={actor}/>
-        </details></>:<Brief project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
+        </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
         {calendar&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
       </div>
     </section>
@@ -144,11 +173,27 @@ function WorkDetail({row,actor,back,refresh}) {
         <button className={button} onClick={()=>chatRef.current.close()}>← Return to work</button>
         {chat}
       </dialog>}
-  </div>
+  </div></WorkTools.Provider>
 }
 
-function Queue({rows,select,view}) {
-  if(!rows.length) return <p className="workspace-card p-6">No matching work. Try another project or filter.</p>
+function Queue({rows,select,view,filtered,reset,empty,grouped}) {
+  if(!rows.length)return <section className="workspace-card p-6">
+    <h2>{filtered?'No matching work':empty?'No assignments yet':view==='Review'?'Review inbox clear':'All caught up'}</h2>
+    {filtered?<button className={button} onClick={reset}>Clear filters</button>:
+      <p className="workspace-description">{empty?'Assigned work will appear here once the project manager adds it.':'New assignments and changes will appear here automatically.'}</p>}
+  </section>
+  if(grouped){
+    const groups=new Map()
+    for(const r of rows){
+      if(!groups.has(r.group))groups.set(r.group,[])
+      groups.get(r.group).push(r)
+    }
+    return [...groups].map(([label,items])=><section className="tw-group" key={label}>
+      <h2>{label} <small>{items.length}</small></h2>
+      <Queue rows={items} select={select} view={view}/>
+    </section>)
+  }
+
   return <div className="tw-rows workspace-card">{rows.map(row=>
     <button key={row.key} onClick={()=>select(row.key)} className="tw-row">
       <span><small>{row.project.project_name} {row.card.priority&&row.card.priority!=='normal'&&' · '+row.card.priority}</small>
@@ -157,21 +202,27 @@ function Queue({rows,select,view}) {
         {row.card.deliveries?.map(d=><small key={d.destination}>{d.destination} · {d.state} · {new Date(d.due).toLocaleString()}</small>)}
       </span>
       <span><span className="tw-state" data-tone={row.changesDue||row.blocked?'warning':row.done?'success':''}>{row.status}</span>
-        {row.owner&&<small>Next · {row.owner}</small>}</span>
+        <small>{row.nextAction===row.status?'Next · '+row.owner:row.nextAction}</small></span>
       <span className={row.late?'tw-late':''}>
         {view==='Calendar'&&row.card.calendar_date&&<small>Calendar · {date(row.card.calendar_date)}</small>}
-        {row.due?(row.late?'Overdue · ':'Due · ')+date(row.due):'No deadline'}
+        {row.target?(row.late?'Overdue · ':row.lane==='marketing'?'Delivery · ':'Due · ')+date(row.target):'No deadline'}
       </span>
     </button>
   )}</div>
 }
 
 function Workspace({projects,mode,actor,refresh}) {
-  const [screen,show]=useState(openLabel[mode])
-  const [scope,choose]=useState('')
-  const [key,select]=useState('')
-  const [query,search]=useState('')
-  const [filter,narrow]=useState('')
+  const [link]=useState(linkedWork)
+  const [screen,show]=useState(link.mode===mode&&views[mode].includes(link.screen)?link.screen:openLabel[mode])
+  const [saved]=useState(()=>queueState(actor,mode,screen))
+  const [key,pick]=useState(link.mode===mode?link.key:'')
+  const [scope,choose]=useState(saved.scope&&(!key||key.split('/')[1]===saved.scope)?saved.scope:'')
+  const [query,search]=useState(saved.query||'')
+  const [filter,narrow]=useState(saved.filter||'')
+  const [calendar,setCalendar]=useState(saved.calendar||{})
+  const scroll=useRef(saved.scroll||0)
+  const [alerts,setAlerts]=useState([])
+  const previous=useRef(null)
   const assigned=projectsFor(projects,mode)
   const project=assigned.find(p=>p.project_id===scope)
   const scoped=project?[project]:scope?[]:assigned
@@ -188,7 +239,45 @@ function Workspace({projects,mode,actor,refresh}) {
     ...(mode!=='design'?[['delivery','Delivery queue']]:[]),
     ['messages','Unread threads'],
   ]
-  function navigate(v){show(v);select('');search('');narrow('')}
+  useEffect(()=>{
+    function restore(){
+      const target=linkedWork()
+      if(target.mode&&target.mode!==mode)return
+      const page=views[mode].includes(target.screen)?target.screen:openLabel[mode]
+      const state=queueState(actor,mode,page)
+      show(page);pick(target.key||'');choose(target.key&&state.scope!==target.key.split('/')[1]?'':state.scope||'')
+      search(state.query||'');narrow(state.filter||'');setCalendar(state.calendar||{})
+      scroll.current=state.scroll||0
+    }
+    window.addEventListener('popstate',restore)
+    return ()=>window.removeEventListener('popstate',restore)
+  },[actor,mode])
+  useEffect(()=>{
+    queueState(actor,mode,view,{scope,query,filter,calendar,scroll:scroll.current})
+  },[actor,mode,view,scope,query,filter,calendar,key])
+  useEffect(()=>{
+    window.scrollTo?.(0,key?0:scroll.current)
+  },[key,view])
+  useEffect(()=>{
+    const active=buildQueue(projectsFor(projects,mode),mode,actor)
+    const signatures=new Map(active.map(r=>[r.key,r.actionable?[r.status,r.card.copy_number,r.card.design_number,r.card.changes].join('|'):'']))
+    const last=previous.current
+    if(last)setAlerts(old=>Array.from(new Set([...active.filter(r=>r.actionable&&last.get(r.key)!==signatures.get(r.key)).map(r=>r.key),...old.filter(k=>signatures.get(k))])))
+    previous.current=signatures
+  },[actor,projects,mode])
+  function select(id){
+    if(!key&&id)scroll.current=window.scrollY||0
+    if(id)setAlerts(old=>old.filter(k=>k!==id))
+    pick(id);updateLink(mode,view,id)
+  }
+  function navigate(v){scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  const projectRows=rows.filter(r=>r.project===row?.project&&!r.done)
+  const overview=manager?{active:projectRows.length,overdue:projectRows.filter(r=>r.late).length,
+    review:projectRows.filter(r=>r.review).length,blocked:projectRows.filter(r=>r.blocked).length,
+    priorities:projectRows.slice(0,6).map(r=>[r.card.title,r.status,r.owner,r.target])}:null
+  const next=inbox.find(r=>r.review&&r.key!==key)
+  const arrivals=rows.filter(r=>alerts.includes(r.key)&&r.actionable)
+
   function changeProject(id){choose(id);navigate(view)}
   function enterProject(id){choose(id);navigate(openLabel[mode])}
   function add(id){refresh();select([mode,project.project_id,'project_task',id].join('/'))}
@@ -198,7 +287,7 @@ function Workspace({projects,mode,actor,refresh}) {
         {v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
     </nav>
     <div className="tw-main">
-      {row?<WorkDetail key={key} row={row} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
+      {row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{titles[view]||view}</h1>
           <select className={button} aria-label="Project" value={scope} onChange={e=>changeProject(e.target.value)}>
@@ -206,6 +295,8 @@ function Workspace({projects,mode,actor,refresh}) {
             {assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
           </select>
         </div>
+        {key&&<p role="status">This assignment is no longer available here. <button className={button} onClick={()=>select('')}>Return to queue</button></p>}
+        {!!arrivals.length&&<div className="tw-arrivals" role="status"><button onClick={()=>select(arrivals[0].key)}>{arrivals.length} new handoff{arrivals.length>1?'s':''} · {arrivals[0].card.title} →</button><button onClick={()=>setAlerts([])}>Dismiss</button></div>}
         {scope&&!project&&<p role="status">Project unavailable. <button className={button} onClick={()=>changeProject('')}>Show all my projects</button></p>}
         {manager&&view==='Projects'&&<MarketingManagerProjects onCreated={()=>{refresh();choose('')}}/>}
         {special&&<div className="tw-projects">{scoped.map(p=>
@@ -223,6 +314,7 @@ function Workspace({projects,mode,actor,refresh}) {
               <strong>{visibleQueue(rows,view,'',id).length}</strong>{label}
             </button>)}
           </div>}
+          {view===openLabel[mode]&&!filter&&!query&&<TeamOverview rows={rows} projects={scoped} mode={mode} select={select} chooseProject={changeProject} filter={narrow}/>}
           {view==='Calendar'&&(project?.lanes.includes('marketing')
             ? <AddActivity key={project.project_id} project={project.project_id} onSaved={add}/>
             : !project&&assigned.some(p=>p.lanes.includes('marketing'))&&<p className="workspace-description">Select a project to add a calendar entry.</p>)}
@@ -231,7 +323,8 @@ function Workspace({projects,mode,actor,refresh}) {
             <span role="status">{inbox.length} items</span>
             {view===openLabel[mode]&&<button className={button} aria-pressed={filter==='all'} onClick={()=>narrow(filter?'':'all')}>{filter?'Clear filter':'All work'}</button>}
           </div>
-          <Queue rows={inbox} select={select} view={view}/>
+           {['Calendar','Assets','Results'].includes(view)?<TeamViews rows={inbox} view={view} select={select} mode={mode} actor={actor} calendar={calendar} setCalendar={setCalendar}/>:
+            <Queue rows={inbox} select={select} view={view} filtered={Boolean(query||filter)} reset={()=>{search('');narrow('')}} empty={!rows.length} grouped={view===openLabel[mode]&&!filter}/>}
         </>}
       </>}
     </div>
@@ -241,21 +334,27 @@ function Workspace({projects,mode,actor,refresh}) {
 export default function TeamWorkspace(){
   const {user,signOut}=useAuth()
   const [result,refresh]=usePortfolio()
-  const [choice,choose]=useState('')
+  const [choice,choose]=useState(()=>linkedWork().mode||'')
+  useEffect(()=>{
+    const restore=()=>choose(linkedWork().mode||'')
+    window.addEventListener('popstate',restore)
+    return ()=>window.removeEventListener('popstate',restore)
+  },[])
   const projects=result?.projects||[]
   const modes=workspaces(projects,user.app_metadata?.marketing_manager===true)
   const mode=modes.includes(choice)?choice:modes[0]
   return <main className="team-workspace">
     <header className="tw-top">
       <strong>Anka <span>/ Team</span></strong>
-      {modes.length===1?<span>{roles[mode]}</span>:modes.length>1&&<select className={button} aria-label="Workspace role" value={mode} onChange={e=>choose(e.target.value)}>
+      {modes.length===1?<span>{roles[mode]}</span>:modes.length>1&&<select className={button} aria-label="Workspace role" value={mode} onChange={e=>{choose(e.target.value);updateLink(e.target.value,openLabel[e.target.value],'')}}>
         {modes.map(m=><option key={m} value={m}>{roles[m]}</option>)}
       </select>}
       <button className={button} onClick={refresh}>Refresh</button>
-      <button className={button} onClick={signOut}>Sign out</button>
+      <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
     </header>
     {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<p role="alert" className="p-6">Unable to load your assignments. Refresh to try again.</p>:
      !mode?<p className="p-6">No active project assignments.</p>:
-       <Workspace key={mode} {...{projects,mode,refresh}} actor={user.id}/>}
+       <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id}/>}
   </main>
 }
+

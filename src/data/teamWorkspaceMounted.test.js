@@ -5,6 +5,7 @@ import {createRoot} from 'react-dom/client'
 import {readFileSync} from 'node:fs'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
+import * as navigation from './teamNavigation.js'
 import * as queue from './teamQueue.js'
 
 test('team shell switches roles, opens source-linked work, scopes messages and closes revoked work',async t=>{
@@ -23,6 +24,11 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     return {abortSignal:async()=>({data:projects})}
   }}
   const modules={
+    '../hooks/workTools.js':{WorkTools:React.createContext({})},
+    '../data/teamNavigation.js':navigation,
+    '../hooks/useWorkingDraft.js':{clearWorkingDrafts(){}},
+    '../components/TeamViews.jsx':()=>null,
+    '../components/TeamOverview.jsx':()=>null,
     react:React,'../data/teamQueue.js':queue,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user})},
     '../components/ProjectRoleWork.jsx':{Brief:({id})=>'Editing '+id},
     '../components/MarketingManagerProjects.jsx':{MarketingManagerProjects:()=>'Create a project'},
@@ -69,7 +75,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     await act(async()=>poll())
     assert.equal(elements(env.container,'summary').filter(n=>n.textContent.includes('Assignment & deadline')).length,1)
     assert.match(env.container.textContent,/This work has changed/)
-    await click('Discard local edits')
+    await click('Reopen & compare')
     assert.doesNotMatch(env.container.textContent,/This work has changed/)
   }
 })

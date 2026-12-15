@@ -1,0 +1,30 @@
+.ac-thread { container-type:inline-size; }
+.ac-thread textarea { resize:vertical; line-height:1.55; }
+.ac-thread :is(select,textarea) { border-color:var(--anka-line); background:var(--anka-surface); }
+.ac-tabs,.ac-tools,.ac-controls,.ac-warning div { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+.ac-tabs { padding:.24rem; border-radius:.8rem; background:var(--anka-canvas); gap:.1rem; }
+.ac-tab { flex:auto; padding:.56rem .3rem; color:var(--anka-muted); border-radius:.6rem; font-size:.76rem; font-weight:600; }
+.ac-tab[aria-pressed=true],.ac-tab:hover,.ac-tools button:hover { background:var(--anka-violet-soft); color:var(--anka-violet); }
+.ac-small { color:var(--anka-muted); font-size:.76rem; line-height:1.5; }
+.ac-small strong { color:var(--anka-ink); }
+.ac-tools p { width:100%; }
+.ac-tools button,.ac-warning button { border-radius:.6rem; border:1px solid var(--anka-line); font-size:.77rem; padding:.38rem .56rem; text-align:left; }
+.ac-thread .ac-send { background:var(--anka-violet); color:var(--anka-surface); border-color:var(--anka-violet); width:100%; justify-content:center; }
+.ac-thread button:disabled { opacity:.6; cursor:default; }
+.ac-history { max-height:min(45dvh,32rem); overflow-y:auto; padding-right:.4rem; }
+.ac-history article { padding:.75rem 0; border-bottom:1px solid var(--anka-line); line-height:1.55; }
+.ac-question { background:var(--anka-violet-soft); border-radius:.65rem; padding:.6rem .75rem; margin:.45rem 0; }
+.ac-question p { margin-top:.65rem; }
+.ac-event { padding-left:.8rem; border-left:2px solid var(--anka-violet); }
+.ac-fields dt { font-weight:600; color:var(--anka-violet); font-size:.8rem; margin-top:.55rem; }
+.ac-markdown :is(h1,h2,h3,h4,h5,h6) { font-size:.94rem; font-weight:650; }
+.ac-markdown :is(p,ol,ul,pre,blockquote) { margin-block:.42rem; }
+.ac-markdown pre { white-space:pre-wrap; }
+.ac-markdown :is(ol,ul) { padding-left:1.3rem; list-style:disc; }
+.ac-markdown ol { list-style:decimal; }
+.ac-markdown a,.ac-link { text-decoration:underline; color:var(--anka-violet); }
+.ac-controls { margin-top:.6rem; font-size:.8rem; }
+.ac-controls select { flex:1 1 7rem; }
+.ac-warning { color:var(--anka-warning); padding:.7rem; border-radius:.6rem; background:var(--anka-warning-soft); }
+.ac-warning div { margin-top:.4rem; }
+@container(max-width:275px){.ac-tab{padding:.5rem .15rem;font-size:.71rem}}

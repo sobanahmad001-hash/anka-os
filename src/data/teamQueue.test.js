@@ -24,7 +24,7 @@ test('review queue distinguishes copy, assignment, changes and design made from 
   assert.equal(rows([assigned])[0].status,'Update for new copy')
   assert.equal(rows([{...assigned,change_target:'design',matches_copy:true}])[0].changesDue,true)
   assert.equal(rows([{...assigned,matches_copy:true}])[0].status,'Review design')
-  assert.equal(visibleQueue(rows([page,approved]),'Review','','').length,2)
+  assert.deepEqual(visibleQueue(rows([page,approved]),'Review','','').map(r=>r.status),['Review copy'])
 })
 
 test('My Day prioritizes returned work and distinguishes overdue work from publication date',()=>{
@@ -33,7 +33,7 @@ test('My Day prioritizes returned work and distinguishes overdue work from publi
     {...mine,id:'4',deadline:'2026-12-18',change_target:'copy',change_assignee:'me'}],'studio')
   assert.deepEqual(visibleQueue(queue,'My Day','','').map(r=>r.card.id),['4','1','2'])
   assert.equal(queue[0].late,false)
-  assert.equal(visibleQueue(queue,'Calendar','','')[0].status,'Ready to deliver')
+  assert.equal(visibleQueue(queue,'Calendar','','').find(r=>r.card.id==='2').status,'Ready to deliver')
   assert.equal(visibleQueue(queue,'My Day','post','all').length,1)
 })
 
@@ -52,4 +52,59 @@ test('delivery results reflect partial confirmation and uncertain delivery',()=>
   assert.equal(delivery('unknown').blocked,true)
   assert.equal(delivery('submitted','delivered').done,undefined)
   assert.equal(delivery('delivered').done,true)
+})
+
+test('my urgent draft stays ahead of a manager review and pending design assignment',()=>{
+  const queue=rows([
+    {...page,assignee:'me'},
+    {...page,assignee:'me',id:'2',copy_approved:true},
+    {...page,assignee:'me',id:'3',ready:false,priority:'urgent',deadline:'2026-12-15'}
+  ],'studio')
+  assert.deepEqual(visibleQueue(queue,'My Day').map(r=>[r.card.id,r.actionable,r.group]),
+    [['3',true,'Due today'],['2',false,'Waiting'],['1',false,'Waiting']])
+  assert.equal(queue[0].nextAction,'Draft copy')
+  assert.equal(visibleQueue(queue,'My Day','waiting').length,2)
+})
+
+test('designer revision has its own owner and does not override an assigned writer',()=>{
+  const revision={...page,assignee:'me',designer:'other',change_target:'design',change_assignee:'other',designer_name:'Designer'}
+  const [writer]=rows([revision],'studio')
+  assert.equal(writer.mine,true)
+  assert.equal(writer.actionable,false)
+  assert.equal(writer.nextAction,'Waiting for Designer')
+  const [designer]=buildQueue([{...project,lanes:['design'],designs:[{...revision,changes:'Fix spacing'}]}],'design','other')
+  assert.equal(designer.actionable,true)
+  assert.equal(designer.nextAction,'Revise design')
+  const [missing]=rows([{...revision,designer:null}])
+  assert.equal(missing.nextAction,'Assign designer')
+  assert.equal(missing.blocked,true)
+  assert.equal(missing.review,undefined)
+})
+
+test('editorial deadlines stay separate from scheduled publication and calendar includes dated pages',()=>{
+  const scheduled={...calendar,deadline:'2026-12-10',calendar_date:'2026-12-16',
+    deliveries:[{state:'scheduled',due:'2026-12-16'}]}
+  const queue=rows([{...page,deadline:'2026-12-09'},scheduled,{...calendar,id:'3',calendar_date:'2026-12-20'}],'studio')
+  const [dated,scheduledRow,ready]=visibleQueue(queue,'Calendar')
+  assert.equal(dated.card.id,'1')
+  assert.equal(dated.late,true)
+  assert.equal(scheduledRow.late,false)
+  assert.equal(scheduledRow.actionable,false)
+  assert.equal(scheduledRow.publication,'2026-12-16')
+  assert.equal(ready.actionable,true)
+  assert.equal(ready.due,undefined)
+  const [overdue]=buildQueue([{...project,cards:[scheduled]}],'manager','actor','2026-12-17')
+  assert.equal(overdue.late,true)
+  assert.equal(overdue.nextAction,'Verify publication')
+})
+
+test('removed writer and incomplete grants route to people able to act',()=>{
+  const missing={...page,ready:false,writer_removed:true}
+  assert.equal(rows([missing])[0].nextAction,'Reassign writer')
+  assert.equal(rows([missing],'studio')[0].actionable,false)
+  const [marketing]=buildQueue([{...project,lanes:['marketing'],cards:[{...page,ready:false}]}],'studio','writer')
+  assert.equal(marketing.actionable,false)
+  const [content]=buildQueue([{...project,lanes:['content'],cards:[calendar]}],'studio','writer')
+  assert.equal(content.actionable,false)
+  assert.equal(rows([{...page,ready:false}])[0].nextAction,'Assign a writer')
 })
