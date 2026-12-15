@@ -3,7 +3,7 @@ export function queueItems(rows, now=Date.now()){
   const open=r.tasks.slice().sort((a,b)=>Number(b.category==='promise'&&Date.parse(b.due_at)<=now)-Number(a.category==='promise'&&Date.parse(a.due_at)<=now)||Date.parse(a.due_at)-Date.parse(b.due_at))
   const task=open[0], due=Date.parse(task?.due_at)
   const review=r.blocker||!r.owner_id||task?.category==='declined'
-  const priority=review?6:r.reply?0:due<=now?(task.category==='promise'?1:2):!task&&!r.last_touch?3:task?4:5
+  const priority=review?6:due<=now?(task.category==='promise'?0:2):r.reply?1:!task&&!r.last_touch?3:task?4:5
   return {...r,task,priority,due,label:r.blocker||(!r.owner_id?'Unassigned':task?.category==='declined'?'Review decline':r.reply?'Reply waiting':task?.title||(!r.last_touch?'First contact':'Review next step'))}
  }).sort((a,b)=>a.priority-b.priority||a.due-b.due||a.name.localeCompare(b.name))
 }

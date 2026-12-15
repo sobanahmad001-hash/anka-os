@@ -32,6 +32,9 @@ begin
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','held','revision',4,'note','qualified'));
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','qualify','revision',5,'note','scope','amount','100','currency','USD','due',now()+interval '1 week'));
  if not exists(select from sales_private.sales_meetings where contact=x and deal is not null and booked_by=u) then raise exception 'Deal';end if;
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','proposal','revision',6,'note','proposal issued','due',now()+interval '1 day'));
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','won','revision',7,'note','confirmed'));
+ if not exists(select from public.sales_records d join public.sales_stages s on s.id=d.stage_id where s.outcome='won' and d.id=(select deal from sales_private.sales_meetings where id=app)) then raise exception 'Won stage';end if;
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','transfer','owner',v,'previous',u));
  perform set_config('request.jwt.claim.sub',v::text,true);
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','stop','channel','all'));

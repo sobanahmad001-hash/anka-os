@@ -6,7 +6,7 @@ const retry={...empty,tasks:[{title:'Callback',category:'retry',due_at:'2026-12-
 const promise={...empty,tasks:[{title:'Changed',category:'promise',due_at:'2026-12-15T09:59Z'}]}
 test('same-day promise one minute late outranks retry and first touch',()=>{
  const q=queueItems([empty,retry,promise,{...promise,blocker:'Declined'}],Date.parse('2026-12-15T10:00Z'))
- assert.deepEqual(q.map(r=>r.priority),[1,2,3,6])
+ assert.deepEqual(q.map(r=>r.priority),[0,2,3,6])
 })
 test('search formatted phone and company',()=>{assert.ok(matches(empty,'202555'));assert.ok(matches(empty,'hill'))})
 test('incoming missed and plain notes never earn outbound or meeting credit',()=>{

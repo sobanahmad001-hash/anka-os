@@ -58,11 +58,11 @@ function Editor({row,actor,board,manager,run,busy}){
  {row.details.brief&&<p>{row.details.brief}</p>}
  {!row.blocker&&<CheckedDial id={row.id}/>}
  {row.tasks.map(t=><div className="sw-line" key={t.id}><b>{t.title} · {t.category}</b><Time value={t.due_at} zone={row.details.prospect_zone}/><small>{label(t.assignee)}</small></div>)}
- <form onSubmit={e=>submit(e,{op,task:chosen,original:task?.due_at})}>
+ <form onSubmit={e=>submit(e,{op,task:task?.id||'',original:task?.due_at})}>
  <label>Action<select value={op} onChange={e=>{setOp(e.target.value);setOutcome('')}}>
  <option value="log">Log activity</option>{row.tasks.length>0&&<><option value="complete">Complete with result or next step</option><option value="reschedule">Reschedule</option></>}
  <option value="book">Book a meeting</option></select></label>
- {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={chosen} onChange={e=>choose(e.target.value)}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
+ {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={task?.id||''} onChange={e=>choose(e.target.value)}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
  {booked?<BookingFields row={row} board={board}/>:<>
  {op==='log'&&<><label>Activity<select name="kind"><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
  <label>Call direction<select name="direction"><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label></>}
@@ -72,7 +72,7 @@ function Editor({row,actor,board,manager,run,busy}){
  <label>Due · your time<input name="due" type="datetime-local" required={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
  {op!=='reschedule'&&<label>Prospect time zone<input name="zone" defaultValue={row.details.prospect_zone} placeholder="America/New_York"/></label>}</>}
  </>}
- <button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':chosen?'Complete and save':'Save activity'}</button>
+ <button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':'Save activity'}</button>
  </form>
  <details><summary>Contact preferences {manager?'and ownership':''}</summary>
  <form onSubmit={e=>submit(e,{op:'stop'})}><label>Record explicit stop<select name="channel" required defaultValue=""><option value="">Choose scope</option><option value="phone">Phone</option><option value="email">Individual email</option><option value="all">All contact</option></select></label><label>Evidence<input name="note" required/></label><button disabled={busy}>Record restriction</button></form>
@@ -89,7 +89,12 @@ function Editor({row,actor,board,manager,run,busy}){
  <button disabled={busy} onClick={()=>run(row.id,{op:'cancel',meeting:m.id,revision:m.revision})}>Cancel meeting</button></>}
  {m.closer===actor&&m.state==='accepted'&&<form onSubmit={e=>submit(e,{meeting:m.id,revision:m.revision})}><select aria-label="Attendance" name="op"><option value="held">Held</option><option value="missed">No-show</option></select><input aria-label="Discovery result" required name="note" placeholder="Result"/><label>Recovery time for no-show<input type="datetime-local" name="due"/></label><button disabled={busy}>Record attendance</button></form>}
  </>}
- {m.deal?<p>Deal linked · Manage delivery from Deals</p>:m.closer===actor&&m.state==='held'&&<form onSubmit={e=>submit(e,{op:'qualify',meeting:m.id,revision:m.revision})}>
+ {m.deal?<><p>Deal linked · Delivery requires administrator confirmation in Deals.</p>
+ {actor===m.closer&&board.deals?.some(d=>d.id===m.deal&&d.owner===actor&&d.state==='open')&&<form onSubmit={e=>submit(e,{op:'decision',meeting:m.id,revision:m.revision})}>
+ <label>Decision<select required name="decision" defaultValue=""><option value="">Choose result</option><option value="proposal">Proposal sent</option><option value="nurture">Nurture</option><option value="lost">Lost</option><option value="won">Won</option></select></label>
+ <label>Evidence or loss reason<input name="note" required/></label>
+ <label>Next action if open<input name="due" type="datetime-local"/></label>
+ <button disabled={busy}>Record decision</button></form>}</>:m.closer===actor&&m.state==='held'&&<form onSubmit={e=>submit(e,{op:'qualify',meeting:m.id,revision:m.revision})}>
  <label>Opportunity<select name="deal"><option value="">Create new</option>{board.deals?.filter(d=>d.owner===actor&&d.state==='open').map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
  <label>Scope<input name="note" required/></label><label>New deal amount<input name="amount" type="number" min="0" step=".01"/></label><label>Currency<input name="currency" defaultValue="USD"/></label>
  <label>Decision due<input name="due" type="datetime-local" required/></label><button disabled={busy}>Qualify and link</button></form>}
@@ -115,9 +120,15 @@ export default function WorkBoard({org,actor,revision,onChange,manager,contact,o
   setBusy(true);setError('');setSaved('')
   try{
    const key=receiptKey(actor,target,p)
-   if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()}
+   const slot='sales:retry:'+actor+':'+target
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).join('-')
+   let prior
+   try{prior=JSON.parse(sessionStorage.getItem(slot))}catch{prior=null}
+   if(pending.current?.key!==key)pending.current={key,id:prior?.hash===hash?prior.id:crypto.randomUUID()}
+   try{sessionStorage.setItem(slot,JSON.stringify({hash,id:pending.current.id}))}catch{/* in-memory retry remains available */}
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
    if(error)throw error
+   try{sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
    pending.current=null;setSaved('Saved');onChange();return true
   }catch(e){setError(e.message);return false}finally{setBusy(false)}
  }
@@ -142,9 +153,9 @@ export default function WorkBoard({org,actor,revision,onChange,manager,contact,o
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
  <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
- {board.deals?.map(d=><p key={d.id}>{d.name} · {d.stage} · {d.state==='won'?d.handed?'Handed off':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
+ {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.handed?'Handed off':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
  <details><summary>CallHippo review · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
- {board.calls?.map(c=><p key={c.outcome}>{c.outcome.replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
+ {board.calls?.map(c=><p key={c.outcome}>{(c.outcome||'Unknown').replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
  <p>Map only individually verified seats. Leave shared logins unmapped. Historical receipts remain in review.</p>
  <form onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;setBusy(true);setError('');try{const {error}=await supabase.rpc('sales_configure_callhippo_agent',{org,...Object.fromEntries(new FormData(f))});if(error)throw error;f.reset();onChange();setSaved('Mapping saved')}catch(e){setError(e.message)}finally{setBusy(false)}}}>
  <select required aria-label="Verified rep" name="agent" defaultValue=""><option value="">Verified rep</option>{board.agents?.map(a=><option key={a.id} value={a.id}>{a.label} {a.mapped?'· mapped':''}</option>)}</select>

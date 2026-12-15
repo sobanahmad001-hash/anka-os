@@ -54,6 +54,16 @@ begin
 end $$;
 create trigger sales_task_guard before insert or update of due_at,completed_at on public.sales_tasks for each row execute function sales_private.sales_task_guard();
 
+create function sales_private.sales_identity_guard() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.kind='contact' and not new.archived and (tg_op='INSERT' or old.owner_id is distinct from new.owner_id or old.archived or sales_private.sales_keys(new.details) is distinct from sales_private.sales_keys(old.details)) then
+ if exists(select from sales_private.sales_stops s where s.org=new.organization_id and s.channel='all' and (s.contact=new.id or s.keys && sales_private.sales_keys(new.details))) then raise exception 'Contact suppressed. Review source and consent';end if;
+ if tg_op='INSERT' and exists(select from public.sales_records r where r.organization_id=new.organization_id and r.kind='contact' and r.archived and sales_private.sales_keys(r.details) && sales_private.sales_keys(new.details)) then raise exception 'Archived match needs review';end if;
+ end if;
+ return new;
+end $$;
+revoke all on function sales_private.sales_identity_guard() from public,anon,authenticated,anka_sales_only;
+create trigger sales_identity_guard before insert or update of owner_id,details,archived on public.sales_records for each row execute function sales_private.sales_identity_guard();
 create function sales_private.sales_first_action() returns trigger language plpgsql security definer set search_path='' as $$
 declare r public.sales_records;
 begin
@@ -110,10 +120,32 @@ begin
  update public.sales_records set owner_id=who where id=target;
  update public.sales_tasks set assignee_id=who where record_id=target and completed_at is null and assignee_id=r.owner_id;
  return request_id;
+ elsif op='decision' then
+ select * into strict m from sales_private.sales_meetings where id=(p->>'meeting')::uuid and contact=target and deal is not null for update;
+ if actor<>m.closer or m.revision is distinct from (p->>'revision')::int or note is null then raise exception 'Closer, current revision and decision note required';end if;
+ perform 1 from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.id=m.deal and d.owner_id=actor and d.organization_id=r.organization_id and not d.archived and s.outcome='open' for update of d;
+ if not found then raise exception 'Choose your open deal';end if;
+ if coalesce(p->>'decision','') not in ('proposal','nurture','lost','won') then raise exception 'Select decision';end if;
+ if p->>'decision' in ('proposal','nurture') and due is null then raise exception 'Set next action date';end if;
+ if p->>'decision' in ('lost','won') then
+ select s.id into strict newdeal from public.sales_stages s join public.sales_stages old on s.pipeline_id=old.pipeline_id join public.sales_records d on d.stage_id=old.id
+ where d.id=m.deal and not s.retired and s.outcome=p->>'decision' order by s.position,s.id limit 1;
+ end if;
+ update public.sales_records set stage_id=coalesce(newdeal,stage_id),
+ details=details||jsonb_strip_nulls(jsonb_build_object('decision',p->>'decision','decision_note',note,
+ 'proposal_sent',case when p->>'decision'='proposal' then now() end,'closed_at',case when newdeal is not null then now() end,
+ 'loss_reason',case when p->>'decision'='lost' then note end,'expected close date',case when newdeal is null then due::date end))
+ where id=m.deal;
+ update public.sales_tasks set completed_at=now() where record_id=m.deal and work_type='proposal' and completed_at is null;
+ if newdeal is null then
+ insert into public.sales_tasks(record_id,assignee_id,title,due_at,work_type) values(m.deal,actor,case when p->>'decision'='proposal' then 'Follow up on proposal' else 'Review nurture' end,due,'proposal');
+ end if;
+ update sales_private.sales_meetings set revision=revision+1 where id=m.id;
+ msg='Deal · '||(p->>'decision');meta=jsonb_build_object('deal_id',m.deal,'decision',p->>'decision');
  elsif op='stop' then
  if ch is null or ch not in ('all','phone','email') then raise exception 'Select channel';end if;
  insert into sales_private.sales_stops values(target,r.organization_id,ch,sales_private.sales_keys(r.details),actor,now()) on conflict do nothing;
- update public.sales_records set details=details||jsonb_build_object(case ch when 'all' then 'do_not_contact' when 'phone' then 'do_not_call' else 'do_not_email' end,true) where id=target;
+ update public.sales_records set details=details||jsonb_build_object(case ch when 'all' then 'do_not_contact' when 'phone' then 'phone_stop' else 'do_not_email' end,true) where id=target;
  msg='Do not contact · '||ch;
  elsif op='reopen' then
  if not manager or note is null or not sales_private.sales_declined(target) then raise exception 'Manager review and reason required';end if;
@@ -228,7 +260,7 @@ begin
  count(*) filter(where processing_version=1 and pending_event->>'email' is null) missing_email,
  count(*) filter(where received_at<now()-interval '1 hour') aged from public.sales_callhippo_receipts where organization_id=org and activity_id is null group by outcome) s) end,
  'stock',case when manager then (select jsonb_object_agg(s.state,s.n) from (select state,count(*) n from sales_private.prospects where org_id=org group by state) s) end,
- 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'stage',s.name,'state',s.outcome,'owner',d.owner_id,'decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=org and d.kind='deal' and not d.archived) end);
+ 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'stage',s.name,'state',s.outcome,'owner',d.owner_id,'milestone',d.details->>'decision','closed_at',d.details->>'closed_at','decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=org and d.kind='deal' and not d.archived) end);
 end $$;
 create function public.sales_checked_phone(target uuid) returns text language plpgsql stable security definer set search_path='' as $$
 declare o uuid; row_data jsonb;
