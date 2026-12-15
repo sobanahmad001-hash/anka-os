@@ -9,6 +9,8 @@ export default function Inquiry(){
   e.preventDefault()
   if(state==='sending')return
   const inquiry=Object.fromEntries(new FormData(e.currentTarget))
+  const params=new URLSearchParams(window.location.search)
+  for(const name of ['utm_campaign','utm_source','utm_medium'])inquiry[name]=(params.get(name)||'').slice(0,120)
   const key=JSON.stringify(inquiry)
   if(prior.current?.key!==key)prior.current={key,id:crypto.randomUUID()}
   set('sending')

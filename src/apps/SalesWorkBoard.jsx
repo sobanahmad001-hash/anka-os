@@ -65,7 +65,7 @@ function Editor({row,actor,board,manager,run,busy,cache}){
  <p>{row.blocker||'No phone exception recorded'} · {row.email_stop?'Email restricted':'Check contact preferences before outreach'}</p>
  {row.details.brief&&<p>{row.details.brief}</p>}
  {row.preparation&&<aside><b>Website review · {row.preparation.state}</b>
- {pitch?.opener&&<><p>{pitch.opener}</p><p>{pitch.service} · {pitch.why}</p>
+ {pitch?.opener&&<><p>{pitch.opener}</p><p>{pitch.service} · {pitch.why}</p><p>{pitch.ask}</p>
  {/^https:\/\//.test(pitch.url)&&<a href={pitch.url} target="_blank" rel="noreferrer">{pitch.quote} · {pitch.date}</a>}</>}
  <small>{row.preparation.reason} {row.preparation.checked&&display(row.preparation.checked)}</small></aside>}
  {row.details.notes&&<p>{row.details.notes}</p>}
@@ -193,12 +193,18 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
  <details><summary>Conversion by source · unique contacts</summary>
- {board.funnel?.map(f=><p key={f.source}><b>{f.source} · {f.contacts}</b> — attempted {f.attempted} · connected {f.connected} · accepted {f.accepted} · confirmed {f.confirmed} · held {f.held} · qualified {f.qualified} · won {f.won} · delivery accepted {f.delivery}</p>)}
+ {board.funnel?.map(f=><p key={f.source}><b>{f.source} · {f.contacts}</b> — assigned {f.assigned} · prepared {f.prepared} · interested {f.interested} · attempted {f.attempted} · connected {f.connected} · accepted {f.accepted} · confirmed {f.confirmed} · held {f.held} · qualified {f.qualified} · won {f.won} · delivery accepted {f.delivery}</p>)}
  <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
  <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
- {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.handed?'Handed off':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
+ {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.accepted?'Delivery accepted':d.handed?'Awaiting delivery acceptance':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
  <details><summary>CallHippo review · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
  {board.calls?.map(c=><p key={c.outcome}>{(c.outcome||'Unknown').replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
+ {board.exceptions?.map(c=><details key={c.call_sid}><summary>{display(c.received_at)} · {c.direction} {c.status} · {c.outcome} · {c.evidence?'Reviewed':'Open'}</summary>
+ <p>Provider ID · {c.call_sid}</p><p>{c.evidence||'Unassigned'} · {c.bound?'Attempt linked':'No verified attempt binding'}</p>
+ <form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;setBusy(true)
+ try{const {error}=await supabase.rpc('sales_review_receipt',{org,sid:c.call_sid,reason:new FormData(form).get('reason'),replay:e.nativeEvent.submitter.value==='retry'});if(error)throw error;form.reset();onChange()}catch(e){setError(e.message)}finally{setBusy(false)}}}>
+ <label>Review evidence<input required minLength={5} maxLength={1000} name="reason"/></label>
+ <button disabled={busy}>Keep unassigned</button>{c.bound&&<button disabled={busy} value="retry">Reconcile verified event</button>}</form></details>)}
  <p>Map only individually verified seats. Leave shared logins unmapped. Historical receipts remain in review.</p>
  <form onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;setBusy(true);setError('');try{const {error}=await supabase.rpc('sales_configure_callhippo_agent',{org,...Object.fromEntries(new FormData(f))});if(error)throw error;f.reset();onChange();setSaved('Mapping saved')}catch(e){setError(e.message)}finally{setBusy(false)}}}>
  <select required aria-label="Verified rep" name="agent" defaultValue=""><option value="">Verified rep</option>{board.agents?.map(a=><option key={a.id} value={a.id}>{a.label} {a.mapped?'· mapped':''}</option>)}</select>

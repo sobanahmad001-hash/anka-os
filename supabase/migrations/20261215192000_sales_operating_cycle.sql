@@ -527,7 +527,7 @@ begin
  insert into public.sales_tasks(record_id,assignee_id,title,due_at,work_type) values(target,actor,case when input->>'decision'='proposal' then 'Follow up on proposal' else 'Review nurture' end,due,'proposal');
  end if;
 
- insert into public.sales_activities(record_id,author_id,kind,occurred_at,summary,details) values(target,actor,'Note',now(),left('Decision · '||(input->>'decision')||' · '||note,1000),jsonb_build_object('decision',input->>'decision'));
+ insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details) values(gen_random_uuid(),target,actor,'Note',now(),left('Decision · '||(input->>'decision')||' · '||note,1000),jsonb_build_object('decision',input->>'decision'));
  return '{"saved":true}';
  end if;
  if op='next' then
@@ -616,7 +616,7 @@ begin
  if (select count(*) from sales_private.website_inquiries where created_at>now()-interval '1 hour')>=40 then raise exception 'Please try again later';end if;
  if (select count(*) from sales_private.website_inquiries where created_at>now()-interval '1 hour' and address=addr)>=3 then return;end if;
  select user_id into strict recipient from public.organization_memberships where organization_id=o and role='system_owner' and status='active' limit 1;
- d=jsonb_build_object('source','Anka Sphere inquiry','email',addr,'company_name',left(trim(inquiry->>'company'),160),'notes',body);
+ d=jsonb_build_object('source','Anka Sphere inquiry','email',addr,'campaign',left(trim(inquiry->>'utm_campaign'),120),'referral',left(trim(inquiry->>'utm_source'),120),'medium',left(trim(inquiry->>'utm_medium'),120),'company_name',left(trim(inquiry->>'company'),160),'notes',body);
  if not exists(select from public.sales_records r where r.organization_id=o and r.kind='contact' and (lower(trim(r.details->>'email'))=addr or sales_private.sales_keys(r.details) && sales_private.sales_keys(d)))
  and not exists(select from sales_private.prospects p where p.org_id=o and p.match_keys && sales_private.prospect_keys(d)) and not sales_private.sales_stopped(o,null,d,'email') then
  insert into public.sales_records(organization_id,kind,name,owner_id,details) values(o,'contact',person,recipient,d) returning id into c;
@@ -639,6 +639,57 @@ begin
 end $$;
 revoke all on function public.sales_inquiries(uuid,uuid) from public,anon;
 grant execute on function public.sales_inquiries(uuid,uuid) to authenticated,anka_sales_only;
+-- Never guess ownership of receipts. A retry uses the original event and a verified attempt binding.
+create table sales_private.receipt_review(org uuid,sid text,actor uuid not null,evidence text not null,reviewed_at timestamptz not null default now(),resolution text not null,primary key(org,sid));
+alter table sales_private.receipt_review enable row level security;
+revoke all on sales_private.receipt_review from public,anon,authenticated,anka_sales_only;
+create function public.sales_review_receipt(org uuid,sid text,reason text,replay boolean) returns void language plpgsql security definer set search_path='' as $$
+declare r public.sales_callhippo_receipts; digest text; disposition text='held';
+begin
+ if coalesce(public.sales_role(org),'') not in ('admin','manager') or length(coalesce(trim(reason),'')) not between 5 and 1000 then raise exception 'Manager and review evidence required';end if;
+ perform pg_advisory_xact_lock(hashtextextended(org::text||':callhippo-sid:'||sid,0));
+ select * into strict r from public.sales_callhippo_receipts x where x.organization_id=org and x.call_sid=sid and activity_id is null for update;
+ if replay then
+ if r.processing_version<>1 or r.pending_event->>'callSid' is distinct from sid or not exists(select from sales_private.callhippo_attempts a where a.organization_id=org and a.call_sid=sid)
+ then raise exception 'A verified provider binding is required';end if;
+ select token_hash into strict digest from public.sales_callhippo_connections where organization_id=org;
+ perform public.sales_receive_callhippo(digest,r.pending_event);
+ if not exists(select from public.sales_callhippo_receipts x where x.organization_id=org and x.call_sid=sid and x.activity_id is not null) then raise exception 'Evidence still conflicts. Keep the event unassigned.';end if;
+ disposition='replayed';
+ end if;
+ insert into sales_private.receipt_review values(org,sid,auth.uid(),trim(reason),now(),disposition)
+ on conflict on constraint receipt_review_pkey do update set actor=excluded.actor,evidence=excluded.evidence,reviewed_at=now(),resolution=excluded.resolution;
+end $$;
+revoke all on function public.sales_review_receipt(uuid,text,text,boolean) from public,anon;
+grant execute on function public.sales_review_receipt(uuid,text,text,boolean) to authenticated,anka_sales_only;
+CREATE OR REPLACE FUNCTION public.sales_generation_configure(org uuid, agent uuid, policy jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare capacity int=coalesce((policy->>'normal_limit')::int,50); selected_batch uuid; region text=upper(trim(policy->>'state')); days int[];
+begin
+ if public.sales_invited_role(org) is distinct from 'manager' then raise exception 'Sales manager required';end if;
+ perform pg_advisory_xact_lock(hashtextextended(org::text||'sales-b2b-intake',0));
+ if not exists(select from sales_private.contact_agents(org) a where a.id=agent) then raise exception 'Choose an active agent'; end if;
+ if coalesce(trim(policy->>'city'),'') !~ '^[[:alnum:]][[:alnum:] .’''-]{0,79}$' then raise exception 'Choose a valid dialing city';end if;
+ if region is null or region<>all(string_to_array('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY',' ')) then raise exception 'Choose a US state'; end if;
+ if not exists(select from pg_catalog.pg_timezone_names where name=policy->>'timezone') then raise exception 'Unknown time zone'; end if;
+ select array_agg(distinct v::int) into days from jsonb_array_elements_text(policy->'weekdays') v;
+ if days is null or not days <@ array[1,2,3,4,5,6,7] then raise exception 'Choose working days';end if;
+ selected_batch=nullif(policy->>'batch_id','')::uuid;
+ if selected_batch is not null and not exists(select from sales_private.prospects where org_id=org and prospects.batch=selected_batch)
+   and not exists(select from sales_private.acquisition_policies p where p.org_id=org and p.agent_id=agent and p.batch_id=selected_batch)
+   then raise exception 'Unknown source batch';end if;
+ insert into sales_private.acquisition_policies(org_id,agent_id,batch_id,sector,city,timezone,weekdays,normal_limit,interest_threshold,reduced_limit,enabled,changed_by,generation_state,generation_enabled)
+ values(org,agent,coalesce(selected_batch,gen_random_uuid()),policy->>'sector',trim(policy->>'city'),policy->>'timezone',days,capacity,
+ (policy->>'interest_threshold')::int,least(capacity,(policy->>'reduced_limit')::int),(policy->>'enabled')::boolean,auth.uid(),region,(policy->>'generation_enabled')::boolean)
+ on conflict(org_id,agent_id) do update set batch_id=excluded.batch_id,sector=excluded.sector,city=excluded.city,timezone=excluded.timezone,weekdays=excluded.weekdays,
+ normal_limit=excluded.normal_limit,interest_threshold=excluded.interest_threshold,reduced_limit=excluded.reduced_limit,enabled=excluded.enabled,changed_by=auth.uid(),changed_at=now(),
+ generation_state=excluded.generation_state,generation_enabled=excluded.generation_enabled;
+end $function$
+;
 CREATE OR REPLACE FUNCTION public.sales_work_board(org uuid, target uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -677,7 +728,7 @@ begin
  return result||jsonb_build_object(
  'alerts',(select jsonb_agg(z) from (select n.id,n.title,n.body,n.action_url,n.created_at from public.notifications n where n.organization_id=org and n.user_id=actor and n.archived_at is null and n.read_at is null and n.entity_type in ('sales_task','sales_late','sales_due','sales_meeting','sales_acceptance','sales_inquiry','sales_kickoff') and (manager or exists(select from public.sales_records r where r.id::text=split_part(n.action_url,'record=',2) and r.owner_id=actor and not r.archived and r.organization_id=org)) order by n.created_at desc limit 50) z),
  'funnel',case when manager then (select jsonb_agg(z) from (select coalesce(nullif(trim(r.details->>'source'),''),r.details->>'acquisition_source','Unspecified') source,
- count(*) contacts,count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and a.kind='Call' and a.details->>'direction' in ('out','outgoing'))) attempted,
+ count(*) contacts,count(*) filter(where r.owner_id is not null) assigned,count(*) filter(where exists(select from sales_private.preparation p where p.contact=r.id and p.state='ready')) prepared,count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and sales_private.business_outcome(a.details)='Interested')) interested,count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and a.kind='Call' and a.details->>'direction' in ('out','outgoing'))) attempted,
  count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and a.kind='Call' and a.details->>'direction' in ('out','outgoing') and a.details->>'outcome'='completed' and (a.details->>'duration_seconds')~'^[1-9][0-9]*$')) connected,
  count(*) filter(where exists(select from sales_private.sales_meetings m where m.contact=r.id and m.accepted_at is not null)) accepted,
  count(*) filter(where exists(select from sales_private.sales_meetings m where m.contact=r.id and m.invite='confirmed' and nullif(m.link,'') is not null and m.state<>'cancelled')) confirmed,
@@ -690,11 +741,14 @@ begin
  where u.id in (select user_id from sales_private.invitations where organization_id=org union select user_id from public.organization_memberships where organization_id=org)
  and sales_private.callhippo_role(org,u.id) in ('manager','admin')),
  'agents',case when manager then (select jsonb_agg(to_jsonb(a)||jsonb_build_object('mapped',exists(select from sales_private.callhippo_agents ca where ca.organization_id=org and ca.user_id=a.id))) from sales_private.contact_agents(org) a) end,
+ 'exceptions',case when manager then (select jsonb_agg(z) from (select x.call_sid,x.received_at,x.outcome,x.pending_event->>'callType' direction,x.pending_event->>'status' status,
+ v.evidence, x.processing_version=1 and x.pending_event is not null and exists(select from sales_private.callhippo_attempts ca where ca.organization_id=sales_work_board.org and ca.call_sid=x.call_sid) bound
+ from public.sales_callhippo_receipts x left join sales_private.receipt_review v on v.org=x.organization_id and v.sid=x.call_sid where x.organization_id=sales_work_board.org and x.activity_id is null order by v.reviewed_at nulls first,x.received_at desc limit 100) z) end,
  'calls',case when manager then (select jsonb_agg(to_jsonb(s)) from (select outcome, count(*) total,max(received_at) latest,
  count(*) filter(where processing_version=1 and pending_event->>'email' is null) missing_email,
  count(*) filter(where received_at<now()-interval '1 hour') aged from public.sales_callhippo_receipts where organization_id=org and activity_id is null group by outcome) s) end,
  'stock',case when manager then (select jsonb_object_agg(s.state,s.n) from (select state,count(*) n from sales_private.prospects where org_id=org group by state) s) end,
- 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'stage',s.name,'state',s.outcome,'owner',d.owner_id,'milestone',d.details->>'decision','closed_at',d.details->>'closed_at','decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=org and d.kind='deal' and not d.archived) end);
+ 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'stage',s.name,'state',s.outcome,'owner',d.owner_id,'milestone',d.details->>'decision','closed_at',d.details->>'closed_at','decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'accepted',exists(select from sales_private.delivery_intake i where i.deal=d.id and i.accepted_at is not null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=org and d.kind='deal' and not d.archived) end);
 end $function$
 ;
 create function public.sales_read_notice(notice uuid) returns void language sql security definer set search_path='' as $$
@@ -702,6 +756,5 @@ create function public.sales_read_notice(notice uuid) returns void language sql 
 $$;
 revoke all on function public.sales_read_notice(uuid) from public,anon;
 grant execute on function public.sales_read_notice(uuid) to authenticated,anka_sales_only;
-
 
 select cron.schedule('sales-reliable-commitments','* * * * *','select sales_private.sales_tick()');

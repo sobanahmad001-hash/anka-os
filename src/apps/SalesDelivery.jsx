@@ -33,7 +33,7 @@ export function Inquiries({org,revision,onOpen}){
  if(!rows.length&&!error)return null
  return <section className="sw"><h2>Website inquiries</h2>{error&&<p role="alert">{error}</p>}
  {rows.map(r=><details key={r.request}><summary>{r.payload.name} · {when(r.created_at)} · {r.contact?'Assigned':'Check for matches or restrictions'}</summary>
- <p>{r.payload.company_name} · {r.payload.email}</p><p>{r.payload.notes}</p>
+ <p>{r.payload.company_name} · {r.payload.email}</p><p>{r.payload.referral} {r.payload.medium} {r.payload.campaign}</p><p>{r.payload.notes}</p>
  {r.contact&&<button onClick={()=>onOpen(r.contact)}>Open contact</button>}
  <button onClick={()=>read(r.request)}>Mark inquiry reviewed</button></details>)}</section>
 }
@@ -43,7 +43,7 @@ export function DealList({org,revision,select}){
  useEffect(()=>{let live=true;supabase.rpc('sales_work_board',{org}).then(({data,error})=>{if(live)error?fail(error.message):set(data.deals||[])})
  return ()=>{live=false}},[org,revision])
  return <section className="sw"><h2>Opportunities</h2>{error||(!rows?'Loading deals…':!rows.length?'No deals yet.':rows.map(d=>
- <button className="sw-line" key={d.id} onClick={()=>select(d.id)}><b>{d.name}</b><span>{d.stage} · {d.milestone||d.state}</span><span>{d.due?when(d.due):d.state==='open'?'Missing next step':d.handed?'Workshop linked':'Review close'}</span></button>))}</section>
+ <button className="sw-line" key={d.id} onClick={()=>select(d.id)}><b>{d.name}</b><span>{d.stage} · {d.milestone||d.state}</span><span>{d.due?when(d.due):d.state==='open'?'Missing next step':d.accepted?'Delivery accepted':d.handed?'Workshop linked':'Review close'}</span></button>))}</section>
 }
 
 export default function Deal({id,admin=false,actor,revision,onChange}){
@@ -89,7 +89,7 @@ export default function Deal({id,admin=false,actor,revision,onChange}){
  <form onSubmit={e=>save(e,'submit')}><label>Receiving project manager<select name="receiver" required defaultValue=""><option value="">Select manager</option>{r.receivers?.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select></label>
  <label>Agreed scope<textarea required name="scope" defaultValue={d.description}/></label><label>Promises and milestones<textarea required name="commitments"/></label>
  <label>Stakeholders<textarea required name="stakeholders"/></label><label>Kickoff due<input required name="due" type="date"/></label>
- {r.documents?.filter(l=>l.url.startsWith('https://')).map(l=><label key={l.id}><input type="checkbox" name="documents" value={l.id}/>{l.title}</label>)}
+ {r.documents?.filter(l=>l.url?.startsWith('https://')).map(l=><label key={l.id}><input type="checkbox" name="documents" value={l.id}/>{l.title}</label>)}
  <small>Includes the approved brief and discovery answers above. Only select links the project manager may access.</small><button disabled={busy}>Submit for delivery acceptance</button></form>)}
  </section>
 }

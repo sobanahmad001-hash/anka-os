@@ -1,4 +1,7 @@
 begin;
+set local role anon;
+select public.sphere_inquiry(gen_random_uuid(),jsonb_build_object('name','Anonymous test','email',gen_random_uuid()::text||'@example.invalid','message','Synthetic rollback only'));
+reset role;
 do $test$
 declare deal_ref uuid; pr uuid; adm uuid; o uuid='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'; u uuid; v uuid; manager uuid; x uuid; t public.sales_tasks; p jsonb; req uuid=gen_random_uuid(); app uuid=gen_random_uuid(); result jsonb; refused boolean=false;
 begin
@@ -35,6 +38,8 @@ begin
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','qualify','revision',6,'note','scope','amount','100','currency','USD','due',now()+interval '1 week'));
  if not exists(select from sales_private.sales_meetings where contact=x and deal is not null and booked_by=u) then raise exception 'Deal';end if;
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','proposal','revision',7,'note','proposal issued','due',now()+interval '1 day'));
+ select deal into strict deal_ref from sales_private.sales_meetings where id=app;
+ perform public.sales_delivery('decision',deal_ref,jsonb_build_object('decision','proposal','note','reissued','version',(select updated_at from public.sales_records where id=deal_ref),'due',now()+interval '2 days'));
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','won','revision',8,'note','confirmed'));
  if not exists(select from public.sales_records d join public.sales_stages s on s.id=d.stage_id where s.outcome='won' and d.id=(select deal from sales_private.sales_meetings where id=app)) then raise exception 'Won stage';end if;
  select deal into strict deal_ref from sales_private.sales_meetings where id=app;
@@ -48,6 +53,10 @@ begin
  perform set_config('request.jwt.claim.sub',manager::text,true);
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','transfer','owner',v,'previous',u,'note','coverage'));
  perform set_config('request.jwt.claim.sub',v::text,true);
+ insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details) values(gen_random_uuid(),x,v,'Call',now()+interval '1 minute','Synthetic call','{"source":"CallHippo","direction":"outgoing","outcome":"completed","duration_seconds":80}') returning id into req;
+ p=jsonb_build_object('op','log','provider',req,'kind','Call','outcome','Not interested');
+ perform public.sales_work_action(x,gen_random_uuid(),p);
+ if not sales_private.sales_declined(x) or (select details->>'outcome' from public.sales_activities where id=req)<>'completed' then raise exception 'Provider outcome';end if;
  perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','stop','channel','all'));
  if public.sales_work_board(o,x)#>>'{rows,0,blocker}' is distinct from 'Phone restricted' then raise exception 'Stop';end if;
 perform public.sphere_inquiry(app,jsonb_build_object('name','Acceptance check','email',app::text||'@example.invalid','message','Test website inquiry'));
