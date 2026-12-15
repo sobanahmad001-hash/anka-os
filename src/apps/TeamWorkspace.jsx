@@ -159,7 +159,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
         <span>{versionLabel(card)}</span>
       </div>
       {calendar&&<div className="tw-delivery-info">
-        {card.calendar_date&&<span>Publication target · {date(card.calendar_date)}</span>}
+        {card.calendar_date&&<span>{card.public_activity===false?'Activity date':'Publication target'} · {date(card.calendar_date)}</span>}
         {card.deliveries?.map(d=><span key={d.destination}>{d.destination} · {d.state}{d.due?' · '+new Date(d.due).toLocaleString():''}</span>)}
       </div>}
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
@@ -174,8 +174,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
         <details className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
           <Workshop project={project} actor={actor}/>
         </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
-        {calendar&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
-        {!design&&(kind==='page'||(calendar&&card.item_type!=='task'))&&
+        {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
+        {!design&&(kind==='page'||(calendar&&card.public_activity!==false&&card.item_type!=='task'))&&
           <SphereDeliveryEvidence key={[card.revision,card.approved,card.execution_state,card.copy_number,card.design_number].join('/')}
             onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
       </div>}
@@ -311,7 +311,7 @@ function Workspace({projects,mode,actor,refresh}) {
             <h2>{p.project_name}</h2>
             {view==='Workshop'?<Workshop project={p} actor={actor}/>:
               view==='Team'?<ProjectWorkMembers project={p.project_id}/>:<>
-                <p>{rows.filter(r=>r.project===p&&!r.done&&!r.inventory&&!r.legacy).length} active · {rows.filter(r=>r.project===p&&r.late).length} overdue</p>
+                <p>{rows.filter(r=>r.project===p&&!r.done&&!r.inventory&&!r.legacy).length} active · {rows.filter(r=>r.project===p&&!r.inventory&&!r.legacy&&r.late).length} overdue</p>
                 <button className={button} onClick={()=>enterProject(p.project_id)}>Open work</button>
               </>}
           </section>)}</div>}

@@ -46,7 +46,8 @@ function EvidenceActions({state:s,run,busy}) {
       </div>
       {s.keywords&&<small>Editorial keywords · {s.keywords}</small>}
       <p>{s.seo_matches?'SEO v'+s.seo_number+' matches this copy':'SEO draft required'} · {s.paired?'Private draft #'+s.paired.post:'No linked private draft'}</p>
-      {s.seo_fields.title&&s.seo_fields.description&&!s.seo_matches&&s.manager&&s.url&&<>
+      {s.seo_url_changed&&<p role="alert">The page URL changed. Review existing canonical and indexing choices in the SEO workspace.</p>}
+      {!s.seo_url_changed&&s.seo_fields.title&&s.seo_fields.description&&!s.seo_matches&&s.manager&&s.url&&<>
         <small>Preserves existing canonical, indexing, schema and breadcrumb settings for this URL.</small>
         <button type="button" className={btn} onClick={()=>run('seo')}>Prepare SEO draft</button>
       </>}

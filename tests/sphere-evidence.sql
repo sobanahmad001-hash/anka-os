@@ -82,9 +82,34 @@ begin
  insert into public.deliverable_versions(id,organization_id,project_id,version_number,created_by,review_status,file_id,client_approval_required)
  values(d,org,p,1,designer,'ready_for_client_review',f,false);
  insert into private.design_card_versions values(gen_random_uuid(),p,k,task,d,designer,'{}');
+ insert into private.project_team_design_inputs values(d,md5('copy2')::uuid);
  update private.project_work_briefs set detail='{"needs_design":true}',ready=true,approved_by=manager,approved_version=version_id,
    copy_approved_version=version_id,approved_design_version=d where project_id=p and source_id=c;
  if public.sphere_delivery_evidence(p,k,c)->>'state' is distinct from 'automatic' then raise exception 'Image rejected % %',public.sphere_delivery_evidence(p,k,c),private.team_package(p,k,c);end if;
+ -- A future image plan must fail closed if a grant is removed between reservation and dispatch.
+ declare
+   msg jsonb; plan jsonb; attempt_row jsonb; claim_id uuid;
+ begin
+   update public.tasks set due_date=current_date+2 where id=c;
+   msg:=public.team_marketing_delivery(p,k,c);
+   if msg->>'publisher' is distinct from 'true' then raise exception 'Granted manager unavailable';end if;
+   plan:=jsonb_build_object('day',current_date+2,'time','12:00','zone','UTC','copy',msg#>>'{package,copy}',
+      'request',gen_random_uuid(),'design',d,'page_id','12','revision',0,'delegated',true);
+   begin perform public.team_marketing_delivery(p,k,c,'authorize',plan);raise exception 'Delegation accepted';
+    exception when insufficient_privilege then null;end;
+   plan:=plan||'{"delegated":false}'::jsonb;
+   attempt_row:=public.team_marketing_delivery(p,k,c,'authorize',plan);
+   if attempt_row<>public.team_marketing_delivery(p,k,c,'authorize',plan) then raise exception 'Duplicate plan';end if;
+   claim_id:=(public.team_marketing_delivery(p,k,c,'begin',attempt_row)->>'claim')::uuid;
+   if claim_id is null or public.team_marketing_delivery(p,k,c,'begin',attempt_row)->>'state' is distinct from 'sending'
+    then raise exception 'Duplicate trigger';end if;
+   perform set_config('fixture.role','service_role',true);
+   perform public.team_facebook_context(org,p,k,c,(attempt_row->>'id')::uuid,manager,claim_id);
+   update private.sphere_publishers set revoked_at=clock_timestamp() where project_id=p and manager_id=manager;
+   begin perform public.team_facebook_context(org,p,k,c,(attempt_row->>'id')::uuid,manager,claim_id);
+    raise exception 'Revoked after reservation';exception when insufficient_privilege then null;end;
+   raise exception 'rollback synthetic provider attempt' using errcode='ZQ001';
+ exception when sqlstate 'ZQ001' then null;end;
  update public.files set size_bytes=10485761 where id=f;
  if private.sphere_manual_state(p,k,c) is distinct from 'manual' then raise exception 'Oversize image accepted';end if;
  update public.files set size_bytes=1234,mime_type='video/mp4',file_name='pilot.mp4' where id=f;

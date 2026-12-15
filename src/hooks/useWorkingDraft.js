@@ -52,7 +52,7 @@ function sameText(a,b){
 }
 function session(scope,args,local,replace,notify){
   let pending=false,token,other,timer,active=true,running=false,denied=false,latest=local(),writing=false
-  const status=message=>{if(active)notify({scope,message,other,retry,keepLocal,restore})}
+  const status=message=>{if(active)notify({scope,message,other,retry,keepLocal,restore,denied,checked:token!==undefined||denied})}
   function install(data){
     token=data.token
     other=null
@@ -96,7 +96,10 @@ function session(scope,args,local,replace,notify){
         }else pending=true
       }catch(e){fail(e);return}
       finally{running=false}
-      if(pending&&!other)flush()
+      if(pending&&!other){
+        status('Saving private draft…')
+        flush()
+      }
     })
   }
   function flush(){
@@ -225,14 +228,19 @@ export function useWorkingDraft(key,initial,version,enabled=true) {
   const setValue=useCallback(update=>{
     const previous=current.current.entry
     const value=typeof update==='function'?update(previous?previous.value:initial):update
-    if(JSON.stringify(value)===JSON.stringify(initial))return clear()
+    if(sameText(value,initial)||JSON.stringify(value)===JSON.stringify(initial))return clear()
     commit({value,stamp:previous?.stamp??stamp,expires:Date.now()+ttl})
   },[initial,stamp,commit,clear])
   const keep=useCallback(()=>{
     if(current.current.entry)commit({...current.current.entry,volatile:false,stamp})
   },[commit,stamp])
-  const entry=enabled&&state.scope===scope?state.entry:null
-  const remote=enabled&&recovery?.scope===scope&&recovery.message?recovery:null
-  return {remote,otherSession:Boolean(remote?.other),value:entry?entry.value:initial,setValue,clear,keep,discard:clear,
+  const currentStatus=enabled&&recovery?.scope===scope?recovery:null
+  // A locally cached backup cannot be displayed while access to the source
+  // is still being checked. The editor's own read is also role-scoped.
+  const waiting=Boolean(enabled&&cloudScope(user.id,key)&&!currentStatus?.checked&&!currentStatus?.message)
+  const locked=waiting||Boolean(currentStatus?.denied)
+  const entry=enabled&&!locked&&state.scope===scope?state.entry:null
+  const remote=waiting?{message:'Checking private drafts…'}:currentStatus?.message?currentStatus:null
+  return {remote,locked,otherSession:Boolean(remote?.other),value:entry?entry.value:initial,setValue,clear,keep,discard:clear,
     conflict:Boolean(entry&&entry.stamp!==stamp),stored:Boolean(entry&&!entry.volatile)}
 }

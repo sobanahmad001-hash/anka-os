@@ -77,3 +77,11 @@ begin
  begin perform public.sphere_private_draft(designer,p,'page',s,'reason');raise exception 'Designer got manager draft access';exception when insufficient_privilege then null;end;
 end;$$;
 reset role;
+delete from private.project_design_queue_members where project_id=md5('Joined')::uuid and user_id=md5('designer')::uuid;
+set local role anka_design_only;
+do $$ declare p uuid:=md5('Joined')::uuid; s uuid:=md5('page')::uuid; designer uuid:=md5('designer')::uuid;
+begin
+ begin perform public.sphere_private_draft(designer,p,'page',s,'shared');raise exception 'Revoked role restored message';exception when insufficient_privilege then null;end;
+ if exists(select from jsonb_array_elements(public.sphere_handoffs()) r where r->>'source'=s::text) then raise exception 'Revoked role received notice';end if;
+end;$$;
+reset role;

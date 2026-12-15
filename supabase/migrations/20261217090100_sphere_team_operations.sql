@@ -585,7 +585,10 @@ begin
    select from public.deliverable_versions dv where dv.project_id=p_project and dv.id=b.approved_design_version
     and dv.client_approval_required and dv.review_status not in ('client_approved','delivered_published')
  ) then return 'client'; end if;
- if p_kind='guideline_general' or item_type='task' then return 'verified'; end if;
+ if p_kind='guideline_general' or item_type='task' or (item_type='activity' and not exists(
+   select from private.marketing_activity_details a where a.project_id=p_project and a.record_kind=p_kind
+    and a.record_id=p_source and a.channel='social'
+ )) then return 'verified'; end if;
  if exists(select from private.marketing_destination_deliveries d where d.project_id=p_project
      and d.record_kind=p_kind and d.record_id=p_source and d.state in ('unknown','sending','submitted')) then
    return 'reconcile';
@@ -789,7 +792,10 @@ begin
  end if;
  -- Only plan-created ordinary tasks follow the internal artifact lifecycle.
  -- Replayed historical receipts cannot advance or reopen a newer task.
- if item.item_type='task' and p_kind='project_task' and exists(
+ if (item.item_type='task' or (item.item_type='activity' and not exists(
+    select from private.marketing_activity_details d where d.project_id=p_project and d.record_kind=p_kind
+     and d.record_id=p_source and d.channel='social'
+  ))) and p_kind='project_task' and exists(
    select from private.project_work_briefs b where b.project_id=p_project and b.source_kind=p_kind and b.source_id=p_source
     and b.version_id=case when p_action in ('save','submit') then p_request else p_previous end
     and (p_action in ('save','submit') or (p_action='review' and b.approved_version=b.version_id)
@@ -913,7 +919,9 @@ begin
            and m.member_kind='team' and m.department_id='design'
      ) then card:=card||'{"designer":null,"designer_name":null,"designer_removed":true}'::jsonb; end if;
      cards:=cards||jsonb_build_array(card||jsonb_build_object(
-       'item_type',item_type,'brief',i.brief,'depends_kind',i.depends_kind,'depends_id',i.depends_id,
+       'item_type',item_type,'brief',i.brief,'public_activity',exists(
+         select from private.marketing_activity_details d where d.project_id=p and d.record_kind=k and d.record_id=s and d.channel='social'
+       ),'depends_kind',i.depends_kind,'depends_id',i.depends_id,
        'needs_design',coalesce((card->>'needs_design')::boolean,i.needs_design),
        'calendar_date',case when item_type='activity' then card->>'calendar_date' end,
        'dependency',blocker,'execution_state',stage,'design_task',task,
@@ -1048,7 +1056,7 @@ begin
    select r.request_id into review_id from private.team_review_events r
      where r.project_id=p_project and r.source_kind=p_kind and r.source_id=p_source
      order by r.created_at desc,r.request_id desc limit 1;
-   state_key:=concat_ws('/',recipient_id,evt,review_id);
+   state_key:=concat_ws('/',recipient_id,evt,review_id,private.sphere_execution_state(p_project,p_kind,p_source));
    if prior.signature=state_key then return; end if;
  end if;
  if prior.id is not null then
@@ -1228,14 +1236,16 @@ create trigger sphere_ungrant after delete or update of revoked_at on private.ma
 create trigger sphere_disconnect after delete or update of page_id on private.marketing_facebook_publish_accounts for each row execute function private.sphere_revoke_grants();
 
 -- All legacy and current Facebook writers go through the same reservation boundary.
+alter table private.marketing_destination_deliveries add column team_authorized_at timestamptz;
 create function private.sphere_guard_schedule() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.state='sending' or (new.state='planned' and new.team_copy is not null and
   (tg_op='INSERT' or new.team_authorization is distinct from old.team_authorization)) then
+  if new.state='planned' then new.team_authorized_at:=clock_timestamp();end if;
   if new.team_copy is null or new.team_delegated or new.team_authorization is null or
     not public.sphere_can_publish(new.project_id,'facebook',md5(new.facebook_page_id)::uuid) or
-    (new.state='sending' and (new.team_dispatcher is distinct from auth.uid() or
-      not private.sphere_permitted(new.project_id,'facebook',md5(new.facebook_page_id)::uuid,new.approved_by,old.updated_at)))
+    (new.state='sending' and (old.team_authorized_at is null or new.team_dispatcher is distinct from auth.uid() or
+      not private.sphere_permitted(new.project_id,'facebook',md5(new.facebook_page_id)::uuid,new.approved_by,old.team_authorized_at)))
   then raise exception 'A project manager with access to this Facebook Page must approve and schedule the exact team package.' using errcode='42501';end if;
  end if;
  return new;
@@ -1254,7 +1264,7 @@ begin
  anchor:='if not manager and not (d.team_delegated and private.team_marketer(p_org,p_project,p_actor)) then';
  if strpos(def,anchor)=0 then raise exception 'Dispatch context changed';end if;
  execute replace(def,anchor,$a$if not manager or not private.sphere_permitted(p_project,'facebook',md5(d.facebook_page_id)::uuid,p_actor)
-   or (p_claim is not null and (d.team_delegated or not private.sphere_permitted(p_project,'facebook',md5(d.facebook_page_id)::uuid,d.approved_by,d.updated_at))) then$a$);
+   or (p_claim is not null and (d.team_authorized_at is null or d.team_delegated or not private.sphere_permitted(p_project,'facebook',md5(d.facebook_page_id)::uuid,d.approved_by,d.team_authorized_at))) then$a$);
 end;$migration$;
 
 -- A client review requirement is a release blocker even when an internal reviewer approved.
@@ -1263,7 +1273,7 @@ declare def text; anchor text:='and b.approved_by is not null';
 begin
  def:=pg_get_functiondef('private.team_package(uuid,text,uuid)'::regprocedure);
  if strpos(def,anchor)=0 then raise exception 'Package selection changed';end if;
- execute replace(def,anchor,anchor||$guard$ and (v.client_approval_required is not true or v.review_status in ('client_approved','delivered_published'))$guard$);
+ execute replace(def,anchor,anchor||$guard$ and private.sphere_blocker(p_project,p_kind,p_card) is null and (v.client_approval_required is not true or v.review_status in ('client_approved','delivered_published'))$guard$);
 end;$package$;
 
 -- Sphere Delivery Evidence
@@ -1311,7 +1321,7 @@ begin
    select * into f from public.files where id=v.file_id and project_id=p and storage_bucket='work-card-files'
      and archived_at is null and checksum ~ '^[0-9a-f]{64}$' and size_bytes>0;
  end if;
- info:=jsonb_build_object('copy',b.version_id,'approval',event_id,'design',v.id,'media',f.checksum,
+ info:=jsonb_build_object('copy',b.version_id,'approval',event_id,'design',v.id,'media',f.checksum,'file',f.id,'mime',f.mime_type,'bytes',f.size_bytes,
    'filename',f.file_name,'approved',approved,'client',client);
  if k='page' then
    select x into page from private.website_inventory_rows(org,p) x where x->>'id'=c::text;
@@ -1319,7 +1329,7 @@ begin
    hold:=coalesce(c='f32b29d5-702d-48c2-8d9e-13c047fd2f2b' or page->>'sourceId'='f32b29d5-702d-48c2-8d9e-13c047fd2f2b'
      or (p='90d76f02-69a6-47e2-b77e-7bac5adf6f2c' and page->>'path'='/'),false);
    select t.id,t.base_url into target,base from private.website_publication_targets t
-     join public.integration_connections i on i.id=t.connection_id and i.organization_id=org and i.archived_at is null and i.updated_at=t.connection_revision
+     join public.integration_connections i on i.id=t.connection_id and i.organization_id=org and i.archived_at is null and i.updated_at=t.connection_revision and i.status='verified' and i.provider='wordpress'
      where t.project_id=p and t.organization_id=org and (url=t.base_url or starts_with(url,t.base_url||'/'))
      and not exists(select from private.website_publication_targets z where z.project_id=p and z.connection_id=t.connection_id and z.version_number>t.version_number)
      order by length(t.base_url) desc,t.created_at desc,t.id limit 1;
@@ -1345,7 +1355,7 @@ begin
      where r.organization_id=org and r.project_id=p and r.page_id in (c,(page->>'sourceId')::uuid)
    ) h order by h.created_at desc,h.entry->>'id' desc limit 1;
    info:=info||jsonb_build_object('provider','wordpress','url',url,'destination',base,'target',target,'paired',paired,
-     'seo',seo.id,'seo_number',seo.version,'seo_fields',desired,'keywords',b.detail->>'keywords',
+     'seo',seo.id,'seo_number',seo.version,'seo_fields',desired,'seo_url_changed',seo.id is not null and seo.page_url is distinct from url,'keywords',b.detail->>'keywords',
      'seo_matches',coalesce(seo.page_url=url and seo.fields=desired and desired->>'title' is not null and desired->>'description' is not null,false),
      'hold',hold,'source',source);
  elsif k in ('project_task','engagement_work_item') and exists(
@@ -1357,7 +1367,7 @@ begin
    select exists(select from private.marketing_destination_deliveries d where d.project_id=p and d.record_kind=k and d.record_id=c
      and d.state in ('sending','unknown','submitted','scheduled','delivered')) into pending;
    info:=info||jsonb_build_object('provider','facebook','account',fb.page_id,'destination',fb.page_name,'target',target,
-     'day',slot.day,'timezone',slot.zone,'automatic',supported,'manual',coalesce(approved and not supported and v.id is not null and f.id is not null,false),
+     'day',slot.day,'timezone',slot.zone,'automatic',supported,'manual',coalesce(approved and not supported and v.id is not null and f.id is not null and f.mime_type ~ '^(image|video)/',false),
      'connected',coalesce(slot.can_publish and slot.day is not null and target is not null,false));
  else return null; end if;
  stamp:=encode(sha256(convert_to(info::text,'UTF8')),'hex');
@@ -1406,6 +1416,7 @@ returns jsonb language sql stable set search_path='' as $$
  select private.sphere_release_context(p_project,'page',(i->>'id')::uuid)
  from public.projects p cross join lateral private.website_inventory_rows(p.organization_id,p_project) i
  where p.id=p_project and (i->>'id'=p_page::text or i->>'sourceId'=p_page::text)
+   and private.sphere_blocker(p_project,'page',(i->>'id')::uuid) is null
  order by (i->>'id'=p_page::text) desc limit 1
 $$;
 create function private.sphere_page_ready(p_project uuid,p_page uuid,p_target uuid,p_qa uuid,p_approval uuid)
@@ -1429,7 +1440,7 @@ returns boolean language sql stable set search_path='' as $$
 $$;
 create function private.sphere_seo_ready(p_project uuid,p_page uuid,p_target uuid,p_version uuid)
 returns boolean language sql stable set search_path='' as $$
- select coalesce(s->>'target'=p_target::text and s->>'seo'=p_version::text and s->>'state' not in ('hold','client','reconcile')
+ select coalesce(s->>'target'=p_target::text and s->>'seo'=p_version::text and s->>'seo_url_changed'='false' and s->>'state' not in ('hold','client','reconcile')
    and (s->>'copy' is null or (s->>'approved'='true' and s#>>'{evidence,authorize,id}' is not null)),false)
  from private.sphere_page_context(p_project,p_page) s
 $$;
@@ -1484,17 +1495,20 @@ begin
  end if;
  if s->>'package' is distinct from p_input->>'package' or s->>'target' is distinct from p_input->>'target'
    then raise exception 'The version or destination changed. Reopen delivery.' using errcode='40001';end if;
+ if private.sphere_blocker(p_project,p_kind,p_card) is not null then
+   raise exception 'Complete outstanding dependencies before delivery.';
+ end if;
  if s->>'approved' is distinct from 'true' or s->>'client'='true' or s->>'hold'='true'
    then raise exception 'Review the current version, client decision or release hold.';end if;
- if (s->>'pending'='true' or s->>'state'='reconcile') and p_action<>'seo'
+ if s->>'pending'='true' or s->>'state'='reconcile'
    then raise exception 'Reconcile the existing provider attempt first.';end if;
  if s#>array['evidence',p_action] is not null then raise exception 'Already recorded. Reopen delivery.' using errcode='40001';end if;
  note:=btrim(p_input->>'note');
- if p_action in ('qa','verify') and length(coalesce(note,'')) not between 10 and 2000
+ if p_action in ('qa','verify') and (jsonb_typeof(p_input->'note') is distinct from 'string' or length(coalesce(note,'')) not between 10 and 2000)
    then raise exception 'Add a verification note of 10–2,000 characters.';end if;
  if p_action='seo' and p_kind='page' then
    fields:=s->'seo_fields';
-   if s->>'seo_matches'='true' or s->>'url' is null or s->>'url' !~ '^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[^#[:space:]]*)?$'
+   if s->>'seo_matches'='true' or s->>'seo_url_changed'='true' or s->>'url' is null or s->>'url' !~ '^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/[^#[:space:]]*)?$'
      or length(coalesce(fields->>'title','')) not between 1 and 240 or length(coalesce(fields->>'description','')) not between 1 and 600
      or concat(fields->>'title',fields->>'description') ~ '[[:cntrl:]<>]' or octet_length(fields::text)>16000
      then raise exception 'Review page URL, SEO title and description before preparing metadata.';end if;
@@ -1508,7 +1522,7 @@ begin
    raw:=btrim(regexp_replace(p_input->>'rendered','[[:space:]]+',' ','g'));
    select btrim(regexp_replace(body,'[[:space:]]+',' ','g')) into approved from private.work_content_versions
      where project_id=p_project and id=(s->>'copy')::uuid;
-   if raw is null or raw is distinct from approved then raise exception 'Rendered copy differs from the approved content.';end if;
+   if jsonb_typeof(p_input->'rendered') is distinct from 'string' or raw is null or raw is distinct from approved then raise exception 'Rendered copy differs from the approved content.';end if;
    proof:=jsonb_build_object('note',note,'rendered_sha256',encode(sha256(convert_to(raw,'UTF8')),'hex'),
       'qa',s#>>'{source,qa}','draft',s#>>'{paired,post}','seo',s->>'seo','checks',true);
  elsif p_action='authorize' and p_input->'confirmed'='true' and

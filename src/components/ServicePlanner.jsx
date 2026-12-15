@@ -50,6 +50,7 @@ function Assignment({item,index,source,plan,edit,remove}) {
       <label>Work deadline<input type="date" required {...field('due')}/></label>
       {item.type==='activity'&&<>
         <label>Activity date<input type="date" min={item.due} required {...field('event_date')}/></label>
+        {source.type==='internal'&&<span>Internal calendar only. Acceptance closes this work. There is no external release.</span>}
         <label>Channel<select {...field('channel')}><option value="social">Social</option><option value="content">Content</option></select></label>
       </>}
       <label>Writer<select {...field('assignee')}>
@@ -97,7 +98,7 @@ export function PlanPreview({plan,source}) {
         {source.writers.find(w=>w.id===item.assignee)?.name||'Manager to assign'} · Due {item.due}
         {item.event_date&&' · Activity '+item.event_date}</p>
       <p>{item.type==='page'?(item.page_id?'Use existing page':'Create page · '+item.slug)+' · Copy and SEO':'Prepare brief and copy'}
-        {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'?'Delivery checks':'Acceptance'}</p>
+        {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'&&source.type!=='internal'&&item.channel==='social'?'Delivery checks':'Acceptance'}</p>
       <p className="ms-copy">{item.brief}</p>
       {item.type==='activity'&&<p>{[item.destination,item.conversion_event,item.tracking_link,item.review_date].filter(Boolean).join(' · ')}</p>}
     </li>)}</ol>
