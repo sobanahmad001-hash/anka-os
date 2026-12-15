@@ -127,21 +127,40 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  useEffect(()=>{if(contact&&drafts)drafts.set(contact.id,cache)},[drafts,contact,cache])
  const [board,setBoard]=useState(),[error,setError]=useState(cache.error||''),[saved,setSaved]=useState(''),[busy,setBusy]=useState(false)
  const [q,search]=useState(''),[filter,select]=useState(tasksOnly?'Open tasks':'All'),[limit,more]=useState(25),[now,tick]=useState(Date.now())
+ const advanceFrom=useRef(null)
+ const [advancing,setAdvancing]=useState(false)
  const pending=useRef(cache.pending||null)
+ const [retryRead,retry]=useState(0)
  useEffect(()=>{
-  let live=true
-  function read(){supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
+  let live=true,reading=false
+  function read(){
+   if(reading)return
+   reading=true
+   supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
+   reading=false
    if(!live)return
-   if(error){setError(error.message);setBoard(null)}else setBoard(data)
+   setAdvancing(false)
+   if(error){
+    if(!/timeout|fetch|network/i.test(error.message||''))setBoard(null)
+    setError(error.message)
+    if(advanceFrom.current){advanceFrom.current=null;setSaved('Saved · refresh the queue to continue.')}
+   }else{
+    setBoard(data)
+    const target=advanceFrom.current
+    if(target){
+     advanceFrom.current=null
+     const next=nextContact(data.rows,target,Date.now(),actor,manager)
+     if(next&&onOpen)onOpen(next)
+     else setSaved('Saved · no more eligible contacts due now.')
+    }
+   }
    tick(Date.now())
   })}
   read();const timer=setInterval(read,60000)
   return ()=>{live=false;clearInterval(timer)}
- },[org,actor,revision])
- const active=useRef(true)
- useEffect(()=>{active.current=true;return ()=>{active.current=false}},[])
+ },[org,actor,revision,retryRead])
  async function run(target,p,advance){
-  if(busy)return false
+  if(busy||advanceFrom.current)return false
   setBusy(true);cache.error='';setError('');setSaved('')
   try{
    const key=receiptKey(actor,target,p)
@@ -155,23 +174,17 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
    if(error)throw error
    try{window.sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
-   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');onChange()
-   if(advance&&onOpen){
-    try{
-     const {data,error}=await supabase.rpc('sales_work_board',{org})
-     if(error)throw error
-     const next=nextContact(data.rows,target,Date.now(),actor,manager)
-     if(active.current&&next)onOpen(next)
-     else if(active.current)setSaved('Saved · no more eligible contacts due now.')
-    }catch{setSaved('Saved · refresh the queue to continue.')}
-   }
+   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');advanceFrom.current=advance&&onOpen?target:null
+   setAdvancing(!!advanceFrom.current)
+   onChange()
    return true
   }catch(e){cache.error=e.message;setError(e.message);return false}finally{setBusy(false)}
  }
- if(!board)return <p role="status">{error||'Loading Sales work…'}</p>
+ const retryButton=error&&<button type="button" onClick={()=>{setError('');retry(n=>n+1)}}>Refresh queue</button>
+ if(!board)return <p role="status">{error||'Loading Sales work…'} {retryButton}</p>
  const rows=queueItems(board.rows,now,actor,manager),row=rows.find(r=>r.id===contact?.id)
- const notices=<>{error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}</>
- if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy,run,cache}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
+ const notices=<>{error&&<p role="alert">{error} {retryButton}</p>}{saved&&<p role="status">{saved}</p>}</>
+ if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy:busy||advancing,run,cache}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
  const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))
  const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'Waiting':r=>r.waiting.length,'No action':r=>r.last_touch&&!r.task&&!r.waiting.length,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
  const visible=rows.filter(r=>filters[filter](r)&&matches(r,q))
