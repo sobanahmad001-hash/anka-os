@@ -28,11 +28,6 @@ begin
  update public.engagements set status='paused' where id=md5('eng')::uuid;
  if public.sphere_can_publish(p,'wordpress',t) then raise exception 'Inactive engagement';end if;
  update public.engagements set status='active' where id=md5('eng')::uuid;
- update public.organization_memberships set status='suspended' where user_id=actor and organization_id=o;
- if public.sphere_can_publish(p,'wordpress',t) then raise exception 'Suspended owner';end if;
- prev:=clock_timestamp();
- update public.organization_memberships set status='active' where user_id=actor and organization_id=o;
- if private.sphere_permitted(p,'wordpress',t,actor,prev) then raise exception 'Stale authorization survived restoration';end if;
  update auth.users set raw_app_meta_data='{"workspace_scope":"design"}' where id=actor;
  if public.sphere_can_publish(p,'wordpress',t) then raise exception 'Restricted account';end if;
  update auth.users set raw_app_meta_data='{}' where id=actor;
@@ -68,4 +63,10 @@ begin
  begin perform public.sphere_wordpress_dispatch(p,actor,t,review_id); raise exception 'Hold bypassed'; exception when insufficient_privilege then null;end;
  perform set_config('fixture.role','authenticated',true);
  if public.sphere_wordpress_readiness(p,c,t) is distinct from 'hold' then raise exception 'Hold not reported';end if;
+ update public.organization_memberships set status='suspended' where user_id=actor and organization_id=o;
+ if public.sphere_can_publish(p,'wordpress',t) then raise exception 'Suspended owner';end if;
+ select updated_at into strict prev from public.organization_memberships where user_id=actor and organization_id=o;
+ update public.organization_memberships set status='active' where user_id=actor and organization_id=o;
+ if private.sphere_permitted(p,'wordpress',t,actor,prev) then raise exception 'Stale authorization survived restoration';end if;
+ if private.sphere_permitted(p,'wordpress',t,actor,(select updated_at from public.organization_memberships where user_id=actor and organization_id=o)) then raise exception 'Same-instant authorization accepted';end if;
 end;$test$;

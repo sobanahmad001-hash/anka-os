@@ -37,7 +37,7 @@ returns boolean language sql stable security definer set search_path='' as $$
    and (auth.uid() is distinct from p_actor or auth.role() in ('authenticated','service_role'))
    and nullif(u.raw_app_meta_data->>'workspace_scope','') is null
    and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
-   and (p_since is null or m.updated_at<=p_since)))
+   and (p_since is null or m.updated_at<p_since)))
 $$;
 
 -- Keep a delegated publisher first in the Work queue. When nobody is delegated,
