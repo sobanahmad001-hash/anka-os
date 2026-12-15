@@ -101,6 +101,29 @@ if($draft_only){
     }
     list($inventory_status)=installed_http('/?rest_route=/anka-publish/v1/inventory',$get_auth);
     installed_check($inventory_status===403,'publication inventory is disabled on the draft-only runtime');
+    $settings='/wp-admin/tools.php?page=anka-pair';
+    list($status,$form)=installed_http($settings,$cookie);
+    installed_check($status===200 && str_contains($form,'Anka publication settings'),'site administrator can open the scope control');
+    $form_nonce=installed_nonce($form);
+    $change_scope=static function($choice,$project_id,$nonce)use($settings,$cookie){
+      return installed_http($settings,$cookie+array(CURLOPT_POSTFIELDS=>http_build_query(array('_wpnonce'=>$nonce,'publication_scope'=>$choice,'project_id'=>$project_id))));
+    };
+    $change_scope('live',$project,'invalid');
+    list(,$bad_nonce_identity)=installed_http('/?rest_route=/anka-publish/v1/identity',$get_auth);
+    installed_check(json_decode($bad_nonce_identity,true)['publication_enabled']===false,'invalid settings nonce cannot enable live operations');
+    $change_scope('live',wp_generate_uuid4(),$form_nonce);
+    list(,$check_body)=installed_http('/?rest_route=/anka-publish/v1/identity',$get_auth);
+    installed_check(json_decode($check_body,true)['publication_enabled']===false,'an unpaired project cannot obtain publication access');
+    $change_scope('live',$project,$form_nonce);
+    list($status,$enabled_body)=installed_http('/?rest_route=/anka-publish/v1/identity',$get_auth);
+    installed_check($status===200 && json_decode($enabled_body,true)['publication_enabled']===true,'explicit admin opt-in enables only this receiver');
+    list($inventory_status)=installed_http('/?rest_route=/anka-publish/v1/inventory',$get_auth);
+    installed_check($inventory_status===200,'approved receiver can read the publication inventory (HTTP '.$inventory_status.')');
+    $change_scope('draft',$project,$form_nonce);
+    list(,$revoked_body)=installed_http('/?rest_route=/anka-publish/v1/identity',$get_auth);
+    installed_check(json_decode($revoked_body,true)['publication_enabled']===false,'revocation is effective on the next authenticated request');
+    list($inventory_status)=installed_http('/?rest_route=/anka-publish/v1/inventory',$get_auth);
+    installed_check($inventory_status===403,'revoked publication inventory access is denied');
 }
 list($status)=installed_rest('/anka-pair/v1/exchange',$exchange,$headers);
 installed_check($status===403,'used signed consent cannot issue a second application password');

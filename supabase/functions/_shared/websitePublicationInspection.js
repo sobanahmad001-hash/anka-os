@@ -20,7 +20,7 @@ export function publicationReceipt(result, requestId) {
 }
 
 export function verifyPublicationIdentity(identity, origin, siteId, {allowDraftOnly = false} = {}) {
-  const publishingRuntime = identity?.wordpress_version === '7.1.3' && identity.publication_enabled === true
+  const publishingRuntime = ['7.1.3','7.1.5'].includes(identity?.wordpress_version) && identity.publication_enabled === true
   const draftRuntime = allowDraftOnly && identity?.wordpress_version === '7.1.5' && identity.publication_enabled === false
   if ((!publishingRuntime && !draftRuntime) || identity?.protocol !== 'anka-publication-v1' || identity.receiver_version !== '1.0.0' || identity.environment !== 'production' || !/^8\.3\.[0-9]+$/.test(identity.php_version || '') || identity.compiler !== 'anka-native-block-v1' || identity.base_url !== origin || !uuid(identity.site_id) || (siteId && identity.site_id !== siteId)) throw Error('Exact enabled production publication receiver identity required')
   return {protocol: identity.protocol, receiver_version: identity.receiver_version, environment: identity.environment, wordpress_version: identity.wordpress_version, php_version: identity.php_version, compiler: identity.compiler, base_url: identity.base_url, site_id: identity.site_id, publication_enabled: publishingRuntime}
@@ -74,7 +74,7 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
     async designCapability(siteId) {
       const raw = await read('/identity'), identity = verifyPublicationIdentity(raw, origin, siteId), cap = raw.design_publication
       if (cap?.protocol !== 'anka-page-design-publication-v1' || !checksum(cap.renderer_sha256) || cap.retain_theme !== true) throw Error('This receiver supports drafts only for saved page designs; exact-version publication capability is unavailable')
-      return {...identity,design_publication:{protocol:cap.protocol,renderer_sha256:cap.renderer_sha256,retain_theme:true,...(cap.figma_renderer==='anka-figma-blocks-v1'&&checksum(cap.figma_renderer_sha256)?{figma_renderer:cap.figma_renderer,figma_renderer_sha256:cap.figma_renderer_sha256}:{})}}
+      return {...identity,design_publication:{protocol:cap.protocol,renderer_sha256:cap.renderer_sha256,retain_theme:true,...(cap.figma_renderer==='anka-figma-blocks-v1'&&checksum(cap.figma_renderer_sha256)?{figma_renderer:cap.figma_renderer,figma_renderer_sha256:cap.figma_renderer_sha256,...(cap.figma_max_block_bytes===300000?{figma_max_block_bytes:300000}:{})}:{})}}
     },
     async inventory(siteId) {
       if (!uuid(siteId)) throw Error('Exact inspected site ID required')

@@ -6,7 +6,8 @@ import {figmaThemeSettings} from './figmaSiteTheme.js'
 export const FIGMA_RENDERER='anka-figma-blocks-v1'
 const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
 
-export async function proveFigmaPublicationSource(source,prepared,target) {
+export async function proveFigmaPublicationSource(source,prepared,target,capability={}) {
+ const maxBlockBytes=capability.figma_max_block_bytes===300000?300000:80000
  const row=source?.source, evidence=row?.evidence, approval=source?.approval, grant=source?.grant
  const build=evidence?.build, sourceScope={organization_id:row?.organization_id,project_id:row?.project_id,
   page_id:evidence?.page_id,page_revision:evidence?.page_revision,page_url:evidence?.page_url,work_item_id:evidence?.work_item_id}
@@ -31,7 +32,7 @@ export async function proveFigmaPublicationSource(source,prepared,target) {
   await websiteNativeSnapshotChecksum(draft.scope)!==await websiteNativeSnapshotChecksum(scope) ||
   render?.version_id!==row.id || render?.template!==FIGMA_RENDERER || render?.payload_checksum!==evidence.checksum ||
   !Array.isArray(prepared.pending_media) || prepared.pending_media.length || typeof blocks!=='string' || !blocks ||
-  new TextEncoder().encode(blocks).length>80000 || blocks!==draft.blocks || typeof prepared.title!=='string' ||
+  new TextEncoder().encode(blocks).length>maxBlockBytes || blocks!==draft.blocks || typeof prepared.title!=='string' ||
   prepared.title!==draft.title || prepared.title!==(evidence.page_title||build.frames.desktop.name) ||
   await sha(new TextEncoder().encode(blocks))!==render.blocks_sha256) throw Error('Save and reopen the exact Figma draft with its reviewed images first')
  const reviewed_images=build.assets.map(asset=>({id:asset.id,checksum:asset.checksum}))

@@ -17,6 +17,23 @@ async function fixture(){
    render_contract:{template:FIGMA_RENDERER,version_id:id(6),payload_checksum:evidence.checksum,blocks_sha256:await sha(new TextEncoder().encode(blocks))}}
  return {source,prepared,target}
 }
+Deno.test('large reviewed Figma drafts require the installed receiver’s exact byte capability',async()=>{
+ const {source,prepared,target}=await fixture()
+ async function fill(bytes:number){
+   const blocks='é'.repeat(Math.floor(bytes/2))+(bytes%2?'A':'')
+   prepared.blocks=blocks;prepared.draft.blocks=blocks
+   prepared.render_contract.blocks_sha256=await sha(new TextEncoder().encode(blocks))
+ }
+ await fill(230000)
+ await assertRejects(()=>proveFigmaPublicationSource(source,prepared,target))
+ await assertRejects(()=>proveFigmaPublicationSource(source,prepared,target,{figma_max_block_bytes:999999}))
+ await fill(300000)
+ const proof=await proveFigmaPublicationSource(source,prepared,target,{figma_max_block_bytes:300000})
+ assertEquals(proof.manifest.page.blocks_sha256,prepared.render_contract.blocks_sha256)
+ await fill(300001)
+ await assertRejects(()=>proveFigmaPublicationSource(source,prepared,target,{figma_max_block_bytes:300000}))
+})
+
 Deno.test('Figma publication binds the verified draft, image manifest, project, site and original approval',async()=>{
  const {source,prepared,target}=await fixture()
  const proof=await proveFigmaPublicationSource(source,prepared,target)

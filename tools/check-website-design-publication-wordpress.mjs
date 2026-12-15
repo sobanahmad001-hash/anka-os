@@ -22,8 +22,15 @@ const literal=value=>JSON.stringify(Buffer.from(JSON.stringify(value)).toString(
 async function copyTree(local,remote){await server.playground.mkdir(remote);for(const e of await readdir(local,{withFileTypes:true})){const p=resolve(local,e.name),q=remote+'/'+e.name;if(e.isDirectory())await copyTree(p,q);else await server.playground.writeFile(q,await readFile(p))}}
 try{
  await copyTree(resolve('wordpress/anka-publication'),'/wordpress/wp-content/plugins/anka-publication')
- const actor=JSON.parse(await run('require_once ABSPATH."wp-admin/includes/plugin.php";activate_plugin("anka-publication/anka-publication.php");$id=wp_insert_user(array("user_login"=>"synthetic-design-publisher","user_pass"=>wp_generate_password(32),"role"=>"anka_publication_agent"));update_option("permalink_structure","/%postname%/");echo json_encode(array("id"=>$id,"wordpress"=>get_bloginfo("version"),"php"=>PHP_VERSION));'))
- assert.equal(actor.wordpress,'7.1.3');assert.ok(actor.php.startsWith('8.3.'))
+ const expectedCore=process.env.ANKA_FIXTURE_WORDPRESS_VERSION||'7.1.3'
+ const scopedLogin='anka_pair_'+createHash('sha256').update(id(3)+':production').digest('hex').slice(0,32)
+ const actor=JSON.parse(await run('require_once ABSPATH."wp-admin/includes/plugin.php";activate_plugin("anka-publication/anka-publication.php");$id=wp_insert_user(array("user_login"=>'+JSON.stringify(expectedCore==='7.1.5'?scopedLogin:'synthetic-design-publisher')+',"user_pass"=>wp_generate_password(32),"role"=>"anka_publication_agent"));update_option("permalink_structure","/%postname%/");echo json_encode(array("id"=>$id,"wordpress"=>get_bloginfo("version"),"php"=>PHP_VERSION));'))
+ assert.equal(actor.wordpress,expectedCore);assert.ok(actor.php.startsWith('8.3.'))
+ if(expectedCore==='7.1.5'){
+  // The installed-connector fixture submits the real administrator consent form.
+  const consent=JSON.parse(await run('wp_set_current_user('+actor.id+');$denied=is_wp_error(anka_publication_permission());update_option("anka_publication_715_consent",array("project"=>'+JSON.stringify(id(3))+',"site"=>ANKA_PUBLICATION_SITE_ID,"receiver"=>get_current_user_id()),false);echo json_encode(array($denied,anka_publication_permission()===true));'))
+  assert.deepEqual(consent,[true,true]);checks.push('dedicated receiver gains publication only with the matching project consent')
+ }
  let mediaBlock=''
  if(video){
   const mp4=await readFile(resolve(process.env.ANKA_FIXTURE_MP4_PATH))
@@ -41,19 +48,30 @@ try{
  const figmaLayer=(id,copy)=>'<!-- wp:anka/figma-layer '+JSON.stringify({nodeId:id,kind:'heading',level:1,text:copy})+' -->\n\n<!-- /wp:anka/figma-layer -->'+mediaBlock;
  const group=(classes,inner)=>'<!-- wp:group '+JSON.stringify({className:classes})+' --><div class="wp-block-group '+classes+'">'+inner+'</div><!-- /wp:group -->';
  function frame(prefix,title){
-  const body=figmaLayer(prefix+':1',title)
+  let body=figmaLayer(prefix+':1',title)
+  if(process.argv.includes('--large-figma')&&prefix==='1'){
+   for(let i=0;i<115;i++)body+=figmaLayer('8:'+i,'Fixture page copy '.repeat(112))
+  }
   if(!siteTheme)return body
   const layer=(nodeId,inner)=>'<!-- wp:anka/figma-layer '+JSON.stringify({kind:'group',nodeId})+' -->'+inner+'<!-- /wp:anka/figma-layer -->'
   const nav='<!-- wp:anka/figma-layer '+JSON.stringify({kind:'paragraph',nodeId:prefix+':3',text:'Book an appointment',href:'/contact/'})+' -->\n\n<!-- /wp:anka/figma-layer -->'
   return layer(prefix+':2',nav)+body+layer(prefix+':4',figmaLayer(prefix+':5','Fixture contact information'))
  }
  const blocks=figma?group('anka-native-page anka-figma-page',group('anka-figma-desktop',frame('1','Exact saved fixture design'))+group('anka-figma-mobile',frame('2','Mobile fixture heading'))):'<!-- wp:group {"className":"anka-native-page an-background-ffffff an-ink-111111 an-body-arial an-heading-georgia an-width-1100 an-gutter-24 an-unit-8 an-bodyw-400 an-headingw-700"} --><div class="wp-block-group anka-native-page an-background-ffffff an-ink-111111 an-body-arial an-heading-georgia an-width-1100 an-gutter-24 an-unit-8 an-bodyw-400 an-headingw-700"><!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Exact saved fixture design</h1><!-- /wp:heading --><!-- wp:paragraph --><p>Reviewed fixture copy.</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+ if(process.argv.includes('--large-figma')){
+  assert.ok(Buffer.byteLength(blocks)>230000&&Buffer.byteLength(blocks)<=300000)
+  checks.push('large Figma draft exercised at '+Buffer.byteLength(blocks)+' UTF-8 bytes')
+ }
  const title='Exact saved fixture design'
  const draft=JSON.parse(await run('$data=json_decode(base64_decode('+literal({title,blocks})+'),true);$id=wp_insert_post(wp_slash(array("post_type"=>"page","post_status"=>"draft","post_name"=>"design-source","post_title"=>$data["title"],"post_content"=>$data["blocks"])),true);$p=get_post($id);echo json_encode(array("id"=>$id,"version"=>anka_publication_digest((object)array("title"=>$p->post_title,"blocks"=>$p->post_content,"status"=>$p->post_status,"modified"=>$p->post_modified_gmt))));'))
  await run('foreach(get_posts(array("post_type"=>"page","post_status"=>"publish")) as $p){update_post_meta($p->ID,"_anka_meta_description","Existing reviewed SEO description");}')
  const before=JSON.parse(await run('wp_set_current_user('+actor.id+');echo json_encode(array("inventory"=>anka_publication_inventory(),"theme"=>get_stylesheet(),"capability"=>anka_published_design_capability()));'))
  const target=before.inventory.posts.find(p=>p.post_type==='page'&&p.post_status==='publish')
  assert.ok(target)
+ if(figma){
+  const guarded=await run('$id='+target.post_id+';update_post_meta($id,"_elementor_edit_mode","builder");try{anka_publication_existing_figma_page($id);echo "allowed";}catch(Exception $e){echo "protected";}finally{delete_post_meta($id,"_elementor_edit_mode");}')
+  assert.equal(guarded,'protected');checks.push('an Elementor destination remains protected even after site opt-in')
+ }
  if(figma){
   await server.playground.writeFile('/wordpress/wp-content/plugins/anka-publication/fixture-figma-preview.php',await readFile(resolve('wordpress/anka-drafts/figma-layers.php')));
   await server.playground.writeFile('/wordpress/wp-content/plugins/anka-publication/figma-layers.css',await readFile(resolve('wordpress/anka-drafts/figma-layers.css')));

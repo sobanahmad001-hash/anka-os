@@ -2,6 +2,8 @@
 const nodeId = /^\d+:\d+$/
 const pathPattern = /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]*\/?$/
 const blockedPath = /^\/(?:wp-admin|wp-json|wp-content|wp-includes|wp-login)(?:\/|$)/
+// These site adapter fragments open an existing enquiry dialog without submitting it.
+const enquiryFragments = new Set(['hs-quote','hs-contact','hs-postcode'])
 export const figmaAnchor = id => 'anka-layer-' + id.replaceAll(':','-').replaceAll(';','-')
 
 export function applyFigmaNavigation(build,document,pages) {
@@ -31,12 +33,13 @@ export function applyFigmaNavigation(build,document,pages) {
    if(typeof item.label!=='string'||!item.label.trim()||item.label.length>120)throw Error('Each navigation item needs a label.')
    const keys=['section','path','pending','unavailable'].filter(k=>item[k]!==undefined)
    if(keys.length!==1)throw Error('Choose one navigation destination.')
+   if(item.fragment!==undefined&&(keys[0]!=='path'||!enquiryFragments.has(item.fragment)))throw Error('Choose a supported enquiry action on an existing project page.')
    if(item.pending===true||item.unavailable===true){
     if(item.pending)warnings.push({node_id:source.id,node_name:source.name,breakpoint:mode,code:'navigation-publication-hold',severity:'warning',message:'Awaiting a live destination for '+item.label+'. Public release is on hold.'})
     return null
    }
    if(item.section&&nodeId.test(item.section)&&nodes.has(item.section))return '#'+figmaAnchor(item.section)
-   if(typeof item.path==='string'&&pathPattern.test(item.path)&&!item.path.startsWith('//')&&!blockedPath.test(item.path)&&paths.has(pathKey(item.path)))return item.path
+   if(typeof item.path==='string'&&pathPattern.test(item.path)&&!item.path.startsWith('//')&&!blockedPath.test(item.path)&&paths.has(pathKey(item.path)))return item.fragment?item.path+'#'+item.fragment:item.path
    throw Error('Choose an existing page or a section in the same frame for '+item.label+'.')
   }
   for(const link of links){
