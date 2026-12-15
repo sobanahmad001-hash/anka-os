@@ -1,6 +1,8 @@
 // Shared by the authenticated importer and the preview. No model-generated copy.
 import {figmaDisclosure,interactionList} from './figmaDisclosure.js'
 import {figmaLayoutGeometry} from './figmaLayoutGeometry.js'
+import {figmaAnchor} from './figmaNavigation.js'
+import {isVectorArtwork,verifiedPaintSource} from './figmaPaintSources.js'
 export const FIGMA_BUILD_SCHEMA = 'anka.figma-website-build.v1'
 export const FIGMA_BUILD_RENDERER = 'anka-figma-blocks-v1'
 export class FigmaFrameError extends Error {}
@@ -11,6 +13,11 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const number = (value, fallback=0) => Number.isFinite(value) ? Math.max(0, Math.min(4096, Math.round(value*100)/100)) : fallback
 const color = c => c && ['r','g','b'].every(k=>Number.isFinite(c[k])&&c[k]>=0&&c[k]<=1) ? '#'+['r','g','b'].map(k=>Math.round(c[k]*255).toString(16).padStart(2,'0')).join('') : null
+function paintColor(paint){
+ const base=color(paint.color),alpha=(paint.opacity??1)*(paint.color?.a??1)
+ if(!base||!Number.isFinite(alpha)||alpha<0||alpha>1)return null
+ return alpha===1?base:base+Math.round(alpha*255).toString(16).padStart(2,'0')
+}
 export const safeFigmaLink = value => typeof value==='string' && /^(https:\/\/[^\s<>"'\\]+|\/(?!\/)[^\s<>"'\\]*|#[a-zA-Z][\w-]*)$/.test(value) ? value : null
 
 export function validateFrameMappings(mappings, pages, frames) {
@@ -29,7 +36,7 @@ export function validateFrameMappings(mappings, pages, frames) {
  return mappings
 }
 
-export function compileFigmaFrames({fileKey,version,desktop,mobile,components}) {
+export function compileFigmaFrames({fileKey,version,desktop,mobile,components,paintSources}) {
  if(!/^[A-Za-z0-9]{1,160}$/.test(fileKey)||typeof version!=='string'||!version||version.length>160)throw new FigmaFrameError('Exact Figma file version required.')
  if(!desktop||!mobile||desktop.id===mobile.id||[desktop,mobile].some(n=>n.type!=='FRAME'||!nodeId.test(n.id)))throw new FigmaFrameError('Two distinct source frames required.')
  const issues=[],assets=[];let count=0
@@ -41,9 +48,21 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components}) 
   const style={boxSizing:'border-box',minWidth:'0',maxWidth:'100%'}
   const geometry=figmaLayoutGeometry(n,parent)
   const fills=(n.fills||[]).filter(f=>f.visible!==false), solid=fills.find(f=>f.type==='SOLID'), image=fills.find(f=>f.type==='IMAGE')
-  if(solid){const c=color(solid.color);if(c)style[n.type==='TEXT'?'color':'backgroundColor']=c;if(solid.opacity!==undefined&&solid.opacity!==1)issue(n,mode,'paint-opacity','Transparent paint requires visual review.','warning')}
-  if(fills.some(f=>!['SOLID','IMAGE'].includes(f.type))||fills.length>1)issue(n,mode,'paint','Multiple fills and gradients are not supported.')
-  if(n.effects?.some(e=>e.visible!==false))issue(n,mode,'effects','Layer effects are not supported.')
+  const artwork=depth>0&&isVectorArtwork(n)
+  const childrenVisible=n.children?.some(c=>c.visible!==false)
+  const complexPaint=fills.some(f=>!['SOLID','IMAGE'].includes(f.type))||fills.length>1
+  const plate=!artwork && ['FRAME','GROUP','RECTANGLE','INSTANCE','COMPONENT'].includes(n.type) && (complexPaint||image&&childrenVisible)
+   ? verifiedPaintSource(n,paintSources):null
+  if(solid&&!plate&&!artwork){const c=paintColor(solid);if(c)style[n.type==='TEXT'?'color':'backgroundColor']=c}
+  if(complexPaint&&!plate&&!artwork)issue(n,mode,'paint','The layer needs a matching background-only paint export.')
+  if(image&&childrenVisible&&!plate&&!artwork)issue(n,mode,'image-children','Provide a matching background-only paint export to keep the content editable.')
+  const effects=(n.effects||[]).filter(effect=>effect.visible!==false)
+  if(!artwork&&effects.length){
+   const effect=effects[0]
+   if(effects.length===1&&effect.type==='BACKGROUND_BLUR'&&['NORMAL',undefined].includes(effect.blurType)&&Number.isFinite(effect.radius)&&effect.radius>=0&&effect.radius<=128)
+    style.backdropFilter='blur('+number(effect.radius)+'px)'
+   else issue(n,mode,'effects','This layer effect is not supported.')
+  }
   if(n.rotation)issue(n,mode,'rotation','Rotated layers are not supported.')
   if(n.isMask)issue(n,mode,'mask','Masks are not supported.')
   if(n.layoutPositioning==='ABSOLUTE'&&!geometry.positioned)issue(n,mode,'absolute-position','Absolute-positioned layers require layout conversion.')
@@ -53,12 +72,19 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components}) 
   if(n.opacity!==undefined&&n.opacity!==1)style.opacity=number(n.opacity,1)
   if(n.cornerRadius)style.borderRadius=number(n.cornerRadius)+'px'
   if(n.strokes?.some(s=>s.visible!==false)){
-   const stroke=n.strokes.find(s=>s.visible!==false),c=color(stroke.color)
+   const stroke=n.strokes.find(s=>s.visible!==false),c=paintColor(stroke)
    if(stroke.type==='SOLID'&&c){style.borderStyle='solid';style.borderColor=c;style.borderWidth=number(n.strokeWeight,1)+'px'}else issue(n,mode,'stroke','This stroke cannot be reproduced.')
   }
   const out={id:n.id,name:n.name||n.id,kind:'group',style,children:[]}
   const disclosure=figmaDisclosure(n,components)
-  if(disclosure){
+  if(artwork){
+   out.kind='image';out.asset_id=mode+':'+n.id;out.alt=n.name==='Vector'||n.name==='Frame'?'':n.name||''
+   // Export the artwork with its local paints, strokes and effects exactly once.
+   for(const key of ['opacity','backgroundColor','borderWidth','borderColor','borderStyle','borderRadius'])delete style[key]
+   if(n.absoluteBoundingBox){style.width=number(n.absoluteBoundingBox.width)+'px';style.height=number(n.absoluteBoundingBox.height)+'px'}
+   assets.push({id:out.asset_id,node_id:n.id,breakpoint:mode,render_role:'artwork'})
+   issue(n,mode,'asset-pending','Retain the source artwork before execution.')
+  }else if(disclosure){
    out.kind='disclosure';out.summary=disclosure.summary;out.open=disclosure.open
    out.expanded_component_id=disclosure.sourceComponent
    out.children=[convert(disclosure.answer,mode,depth+1)]
@@ -74,8 +100,7 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components}) 
    style.whiteSpace='pre-wrap';style.margin='0'
    if(n.characterStyleOverrides?.some(v=>v!==0))issue(n,mode,'rich-text','Mixed text styling or links require a dedicated rich-text conversion.')
    if(s.hyperlink){out.href=safeFigmaLink(s.hyperlink.url);if(!out.href)issue(n,mode,'link','The text link is not a supported safe web destination.')}
-  }else if(image){
-   if(n.children?.some(c=>c.visible!==false))issue(n,mode,'image-children','An image-filled container with visible children must be separated into image and content layers.')
+  }else if(image&&!childrenVisible&&!plate){
    out.kind='image';out.asset_id=mode+':'+n.id;out.alt=n.name||''
    assets.push({id:out.asset_id,node_id:n.id,image_ref:image.imageRef,breakpoint:mode})
    style.width='100%';style.height='auto'
@@ -91,6 +116,14 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components}) 
    if(n.type==='RECTANGLE')style.minHeight=number(n.absoluteBoundingBox?.height,1)+'px'
    if(n.layoutGrow)style.flexGrow=number(n.layoutGrow)
    out.children=children.map(c=>convert(c,mode,depth+1,n)).filter(Boolean)
+   if(plate){
+    style.position='relative'
+    if(!children.length||n.layoutSizingVertical==='FIXED')style.height=number(n.absoluteBoundingBox.height)+'px'
+    const id=mode+':'+plate.id
+    out.children.unshift({id:plate.id,name:'Background',kind:'paint',asset_id:id,alt:'',style:{},children:[]})
+    assets.push({id,node_id:plate.id,source_node_id:n.id,breakpoint:mode,render_role:'paint',...(image?{image_ref:image.imageRef}:{})})
+    issue(plate,mode,'asset-pending','Retain the verified background paint before execution.')
+   }
   }else issue(n,mode,'node-type',n.type+' layers are not supported as editable blocks.')
   Object.assign(style,geometry.style)
   return out
@@ -103,6 +136,9 @@ export function figmaNodeMarkup(n,assets=[]){
  const style=Object.entries(n.style).map(([k,v])=>k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+':'+v).join(';')
  const tag=n.kind==='disclosure'?'details':n.kind==='heading'?'h'+n.level:n.kind==='paragraph'?'p':'div'
  const asset=assets.find(a=>a.id===n.asset_id)
+ if(n.kind==='paint'){
+  return asset?.bytes_base64?'<div data-figma-paint aria-hidden="true"><img alt="" src="data:image/png;base64,'+escape(asset.bytes_base64)+'"></div>':'<p>Background pending</p>'
+ }
  if(n.kind==='video'){
   const poster=assets.find(a=>a.id===n.poster_id)
   return asset?.mime_type==='video/mp4'&&asset.bytes_base64&&poster?.mime_type==='image/png'&&poster.bytes_base64?
@@ -111,9 +147,13 @@ export function figmaNodeMarkup(n,assets=[]){
  const body=n.kind==='image'?(asset?.bytes_base64?'<img style="width:100%;height:auto" alt="'+escape(n.alt)+'" src="data:image/png;base64,'+escape(asset.bytes_base64)+'">':'<p>Image pending: '+escape(n.alt)+'</p>'):n.text!==undefined?(n.href?'<a href="'+escape(n.href)+'">'+escape(n.text)+'</a>':escape(n.text)):n.children.map(child=>figmaNodeMarkup(child,assets)).join('')
  const open=n.kind==='disclosure'&&n.open?' open':''
  const summary=n.kind==='disclosure'?'<summary>'+escape(n.summary)+'</summary>':''
- return '<'+tag+open+' data-figma-node="'+escape(n.id)+'" style="'+escape(style)+'">'+summary+body+'</'+tag+'>'
+ const id=figmaAnchor(n.id)
+ if(n.kind==='disclosure'&&n.menu===true){
+  return '<div id="'+id+'" style="'+escape(style)+'"><button type="button" style="font:inherit;color:inherit;background:transparent;border:0;cursor:pointer" popovertarget="menu-'+id+'">'+escape(n.summary)+'</button><nav popover id="menu-'+id+'" aria-label="'+escape(n.summary)+'">'+body+'<button type="button" popovertarget="menu-'+id+'" popovertargetaction="hide">Close menu</button></nav></div>'
+ }
+ return '<'+tag+open+' id="'+id+'" data-figma-node="'+escape(n.id)+'" style="'+escape(style)+'">'+summary+body+'</'+tag+'>'
 }
 export function figmaPreviewDocument(build,mode){
  if(!['desktop','mobile'].includes(mode))throw Error('Known breakpoint required.')
- return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
+ return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}[data-figma-node]:has(>[data-figma-paint]){isolation:isolate}[data-figma-paint]{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}[data-figma-paint] img,[data-figma-paint] figure{display:block;width:100%;height:100%;max-width:none;margin:0}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
 }

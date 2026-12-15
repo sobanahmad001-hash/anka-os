@@ -43,7 +43,7 @@ export function applyWorkshopMedia(sources:any[], mappings:any[], photos:any[], 
       const item=entry as {version_id:string,alt:string,video_version_id?:string}
       if(!item || typeof item.alt!=='string' || item.alt.length>300 || !uuid.test(item.version_id))
         throw new FigmaReadError(400,'Review the image and its alt text.')
-      const layer=build.assets.find((a:any)=>a.id===slot)
+      const layer=build.assets.find((a:any)=>a.id===slot&&!a.render_role)
       const photo=byVersion.get(item.version_id)
       if (!layer || !photo) throw new FigmaReadError(409,'An image placement or approved Workshop version changed. Review it again.')
       layer.workshop=publicPhoto(photo)

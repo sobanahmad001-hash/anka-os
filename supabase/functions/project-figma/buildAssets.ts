@@ -55,8 +55,10 @@ async function readPng(href:string, budget:number, fetcher:typeof fetch) {
 
 /** Retain individual, version-pinned image layers. The aggregate counts every embedded placement. */
 export async function retainBuildAssets(builds:any[], token:string, fetcher=fetch) {
-  if (builds.reduce((n,b)=>n+b.assets.length,0) > maxPlacements) {
-    throw new FigmaReadError(400,'A batch supports 24 image placements. Review fewer pages together.')
+  const assets=builds.flatMap(build=>build.assets)
+  const decorative=assets.filter(asset=>asset.render_role==='artwork'||asset.render_role==='paint'&&!asset.image_ref)
+  if(assets.length-decorative.length>maxPlacements || decorative.length>24){
+    throw new FigmaReadError(400,'A batch supports 24 image placements and 24 decorative layers. Review fewer pages together.')
   }
   const slots = new Map<string, Array<{build:any,asset:any}>>()
   const source = builds[0]?.source
