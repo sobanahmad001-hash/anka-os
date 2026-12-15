@@ -1,0 +1,53 @@
+name: Anka OS Lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/anka-lab.yml'
+      - 'qa/anka-lab/**'
+      - 'tests/**'
+      - 'supabase/migrations/**'
+      - 'supabase/functions/sphere-prepare/**'
+      - 'supabase/functions/_shared/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/anka-lab.yml'
+      - 'qa/anka-lab/**'
+      - 'tests/**'
+      - 'supabase/migrations/**'
+      - 'supabase/functions/sphere-prepare/**'
+      - 'supabase/functions/_shared/**'
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    name: Isolated rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned lab dependencies without install scripts
+        run: |
+          docker pull node:24-bookworm-slim
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab --workdir /lab \
+            node:24-bookworm-slim npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run the lab without network, production settings or credentials
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --user "$(id -u):$(id -g)" \
+            --memory=2g --pids-limit=128 --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab/qa/anka-lab,readonly \
+            --mount type=bind,src="$PWD/tests",dst=/lab/tests,readonly \
+            --mount type=bind,src="$PWD/supabase/migrations",dst=/lab/supabase/migrations,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/sphere-prepare",dst=/lab/supabase/functions/sphere-prepare,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/_shared",dst=/lab/supabase/functions/_shared,readonly \
+            --workdir /lab/qa/anka-lab node:24-bookworm-slim node run.mjs | tee "$RUNNER_TEMP/lab.txt"
+          printf '### Anka OS · isolated rehearsal\n\n' >> "$GITHUB_STEP_SUMMARY"
+          grep '^PASS ' "$RUNNER_TEMP/lab.txt" | sed 's/^PASS /- /' >> "$GITHUB_STEP_SUMMARY"
