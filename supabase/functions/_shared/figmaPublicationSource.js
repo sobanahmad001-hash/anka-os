@@ -18,6 +18,7 @@ export async function proveFigmaPublicationSource(source,prepared,target) {
   approval.evidence.version_id!==row.id || approval.evidence.page_id!==evidence.page_id ||
   approval.evidence.checksum!==evidence.checksum || approval.evidence.renderer!==FIGMA_RENDERER ||
   approval.evidence.target_id!==grant?.target_id || grant?.draft_only!==true) throw Error('Exact approved Figma source required')
+ if(build.issues.some(i=>i.code==='navigation-publication-hold'))throw Error('Resolve pending navigation destinations and review the updated draft before publication.')
  const scope={organization_id:row.organization_id,project_id:row.project_id,card_kind:'engagement_work_item',card_id:evidence.work_item_id}
  const url=new URL(sourceScope.page_url),path=url.pathname.replace(/\/$/,'')||'/'
  if (!/^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]*$/.test(path) || /^\/(?:wp-admin|wp-json|wp-content|wp-includes)(?:\/|$)/.test(path) ||

@@ -4,7 +4,7 @@
  const encode=value=>String(value).replace(/[&<>"':=]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;',':':'&#58;','=':'&#61;'}[c]));
  wp.blocks.registerBlockType('anka/figma-layer',{
   apiVersion:3,title:'Figma layer',icon:'layout',category:'design',
-  attributes:{nodeId:{type:'string'},kind:{type:'string'},style:{type:'object'},text:{type:'string'},level:{type:'number'},href:{type:'string'},summary:{type:'string'},open:{type:'boolean'}},
+  attributes:{nodeId:{type:'string'},kind:{type:'string'},style:{type:'object'},text:{type:'string'},level:{type:'number'},href:{type:'string'},markerColor:{type:'string'},summary:{type:'string'},open:{type:'boolean'},menu:{type:'boolean'}},
   supports:{html:false,reusable:false},
   edit:function(props){
    const a=props.attributes,block=wp.blockEditor.useBlockProps({style:a.style});

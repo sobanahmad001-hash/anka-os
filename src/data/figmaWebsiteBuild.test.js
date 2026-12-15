@@ -76,6 +76,16 @@ test('linked disclosure reads the actual expanded variant text and keeps unrelat
  assert.match(figmaPreviewDocument(saved,'desktop'),/<details [\s\S]*?<summary>Can I request a quote\?<\/summary>[\s\S]*?Actual expanded copy\./)
  assert.match(figmaPreviewDocument(saved,'mobile'),/<details open /)
  assert.doesNotMatch(JSON.stringify(saved),/Obsolete hidden answer/)
+ // Measured source rows retain a full-width native toggle, exact type and a separate visual marker.
+ const q=instance.children[0].children[0]
+ q.absoluteBoundingBox={x:0,y:0,width:342,height:48}
+ q.children[0].style={fontFamily:'Plus Jakarta Sans',fontSize:16,lineHeightPx:24}
+ q.children[1].fills=[{type:'SOLID',color:{r:0,g:.5,b:1}}]
+ instance.children[0].paddingTop=16;instance.children[0].itemSpacing=14
+ const styled=evaluate(),row=styled.frames.desktop.children[0]
+ assert.equal(row.style.minHeight,'78px');assert.equal(row.style.fontFamily,'Plus Jakarta Sans, sans-serif')
+ assert.equal(row.children[0].style.margin,'0 0 14px')
+ assert.match(figmaPreviewDocument(styled,'desktop'),/<summary style="min-height:78px"><span>Can I request a quote\?<\/span><span data-faq-marker aria-hidden="true" style="color:#0080ff">/)
  components.get(expanded.id).setId='66:999'
  assert.ok(evaluate().issues.some(i=>i.code==='interaction'&&i.severity==='blocked'))
 })

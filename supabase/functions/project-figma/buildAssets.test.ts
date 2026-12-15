@@ -53,6 +53,25 @@ Deno.test('retains sixteen independently versioned image placements and resizes 
  if(manifests.length!==2||manifests[1].searchParams.get('ids')!=='4:1'||build.assets[1].export_scale!==0.5)throw Error('Unexpected scale retry')
  if(build.issues.length!==1||build.issues[0].code!=='image-export-scale')throw Error('Scale not disclosed')
 })
+Deno.test('photo plates and decorative assets retain separate limits and one byte budget',async()=>{
+ const build=fixture() as any
+ build.assets=Array.from({length:32},(_,i)=>({id:'desktop:8:'+i,node_id:'8:'+i,breakpoint:'desktop',
+   render_role:i<16?'paint':'artwork',...(i<16?{image_ref:'photo-'+i}:{})}))
+ build.issues=build.assets.map((a:any)=>({node_id:a.node_id,severity:'blocked',code:'asset-pending',breakpoint:'desktop'}))
+ await retainBuildAssets([build],'fixture-token',async input=>{
+   const url=new URL(input.toString())
+   if(url.hostname==='api.figma.com')return Response.json({images:Object.fromEntries(url.searchParams.get('ids')!.split(',').map(id=>[id,'https://s3.amazonaws.com/fixture/'+id]))})
+   return new Response(png)
+ })
+ if(!build.executable||build.assets.some((a:any)=>a.byte_length!==png.length))throw Error('Expected every verified plate and mark to be retained')
+ for(const role of ['artwork','photo']){
+   const invalid=fixture() as any
+   invalid.assets=Array.from({length:25},()=>role==='artwork'?{render_role:role}:{render_role:'paint',image_ref:'source'})
+   let reason=''
+   try{await retainBuildAssets([invalid],'fixture-token',()=>{throw Error('unexpected provider call')})}catch(e){reason=String(e)}
+   if(!reason.includes('24 image placements and 24 decorative layers'))throw Error('Invalid role limit')
+ }
+})
 Deno.test('one oversized image leaves the reviewed page visibly blocked and respects the bounded export plan',async()=>{
  const build=fixture()
  let rounds=0

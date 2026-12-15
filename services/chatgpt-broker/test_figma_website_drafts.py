@@ -41,6 +41,26 @@ class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
         for invalid in ({'clip':clip},{'clip':poster,'poster':poster}):
             with self.assertRaises(ValueError):render_build(build,invalid)
 
+    def test_paint_precedes_editable_heading_and_uses_local_attachment(self):
+        build=build_fixture()
+        frame=build['frames']['desktop']
+        frame['style']['backdropFilter']='blur(22px)'
+        frame['children'].insert(0,dict(id='8:4',kind='paint',style={},asset_id='plate',alt=''))
+        local=dict(attachment_id=35,checksum='c'*64,url='https://wp.test/uploads/plate.png')
+        blocks=render_build(build,{'plate':local})
+        self.assertLess(blocks.index('"kind":"paint"'),blocks.index('"kind":"heading"'))
+        self.assertIn('wp-image-35',blocks)
+        for invalid in ('blur(129px)','url(https://example.test)','blur(-1px)'):
+            frame['style']['backdropFilter']=invalid
+            with self.assertRaisesRegex(ValueError,'Bounded background blur'):
+                render_build(build,{'plate':local})
+
+    async def test_paint_requires_supported_receiver_before_transfer(self):
+        self.evidence['build']['assets'].append({'render_role':'paint'})
+        with self.assertRaisesRegex(ValueError,'Update the WordPress connector'):
+            await self.adapter.prepare(self.f.scope)
+        self.assertEqual(self.f.writes,0)
+
     async def asyncSetUp(self):
         self.f=DraftRecovery();await self.f.asyncSetUp()
         self.f.page.update(figma_renderer=RENDERER,native_style_signature=STYLE_SIGNATURE)

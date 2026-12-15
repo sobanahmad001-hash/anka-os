@@ -114,16 +114,16 @@ export default function FigmaWorkshopMedia({project,slots,pages,photos,more,busy
    {!photos.length&&<p>No approved Workshop PNGs are available for this project. You can keep the images in Figma.</p>}
    {slots.map(p=><fieldset key={p.page_id} disabled={busy}><legend>{pages.find(row=>row.id===p.page_id)?.title}</legend>
     {p.slots.map(slot=>{const selected=mappings.find(m=>m.page_id===p.page_id)?.workshop_media?.[slot.id]
-     return <div key={slot.id}><label className="block">{slot.breakpoint==='mobile'?'Mobile':'Desktop'} · {slot.name}
+     return <div key={slot.id}>{slot.plate_node_id&&<p>Photo background · Select the approved 1× PNG of Figma layer {slot.plate_node_id}, including its crop and overlays.</p>}<label className="block">{slot.breakpoint==='mobile'?'Mobile':'Desktop'} · {slot.name}
      <select className="block w-full" value={selected?.version_id||''}
-      onChange={e=>onChange(p.page_id,slot.id,e.target.value?{...selected,version_id:e.target.value,alt:selected?.alt??slot.name}:null)}>
+      onChange={e=>onChange(p.page_id,slot.id,e.target.value?{...selected,version_id:e.target.value,alt:slot.plate_node_id?'':selected?.alt??slot.name}:null)}>
       <option value="">Use Figma image</option>
       {photos.map(photo=><option key={photo.version_id} value={photo.version_id}>{photo.name} · v{photo.version_number}</option>)}
      </select>
-    </label>{selected&&<label className="block">Image alt text (leave empty for a decorative image)
+    </label>{selected&&!slot.plate_node_id&&<label className="block">Image alt text (leave empty for a decorative image)
       <input value={selected.alt} maxLength={300} onChange={e=>onChange(p.page_id,slot.id,{...selected,alt:e.target.value})}/>
     </label>}{selected&&<><button type="button" disabled={!!download} onClick={()=>saveOriginal(selected.version_id)}>Download original for Figma</button>
-    <PageClips project={project} pageId={p.page_id} selected={selected.video_version_id} disabled={busy} onSelect={id=>{const next={...selected};if(id)next.video_version_id=id;else delete next.video_version_id;onChange(p.page_id,slot.id,next)}}/></>}</div>})}
+    {!slot.plate_node_id&&<PageClips project={project} pageId={p.page_id} selected={selected.video_version_id} disabled={busy} onSelect={id=>{const next={...selected};if(id)next.video_version_id=id;else delete next.video_version_id;onChange(p.page_id,slot.id,next)}}/>}</>}</div>})}
    </fieldset>)}
    {more&&<button disabled={busy} onClick={onMore}>Load more approved images</button>}
   </>}{error&&<p role="alert">{error}</p>}

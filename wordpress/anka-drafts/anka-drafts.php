@@ -116,6 +116,7 @@ function anka_draft_snapshot($post,$scope) {
  $snapshot=array('scope'=>$scope,'site_id'=>anka_draft_resolved_site(),'origin'=>$origin,'post_id'=>(int)$post->ID,'status'=>'draft','title'=>$post->post_title,'blocks'=>$post->post_content,'version'=>$version,'editor_url'=>$origin.'/wp-admin/post.php?post='.$post->ID. '&action=edit');
  $snapshot['native_style_signature']=anka_native_style_signature();
  $snapshot['figma_renderer']='anka-figma-blocks-v1';
+ $snapshot['figma_paint_layers']=true;
  $snapshot['workspace_interactions']='anka-native-interactions-v1';
  return $snapshot;
 }

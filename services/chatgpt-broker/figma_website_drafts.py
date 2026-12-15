@@ -37,8 +37,12 @@ def render_build(build, images=None):
                 or len(n['id'])>512 or not FIGMA_LAYER_ID.fullmatch(n['id'])):
             raise ValueError('Bounded Figma node required')
         style=n['style']
-        if not isinstance(style,dict) or set(style)-STYLE_KEYS-PLACEMENT_KEYS or any(not re.fullmatch(r'[\w #.,%+-]{0,120}',str(v)) for v in style.values()):
+        if not isinstance(style,dict) or set(style)-STYLE_KEYS-PLACEMENT_KEYS-{'backdropFilter'} or any(
+                not re.fullmatch(r'[\w #.,%+-]{0,120}',str(v)) for k,v in style.items() if k!='backdropFilter'):
             raise ValueError('Unsupported source style')
+        if 'backdropFilter' in style:
+            blur=re.fullmatch(r'blur\((\d{1,3}(?:\.\d{1,2})?)px\)',str(style['backdropFilter']))
+            if not blur or float(blur.group(1))>128:raise ValueError('Bounded background blur required')
         if ('position' in style and style['position'] not in ('absolute','relative')
                 or 'overflow' in style and style['overflow'] not in ('hidden','visible')):
             raise ValueError('Unsupported source positioning')
@@ -47,7 +51,7 @@ def render_build(build, images=None):
                     or abs(float(style[key][:-2]))>32768):
                 raise ValueError('Bounded Figma pixel offset required')
         kind=n['kind']
-        if kind not in ('group','paragraph','heading','image','video','disclosure'):
+        if kind not in ('group','paragraph','heading','image','paint','video','disclosure'):
             raise ValueError('Unsupported source node')
         attrs=dict(nodeId=n['id'],kind='image' if kind=='video' else kind)
         if style:attrs['style']=style
@@ -69,6 +73,12 @@ def render_build(build, images=None):
                 raise ValueError('A reviewed FAQ question, answer and initial state are required')
             attrs['summary']=html.escape(summary,quote=True).replace(':','&#58;').replace('=','&#61;')
             attrs['open']=n['open']
+            if 'markerColor' in n:
+                if not re.fullmatch(r'#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?',n['markerColor'] or ''):
+                    raise ValueError('A source FAQ marker colour is required')
+                attrs['markerColor']=n['markerColor']
+            if n.get('menu') is True:
+                attrs['menu']=True
             inner=''.join(node(child,depth+1) for child in n['children'])
         elif kind=='video':
             clip,poster=(images.get(n.get(key)) for key in ('asset_id','poster_id'))
@@ -78,7 +88,7 @@ def render_build(build, images=None):
             attributes={'id':clip['attachment_id'],'className':classes}
             inner='<!-- wp:video '+json.dumps(attributes,separators=(',',':'))+' -->\n'
             inner+='<figure class="wp-block-video '+classes+'"><video controls="controls" preload="metadata" src="'+html.escape(clip['url'],quote=True)+'" poster="'+html.escape(poster['url'],quote=True)+'"></video></figure>\n<!-- /wp:video -->\n'
-        elif kind=='image':
+        elif kind in ('image','paint'):
             image=images.get(n['asset_id'])
             if not image:raise ValueError('Original image import required')
             inner=media_blocks({},dict(image,alt_text=n['alt']))
@@ -116,8 +126,11 @@ class FigmaWebsiteDrafts:
         draft=await self.pipeline.read(scope)
         if draft.get('figma_renderer')!=RENDERER or draft.get('native_style_signature')!=STYLE_SIGNATURE:
             raise ValueError('Install the reviewed Figma draft renderer on this destination')
+        if any(a.get('render_role')=='paint' for a in build['assets']) and draft.get('figma_paint_layers') is not True:
+            raise ValueError('Update the WordPress connector to render editable content over Figma paint layers.')
         retained=[asset for asset in build['assets'] if not asset.get('workshop')]
-        if (len(retained)>24 or any(type(a.get('byte_length')) is not int or not 0<a['byte_length']<=350000 for a in retained)
+        decorative=sum(a.get('render_role')=='artwork' or a.get('render_role')=='paint' and not a.get('image_ref') for a in retained)
+        if (len(retained)-decorative>24 or decorative>24 or any(type(a.get('byte_length')) is not int or not 0<a['byte_length']<=350000 for a in retained)
                 or sum(a['byte_length'] for a in retained)>1100000):
             raise ValueError('Retained Figma image budget exceeded')
         images={};pending=[];originals={}
