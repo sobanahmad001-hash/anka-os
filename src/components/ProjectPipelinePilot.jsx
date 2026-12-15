@@ -181,7 +181,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     {board&&(website==='structure'||guideline==='guidelines'||section==='marketing-work'&&(!searchParams.get('marketingView')||searchParams.get('marketingView')==='overview'))&&<details className="handoff-existing"><summary>{services[track]} work cards</summary>{board}</details>}
    </div></div>:foundationView?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages"><ProjectBrandFoundationStart workspace={workspace} rows={rows} error={error} preferredKey={card?.key} onRefresh={onRefresh} onSetup={onOpenSetup}/></article></div>:card&&website==='designs'?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-stages">
     <button type="button" onClick={back}>{fromPageCard?'Back to page card':'Back to page designs'}</button>
-    {card.page?<WebsitePageDesign key={card.key} project={project} page={card.page} designOnly/>:<p>Page design unavailable.</p>}
+    {card.page?<WebsitePageDesign key={card.key+':'+(searchParams.get('contentVersion')||'')} project={project} page={card.page} designOnly/>:<p>Page design unavailable.</p>}
    </article></div>:card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
     {card.group==='Branding & Design' && record && <PipelineBrandPreviews key={project.organization_id+':'+project.id+':'+record.id} project={project} workItemId={record.id}/>}

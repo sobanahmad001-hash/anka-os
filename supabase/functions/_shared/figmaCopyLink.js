@@ -24,6 +24,8 @@ export async function approvedFigmaCopy(db,org,project,mapping,requireChecksum=f
     p_org:org,p_project:project,p_page:mapping.page_id,p_version:requested?.version_id??null,
   })
   if(error||!Array.isArray(state?.approved))throw Error('Approved copy for this page could not be verified.')
+  if(state.team_copy_version_id&&state.team_copy_version_id!==requested?.version_id)
+    throw Error('Select the current approved team copy for this page.')
   if(!requested){
     if(state.approved.length)throw Error('Select approved copy for this page before previewing the mapping.')
     return null

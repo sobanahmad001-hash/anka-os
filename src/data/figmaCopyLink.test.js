@@ -36,3 +36,14 @@ test('original retry identity includes exact version and checksum, with legacy n
  assert.equal(sameFigmaCopyRequest({content_version_id:null,content_checksum:null}, {source:{content:null}}),true)
  assert.equal(sameFigmaCopyRequest(mapping,{source:{}}),false)
 })
+test('a live team brief prevents linking previous approvals or skipping pending copy',async()=>{
+ const client=db()
+ const scoped={rpc:async(name,args)=>{
+  const res=await client.rpc(name,args)
+  if(name==='website_page_content_state')res.data.team_copy_version_id=newer
+  return res
+ }}
+ for(const version of [old,null])await assert.rejects(approvedFigmaCopy(scoped,'org','project',{page_id:'page',content_version_id:version}),/current approved team copy/)
+ assert.equal(client.calls.some(c=>c.name==='work_content_version'),false)
+ assert.equal((await approvedFigmaCopy(scoped,'org','project',{page_id:'page',content_version_id:newer})).version_id,newer)
+})
