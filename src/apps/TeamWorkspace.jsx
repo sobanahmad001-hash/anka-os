@@ -1,3 +1,4 @@
+import {Inbox} from './SalesDelivery.jsx'
 import TeamOverview from '../components/TeamOverview.jsx'
 import TeamViews from '../components/TeamViews.jsx'
 import {WorkTools} from '../hooks/workTools.js'
@@ -352,6 +353,7 @@ export default function TeamWorkspace(){
       <button className={button} onClick={refresh}>Refresh</button>
       <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
     </header>
+    {mode==='manager'&&<Inbox key={user.id} refresh={refresh}/>}
     {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<p role="alert" className="p-6">Unable to load your assignments. Refresh to try again.</p>:
      !mode?<p className="p-6">No active project assignments.</p>:
        <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id}/>}

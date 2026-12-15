@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
-import {queueItems,matches,localTime,receiptKey} from '../data/salesWork.js'
+import {queueItems,matches,nextContact,meetingLabel,localTime,receiptKey} from '../data/salesWork.js'
 import './salesWork.css'
 
 const display=(d,zone)=>d?new Date(d).toLocaleString(undefined,{timeZone:zone||undefined,dateStyle:'medium',timeStyle:'short'}):'Unscheduled'
@@ -47,22 +47,32 @@ function Editor({row,actor,board,manager,run,busy,cache}){
   }}
  }
  const [outcome,setOutcome]=useState(cache.outcome||''),[op,setOp]=useState(cache.op||'log')
- const [chosen,choose]=useState(cache.task||'')
+ const [chosen,choose]=useState(cache.task??(row.due<=Date.now()&&row.task?.assignee===actor?row.task.id:''))
  const booked=op==='book', closed=outcome==='Not interested'
  const task=row.tasks.find(t=>t.id===chosen)
+ const pitch=row.preparation?.pitch
+ const suggestion={'Interested':'Arrange discovery and verify the decision maker','Callback requested':'Call back at the promised time','No answer':'Retry at a different local time','Left voicemail':'Check for a reply before calling','Nurture':'Revisit the agreed timing'}[outcome]
  const people=[...board.agents||[],...board.closers||[]]
  const label=id=>people.find(a=>a.id===id)?.label||'Team member'
  const submit=(event,extra={})=>{
   event.preventDefault()
   const form=event.currentTarget, values=Object.fromEntries(new FormData(form))
-  return run(row.id,{...values,...extra,due:iso(values.due),end:iso(values.end)}).then(ok=>{
+  return run(row.id,{...values,...extra,due:iso(values.due),end:iso(values.end)},event.nativeEvent?.submitter?.value==='next').then(ok=>{
    if(ok){form.reset?.();if(extra.op){cache.draft={};cache.outcome='';cache.task='';cache.op='log';setDraft({});setOp('log');setOutcome('');choose('')}}
   })
  }
  return <div className="sw-editor">
  <p>{row.blocker||'No phone exception recorded'} · {row.email_stop?'Email restricted':'Check contact preferences before outreach'}</p>
  {row.details.brief&&<p>{row.details.brief}</p>}
- {!row.blocker&&<CheckedDial id={row.id}/>}
+ {row.preparation&&<aside><b>Website review · {row.preparation.state}</b>
+ {pitch?.opener&&<><p>{pitch.opener}</p><p>{pitch.service} · {pitch.why}</p>
+ {/^https:\/\//.test(pitch.url)&&<a href={pitch.url} target="_blank" rel="noreferrer">{pitch.quote} · {pitch.date}</a>}</>}
+ <small>{row.preparation.reason} {row.preparation.checked&&display(row.preparation.checked)}</small></aside>}
+ {row.details.notes&&<p>{row.details.notes}</p>}
+ {row.history?.length>0&&<details><summary>Recent context · {row.history[0].outcome||row.history[0].summary}</summary>
+ {row.history.map((h,i)=><p key={i}>{display(h.occurred_at)} · {h.summary} {h.outcome}</p>)}</details>}
+ {row.waiting.map(t=><p key={t.id}>Waiting on {label(t.assignee)} · {t.title} · {display(t.due_at)}</p>)}
+ {!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id}/>}
  {row.tasks.map(t=><div className="sw-line" key={t.id}><b>{t.title} · {t.category}</b><Time value={t.due_at} zone={row.details.prospect_zone}/><small>{label(t.assignee)}</small></div>)}
  <form onSubmit={e=>submit(e,{op,task:task?.id||'',original:task?.due_at})}>
  <label>Action<select value={op} onChange={e=>{cache.op=e.target.value;cache.outcome='';setOp(e.target.value);setOutcome('')}}>
@@ -71,26 +81,29 @@ function Editor({row,actor,board,manager,run,busy,cache}){
  {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={task?.id||''} onChange={e=>{cache.task=e.target.value;choose(e.target.value)}}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
  {booked?<BookingFields row={row} board={board}/>:<>
  {op==='log'&&<><label>Activity<select {...bind("kind","Call")}><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
+ {(draft.kind||'Call')==='Call'&&row.provider_calls?.length>0&&<label>Link existing call<select {...bind('provider')}><option value="">Separate manual call</option>{row.provider_calls.map(c=><option key={c.id} value={c.id}>{display(c.time)} · {c.summary}</option>)}</select></label>}
  <label>Call direction<select {...bind("direction")}><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label></>}
- {op!=='reschedule'&&<label>Outcome<select name="outcome" value={outcome} onChange={e=>{cache.outcome=e.target.value;setOutcome(e.target.value)}}><option value="">Choose if applicable</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
+ {op!=='reschedule'&&<label>Outcome<select name="outcome" value={outcome} onChange={e=>{cache.outcome=e.target.value;setOutcome(e.target.value)}}><option value="">Choose if applicable</option>{['Connected','Busy','Wrong number','No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
  <label>{op==='reschedule'?'Reason':'Result or notes'}<textarea {...bind("note")} required={op!=='log'||!outcome}/></label>
- {!closed&&<>{op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date"/></label>}
+ {!closed&&<>{op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date" disabled={!!draft.provider&&op==='log'}/>{suggestion&&!draft.provider&&<button type="button" onClick={()=>bind("next").onChange({target:{value:suggestion}})}>Use suggestion · {suggestion}</button>}</label>}
  <label>Due · your time<input {...bind("due")} type="datetime-local" required={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
  {op!=='reschedule'&&<label>Prospect time zone<input {...bind("zone",row.details.prospect_zone||"")} placeholder="America/New_York"/></label>}</>}
  </>}
  <button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':'Save activity'}</button>
+ {op==='log'&&<button disabled={busy} value="next">Save &amp; Next</button>}
  </form>
  <details><summary>Contact preferences {manager?'and ownership':''}</summary>
  <form onSubmit={e=>submit(e,{op:'stop'})}><label>Record explicit stop<select name="channel" required defaultValue=""><option value="">Choose scope</option><option value="phone">Phone</option><option value="email">Individual email</option><option value="all">All contact</option></select></label><label>Evidence<input name="note" required/></label><button disabled={busy}>Record restriction</button></form>
  {manager&&row.declined&&<form onSubmit={e=>submit(e,{op:'reopen'})}><label>Reason to reopen<input required name="note"/></label><button disabled={busy}>Reopen decline</button></form>}
- {manager&&<form onSubmit={e=>submit(e,{op:'transfer',previous:row.owner_id})}><label>Transfer with open tasks<select name="owner" required defaultValue=""><option value="">Select active rep</option>{board.agents?.filter(a=>a.id!==row.owner_id).map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label><button disabled={busy}>Transfer</button></form>}
+ {manager&&<form onSubmit={e=>submit(e,{op:'transfer',previous:row.owner_id})}><label>Transfer with open tasks<select name="owner" required defaultValue=""><option value="">Select active rep</option>{board.agents?.filter(a=>a.id!==row.owner_id).map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label><label>Transfer reason<input name="note" required/></label><button disabled={busy}>Transfer</button></form>}
  </details>
  {row.meetings.map(m=><section key={m.id}>
- <h3>{m.state} · {label(m.closer)}</h3><Time value={m.starts} zone={m.zone}/> – <Time value={m.ends} zone={m.zone}/>
+ <h3>{meetingLabel(m)} · {label(m.closer)}</h3><Time value={m.starts} zone={m.zone}/> – <Time value={m.ends} zone={m.zone}/>
  <p>Booked by {label(m.booked_by)} · Invite {m.invite} {m.link&&<a href={m.link} target="_blank" rel="noreferrer">Open meeting</a>}</p>
  <p>{m.problem} · {m.answer} · {m.next_step} {m.result}</p>
  {['accepted','pending'].includes(m.state)&&<>
- {m.closer===actor&&m.state==='pending'&&<button disabled={busy||m.invite==='pending'} onClick={()=>run(row.id,{op:'accept',meeting:m.id,revision:m.revision})}>Accept meeting</button>}
+ {m.closer===actor&&m.state==='pending'&&<button disabled={busy} onClick={()=>run(row.id,{op:'accept',meeting:m.id,revision:m.revision})}>Accept meeting</button>}
+ {m.state==='accepted'&&m.invite!=='confirmed'&&(actor===m.closer||actor===m.booked_by)&&<form onSubmit={e=>submit(e,{op:'confirm',meeting:m.id,revision:m.revision})}><label>Calendar or meeting URL<input name="link" type="url" required pattern="https://.+" defaultValue={m.link}/></label><label>Prospect confirmation evidence<input name="note" required/></label><button disabled={busy}>Record confirmation</button></form>}
  {(manager||actor===m.booked_by)&&<><details><summary>Reschedule or update invitation</summary><form onSubmit={e=>submit(e,{op:'move',meeting:m.id,revision:m.revision})}><BookingFields row={row} board={board} m={m}/><button disabled={busy}>Update and request acceptance</button></form></details>
  <button disabled={busy} onClick={()=>run(row.id,{op:'cancel',meeting:m.id,revision:m.revision})}>Cancel meeting</button></>}
  {m.closer===actor&&m.state==='accepted'&&<form onSubmit={e=>submit(e,{meeting:m.id,revision:m.revision})}><select aria-label="Attendance" name="op"><option value="held">Held</option><option value="missed">No-show</option></select><input aria-label="Discovery result" required name="note" placeholder="Result"/><label>Recovery time for no-show<input type="datetime-local" name="due"/></label><button disabled={busy}>Record attendance</button></form>}
@@ -124,7 +137,9 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
   read();const timer=setInterval(read,60000)
   return ()=>{live=false;clearInterval(timer)}
  },[org,actor,revision])
- async function run(target,p){
+ const active=useRef(true)
+ useEffect(()=>{active.current=true;return ()=>{active.current=false}},[])
+ async function run(target,p,advance){
   if(busy)return false
   setBusy(true);cache.error='';setError('');setSaved('')
   try{
@@ -139,20 +154,35 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
    if(error)throw error
    try{window.sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
-   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');onChange();return true
+   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');onChange()
+   if(advance&&onOpen){
+    try{
+     const {data,error}=await supabase.rpc('sales_work_board',{org})
+     if(error)throw error
+     const next=nextContact(data.rows,target,Date.now(),actor,manager)
+     if(active.current&&next)onOpen(next)
+     else if(active.current)setSaved('Saved · no more eligible contacts due now.')
+    }catch{setSaved('Saved · refresh the queue to continue.')}
+   }
+   return true
   }catch(e){cache.error=e.message;setError(e.message);return false}finally{setBusy(false)}
  }
  if(!board)return <p role="status">{error||'Loading Sales work…'}</p>
- const rows=queueItems(board.rows,now),row=rows.find(r=>r.id===contact?.id)
+ const rows=queueItems(board.rows,now,actor,manager),row=rows.find(r=>r.id===contact?.id)
  const notices=<>{error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}</>
  if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy,run,cache}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
  const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))
- const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'No action':r=>r.last_touch&&!r.task,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
+ const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'Waiting':r=>r.waiting.length,'No action':r=>r.last_touch&&!r.task&&!r.waiting.length,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
  const visible=rows.filter(r=>filters[filter](r)&&matches(r,q))
  const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
  return <section className="sales-desk-card sw">{notices}
  <h2>{manager?'Team work queue':'My work queue'}</h2>
- {meetings.filter(m=>['pending','accepted'].includes(m.state)).map(m=><button key={m.id} onClick={()=>onOpen(m.row)}>{m.state==='pending'?'Awaiting acceptance':'Confirmed'} · {m.row.name} · {names.get(m.closer)} · {display(m.starts)}</button>)}
+ {board.alerts?.length>0&&<details open><summary>Unread reminders · {board.alerts.length}</summary>
+ {board.alerts.map(a=>{
+ const id=a.action_url?.split('record=')[1],r=rows.find(x=>x.id===id),deal=board.deals?.find(x=>x.id===id)
+ return <div key={a.id} className="sw-line"><b>{a.title}</b><span>{a.body}</span><span>{r?<button onClick={()=>onOpen(r)}>{r.name}</button>:deal&&onDeal&&<button onClick={()=>onDeal(id)}>{deal.name}</button>}
+ <button onClick={async()=>{const {error}=await supabase.rpc('sales_read_notice',{notice:a.id});if(error)setError(error.message);else onChange()}}>Mark read</button></span></div>})}</details>}
+ {meetings.filter(m=>['pending','accepted'].includes(m.state)).map(m=><button key={m.id} onClick={()=>onOpen(m.row)}>{meetingLabel(m)} · {m.row.name} · {names.get(m.closer)} · {display(m.starts)}</button>)}
  <div className="sw-tabs">{Object.entries(filters).map(([k,test])=><button key={k} aria-pressed={filter===k} onClick={()=>{select(k);more(25)}}>{k} {rows.filter(test).length}</button>)}</div>
  <input type="search" value={q} aria-label="Search work" placeholder="Name, company, phone or email" onChange={e=>search(e.target.value)}/>
  <p>{visible.length} contacts · {Intl.DateTimeFormat().resolvedOptions().timeZone} · Updated {new Date(now).toLocaleTimeString()}</p>
@@ -162,6 +192,9 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  <span>{r.due<now&&<strong>Overdue </strong>}{r.task&&<Time value={r.task.due_at} zone={r.details.prospect_zone}/>}</span></button>)}
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
+ <details><summary>Conversion by source · unique contacts</summary>
+ {board.funnel?.map(f=><p key={f.source}><b>{f.source} · {f.contacts}</b> — attempted {f.attempted} · connected {f.connected} · accepted {f.accepted} · confirmed {f.confirmed} · held {f.held} · qualified {f.qualified} · won {f.won} · delivery accepted {f.delivery}</p>)}
+ <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
  <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
  {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.handed?'Handed off':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
  <details><summary>CallHippo review · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
