@@ -29,6 +29,7 @@ begin
  if not found then raise invalid_parameter_value;end if;
  return jsonb_build_object('status',$3);
 end;$$;
+-- LAB FIXTURE END
 -- Simulate the pilot as active internal work, with no external customer.
 update public.projects set engagement_type='internal',client_id=null where id=md5('Joined')::uuid;
 delete from public.engagements where project_id=md5('Joined')::uuid;

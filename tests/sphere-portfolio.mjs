@@ -1,5 +1,6 @@
 // Run on an empty, disposable database with pgcrypto. No application account is needed.
 import {readFileSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import {assignedCardSql} from './assigned-design-card.mjs'
 
@@ -38,7 +39,6 @@ const migrationFiles = [
   '20261216175001_team_saved_work_history.sql',
 ]
 for(const file of migrationFiles) {
-  console.log('Loading',file)
   sql.push(read(migrations+file).replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 }
 const authority='20260919145156_n1c_assignment_enforcement.sql'
@@ -47,8 +47,11 @@ for(const section of ['onboarding','planning','execution','evidence'])sql.push(r
 sql.push(read(migrations+'20261217090100_sphere_team_operations.sql'))
 sql.push(read('sphere-results-setup.sql'),read('sphere-portfolio-setup.sql'),read(migrations+'20261218090100_sphere_project_operations.sql'))
 sql.push(read(migrations+'20261218090300_sphere_preparation_readiness.sql'))
-const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio','accept','links','holds','media','ten']
-for(const name of suiteNames) {
+export const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio','accept','links','holds','media','ten']
+export const baseSql=sql.slice()
+export function suiteSql(name) {
+  if(!suiteNames.includes(name))throw Error('Unknown suite')
+  const sql=[]
   sql.push('savepoint suite;')
   if(['planning','recurrence'].includes(name)) sql.push(
     routine(authority,'n1c_actor','private'),
@@ -59,9 +62,12 @@ for(const name of suiteNames) {
     read('team-release-assignment.sql'),
   )
   sql.push(read('sphere-'+name+'.sql'),'rollback to suite; release savepoint suite;')
+  return sql
 }
-sql.push('rollback;')
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+sql.push(...suiteNames.flatMap(suiteSql),'rollback;')
 const run=spawnSync(process.env.PSQL || 'psql',['-X','-v','ON_ERROR_STOP=1'],{input:sql.join('\n'),encoding:'utf8'})
 if(run.error)throw run.error
 if(run.status!==0){console.error(run.stderr);process.exit(1)}
 console.log('Passed',suiteNames)
+}
