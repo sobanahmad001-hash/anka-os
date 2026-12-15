@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase'
 
-export default function SalesHandoff({record,isAdmin,won}){
+export default function SalesHandoff({record,isAdmin,won,onReceipt}){
  const [receipt,setReceipt]=useState(null),[clients,setClients]=useState([]),[projects,setProjects]=useState([])
  const [client,setClient]=useState(''),[project,setProject]=useState('')
  const [notes,setNotes]=useState([]),[selected,setSelected]=useState([]),[brief,setBrief]=useState('')
@@ -36,7 +36,7 @@ export default function SalesHandoff({record,isAdmin,won}){
   try{
    const {data,error}=await supabase.rpc('sales_handoff',{target:record.id,existing_client:client||null,existing_project:project||null,client_name:form.get('clientName')||'',project_name:form.get('projectName')||'',handoff_brief:[brief,...selected,'Sales deal · '+window.location.origin+'/sphere/sales?record='+record.id].filter(Boolean).join('\n')})
    if(error)throw error
-   setReceipt(data)
+   setReceipt(data);onReceipt?.()
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
  return <section>{error&&<p role="alert">{error}</p>}{receipt?<><h2>Workshop handoff</h2><Link to={'/sphere/workspace/projects/'+receipt.project_id}>Open project</Link><pre className="whitespace-pre-wrap">{receipt.brief}</pre></>:isAdmin&&won&&<details><summary>Hand off won deal to Workshop</summary><form onSubmit={handoff} className="grid gap-3">

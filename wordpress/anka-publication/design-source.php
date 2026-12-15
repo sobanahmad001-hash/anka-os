@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/design-renderer.php';
+require_once __DIR__.'/design-overlay.php';
 require_once __DIR__.'/design-renderer/figma-layer.php';
 require_once __DIR__.'/design-renderer/figma-site-theme.php';
 
@@ -54,7 +55,9 @@ function anka_design_publication_theme_payload($command) {
   $allowed=array('core/group','core/image','core/video','anka/figma-layer');
   if(($selected['operation']??'')==='replace') {
    if(($selected['post_id']??0)===($source['source_draft']['post_id']??0)) {throw new Exception('The retained source draft cannot be the live destination.');}
-   anka_publication_existing_figma_page($selected['post_id'],$source['source_draft']['post_id']??0);
+   if (anka_overlay_proposal($source,$selected,$command) === null) {
+    anka_publication_existing_figma_page($selected['post_id'],$source['source_draft']['post_id']??0);
+   }
   }
  }
  $walk=function($nodes)use(&$walk,$allowed,$source){foreach($nodes as $node){if($node['blockName']===null&&trim($node['innerHTML'])===''){continue;}if(!in_array($node['blockName'],$allowed,true)||isset($node['attrs']['metadata']['bindings'])||isset($node['attrs']['ref'])){throw new Exception('Unsupported publication block.');}if($node['blockName']==='anka/figma-layer')anka_published_figma_attributes($node['attrs']);if($node['blockName']==='core/video'){if(!function_exists('anka_native_media_validate_video'))throw new Exception('The current Anka draft receiver is required to verify the media.');anka_native_media_validate_video($node,$source['source_draft']['post_id']??0);}$walk($node['innerBlocks']);}};$walk($nodes);

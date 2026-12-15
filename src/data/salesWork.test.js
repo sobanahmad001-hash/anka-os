@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {queueItems,matches,callMetrics,receiptKey} from './salesWork.js'
+import {meetingLabel,nextContact,queueItems,matches,callMetrics,receiptKey} from './salesWork.js'
 const empty={owner_id:'rep',name:'Alex',details:{company_name:'Hill',phone:'+1 (202) 555-0199'},tasks:[]}
 const retry={...empty,tasks:[{title:'Callback',category:'retry',due_at:'2026-12-15T09:00Z'}]}
 const promise={...empty,tasks:[{title:'Changed',category:'promise',due_at:'2026-12-15T09:59Z'}]}
@@ -16,3 +16,22 @@ test('incoming missed and plain notes never earn outbound or meeting credit',()=
  assert.deepEqual(callMetrics({kind:'Meeting',details:{event:'accept',meeting:'id'}}),[0,0,1])
 })
 test('request signature binds actor, contact and payload',()=>{assert.notEqual(receiptKey('a','b',{}),receiptKey('c','b',{}))})
+
+test('waiting work cannot be closed by rep or selected by Save & Next',()=>{
+ const held={...promise,id:'held',tasks:[{...promise.tasks[0],assignee:'closer'}]}
+ const first={...empty,id:'free'}
+ const now=Date.parse('2026-12-15T10:00Z')
+ const [mine,theirs]=queueItems([held,first],now,'rep',false)
+ assert.equal(mine.id,'free')
+ assert.equal(theirs.tasks.length,0)
+ assert.equal(theirs.waiting.length,1)
+ assert.equal(nextContact([held,first],'free',now,'rep',false),undefined)
+ assert.equal(nextContact([held,first],'held',now,'rep',false).id,'free')
+ assert.equal(nextContact([{...first,meetings:[{state:'accepted'}]}],'held',now,'rep',false),undefined)
+ assert.equal(nextContact([{...first,blocker:'Declined'}],'held',now,'rep',false),undefined)
+})
+test('prospect confirmation needs external evidence',()=>{
+ const m={state:'accepted',invite:'confirmed'}
+ assert.match(meetingLabel(m),/awaiting confirmation/)
+ assert.equal(meetingLabel({...m,link:'https://example.invalid'}),'Prospect confirmed')
+})

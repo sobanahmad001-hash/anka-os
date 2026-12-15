@@ -1,3 +1,4 @@
+import Inquiry from './apps/SalesInquiry.jsx'
 import {bridgePath} from './data/automaticBoardReturn.js'
 import LivingProjectReference from './apps/LivingProjectReference.jsx'
 import PlanningWorkspace from './apps/PlanningWorkspace.jsx'
@@ -73,6 +74,7 @@ export default function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
     <Routes>
+      <Route path="/inquiry" element={<Inquiry />} />
       <Route path="/login" element={<Login />} />
       <Route path="/oauth/consent" element={<HybridConsent />} />
       <Route path="/auth/callback" element={<AuthCallback />} />

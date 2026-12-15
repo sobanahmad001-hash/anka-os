@@ -5,7 +5,7 @@ import './acquisition.css'
 
 const defaults = {
   enabled: false, batch_id: '', city: '', sector: 'HVAC', timezone: 'America/Chicago',
-  weekdays: [1,2,3,4,5], normal_limit: 20, interest_threshold: 20, reduced_limit: 10
+  weekdays: [1,2,3,4,5], normal_limit: 50, interest_threshold: 20, reduced_limit: 10
 }
 const dayNames = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 
@@ -65,7 +65,7 @@ export function AcquisitionTeam({org}) {
   },[org])
   const agent = team?.agents.find(a=>a.id===selected)
   return <section className="sales-desk-card"><h2>Lead allowances</h2>
-    <p>Assign an industry and dialing territory. Allocation defaults to 20. The provider search budget stays separate.</p>
+    <p>Assign an industry and dialing territory. Allocation defaults to 50, reduced to 10 at 20 interested contacts. The provider search budget stays separate.</p>
     {error && <p role="alert">{error}</p>}
     {team && <label>Sales agent <select value={selected} onChange={e=>setSelected(e.target.value)}>
       <option value="">Choose an agent</option>{team.agents.map(a=><option key={a.id} value={a.id}>{a.label} · {a.policy?.enabled?'Enabled':'Paused'}</option>)}
@@ -128,10 +128,7 @@ export function AcquisitionDay({org, actor, revision, onClaim}) {
       setMessage(completed)
       setStatus(await rpc('sales_acquisition_status',{org}))
       onClaim()
-      if(result.claimed){
-        const ids=await rpc('sales_acquisition_web_queue',{org})
-        if(ids.length && mounted.current) setMessage(completed+' '+await briefs(ids))
-      }
+      if(result.claimed&&mounted.current)setMessage(completed+' Website preparation continues in the background.')
     } catch(e){if(mounted.current)setMessage([completed,e.message].filter(Boolean).join(' '))}
     finally {processing.current=false;if(mounted.current)setBusy(false)}
   }

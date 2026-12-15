@@ -196,6 +196,11 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/hybrid-mcp/index.ts"
 
+[functions.sales-site-prep]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/sales-site-prep/index.ts"
+
 # Scheduled only. One-use database challenges, checked by a service-only RPC.
 [functions.sphere-media-refresh]
 enabled = true

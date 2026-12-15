@@ -68,6 +68,8 @@ function anka_publication_post($id) {
  $managed=get_post_meta($id,'_anka_publication_page_id',true);if($managed!==''&&!anka_publication_uuid($managed)){throw new Exception('Registered page identity is invalid.');}
  $revisions=wp_get_post_revisions($id,array('posts_per_page'=>1,'orderby'=>'ID','order'=>'DESC'));$latest=reset($revisions);$revision=$latest?(int)$latest->ID:(int)$id;
  $state=(object)array('post_id'=>(int)$id,'post_type'=>$post->post_type,'post_status'=>$post->post_status,'post_title'=>$post->post_title,'post_content'=>$post->post_content,'post_excerpt'=>$post->post_excerpt,'post_name'=>$post->post_name,'post_parent'=>(int)$post->post_parent,'post_modified_gmt'=>$post->post_modified_gmt,'template'=>get_post_meta($id,'_wp_page_template',true),'meta_description'=>get_post_meta($id,'_anka_meta_description',true),'managed_page_id'=>$managed===''?null:$managed,'path'=>$path);
+ $overlay=function_exists('anka_overlay_option')?anka_publication_option_read(anka_overlay_option($id)):null;
+ if(is_array($overlay)){$state->overlay_sha256=anka_publication_digest((object)$overlay);$managed=$overlay['binding']['page_id'];}
  return array('post_id'=>(int)$id,'revision'=>$revision,'path'=>$path,'sha256'=>anka_publication_digest($state),'managed_page_id'=>$managed===''?null:$managed,'post_type'=>$post->post_type,'post_status'=>$post->post_status);
 }
 
@@ -201,6 +203,7 @@ function anka_publication_backup_snapshot($command,$inventory=null) {
   if($operation==='replace'){
    if(!is_int($id)||$id<1||isset($seen_posts[$id])){throw new Exception('Exact replacement post required.');}$seen_posts[$id]=true;$current=anka_publication_post($id);
    if($current['post_type']!=='page'||$current['path']!==($selected['path']??null)||$current['revision']!==($selected['expected_post_revision']??null)||$current['sha256']!==($selected['expected_post_sha256']??null)||($current['managed_page_id']!==null&&$current['managed_page_id']!==$page)){throw new Exception('Reviewed replacement changed before backup.');}
+   if(function_exists('anka_overlay_option') && anka_publication_option_read(anka_overlay_option($id))!==null){throw new Exception('Roll back the active presentation before preparing a new replacement.');}
    $post=get_post($id);$fields=array();foreach(array('ID','post_type','post_status','post_title','post_content','post_excerpt','post_name','post_parent') as $field){$fields[$field]=$post->$field;}
    $meta=array();foreach(array('_wp_page_template','_anka_meta_description','_anka_publication_page_id') as $key){$values=get_post_meta($id,$key,false);if(count($values)>1||array_filter($values,static function($value){return !is_string($value);})) {throw new Exception('Ambiguous or unsupported managed metadata cannot be backed up.');}$meta[$key]=$values;}
    global $wpdb;$row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
@@ -349,6 +352,10 @@ function anka_publication_replace_row($command,$page_id) {
  if($inspection!==$original['before']['inspection']){throw new Exception('Replacement source changed after review.');}
  global $wpdb;$before=$original['before']['row'];$current=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
  if($current!==$before||($before['post_type']??null)!=='page'){throw new Exception('Original page row changed after backup.');}
+ if(($command['bundle']['compiler']??null)==='anka-page-design-publication-v1' && function_exists('anka_overlay_proposal')){
+  $overlay=anka_overlay_proposal($command['bundle']['design_source']['manifest'],$selected,$command);
+  if($overlay!==null){return anka_overlay_finish($overlay,$id,$before,$page_id,$stored,$key);}
+ }
  // Constrain identifiers to the actual fixed WordPress schema, never command input.
  $columns=array('ID','post_author','post_date','post_date_gmt','post_content','post_title','post_excerpt','post_status','comment_status','ping_status','post_password','post_name','to_ping','pinged','post_modified','post_modified_gmt','post_content_filtered','post_parent','guid','menu_order','post_type','post_mime_type','comment_count');
  $actual=array_keys($before);sort($actual);$expected=$columns;sort($expected);if($actual!==$expected){throw new Exception('Unsupported page schema requires review.');}
@@ -481,7 +488,11 @@ function anka_publication_execute($command) {
  try{
   anka_publication_transaction_begin();$transaction=true;anka_publication_cache_clear();anka_publication_preflight($command);
   $pages=$command['review_snapshot']['pages'];usort($pages,static function($a,$b){return substr_count($a['path'],'/')<=>substr_count($b['path'],'/');});
-  foreach($pages as $page){$row=$page['operation']==='replace'?anka_publication_replace_row($command,$page['page_id']):anka_publication_create_row($command,$page['page_id']);$ids[]=$row['post_id'];anka_publication_finish_page($command,$page['page_id']);}
+  foreach($pages as $page){
+   $row=$page['operation']==='replace'?anka_publication_replace_row($command,$page['page_id']):anka_publication_create_row($command,$page['page_id']);
+   $ids[]=$row['post_id'];
+   if(empty($row['presentation_completed'])){anka_publication_finish_page($command,$page['page_id']);}
+  }
   $key='anka_publication_request_'.$identity['request_id'];$stored=anka_publication_option_read($key);$completed=$stored['completed_pages']??array();$current=anka_publication_inventory();$by_id=array();foreach($completed as $page){$by_id[$page['post_id']]=$page;}
   foreach($current['posts'] as $post){
    if(isset($by_id[$post['post_id']])){if($post!==$by_id[$post['post_id']]['inspection']){throw new Exception('Written page changed before settlement.');}continue;}
@@ -553,6 +564,11 @@ function anka_publication_rollback($command) {
   foreach($pages as $page){
    $id=$page['post_id'];$ids[]=$id;$current=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);if($current!==$page['row']){throw new Exception('Published row changed before rollback.');}
    $original=null;foreach($backup['snapshot']['posts'] as $candidate){if($candidate['page_id']===$page['page_id']){$original=$candidate;}}
+   if(isset($page['overlay_sha256'])){
+    anka_overlay_restore($page,$publication['identity']['request_id']);
+    if(anka_publication_post($id)!==$original['before']['inspection']){throw new Exception('Original page changed before presentation rollback.');}
+    $restored[]=array('page_id'=>$page['page_id'],'post_id'=>$id,'operation'=>'restored_original');continue;
+   }
    $desired=$original['operation']==='replace'?$original['before']['fields']:$current;if($original['operation']==='create'){$desired['post_status']='trash';}
    anka_publication_restore_row($current,$desired,$page['inspection']['revision']);
    foreach($page['meta'] as $meta=>$values){anka_publication_meta_cas($id,$meta,$values,$original['before']['meta'][$meta]??array());}
