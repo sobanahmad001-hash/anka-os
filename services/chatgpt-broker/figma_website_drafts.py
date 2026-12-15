@@ -26,6 +26,10 @@ def require_executable_build(build):
             or build.get('executable') is not True or any(i['severity']=='blocked' for i in build['issues'])):
         raise ValueError('Resolve unsupported source layers')
 
+def figma_text_attribute(text):
+    # WordPress KSES canonicalizes decimal entities to at least three digits.
+    return html.escape(text,quote=True).replace(':','&#058;').replace('=','&#061;')
+
 def render_build(build, images=None):
     require_executable_build(build)
     images = images or {}
@@ -59,7 +63,7 @@ def render_build(build, images=None):
         if kind in ('paragraph','heading'):
             # WordPress applies KSES to string attributes as well as markup.
             # Store literal copy as entities; the typed block decodes then escapes it.
-            attrs['text']=html.escape(n['text'],quote=True).replace(':','&#58;').replace('=','&#61;')
+            attrs['text']=figma_text_attribute(n['text'])
             if kind=='heading':
                 if n['level'] not in range(1,7):raise ValueError('Known heading level required')
                 attrs['level']=n['level']
@@ -71,7 +75,7 @@ def render_build(build, images=None):
             if (not isinstance(summary,str) or not summary.strip() or len(summary)>1000
                     or not isinstance(n.get('open'),bool) or not n.get('children')):
                 raise ValueError('A reviewed FAQ question, answer and initial state are required')
-            attrs['summary']=html.escape(summary,quote=True).replace(':','&#58;').replace('=','&#61;')
+            attrs['summary']=figma_text_attribute(summary)
             attrs['open']=n['open']
             if 'markerColor' in n:
                 if not re.fullmatch(r'#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?',n['markerColor'] or ''):

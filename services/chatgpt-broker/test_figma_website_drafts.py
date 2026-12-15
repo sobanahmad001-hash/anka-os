@@ -1,6 +1,9 @@
 import copy
 import base64
 import hashlib
+import html
+import json
+import re
 import struct
 import unittest
 import zlib
@@ -16,6 +19,19 @@ def build_fixture():
 
 
 class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
+    def test_literal_text_and_summary_use_wordpress_canonical_entities(self):
+        build=build_fixture()
+        wording='Price: x=y & "notes" <example>'
+        frame=build['frames']['desktop']
+        frame['children'][0]['text']=wording
+        frame['children'].append(dict(id='1:14',kind='disclosure',style={},summary=wording,open=False,
+                                      children=[dict(id='1:15',kind='paragraph',text='Answer',style={})]))
+        attrs=[json.loads(x) for x in re.findall(r'<!-- wp:anka/figma-layer (.+?) -->',render_build(build))]
+        for item,key in [('1:2','text'),('1:14','summary')]:
+            encoded=next(a[key] for a in attrs if a['nodeId']==item)
+            self.assertEqual(encoded,'Price&#058; x&#061;y &amp; &quot;notes&quot; &lt;example&gt;')
+            self.assertEqual(html.unescape(encoded),wording)
+
     def test_homepage_faq_instance_layers_preserve_exact_identity(self):
         build=build_fixture()
         build['frames']['desktop']['children'][0]['id']='I801:22;811:73'
