@@ -1,0 +1,43 @@
+-- Synthetic rollback test for a configured Sales tenant. No external requests.
+begin;
+do $test$
+declare o uuid='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'; u uuid; v uuid; manager uuid; x uuid; t public.sales_tasks; p jsonb; req uuid=gen_random_uuid(); app uuid=gen_random_uuid(); result jsonb; refused boolean=false;
+begin
+ select user_id into manager from sales_private.invitations where organization_id=o and access_level='manager' and user_id is not null limit 1;
+ select id into u from sales_private.contact_agents(o) limit 1;
+ select id into v from sales_private.contact_agents(o) where id<>u limit 1;
+ if v is null or manager is null then raise exception 'Two active reps and a manager required';end if;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ p=jsonb_build_array(jsonb_build_object('name','Synthetic workflow test','source','Inbound form','email',req::text||'@example.invalid','phone','+12025550179'));
+ result=public.sales_contact_intake(o,p); x=(result->>'contact_id')::uuid;
+ if x is null or (public.sales_contact_intake(o,p)->>'skipped')::int<>1 then raise exception 'intake duplicate';end if;
+ set constraints all immediate;
+ select * into strict t from public.sales_tasks where record_id=x;
+ p=jsonb_build_object('op','log','task',t.id,'original',t.due_at,'kind','Call','outcome','Callback requested','due',now()+interval '1 hour','next','Renamed follow-up');
+ perform public.sales_work_action(x,req,p);
+ perform public.sales_work_action(x,req,p);
+ if (select count(*) from public.sales_tasks where record_id=x and completed_at is null)<>1 then raise exception 'Duplicate';end if;
+ select * into strict t from public.sales_tasks where record_id=x and work_type='promise';
+ perform set_config('request.jwt.claim.sub',v::text,true);
+ if public.sales_work_board(o,x)->'rows'<>'[]'::jsonb then raise exception 'Visibility';end if;
+ begin perform public.sales_work_action(x,gen_random_uuid(),p); exception when others then refused=sqlerrm='Assigned contact required';end;
+ if not refused then raise exception 'Ownership';end if;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ p=jsonb_build_object('op','book','task',t.id,'original',t.due_at,'zone','America/Chicago','owner',manager,'invite','confirmed','problem','test','answer','answer','step','scope','due',now()+interval '1 hour','end',now()+interval '2 hour');
+ perform public.sales_work_action(x,app,p);
+ perform set_config('request.jwt.claim.sub',manager::text,true);
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','accept','revision',1));
+ perform public.sales_work_action(x,gen_random_uuid(),(p-'task')||jsonb_build_object('meeting',app,'op','move','revision',2));
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','accept','revision',3));
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','held','revision',4,'note','qualified'));
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','qualify','revision',5,'note','scope','amount','100','currency','USD','due',now()+interval '1 week'));
+ if not exists(select from sales_private.sales_meetings where contact=x and deal is not null and booked_by=u) then raise exception 'Deal';end if;
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','proposal','revision',6,'note','proposal issued','due',now()+interval '1 day'));
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('meeting',app,'op','decision','decision','won','revision',7,'note','confirmed'));
+ if not exists(select from public.sales_records d join public.sales_stages s on s.id=d.stage_id where s.outcome='won' and d.id=(select deal from sales_private.sales_meetings where id=app)) then raise exception 'Won stage';end if;
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','transfer','owner',v,'previous',u));
+ perform set_config('request.jwt.claim.sub',v::text,true);
+ perform public.sales_work_action(x,gen_random_uuid(),jsonb_build_object('op','stop','channel','all'));
+ if public.sales_work_board(o,x)#>>'{rows,0,blocker}' is distinct from 'Phone restricted' then raise exception 'Stop';end if;
+end $test$;select 1 passed;
+rollback;
