@@ -1,3 +1,4 @@
+import {Inbox} from './SalesDelivery.jsx'
 import LegacySource from '../components/LegacySource.jsx'
 import TeamHandoffs from '../components/TeamHandoffs.jsx'
 import SphereDeliveryEvidence from '../components/SphereDeliveryEvidence.jsx'
@@ -306,6 +307,7 @@ function Workspace({projects,mode,actor,refresh}) {
         {key&&<p role="status">This assignment is no longer available here. <button className={button} onClick={()=>select('')}>Return to queue</button></p>}
         <TeamHandoffs rows={rows} mode={mode} select={select}/>
         {scope&&!project&&<p role="status">Project unavailable. <button className={button} onClick={()=>changeProject('')}>Show all my projects</button></p>}
+        {manager&&view==='Projects'&&<Inbox key={actor} refresh={refresh}/>}
         {manager&&view==='Projects'&&<MarketingManagerProjects onOpenWork={openWork} onCreated={()=>{refresh();choose('')}}/>}
         {special&&<div className="tw-projects">{scoped.map(p=>
           <section key={p.project_id} className="workspace-card p-4">

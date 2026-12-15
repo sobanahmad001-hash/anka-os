@@ -24,6 +24,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     return {abortSignal:async()=>({data:projects})}
   }}
   const modules={
+    './SalesDelivery.jsx':{Inbox:()=>null},
     '../hooks/workTools.js':{WorkTools:React.createContext({})},
     '../data/teamNavigation.js':navigation,
     '../hooks/useWorkingDraft.js':{clearWorkingDrafts(){}},
