@@ -24,9 +24,13 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     return {abortSignal:async()=>({data:projects})}
   }}
   const modules={
+    './SalesDelivery.jsx':{Inbox:()=>null},
     '../hooks/workTools.js':{WorkTools:React.createContext({})},
     '../data/teamNavigation.js':navigation,
     '../hooks/useWorkingDraft.js':{clearWorkingDrafts(){}},
+    '../components/LegacySource.jsx':()=>'Original record',
+    '../components/SphereDeliveryEvidence.jsx':()=>null,
+    '../components/TeamHandoffs.jsx':()=>null,
     '../components/TeamViews.jsx':()=>null,
     '../components/TeamOverview.jsx':()=>null,
     react:React,'../data/teamQueue.js':queue,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user})},

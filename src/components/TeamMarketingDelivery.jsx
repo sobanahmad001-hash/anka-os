@@ -12,7 +12,6 @@ function Delivery({projectId,kind,sourceId,onChanged}) {
   const [state,setState]=useState(null)
   const [busy,setBusy]=useState(false)
   const [time,setTime]=useState('09:00')
-  const [delegated,setDelegated]=useState(false)
   const [refresh,reload]=useState(0)
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
@@ -32,7 +31,6 @@ function Delivery({projectId,kind,sourceId,onChanged}) {
       if(controller.signal.aborted)return
       if(issue)throw Error('Delivery unavailable. Check project access and the activity date.')
       setState(data)
-      setDelegated(!!data.delivery?.delegated)
       if(data.delivery)setTime(localDeliveryTime(data.delivery.due_at,data.delivery.timezone).slice(11))
     }
     read().catch(e=>{if(!controller.signal.aborted)setError(e.message)})
@@ -51,7 +49,7 @@ function Delivery({projectId,kind,sourceId,onChanged}) {
       }
       if(action==='authorize'){
         const plan={copy:pkg.copy,design:pkg.design,page_id:state.page_id,revision:row?.revision||0,
-          zone:state.zone,day:state.day,time,delegated}
+          zone:state.zone,day:state.day,time,delegated:false}
         const key=JSON.stringify(plan)
         if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
         const {error:issue}=await supabase.rpc('team_marketing_delivery',{p_project:projectId,p_kind:kind,p_card:sourceId,
@@ -89,23 +87,24 @@ function Delivery({projectId,kind,sourceId,onChanged}) {
       </>}
       {state.channel!=='social'?<p>This activity is available for handoff. Facebook scheduling applies to social posts.</p>:
         (!state.can_publish||!state.day||!state.page_id)&&<p>Scheduling requires a dated activity, an active Marketing service and a connected Facebook Page.</p>}
-      {state.manager&&state.can_publish&&state.day&&state.page_id&&(!row||row.state==='planned')&&
+      {state.manager&&state.channel==='social'&&state.page_id&&!state.publisher&&<p>Publishing access for this Facebook Page is required. Ask the owner to grant it under Marketing Manager access.</p>}
+      {state.manager&&state.publisher&&state.can_publish&&state.day&&state.page_id&&(!row||row.state==='planned')&&
         <fieldset className="space-y-2" disabled={busy}>
           <legend>Facebook · {state.page_name}</legend>
           <label>{state.day} · {state.zone} <input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label>
-          <label className="block"><input type="checkbox" checked={delegated} onChange={e=>setDelegated(e.target.checked)}/> Let project marketers schedule this exact package and time</label>
           <button type="button" className={button} disabled={!time} onClick={()=>run('authorize')}>Approve delivery plan</button>
         </fieldset>}
     </>}
     {row&&<div className="space-y-2">
       <strong>{row.destination} · {deliveryLabel({...row,mode:'automatic'})}</strong>
       <p>{localDeliveryTime(row.due_at,row.timezone).replace('T',' ')} · {row.timezone}</p>
+      {row.state==='planned'&&row.delegated&&<p>Delegation has ended. A publisher must approve a fresh plan.</p>}
       {row.state==='planned'&&!matches&&<p>Package, date or Page changed. A manager must approve the updated plan.</p>}
-      {row.state==='planned'&&matches&&(state.manager||row.delegated)&&<button type="button" className={button}
+      {row.state==='planned'&&matches&&state.manager&&state.publisher&&!row.delegated&&<button type="button" className={button}
         disabled={busy||!state.can_publish} onClick={()=>{
           if(window.confirm('Schedule this approved package on '+row.destination+' at '+localDeliveryTime(row.due_at,row.timezone).replace('T',' ')+' '+row.timezone+'?'))run('schedule')
         }}>Schedule on Facebook</button>}
-      {['scheduled','submitted'].includes(row.state)&&(state.manager||row.delegated)&&
+      {['scheduled','submitted'].includes(row.state)&&state.manager&&state.publisher&&!row.delegated&&
         <button type="button" className={button} disabled={busy} onClick={()=>run('verify')}>Verify publication</button>}
       {row.result_url&&<a href={row.result_url} target="_blank" rel="noreferrer">View published result</a>}
     </div>}

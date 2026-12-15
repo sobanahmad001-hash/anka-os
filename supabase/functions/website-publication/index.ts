@@ -115,6 +115,8 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
               latest.connection.id !== current.connection.id || latest.connection.revision !== current.connection.revision) {
             throw Error('WordPress connection changed. Review the destination again.')
           }
+          if (await rpc(ctx.admin,'sphere_wordpress_dispatch',{p_project:ctx.projectId,p_actor:ctx.user.id,
+            p_target:body.target_id,p_page:body.page_id,p_version:body.version_id}) !== true) throw Error('Site publishing permission required')
           saved = await remote.pageSeo(post.post_id, {
             site_id:current.target.site_id, path:post.path, page_id:body.page_id, managed_page_id:post.managed_page_id || '',
             version_id:page.draft.id, version:page.draft.version, fields:page.draft.fields,
@@ -239,6 +241,8 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
         } else envelope = await rollbackCommand(record.review, record.command, ctx.user.id)
         const latest = await targetContext(record.target.id, null)
         if (await websiteNativeSnapshotChecksum(latest.target) !== await websiteNativeSnapshotChecksum(current.target) || req.signal.aborted) throw Error('Original target or request changed before dispatch')
+        if (await rpc(ctx.admin,'sphere_wordpress_dispatch',{p_project:ctx.projectId,p_actor:ctx.user.id,
+          p_target:record.target.id,p_review:body.review_id}) !== true) throw Error('Site publishing permission required')
         verifyPublicationReceipt(await remote.execute(current.target.site_id, envelope), record.review, record.command)
         return reply({data: await settle(record)})
       } catch {
