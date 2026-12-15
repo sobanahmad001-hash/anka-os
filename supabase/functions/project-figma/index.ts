@@ -88,7 +88,7 @@ Deno.serve(async request => {
       if (body.action==='inspect-media') return reply({pages:sources.map((s:any)=>({page_id:s.page_id,
         slots:s.build.assets.map((a:any)=>({id:a.id,name:nodes.get(a.node_id)?.name||a.node_id,breakpoint:a.breakpoint}))})),version:design.version})
       for(let i=0;i<sources.length;i++){
-        try{sources[i].build.source.content=await approvedFigmaCopy(db,body.org,body.project,body.mappings[i],body.action==='save-build')}
+        try{sources[i].build.source.content=await approvedFigmaCopy(db,body.org,body.project,body.mappings[i],body.action==='save-build',sources[i].build.source.file_key)}
         catch(error){return reply({error:(error as Error).message},409)}
       }
       const ids=[...new Set<string>(body.mappings.flatMap((m:any)=>Object.values(m.workshop_media||{}).map((item:any)=>item?.version_id)))]

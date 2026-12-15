@@ -15,10 +15,11 @@ function copyRequest(mapping,requireChecksum=false){
 export function sameFigmaCopyRequest(mapping,build){
   try{
     const requested=copyRequest(mapping,true),saved=build.source?.content??null
+    if((mapping.design_version_id??null)!==(saved?.design_version_id??null))return false
     return requested===null?saved===null:requested.version_id===saved?.version_id&&requested.checksum===saved?.checksum
   }catch{return false}
 }
-export async function approvedFigmaCopy(db,org,project,mapping,requireChecksum=false){
+export async function approvedFigmaCopy(db,org,project,mapping,requireChecksum=false,fileKey=null){
   const requested=copyRequest(mapping,requireChecksum)
   const {data:state,error}=await db.rpc('website_page_content_state',{
     p_org:org,p_project:project,p_page:mapping.page_id,p_version:requested?.version_id??null,
@@ -26,6 +27,10 @@ export async function approvedFigmaCopy(db,org,project,mapping,requireChecksum=f
   if(error||!Array.isArray(state?.approved))throw Error('Approved copy for this page could not be verified.')
   if(state.team_copy_version_id&&state.team_copy_version_id!==requested?.version_id)
     throw Error('Select the current approved team copy for this page.')
+  const design=state.team_design
+  if(design?(design.status!=='approved'||design.file_key!==fileKey||design.version_id!==mapping.design_version_id||
+      design.desktop_id!==mapping.desktop||design.mobile_id!==mapping.mobile):mapping.design_version_id!=null)
+    throw Error('Select the approved desktop and mobile frames for this page.')
   if(!requested){
     if(state.approved.length)throw Error('Select approved copy for this page before previewing the mapping.')
     return null
@@ -37,5 +42,5 @@ export async function approvedFigmaCopy(db,org,project,mapping,requireChecksum=f
   if(readError||content?.id!==requested.version_id||typeof content.body!=='string')throw Error('The selected approved copy could not be read.')
   const checksum=await figmaCopyChecksum(content.body)
   if(requested.checksum!==null&&requested.checksum!==checksum)throw Error('Approved copy changed. Preview the mapping again.')
-  return {version_id:requested.version_id,approval_id:approval.approval_id,checksum}
+  return {version_id:requested.version_id,approval_id:approval.approval_id,checksum,...(design?{design_version_id:design.version_id}:{})}
 }

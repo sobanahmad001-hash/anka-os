@@ -26,6 +26,13 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     data=url.searchParams.has('id')?row:[row]
    }
    else if(path.endsWith('/department_chat_conversations'))data={id:chat,organization_id:id,owner_id:id,context_kind:'project_team',project_id:id,department_id:null,state:'active',shared_execution_only:scenario.startsWith('shared')}
+   else if(path.endsWith('/team_work_collaboration')){
+    assertEquals(authorization,'Bearer offline')
+    assertEquals(args.p_input,{message_id:id})
+    assertEquals([args.p_project,args.p_source,args.p_kind],[id,chatA,'page'])
+    if(scenario==='shared_work_revoked')return Response.json({message:'Revoked'},{status:403})
+    data={request_id:id,project_id:id,channel:'team_work',prompt:'Only the assigned page brief',model_configuration_id:id,dispatch_request_id:id}
+   }
    else if(path.endsWith('/read_project_shared_ai_execution')){
     assertEquals(authorization,'Bearer offline');assertEquals(args.p_message,id)
     if(scenario==='shared_revoked')return new Response(JSON.stringify({message:'Access revoked'}),{status:403,headers:{'content-type':'application/json'}})
@@ -51,7 +58,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    else if(path.endsWith('/read_project_chat_spend_policy'))data={mode:'usage_only'}
    else if(path.endsWith('/reserve_context_chat_budget')){reservations++;data={status:'reserved',reservation_id:id}}
    else if(path.endsWith('/claim_context_chat_dispatch'))data={status:'claimed',claim_id:id,model_configuration_id:id}
-   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);if(scenario==='shared'){assertEquals(args.context_manifest.source_kind,'shared_project_channel');assertEquals(args.context_manifest.shared_request_id,id);assertEquals(args.context_manifest.project_setup_bootstrap,undefined)}else assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
+   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);if(scenario==='shared'||scenario==='shared_work'){assertEquals(args.context_manifest.source_kind,'shared_project_channel');assertEquals(args.context_manifest.shared_request_id,id);assertEquals(args.context_manifest.project_setup_bootstrap,undefined)}else assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
    else if(path.endsWith('/reconcile_context_chat_budget')){assertEquals(args.p_outcome,'settled');settled=true;data={status:'settled'}}
    else throw Error('Unexpected '+path)
    return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}})
@@ -84,6 +91,19 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   scenario='shared_revoked'
   assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status>=400,true)
   assertEquals(providers,beforeShared+1)
+  const workRequest=(recover_only=false)=>new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer offline'},body:JSON.stringify({
+    organization_id:id,message_id:id,model_configuration_id:id,dispatch_request_id:id,recover_only,
+    team_work:{kind:'page',source_id:chatA,prompt:'Injected prompt'},
+  })})
+  scenario='shared_work';settled=false
+  const workResult=await handleRequest(workRequest(),fetcher,{get:name=>config[name]})
+  assertEquals(workResult.status,200)
+  assertEquals((await workResult.json()).message,undefined)
+  assertEquals(prompts.at(-1),'Only the assigned page brief')
+  assertEquals((await handleRequest(workRequest(true),fetcher,{get:name=>config[name]})).status,200)
+  scenario='shared_work_revoked'
+  assertEquals((await handleRequest(workRequest(true),fetcher,{get:name=>config[name]})).status>=400,true)
+  assertEquals(providers,beforeShared+2)
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })
 

@@ -1,4 +1,5 @@
 import ProjectOverview from '../components/ProjectOverview.jsx'
+import {MarketingManagerAccess} from '../components/MarketingManagerProjects.jsx'
 import {ProjectWorkMembers} from '../components/ProjectRoleWork.jsx'
 import ProjectDrive from '../components/ProjectDrive.jsx'
 import WorkCardAssets from '../components/WorkCardAssets.jsx'
@@ -247,6 +248,7 @@ export default function ProjectEngagementWorkspace() {
           {execution && tab==='website-work' && <BrandingLibrary key={navigationOwner} workspace={workspace}/>}
           {execution && tab==='marketing-work' && <details className="workspace-card mt-4 p-4"><summary>Pipeline resources & existing library</summary><_ProjectScopedPipelineView key={navigationOwner+'-marketing-pipeline'} workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} signal={requestSignal} kind="marketing" onOpenResources={groupId=>selectTab('resources',groupId)} onNavigationBusyChange={reportNavigationBusy}/><BrandingLibrary key={navigationOwner} workspace={workspace}/></details>}
           {tab === 'branding-work' && !brandingWorkspace && <BrandDeliverableCards key={navigationOwner+':'+(focus.brandView||'all')} assetGroup={groupFor(focus.brandView)} logoOnly={focus.brandView==='logo-suite'} workspace={workspace} initialId={focus.deliverable} signal={requestSignal} moodBoardOnly={focus.brandView==='mood-board'} actorId={user?.id} onRefresh={load}/>}
+          {tab==='overview'&&activeMembership?.role==='system_owner'&&<MarketingManagerAccess project={project} key={navigationOwner} organizationId={activeOrganizationId}/>}
           {tab==='overview'&&<ProjectWorkMembers key={navigationOwner+'-roles'} project={project.id}/>}
           {tab==='overview'&&<ProjectDrive key={navigationOwner} project={workspace.project}/>}
           {tab==='overview'&&<label><input type="checkbox" checked={execution} onChange={e=>toggleExecution(e.target.checked)}/> Show Chat and execution tools on this browser</label>}

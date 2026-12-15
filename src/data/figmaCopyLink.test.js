@@ -47,3 +47,20 @@ test('a live team brief prevents linking previous approvals or skipping pending 
  assert.equal(client.calls.some(c=>c.name==='work_content_version'),false)
  assert.equal((await approvedFigmaCopy(scoped,'org','project',{page_id:'page',content_version_id:newer})).version_id,newer)
 })
+test('a reviewed design cannot be substituted at preview, save or response recovery',async()=>{
+ const client=db()
+ const scoped={rpc:async(name,args)=>{
+  const res=await client.rpc(name,args)
+  if(name==='website_page_content_state')res.data.team_design={status:'approved',version_id:'design-id',file_key:'fixture',desktop_id:'1:2',mobile_id:'1:3'}
+  return res
+ }}
+ const mapping={page_id:'page',desktop:'1:2',mobile:'1:3',content_version_id:old,design_version_id:'design-id'}
+ const link=await approvedFigmaCopy(scoped,'o','p',mapping,false,'fixture')
+ assert.equal(link.design_version_id,'design-id')
+ const confirmed={...mapping,content_checksum:link.checksum}
+ assert.equal(sameFigmaCopyRequest(confirmed,{source:{content:link}}),true)
+ assert.equal(sameFigmaCopyRequest({...confirmed,design_version_id:'other'},{source:{content:link}}),false)
+ for(const change of [{desktop:'2:1'},{mobile:'3:1'},{design_version_id:'another'}])
+   await assert.rejects(approvedFigmaCopy(scoped,'o','p',{...confirmed,...change},true,'fixture'),/approved desktop/)
+ await assert.rejects(approvedFigmaCopy(scoped,'o','p',confirmed,true,'other'),/approved desktop/)
+})

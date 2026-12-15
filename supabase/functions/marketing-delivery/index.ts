@@ -51,10 +51,14 @@ async function handle(request:Request) {
     }
     if(!uuid.test(body.card)||!['engagement_work_item','project_task'].includes(body.kind))return reply({error:'Choose a project calendar entry'},400)
     const scope={p_org:body.org,p_project:body.project,p_kind:body.kind,p_card:body.card}
-    const snapshot=await rpc(client,'marketing_destination_state',scope)
+    const team=body.team===true
+    const teamScope={p_project:body.project,p_kind:body.kind,p_card:body.card}
+    const snapshot=team?await rpc(client,'team_marketing_delivery',teamScope):await rpc(client,'marketing_destination_state',scope)
+    if(team&&(snapshot.org!==body.org||snapshot.delivery?.id!==body.id))return reply({error:'Reopen the approved team delivery.'},409)
     if(body.action==='verify'&&uuid.test(body.id)){
-      if(!snapshot.can_write)return reply({error:'Marketing write access required'},403)
-      const ctx=await rpc(admin,'marketing_facebook_result_context',{...scope,p_id:body.id,p_actor:user.id})
+      if(!team&&!snapshot.can_write)return reply({error:'Marketing write access required'},403)
+      const ctx=team?await rpc(admin,'team_facebook_context',{...scope,p_id:body.id,p_actor:user.id,p_claim:null})
+        :await rpc(admin,'marketing_facebook_result_context',{...scope,p_id:body.id,p_actor:user.id})
       const access=await decryptSecret(ctx.ciphertext,ctx.iv,material)
       const res=await fetch('https://graph.facebook.com/'+graphVersion+'/'+ctx.remote_id+'?fields=id,is_published,permalink_url',
         {headers:{Authorization:'Bearer '+access},signal:AbortSignal.timeout(10000),redirect:'error'})
@@ -65,17 +69,21 @@ async function handle(request:Request) {
       return reply({state:'delivered'})
     }
     if(body.action!=='schedule'||!uuid.test(body.id)||!Number.isSafeInteger(body.revision))return reply({error:'Invalid delivery action'},400)
-    const reservation=await rpc(client,'begin_marketing_facebook_delivery',{...scope,p_id:body.id,p_revision:body.revision})
+    const reservation=team?await rpc(client,'team_marketing_delivery',{...teamScope,p_action:'begin',p_input:{id:body.id,revision:body.revision}})
+      :await rpc(client,'begin_marketing_facebook_delivery',{...scope,p_id:body.id,p_revision:body.revision})
     if(reservation.state!=='reserved')return reply({state:reservation.state})
     let result:{state:string;remoteId:string|null}
     try {
-      const ctx=await rpc(admin,'marketing_facebook_dispatch_context',{p_org:body.org,p_project:body.project,p_id:body.id,p_claim:reservation.claim,p_actor:user.id})
+      const ctx=team?await rpc(admin,'team_facebook_context',{...scope,p_id:body.id,p_claim:reservation.claim,p_actor:user.id})
+        :await rpc(admin,'marketing_facebook_dispatch_context',{p_org:body.org,p_project:body.project,p_id:body.id,p_claim:reservation.claim,p_actor:user.id})
       const token=await decryptSecret(ctx.ciphertext,ctx.iv,material)
       let image=null
       if(ctx.image) {
         const descriptor=ctx.image
         if(descriptor.byte_length<1 || descriptor.byte_length>10*1024*1024)throw Error('Image size unsupported')
-        const {data,error}=await admin.storage.from('design-generated-media').download(descriptor.path)
+        const bucket=team?'work-card-files':'design-generated-media'
+        if(descriptor.bucket!==bucket||!['image/jpeg','image/png'].includes(descriptor.mime_type))throw Error('Unexpected image source')
+        const {data,error}=await admin.storage.from(bucket).download(descriptor.path)
         if(error||!data||data.size!==descriptor.byte_length||data.type.split(';')[0]!==descriptor.mime_type)throw Error('Retained image changed')
         const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',await data.arrayBuffer()))
         if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==descriptor.checksum)throw Error('Retained image changed')

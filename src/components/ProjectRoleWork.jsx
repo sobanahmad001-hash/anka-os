@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import ProjectDesignQueues from '../apps/ProjectDesignQueues'
 
 const lanes = ['content','design','marketing']
@@ -31,13 +32,31 @@ function Feedback({result}) {
   return result.error?<p role="alert">{result.error}</p>:null
 }
 
-function Brief({project,kind,id,onSaved}) {
+export function Brief({project,kind,id,onSaved}) {
   const [result,reload]=useLoad(()=>work(project,'read',{p_kind:kind,p_source:id}),[project,kind,id])
   return <><Feedback result={result}/>{result?.data&&<BriefForm key={result.data.version||'new'} {...{project,kind,id}} record={result.data}
     onSaved={()=>{reload();onSaved?.()}}/>}</>
 }
 function BriefForm({project,kind,id,record,onSaved}) {
-  const [form,change]=useState({copy:record.copy,instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:kind!=='guideline_general',...record.detail})
+  const saved={copy:record.copy,instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:kind!=='guideline_general',...record.detail}
+  const [form,change]=useState(saved)
+  const [reason,setReason]=useState('')
+  const [designer,setDesigner]=useState(record.designer||'')
+  const [download,setDownload]=useState('')
+  const dirty=JSON.stringify(form)!==JSON.stringify(saved)
+  const design=record.design
+  const designNeeded=saved.needs_design
+  const reviewable=design?.copy===record.version && ['ready_for_internal_review','ready_for_client_review','client_reviewing','client_approved','delivered_published'].includes(design?.status)
+  const copyApproved=Boolean(record.version && record.copy_approved===record.version)
+  const needsApproval=kind==='page' && designNeeded && !copyApproved
+  async function getFile(){
+    setError('')
+    try{
+      const {data,error}=await supabase.storage.from('work-card-files').createSignedUrl(design.file_path,60,{download:design.filename})
+      if(error)throw error
+      setDownload(data.signedUrl)
+    }catch(e){setError(e.message)}
+  }
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const attempt=useRef(null)
@@ -47,27 +66,67 @@ function BriefForm({project,kind,id,record,onSaved}) {
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{
-      if(attempt.current?.action!==action)attempt.current={action,id:crypto.randomUUID()}
-      await work(project,action,{p_kind:kind,p_source:id,p_previous:record.version,p_request:attempt.current.id,p_input:form})
+      const input=['save','submit'].includes(action) ? form : {
+        design_version:designNeeded ? design?.id || null : null,
+        ...(action.startsWith('changes_') && {reason:reason.trim()}),
+        ...(action==='assign' && {designer,previous_designer:record.designer||null}),
+      }
+      const key=JSON.stringify([action,input,record.version])
+      if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
+      await work(project,action,{p_kind:kind,p_source:id,p_previous:record.version,p_request:attempt.current.id,p_input:input})
       onSaved()
     }catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}
   }
   const fields=[['copy','Written copy'],...(kind==='page'?[['keywords','Target keywords'],['seo_title','SEO title'],['seo_description','Meta description']]:[]),
     ['cta','Call to action'],['instructions','Design brief']]
   return <section className={box}><h3>{record.title}</h3>
-    <p>{record.approved?'Reviewed by manager':record.ready?(form.needs_design?'Submitted for design':'Submitted for manager review'):record.version?'Saved draft':'Ready to write'}</p>
+    <p>{record.number && <>Copy v{record.number} · </>}{record.approved?'Approved':record.change_target?'Changes requested':record.ready?
+      needsApproval?'Awaiting copy approval':designNeeded&&!record.designer?'Waiting for designer assignment':
+      designNeeded&&!reviewable?'In design':'Ready for review':record.version?'Saved draft':'Ready to write'}</p>
+    {record.change_reason&&<p className="whitespace-pre-wrap my-2"><strong>Changes to {record.change_target}</strong> {record.change_reason}</p>}
+    {record.receipt&&<p className="break-all my-2">Website copy approved · Receipt {record.receipt}
+      {record.website_access&&record.approved&&<> · <a className="underline" href={pageWorkspacePath(project,id,'design')+'&contentVersion='+record.version}>Open page design</a></>}</p>}
     <fieldset disabled={busy||!record.editable}>{fields.map(([name,title])=><label className="block my-3" key={name}>{title}
       <textarea className={field} rows={name==='copy'?5:2} value={form[name]||''} onChange={e=>update(name,e.target.value)}/></label>)}
       <label><input type="checkbox" checked={form.needs_design} onChange={e=>update('needs_design',e.target.checked)}/> Requires design</label>
     </fieldset>
-    {record.design&&<p>Design · {record.design.status.replaceAll('_',' ')} {record.design.filename}
-      {['desktop','mobile','figma'].map(k=>record.design[k]&&<a className="underline ml-2" href={record.design[k]} target="_blank" rel="noreferrer" key={k}>{label(k)}</a>)}</p>}
-    {error&&<p role="alert">{error}</p>}
-    <div className="flex gap-2 flex-wrap mt-3">
-      {record.editable&&<><button disabled={busy||!form.copy.trim()} className={button} onClick={()=>act('save')}>Save draft</button>
-        <button disabled={busy||!form.copy.trim()} className={button} onClick={()=>act('submit')}>{form.needs_design?'Send to Design':'Send for review'}</button></>}
-      {record.manager&&record.ready&&!record.approved&&<button disabled={busy||JSON.stringify(form)!==JSON.stringify({copy:record.copy,instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:kind!=='guideline_general',...record.detail})} className={button} onClick={()=>act('review')}>Approve saved handoff</button>}
-    </div></section>
+    {design&&designNeeded&&<div className="my-3 space-y-1">
+      <h4>Design v{design.number} · {design.status.replaceAll('_',' ')}</h4>
+      {design.copy!==record.version&&<p>This design uses an earlier or unlinked copy version.</p>}
+      {design.note&&<p className="whitespace-pre-wrap">{design.note}</p>}
+      {design.filename&&<p>{design.filename} {design.file_path&&(download?
+        <a className="underline" href={download} target="_blank" rel="noreferrer">Download design file</a>:
+        <button className={button} type="button" onClick={getFile}>Get design file</button>)}</p>}
+      {['desktop','mobile','figma'].map(k=>design[k]&&<a className="underline mr-2" href={design[k]} target="_blank" rel="noreferrer" key={k}>{label(k)}</a>)}
+    </div>}
+    {error&&<p role="alert">{error} <button className={button} type="button" onClick={onSaved}>Reopen saved version</button></p>}
+    {record.editable&&<div className="flex gap-2 flex-wrap my-3">
+      <button disabled={busy||!form.copy.trim()} className={button} onClick={()=>act('save')}>Save draft</button>
+      <button disabled={busy||!form.copy.trim()} className={button} onClick={()=>act('submit')}>{form.needs_design?(kind==='page'?'Submit copy for approval':'Request design'):'Send for review'}</button>
+    </div>}
+    {record.manager&&record.ready&&!record.approved&&<>
+      {dirty&&<p>Save or discard edits before reviewing the saved version.</p>}
+      <fieldset className="space-y-3 mt-3" disabled={busy||dirty}>
+        <legend>Manager review</legend>
+        {designNeeded&&record.website_access&&record.task&&<p>To reassign an existing design, use the Marketing Manager workspace.</p>}
+        {designNeeded&&(!record.website_access||!record.task)&&<div>
+          <label>Assigned designer<select className={field} value={designer} onChange={e=>setDesigner(e.target.value)}>
+            <option value="">Select a designer</option>
+            {record.designers?.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+          </select></label>
+          <button className={button} disabled={!designer||designer===record.designer} onClick={()=>act('assign')}>Assign design</button>
+          {!record.designers?.length&&<p>Add a designer to this project to route the brief.</p>}
+        </div>}
+        {needsApproval?<button className={button} onClick={()=>act('approve_copy')}>Approve website copy for design</button>:
+          (!designNeeded||reviewable)&&<button className={button} onClick={()=>act('review')}>{designNeeded?'Approve copy and design':'Approve copy'}</button>}
+        <label className="block">Change request<textarea className={field} maxLength={4000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Describe the revision needed"/></label>
+        <div className="flex gap-2 flex-wrap">
+          <button className={button} disabled={!reason.trim()} onClick={()=>act('changes_copy')}>Request copy changes</button>
+          {designNeeded&&design?.status==='ready_for_internal_review'&&<button className={button} disabled={!reason.trim()} onClick={()=>act('changes_design')}>Request design changes</button>}
+        </div>
+      </fieldset>
+    </>}
+  </section>
 }
 
 export function SourceRoleBrief({project,kind,id}){
@@ -76,7 +135,7 @@ export function SourceRoleBrief({project,kind,id}){
     {opened&&<Brief {...{project,kind,id}}/>}</details>
 }
 
-function AddActivity({project,onSaved}) {
+export function AddActivity({project,onSaved}) {
   const [eng]=useLoad(()=>work(project,'engagements'),[project])
   const [input,set]=useState({title:'',date:'',channel:'social',engagement:''})
   const [busy,spin]=useState(false),[error,fail]=useState('')
@@ -99,7 +158,7 @@ function AddActivity({project,onSaved}) {
       <button className={button}>Save calendar entry</button></fieldset>{error&&<p role="alert">{error}</p>}</form>}</details>
 }
 
-function Board({project,marketing=false}) {
+export function Board({project,marketing=false}) {
   const [res,reload]=useLoad(()=>work(project,'list'),[project])
   const [choice,select]=useState('')
   const rows=(res?.data||[]).filter(r=>!marketing||['project_task','engagement_work_item'].includes(r.kind))
