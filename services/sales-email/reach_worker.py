@@ -46,12 +46,13 @@ class Reach:
             {"name":label,"logic":"or","conditions":[{"attribute":"email","operator":self.operator,"value":e} for e in audience]}))
         body="<div>"+"<br>".join(html.escape(job["body"]).splitlines())+"</div>"
         template=self.identity(self.request("POST","/templates",{"title":label,"template_content":body}))
-        draft={"title":label,"subject":job["subject"],"sender_name":"Anka Sphere","sender_email":job["sender"],"template_uuid":template}
+        brand=job.get("brand") or os.getenv("SALES_REACH_DISPLAY_NAME") or "Anka Sphere"
+        draft={"title":label,"subject":job["subject"],"sender_name":brand,"sender_email":job["sender"],"template_uuid":template}
         remote=self.identity(self.request("POST","/campaigns",draft))
         updated=self.request("PATCH","/campaigns/"+remote,{"all_contacts":False,"segment_uuids":[segment]})
         snapshot=updated.get("data",updated)
         if (snapshot.get("is_all_contacts") is not False or snapshot.get("status")!="draft" or
-            snapshot.get("template_uuid")!=template or snapshot.get("sender_email")!=job["sender"] or snapshot.get("subject")!=job["subject"]):
+            (job.get("brand") and snapshot.get("sender_name")!=brand) or snapshot.get("template_uuid")!=template or snapshot.get("sender_email")!=job["sender"] or snapshot.get("subject")!=job["subject"]):
             raise ValueError("Provider draft verification failed")
         members=[]
         for page in range(1,8):
@@ -76,14 +77,14 @@ def step(store,provider,clock):
         except Exception:confirmed=False
         if confirmed:
             store.run("settle",clock(),id=pending["id"],attempt=pending["attempt"],state="accepted")
-    job=store.run("claim",clock())
+    job=store.run("claim",clock(),protocol="team-v1")
     if not job.get("attempt"):return job.get("state","idle")
     target={"id":job["id"],"attempt":job["attempt"]}
     try:remote,addresses=provider.prepare(job)
     except Exception:
         store.run("block",clock(),**target)
         return "blocked"
-    guard=store.run("dispatch",clock(),**target,provider_id=remote,addresses=addresses)
+    guard=store.run("dispatch",clock(),**target,provider_id=remote,addresses=addresses,protocol="team-v1",brand=job.get("brand"))
     if guard["state"]!="sending":return guard["state"]
     # This attempt is durable before the one send call. No retry even across worker restarts.
     try:provider.send(remote)

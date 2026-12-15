@@ -1,3 +1,6 @@
+// deno-lint-ignore-file no-import-prefix
+import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
+import {namedKey} from '../_shared/googleOAuthTokens.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {resolveServerOrganizationContext} from '../_shared/serverOrganizationContext.ts'
 import {uuid} from '../_shared/websiteStagingContracts.js'
@@ -30,8 +33,56 @@ const resolveHost = async (host: string) => {
   return answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [])
 }
 
-// Fixed explicit owner operations; only a newly admitted original command may dispatch.
-export async function handler(req: Request, dependencies: {resolveContext?: typeof resolveServerOrganizationContext; env?: (key: string) => string | undefined; resolver?: (host: string) => Promise<string[]>; fetcher?: typeof fetch; publicPageTransport?: {pin:typeof pinSite;read:typeof readPinned}} = {}) {
+// A restricted team session cannot read raw engagements or connection tables.
+// Resolve it through the existing team RPC. Every service operation revalidates
+// the actor, project, single page package and destination in the database.
+async function siteManager(req:Request, body:Json) {
+  const deny=()=>Object.assign(Error('Review access, staging and the current site authorization.'),{status:403})
+  const auth=req.headers.get('Authorization')||''
+  if(!auth.startsWith('Bearer '))throw deny()
+  const url=Deno.env.get('SUPABASE_URL')||''
+  const userClient=createClient(url,namedKey('SUPABASE_PUBLISHABLE_KEYS','SUPABASE_ANON_KEY'),{
+    global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}})
+  const {data:{user},error}=await userClient.auth.getUser()
+  if(error||!user)throw deny()
+  const key=body.sphere
+  const read=async()=>{
+    const {data:s,error:issue}=await userClient.rpc('sphere_delivery_evidence',{p_project:body.project_id,p_kind:'page',p_card:key.page})
+    if(issue||!s||s.granted!==true||s.manager!==true||s.hold!==false||s.approved!==true||s.client!==false||
+      !s.evidence?.authorize?.id||!s.evidence?.qa?.preview?.digest||s.seo_matches!==true||
+      s.organization_id!==body.organization_id||s.project_id!==body.project_id||s.engagement_id!==body.engagement_id||
+      s.page_id!==key.page||s.target!==key.target||s.package!==key.package||
+      (body.target_id&&body.target_id!==s.target)||(body.page_id&&body.page_id!==s.page_id)||
+      (body.version_id&&body.version_id!==s.seo))throw deny()
+    return s
+  }
+  const state=await read()
+  const service=createClient(url,namedKey('SUPABASE_SECRET_KEYS','SUPABASE_SERVICE_ROLE_KEY'),{
+    auth:{persistSession:false,autoRefreshToken:false}})
+  const admin={rpc:async(name:string,args:Json)=>{
+    if(name==='sphere_wordpress_dispatch'){
+      await read()
+      if(args.p_project!==state.project_id||args.p_actor!==user.id||args.p_target!==state.target)throw deny()
+      return await service.rpc(name,args)
+    }
+    return await service.rpc('sphere_website_manager_command',{
+      p_project:state.project_id,p_page:key.page,p_target:key.target,p_actor:user.id,p_package:key.package,p_operation:name,p_args:args})
+  }}
+  return {state,read,admin,userClient,user,organizationId:body.organization_id,projectId:body.project_id,engagementId:body.engagement_id,
+    membership:{member_kind:'team',status:'active',role:'contributor'}}
+}
+
+export function checkManagerAction(body:Json) {
+  exact(body.sphere,['page','target','package'])
+  if(!['inventory','review','publish','recover','seo-review','seo-publish','seo-verify'].includes(body.action)
+     ||!uuid(body.sphere.page)||!uuid(body.sphere.target)||!/^[0-9a-f]{64}$/.test(body.sphere.package)
+     ||(body.target_id&&body.target_id!==body.sphere.target)||(body.page_id&&body.page_id!==body.sphere.page)
+     ||(body.action==='review'&&(!Array.isArray(body.pages)||body.pages.length!==1||body.pages[0]?.operation!=='replace')))
+    throw Object.assign(Error('Only the exact authorized page can be reviewed or released.'),{status:403})
+}
+
+// Fixed explicit operations; only a newly admitted original command may dispatch.
+export async function handler(req: Request, dependencies: {restricted?:boolean; resolveContext?: typeof resolveServerOrganizationContext; env?: (key: string) => string | undefined; resolver?: (host: string) => Promise<string[]>; fetcher?: typeof fetch; publicPageTransport?: {pin:typeof pinSite;read:typeof readPinned}} = {}) {
   if (req.method === 'OPTIONS') return new Response('ok', {headers: cors})
   if (req.method !== 'POST') return reply({error: 'Method not allowed'}, 405)
   try {
@@ -56,10 +107,14 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       'seo-publish':['page_id','version_id','target_id','fingerprint','confirmed'],
       'seo-verify':['page_id','version_id','target_id']})
     if (!fields[body?.action]) throw Error('Unsupported publication action; live execution is unavailable')
+    const scoped=Object.hasOwn(body,'sphere')
+    if(dependencies.restricted&&!scoped)return reply({error:'Use the site controls on the authorized assignment.'},403)
+    if(scoped){checkManagerAction(body);fields[body.action].push('sphere')}
     exact(body, ['action', 'organization_id', 'project_id', 'engagement_id', ...fields[body.action]])
     for (const key of ['organization_id', 'project_id', 'engagement_id', ...fields[body.action].filter(key => key.endsWith('_id'))]) if (!uuid(body[key])) throw Error('Exact publication identities required')
-    const ctx = await (dependencies.resolveContext || resolveServerOrganizationContext)(req, {root: {kind: 'engagement', id: body.engagement_id}, requestedOrganizationId: body.organization_id})
-    if (!ctx.projectId || ctx.organizationId !== body.organization_id || ctx.projectId !== body.project_id || ctx.engagementId !== body.engagement_id || ctx.membership.member_kind !== 'team' || ctx.membership.status !== 'active' || !['system_owner', 'operations_admin'].includes(ctx.membership.role)) return reply({error: 'Current organization owner or operations admin required'}, 403)
+    const manager=scoped?await siteManager(req,body):null
+    const ctx = manager || await (dependencies.resolveContext || resolveServerOrganizationContext)(req, {root: {kind: 'engagement', id: body.engagement_id}, requestedOrganizationId: body.organization_id})
+    if (!ctx.projectId || ctx.organizationId !== body.organization_id || ctx.projectId !== body.project_id || ctx.engagementId !== body.engagement_id || ctx.membership.member_kind !== 'team' || ctx.membership.status !== 'active' || (!manager && !['system_owner', 'operations_admin'].includes(ctx.membership.role))) return reply({error: 'Current organization owner or operations admin required'}, 403)
     const scope = {p_organization_id: ctx.organizationId, p_project_id: ctx.projectId, p_engagement_id: ctx.engagementId, p_actor_id: ctx.user.id}
     const design = designPublicationService(ctx,req,dependencies.fetcher || fetch)
     const targetContext = (target: string | null, connection: string | null) => rpc(ctx.admin, 'get_website_publication_target', {...scope, p_target_id: target, p_connection_id: connection})
@@ -84,6 +139,10 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     const original = (requestId: string) => rpc(ctx.admin, 'get_website_publication_command', {...scope, p_request_id: requestId})
     if (['seo-review','seo-publish','seo-verify'].includes(body.action)) {
       const getPage = async () => {
+        if(manager){
+          const s=await manager.read()
+          return {page:s.page_id,url:s.url,draft:{id:s.seo,version:s.seo_number,url:s.url,fields:s.seo_fields}}
+        }
         const {data, error} = await ctx.userClient.rpc('website_page_seo_changes', {
           p_org:ctx.organizationId, p_project:ctx.projectId, p_page:body.page_id
         })
@@ -99,6 +158,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       await remote.identity(current.target.site_id)
       const inventory = await remote.inventory(current.target.site_id)
       const post = selectSeoPost(page, inventory, remote.origin)
+      if(manager && String(post.post_id)!==String(manager.state.paired?.post))throw Error('Review the paired WordPress post before applying SEO.')
       const read = async () => {
         const data = await remote.pageSeo(post.post_id)
         if (data.site_id !== current.target.site_id || data.path !== post.path) throw Error('WordPress page changed. Review again.')
@@ -128,7 +188,7 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       const matches = saved.version_id === body.version_id && saved.page_id === body.page_id &&
         ['title','description','canonical','indexing','schema','breadcrumbs'].every(k=>saved.fields?.[k]===page.draft.fields[k])
       let verification = null
-      if (matches && body.action !== 'seo-review') {
+      if ((matches||manager) && body.action !== 'seo-review') {
         let markup:ReturnType<typeof readSeoMarkup> | null = null
         const publicPage = dependencies.publicPageTransport || {pin:pinSite,read:readPinned}
         const observed = await observeTrackedPage(page.url,{pin:publicPage.pin,read:async (url,ip,timeout)=>{
@@ -136,7 +196,13 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
           if (r.status===200 && r.type.toLowerCase().includes('html') && url.pathname!=='/robots.txt') markup=readSeoMarkup(r.text)
           return r
         }})
-        verification = {...reviewSeoObservation(page.url,page.draft.fields,observed,markup,saved.trail), checkedAt:new Date().toISOString()}
+        const status='status' in observed?observed.status:null
+        const health={status,h1:'h1' in observed?Boolean(observed.h1):false,redirects:'redirects' in observed?observed.redirects?.length:0}
+        verification = {...reviewSeoObservation(page.url,page.draft.fields,observed,markup,saved.trail), ...health,checkedAt:new Date().toISOString()}
+        if(manager){
+          if(!matches)verification.state='version_mismatch'
+          await rpc(ctx.admin,'observation',{observation:{...verification,applied:matches},version:page.draft.id,post:post.post_id,url:page.url})
+        }
       }
       return reply({data:{page:page.page,versionId:page.draft.id,postId:post.post_id,provider:saved.provider,
         url:page.url,fingerprint:saved.fingerprint,currentFields:saved.fields,trail:saved.trail,applied:matches,verification}})
@@ -203,6 +269,12 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
       await remote.identity(current.target.site_id)
       const inventory = await remote.inventory(current.target.site_id)
       await targetContext(body.target_id, null)
+      if(manager){
+        const paired=inventory.posts.find((p:Json)=>p.post_id===manager.state.paired?.post)
+        if(!paired||paired.path!==manager.state.paired.path||paired.post_type!=='page')throw Error('Reopen and verify the paired page and path.')
+        return reply({data:{post:paired,theme:inventory.theme_sha256,
+          affected:inventory.posts.map(({post_id,revision,sha256,path}:Json)=>({post_id,revision,sha256,path}))}})
+      }
       return reply({data: {organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId, target_id: body.target_id, inventory}})
     }
     if (body.action === 'review-rollback') {
@@ -284,11 +356,11 @@ export async function handler(req: Request, dependencies: {resolveContext?: type
     const latestSources = await rpc(ctx.admin, 'get_website_publication_sources', {...scope, p_pages: sourceSelection})
     if (await websiteNativeSnapshotChecksum(latestTarget.target) !== await websiteNativeSnapshotChecksum(current.target) || await websiteNativeSnapshotChecksum(latestSources) !== await websiteNativeSnapshotChecksum(sources)) throw Error('Publication authority or source changed during inspection; review again')
     const retained = await rpc(ctx.admin, 'record_website_publication_review', {...scope, p_target_id: body.target_id, p_source_selection: sourceSelection, p_snapshot: review.snapshot, p_review_sha256: review.review_sha256, p_request_id: body.request_id})
+    if(manager)return reply({data:{review_id:retained.id,review_sha256:review.review_sha256,reviewed_at:retained.created_at}})
     return reply({data: {...review, review_id: retained.id, reviewed_at: retained.created_at}})
   } catch (error) {
     const e = error as Error & {status?: number}
     return reply({error: e instanceof SyntaxError ? 'Invalid bounded publication JSON' : e.message || 'Publication review unavailable', executable: false}, e.status || 400)
   }
 }
-if (import.meta.main) Deno.serve(rejectOAuthClients(req => handler(req)))
-
+if (import.meta.main) Deno.serve(rejectOAuthClients(req => handler(req),req=>handler(req,{restricted:true})))

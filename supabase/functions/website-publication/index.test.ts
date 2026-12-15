@@ -253,3 +253,15 @@ Deno.test('destination grant revoked after reservation prevents the WordPress wr
   assertEquals(result.data.status,'uncertain')
   assertEquals(f.state.published,false)
 })
+
+Deno.test('restricted site requests cannot use general operations or change target', async()=>{
+  const f=await fixture()
+  const site={target:target.id,page:id(50),package:'a'.repeat(64)}
+  const restricted={...f.dependencies,restricted:true}
+  assertEquals((await handler(request({action:'workspace',...common}),restricted)).status,403)
+  assertEquals((await handler(request({action:'pair',...common,sphere:site}),restricted)).status,403)
+  assertEquals((await handler(request({action:'inventory',...common,sphere:site,target_id:id(80)}),restricted)).status,403)
+  assertEquals((await handler(request({...f.body,sphere:site}),restricted)).status,403)
+  assertEquals(f.network.length,0)
+  assertEquals(f.calls.length,0)
+})

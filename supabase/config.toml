@@ -195,3 +195,15 @@ entrypoint = './functions/website-discovery/index.ts'
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/hybrid-mcp/index.ts"
+
+# Scheduled only. One-use database challenges, checked by a service-only RPC.
+[functions.sphere-media-refresh]
+enabled = true
+verify_jwt = false
+entrypoint = './functions/sphere-media-refresh/index.ts'
+
+# Scheduled only. One-use database challenges, checked by a service-only RPC.
+[functions.sphere-prepare]
+enabled = true
+verify_jwt = false
+entrypoint = './functions/sphere-prepare/index.ts'

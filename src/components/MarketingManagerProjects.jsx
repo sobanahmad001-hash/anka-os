@@ -1,3 +1,4 @@
+import {OwnerTools} from './PortfolioTools.jsx'
 import PublishingAccess from './PublishingAccess.jsx'
 import ManagerSetup from './ManagerSetup.jsx'
 import {createElement, useEffect, useRef, useState} from 'react'
@@ -170,6 +171,7 @@ function OwnerGrants({org,project}) {
         <button type="button" disabled={pending} className={button} onClick={()=>change(g.email,false)}>Revoke manager access</button>
       </li>})}</ul>
       <PublishingAccess org={org} project={project} managers={grants}/>
+      {project?.id&&project.organization_id===org&&!project.archived_at&&<OwnerTools key={project.id} project={project}/>}
       <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{e.preventDefault();change(email.trim(),true)}}>
         <label>Contributor email<input type="email" required className={input} value={email} onChange={e=>setEmail(e.target.value)}/></label>
         <button disabled={pending} className={button}>Grant manager access</button>

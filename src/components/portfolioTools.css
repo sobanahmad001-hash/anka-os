@@ -1,0 +1,12 @@
+.pf-tools,.pf-form{display:grid;gap:1rem;min-width:0;grid-template-columns:minmax(0,1fr);margin-block:1.2rem;overflow-wrap:anywhere}
+.pf-tools nav{display:flex;flex-wrap:wrap;gap:.55rem}
+.pf-tools nav [aria-pressed=true]{background:var(--anka-violet-soft);color:var(--anka-violet);border-color:currentColor}
+.pf-tools h2,.pf-tools h3,.pf-form h2{font-weight:650;line-height:1.4;color:var(--anka-ink)}
+.pf-tools h3{margin-top:1rem}
+.pf-tools p{margin-block:.55rem}
+.pf-projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.85rem}
+.pf-projects button,.pf-form label{display:grid;text-align:left;gap:.35rem}
+.pf-projects button:hover,.pf-projects button:focus-visible{border-color:var(--anka-violet)}
+.pf-projects span{font-size:.83rem;color:var(--anka-muted)}
+.pf-form :is(input,select,textarea){border:1px solid var(--anka-line);background:var(--anka-surface);border-radius:.55rem;padding:.6rem;width:100%}
+.pf-form button{justify-self:start}

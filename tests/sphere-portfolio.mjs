@@ -1,0 +1,66 @@
+// Run on an empty, disposable database with pgcrypto. No application account is needed.
+import {readFileSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {assignedCardSql} from './assigned-design-card.mjs'
+
+const read = path => readFileSync(new URL(path,import.meta.url),'utf8')
+const migrations = '../supabase/migrations/'
+function routine(file,name,schema='public') {
+  const sql=read(migrations+file)
+  const match=sql.match(new RegExp('create (?:or replace )?function '+schema+'[.]'+name+'[(][^]*?as ([$]\\w*[$])[^]*?\\1\\s*;', 'i'))
+  if(!match) throw Error('Missing fixture dependency '+name)
+  return match[0].replace(/^create function/i,'create or replace function')
+}
+const sql=[
+  assignedCardSql.replace(/rollback;\s*$/i,''),
+  read('team-release-setup.sql'),
+  routine('20260904130000_p7_governed_deliverable_release.sql','review_governed_deliverable_version'),
+  routine('20261208191021_website_page_content.sql','website_page_content_state'),
+  routine('20261208191021_website_page_content.sql','approve_website_page_content'),
+  read('marketing-manager-setup.sql'),
+  routine('20260920012256_n2_governed_draft_projects.sql','activate_draft_project'),
+  read('team-delivery-setup.sql'),
+]
+const suites = [
+  'marketing-manager','team-handoffs','team-collaboration','team-delivery',
+  'team-queues','team-figma','team-release-journey',
+]
+const tests = new Map(suites.map(name=>[name,read(name+'.sql').split('-- CHECKS')]))
+for(const parts of tests.values()) if(parts.length>1) sql.push(parts[0])
+const migrationFiles = [
+  '20261216170000_team_manager.sql',
+  '20261216170500_team_figma_selection.sql',
+  '20261216171000_team_handoffs.sql',
+  '20261216172000_team_collaboration.sql',
+  '20261216173000_team_delivery.sql',
+  '20261216174000_team_queues.sql',
+  '20261216175000_team_figma.sql',
+  '20261216175001_team_saved_work_history.sql',
+]
+for(const file of migrationFiles) {
+  console.log('Loading',file)
+  sql.push(read(migrations+file).replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
+}
+const authority='20260919145156_n1c_assignment_enforcement.sql'
+
+for(const section of ['onboarding','planning','execution','evidence'])sql.push(read('sphere-'+section+'-setup.sql'))
+sql.push(read(migrations+'20261217090100_sphere_team_operations.sql'))
+sql.push(read('sphere-results-setup.sql'),read('sphere-portfolio-setup.sql'),read(migrations+'20261218090100_sphere_portfolio.sql'))
+const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio']
+for(const name of suiteNames) {
+  sql.push('savepoint suite;')
+  if(['planning','recurrence'].includes(name)) sql.push(
+    routine(authority,'n1c_actor','private'),
+    routine(authority,'n1c_require_scope','private'),
+    routine(authority,'n1c_can_assign','private'),
+    routine('20260919151214_n1c_project_department_participation.sql','n1c_can_assign_department','private'),
+    routine('20261102193312_reviewed_pipeline_work_batches.sql','n1c_guard_assignment','private'),
+    read('team-release-assignment.sql'),
+  )
+  sql.push(read('sphere-'+name+'.sql'),'rollback to suite; release savepoint suite;')
+}
+sql.push('rollback;')
+const run=spawnSync(process.env.PSQL || 'psql',['-X','-v','ON_ERROR_STOP=1'],{input:sql.join('\n'),encoding:'utf8'})
+if(run.error)throw run.error
+if(run.status!==0){console.error(run.stderr);process.exit(1)}
+console.log('Passed',suiteNames)

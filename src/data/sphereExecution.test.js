@@ -56,3 +56,20 @@ test('automated and manual releases retain their actual coordinator and proof st
   assert.equal(visibleQueue(queue,'Overview','','for-me').length,4)
   assert.equal(rows(items,'studio','writer').some(r=>r.actionable),false)
 })
+
+test('ten independent projects preserve source identities, email work and inventory dispositions',()=>{
+  const projects=Array.from({length:10},(_,i)=>({
+    project_id:'site-'+i,project_name:'Site '+i,lanes:['manager','marketing'],designs:[],
+    cards:[
+      {kind:'page',id:'home',title:'Home',approved:true,execution_state:i===0?'verified':'qa'},
+      {kind:'project_task',id:'mail',item_type:'activity',title:'Email',approved:true,execution_state:'email',email_activity:true},
+      {kind:'project_task',id:'old',title:'Old',item_type:'legacy',review:{decision:'linked'}},
+    ],
+  }))
+  const queue=buildQueue(projects,'manager','manager','2026-12-15')
+  assert.equal(new Set(queue.map(r=>r.key)).size,30)
+  assert.equal(visibleQueue(queue,'Overview').length,19)
+  assert.equal(visibleQueue(queue,'Overview','','implementation').length,9)
+  assert.equal(visibleQueue(queue,'Overview','','ready').length,10)
+  assert.ok(visibleQueue(queue,'Reconcile').every(r=>r.status==='Linked to work'))
+})
