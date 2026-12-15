@@ -16,7 +16,9 @@ export function designPublicationService(ctx:any,req:Request,fetcher:typeof fetc
     if(figma&&identity.design_publication.figma_renderer!==FIGMA_RENDERER)throw Error('Update the publication receiver to support Figma pages')
     const route=figma?'/website-chat/figma-draft':'/website-chat/design-draft'
     const cardId=figma?source.source.evidence.work_item_id:source.design.scope.work_item_id
-    const response=await fetcher(broker+route,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:req.headers.get('authorization')||'',Origin:req.headers.get('origin')||'','Content-Type':'application/json'},body:JSON.stringify({action:'prepare',scope:{organization_id:ctx.organizationId,project_id:ctx.projectId,card_kind:'engagement_work_item',card_id:cardId},page_id:page,...(figma?{version_id:reply}:{reply_id:reply}),approval_id:approval})})
+    // Figma verifies each retained asset on the destination before returning its draft proof.
+    const signal=AbortSignal.timeout(figma?90_000:25_000)
+    const response=await fetcher(broker+route,{method:'POST',redirect:'error',signal,headers:{Authorization:req.headers.get('authorization')||'',Origin:req.headers.get('origin')||'','Content-Type':'application/json'},body:JSON.stringify({action:'prepare',scope:{organization_id:ctx.organizationId,project_id:ctx.projectId,card_kind:'engagement_work_item',card_id:cardId},page_id:page,...(figma?{version_id:reply}:{reply_id:reply}),approval_id:approval})})
     if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Reopen and verify the exact approved WordPress draft before publication')
     const prepared=JSON.parse(await boundedResponse(response,1048576))
     const proof=figma?await proveFigmaPublicationSource(source,prepared,target,identity.design_publication):await proveWebsiteDesignPublicationSource(source,prepared,target)

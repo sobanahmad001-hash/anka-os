@@ -42,3 +42,39 @@ Deno.test('successful publication receipt retry uses the original Work card and 
  const receipt=JSON.parse(writes[1].p_body);assertEquals(receipt.saved_reply_id,id(5));assertEquals(receipt.publication_approval_id,id(14));assertEquals(receipt.site_id,id(8))
 })
 
+Deno.test('Figma publication can verify a slow source once within its bounded deadline',async()=>{
+ const f=await fixture(),renderer='anka-figma-blocks-v1',version=id(5),approval=id(6),checksum='c'.repeat(64)
+ const scope=f.source.design.scope,grantId=id(12)
+ const source={source:{id:version,organization_id:scope.organization_id,project_id:scope.project_id,evidence:{
+  action:'website_figma_build',page_id:scope.page_id,page_revision:scope.page_revision,page_url:scope.page_url,
+  work_item_id:scope.work_item_id,page_title:f.prepared.title,checksum,build:{renderer,executable:true,assets:[],issues:[]}}},
+  approval:{id:approval,evidence:{action:'website_figma_build_approval',page_id:scope.page_id,version_id:version,checksum,renderer,target_id:grantId}},
+  grant:{target_id:grantId,base_url:f.target.base_url,site_id:f.target.site_id,draft_only:true}}
+ const prepared={...f.prepared,pending_media:[],render_contract:{version_id:version,template:renderer,payload_checksum:checksum,blocks_sha256:f.prepared.render_contract.blocks_sha256}}
+ const identity=await f.remote.designCapability()
+ const remote={designCapability:async()=>({...identity,design_publication:{...identity.design_publication,figma_renderer:renderer,figma_renderer_sha256:'e'.repeat(64)}})}
+ f.ctx.userClient.rpc=async(name:string)=>({data:name==='website_figma_execution_source'?source:f.source})
+ const originalTimeout=AbortSignal.timeout
+ const deadlines:number[]=[],routes:string[]=[]
+ let elapsed=48_000
+ try{
+  AbortSignal.timeout=(ms:number)=>{
+   deadlines.push(ms)
+   return elapsed>=ms?AbortSignal.abort(new DOMException('Source timed out','TimeoutError')):new AbortController().signal
+  }
+  const fetcher=(async(url:any,options:any)=>{
+   routes.push(new URL(url).pathname)
+   options.signal.throwIfAborted()
+   return Response.json(prepared)
+  }) as typeof fetch
+  const service=designPublicationService(f.ctx,new Request('https://app.example.test'),fetcher)
+  const read=(figma:boolean)=>service.read(scope.page_id,version,approval,f.target,remote,figma)
+  const proof=await read(true)
+  assertEquals(proof.manifest.page.post_content,f.prepared.blocks)
+  await assertRejects(()=>read(false),DOMException,'Source timed out')
+  elapsed=90_000
+  await assertRejects(()=>read(true),DOMException,'Source timed out')
+  assertEquals(deadlines,[90_000,25_000,90_000])
+  assertEquals(routes,['/website-chat/figma-draft','/website-chat/design-draft','/website-chat/figma-draft'])
+ }finally{AbortSignal.timeout=originalTimeout}
+})
