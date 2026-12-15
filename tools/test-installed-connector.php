@@ -202,6 +202,8 @@ list($status)=installed_rest('/anka-publish/v1/private-draft',$wrong,array(),$au
 installed_check($status===409,'same credential is denied on another project');
 installed_check((int)$wpdb->get_var("SELECT count(*) FROM {$wpdb->prefix}anka_draft_bindings")===1&&$before===$public_state(),'one private Work binding and byte-identical public pages');
 // Run the scoped overlay checks on a disposable front page after the existing isolation checks.
+// This CLI request loaded WordPress before the separate browser request activated the plugin.
+require_once WP_PLUGIN_DIR.'/anka-connector/anka-connector.php';
 $overlay_page=wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Overlay fixture','post_content'=>'Original'));
 update_option('show_on_front','page');update_option('page_on_front',$overlay_page);
 update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"original":true}]'));
