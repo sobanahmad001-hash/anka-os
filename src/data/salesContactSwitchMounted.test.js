@@ -5,7 +5,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
-import * as activity from './salesActivitySave.js'
+import * as work from './salesWork.js'
 
 const props = node => node[Object.keys(node).find(key => key.startsWith('__reactProps$'))] || {}
 const descendants = node => [node, ...node.childNodes.flatMap(descendants)]
@@ -25,10 +25,12 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const client = {
     async rpc(name, args) {
       if (name === 'sales_invited_role') return { data: 'rep' }
-      assert.equal(name, 'sales_log_entry')
+      if (name === 'sales_work_orgs') return {data:['org']}
+      if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
+      assert.equal(name, 'sales_work_action')
       calls.push(args)
       if (calls.length === 1) return new Promise(resolve => { finishFirstSave = resolve })
-      return { data: args.entry_id }
+      return { data: args.request_id }
     },
     from(table) {
       const isContact = table === 'sales_records'
@@ -65,12 +67,13 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     react: React,
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
-    '../data/salesActivitySave.js': activity,
+    '../data/salesWork.js': work,
     '../data/salesAudit.js': { industryFor: () => '' },
     '../data/salesCallAssistant.js': {},
   }
   const resolve = name => modules[name] || placeholders
   modules['./SalesCallAssistant.jsx'] = loadComponent('../apps/SalesCallAssistant.jsx', resolve)
+  modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
   const find = predicate => descendants(env.container).find(predicate)
@@ -81,40 +84,40 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     const select = descendants(label).find(node => node.tagName === 'SELECT')
     return act(async () => props(select).onChange({ target: { value: id } }))
   }
-  const editor = () => find(node => node.tagName === 'FORM' && descendants(node).some(child => props(child).name === 'summary'))
-  const field = name => descendants(editor()).find(node => name === 'outcome' ? node.tagName === 'SELECT' && !props(node).name : props(node).name === name)
+  const editor = () => find(node => node.tagName === 'FORM' && descendants(node).some(child => props(child).name === 'note'))
+  const field = name => descendants(editor()).find(node => props(node).name === name)
   const value = name => props(field(name)).value
   const change = (name, value) => act(async () => props(field(name)).onChange({ target: { value } }))
   const submit = () => props(editor()).onSubmit({ currentTarget: editor(), preventDefault() {} })
 
   await selectContact('Alpha')
   await change('outcome', 'Interested')
-  await change('summary', 'Alpha conversation')
+  await change('note', 'Alpha conversation')
   await change('next', 'Alpha specific callback')
   await change('due', '2026-12-18T13:00')
   let pending
   await act(async () => { pending = submit() })
   await selectContact('Bravo')
-  for (const name of ['outcome', 'summary', 'next', 'due']) assert.equal(value(name), '')
+  for (const name of ['outcome', 'note', 'next', 'due']) assert.equal(value(name), '')
   assert.equal(value('kind'), 'Call')
   await change('kind', 'Note')
-  await change('summary', 'Bravo conversation')
+  await change('note', 'Bravo conversation')
   await act(async () => { finishFirstSave({ error: { message: 'Unconfirmed Alpha save' } }); await pending })
   assert.doesNotMatch(env.container.textContent, /Unconfirmed Alpha/)
-  assert.equal(value('summary'), 'Bravo conversation')
+  assert.equal(value('note'), 'Bravo conversation')
   await act(submit)
   assert.equal(calls[1].target, 'Bravo')
-  assert.equal(calls[1].entry_kind, 'Note')
+  assert.equal(calls[1].p.kind, 'Note')
   await selectContact('Alpha')
   assert.match(env.container.textContent, /Unconfirmed Alpha save/)
   assert.equal(value('outcome'), 'Interested')
-  assert.equal(value('summary'), 'Alpha conversation')
+  assert.equal(value('note'), 'Alpha conversation')
   assert.equal(value('next'), 'Alpha specific callback')
   assert.equal(value('due'), '2026-12-18T13:00')
   await act(submit)
   assert.equal(calls[0].target, 'Alpha')
   assert.deepEqual(calls[0], calls[2])
-  assert.notEqual(calls[0].entry_id, calls[1].entry_id)
-  assert.equal(value('summary'), '')
+  assert.notEqual(calls[0].request_id, calls[1].request_id)
+  assert.equal(value('note'), '')
   assert.match(env.container.textContent, /Activity and follow-up saved/)
 })

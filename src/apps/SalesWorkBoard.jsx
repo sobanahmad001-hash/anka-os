@@ -39,9 +39,15 @@ function BookingFields({m,board,row}){
  <small>Saving requests closer acceptance. No invitation is sent.</small>
  </>
 }
-function Editor({row,actor,board,manager,run,busy}){
- const [outcome,setOutcome]=useState(''),[op,setOp]=useState('log')
- const [chosen,choose]=useState('')
+function Editor({row,actor,board,manager,run,busy,cache}){
+ const [draft,setDraft]=useState(cache.draft||{})
+ function bind(name,fallback=''){
+  return {name,value:draft[name]??fallback,onChange:e=>{
+   cache.draft={...draft,[name]:e.target.value};setDraft(cache.draft)
+  }}
+ }
+ const [outcome,setOutcome]=useState(cache.outcome||''),[op,setOp]=useState(cache.op||'log')
+ const [chosen,choose]=useState(cache.task||'')
  const booked=op==='book', closed=outcome==='Not interested'
  const task=row.tasks.find(t=>t.id===chosen)
  const people=[...board.agents||[],...board.closers||[]]
@@ -49,8 +55,8 @@ function Editor({row,actor,board,manager,run,busy}){
  const submit=(event,extra={})=>{
   event.preventDefault()
   const form=event.currentTarget, values=Object.fromEntries(new FormData(form))
-  run(row.id,{...values,...extra,due:iso(values.due),end:iso(values.end)}).then(ok=>{
-   if(ok){form.reset();setOp('log');setOutcome('');choose('')}
+  return run(row.id,{...values,...extra,due:iso(values.due),end:iso(values.end)}).then(ok=>{
+   if(ok){form.reset?.();if(extra.op){cache.draft={};cache.outcome='';cache.task='';cache.op='log';setDraft({});setOp('log');setOutcome('');choose('')}}
   })
  }
  return <div className="sw-editor">
@@ -59,18 +65,18 @@ function Editor({row,actor,board,manager,run,busy}){
  {!row.blocker&&<CheckedDial id={row.id}/>}
  {row.tasks.map(t=><div className="sw-line" key={t.id}><b>{t.title} · {t.category}</b><Time value={t.due_at} zone={row.details.prospect_zone}/><small>{label(t.assignee)}</small></div>)}
  <form onSubmit={e=>submit(e,{op,task:task?.id||'',original:task?.due_at})}>
- <label>Action<select value={op} onChange={e=>{setOp(e.target.value);setOutcome('')}}>
+ <label>Action<select value={op} onChange={e=>{cache.op=e.target.value;cache.outcome='';setOp(e.target.value);setOutcome('')}}>
  <option value="log">Log activity</option>{row.tasks.length>0&&<><option value="complete">Complete with result or next step</option><option value="reschedule">Reschedule</option></>}
  <option value="book">Book a meeting</option></select></label>
- {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={task?.id||''} onChange={e=>choose(e.target.value)}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
+ {row.tasks.length>0&&<label>{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={task?.id||''} onChange={e=>{cache.task=e.target.value;choose(e.target.value)}}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
  {booked?<BookingFields row={row} board={board}/>:<>
- {op==='log'&&<><label>Activity<select name="kind"><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
- <label>Call direction<select name="direction"><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label></>}
- {op!=='reschedule'&&<label>Outcome<select name="outcome" value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Choose if applicable</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
- <label>{op==='reschedule'?'Reason':'Result or notes'}<textarea name="note" required={op!=='log'||!outcome}/></label>
- {!closed&&<>{op!=='reschedule'&&<label>Next task<input name="next" placeholder="Optional with date"/></label>}
- <label>Due · your time<input name="due" type="datetime-local" required={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
- {op!=='reschedule'&&<label>Prospect time zone<input name="zone" defaultValue={row.details.prospect_zone} placeholder="America/New_York"/></label>}</>}
+ {op==='log'&&<><label>Activity<select {...bind("kind","Call")}><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
+ <label>Call direction<select {...bind("direction")}><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label></>}
+ {op!=='reschedule'&&<label>Outcome<select name="outcome" value={outcome} onChange={e=>{cache.outcome=e.target.value;setOutcome(e.target.value)}}><option value="">Choose if applicable</option>{['No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
+ <label>{op==='reschedule'?'Reason':'Result or notes'}<textarea {...bind("note")} required={op!=='log'||!outcome}/></label>
+ {!closed&&<>{op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date"/></label>}
+ <label>Due · your time<input {...bind("due")} type="datetime-local" required={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
+ {op!=='reschedule'&&<label>Prospect time zone<input {...bind("zone",row.details.prospect_zone||"")} placeholder="America/New_York"/></label>}</>}
  </>}
  <button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':'Save activity'}</button>
  </form>
@@ -101,10 +107,13 @@ function Editor({row,actor,board,manager,run,busy}){
  </section>)}
  </div>
 }
-export default function WorkBoard({org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false}){
- const [board,setBoard]=useState(),[error,setError]=useState(''),[saved,setSaved]=useState(''),[busy,setBusy]=useState(false)
+export default function WorkBoard({drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false}){
+ const local=useRef({})
+ const cache=drafts?.get(contact?.id)||local.current
+ useEffect(()=>{if(contact&&drafts)drafts.set(contact.id,cache)},[drafts,contact,cache])
+ const [board,setBoard]=useState(),[error,setError]=useState(cache.error||''),[saved,setSaved]=useState(''),[busy,setBusy]=useState(false)
  const [q,search]=useState(''),[filter,select]=useState(tasksOnly?'Open tasks':'All'),[limit,more]=useState(25),[now,tick]=useState(Date.now())
- const pending=useRef(null)
+ const pending=useRef(cache.pending||null)
  useEffect(()=>{
   let live=true
   function read(){supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
@@ -117,25 +126,26 @@ export default function WorkBoard({org,actor,revision,onChange,manager,contact,o
  },[org,actor,revision])
  async function run(target,p){
   if(busy)return false
-  setBusy(true);setError('');setSaved('')
+  setBusy(true);cache.error='';setError('');setSaved('')
   try{
    const key=receiptKey(actor,target,p)
    const slot='sales:retry:'+actor+':'+target
-   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).join('-')
+   const hash=typeof window.sessionStorage==='undefined'?'':Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).join('-')
    let prior
-   try{prior=JSON.parse(sessionStorage.getItem(slot))}catch{prior=null}
+   try{prior=JSON.parse(window.sessionStorage.getItem(slot))}catch{prior=null}
    if(pending.current?.key!==key)pending.current={key,id:prior?.hash===hash?prior.id:crypto.randomUUID()}
-   try{sessionStorage.setItem(slot,JSON.stringify({hash,id:pending.current.id}))}catch{/* in-memory retry remains available */}
+   cache.pending=pending.current
+   try{window.sessionStorage.setItem(slot,JSON.stringify({hash,id:pending.current.id}))}catch{/* in-memory retry remains available */}
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
    if(error)throw error
-   try{sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
-   pending.current=null;setSaved('Saved');onChange();return true
-  }catch(e){setError(e.message);return false}finally{setBusy(false)}
+   try{window.sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
+   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');onChange();return true
+  }catch(e){cache.error=e.message;setError(e.message);return false}finally{setBusy(false)}
  }
  if(!board)return <p role="status">{error||'Loading Sales work…'}</p>
  const rows=queueItems(board.rows,now),row=rows.find(r=>r.id===contact?.id)
  const notices=<>{error&&<p role="alert">{error}</p>}{saved&&<p role="status">{saved}</p>}</>
- if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy,run}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
+ if(contact)return <div className="sw">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy,run,cache}}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
  const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))
  const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'No action':r=>r.last_touch&&!r.task,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
  const visible=rows.filter(r=>filters[filter](r)&&matches(r,q))

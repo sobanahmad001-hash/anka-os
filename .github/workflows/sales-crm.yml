@@ -29,7 +29,11 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: node --test src/data/salesCsv.test.js src/data/salesWork.test.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test src/data/sales*.test.js
       - run: |
           psql -X -v ON_ERROR_STOP=1 -f scripts/sales/permission-fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/sales/callhippo-fixture.sql
