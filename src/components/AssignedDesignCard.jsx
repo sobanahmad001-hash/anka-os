@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import WorkshopFilePicker from './WorkshopFilePicker'
 import {FrameLinks} from './DesignSourceAssignment.jsx'
 import {supabase} from '../lib/supabase'
 import {duplicateUpload, uploadIdentity} from '../data/workCardAssetUpload.js'
@@ -7,7 +8,7 @@ const button = 'workspace-button'
 const field = 'block w-full mt-1 rounded border p-2 bg-transparent'
 const maxBytes = 50 * 1024 * 1024
 
-export default function AssignedDesignCard({projectId, item, userId}) {
+export default function AssignedDesignCard({projectId, item, userId, onSaved}) {
   const [state, setState] = useState(null)
   const [note, setNote] = useState('')
   const [figma, setFigma] = useState('')
@@ -56,9 +57,12 @@ export default function AssignedDesignCard({projectId, item, userId}) {
   const version = state?.version
   const isPage=state?.source_kind==='page'
   const dirty = Boolean(file || note !== (version?.note || '') || figma !== (version?.figma || '') || desktop !== (state?.desktop||'') || mobile !== (state?.mobile||''))
+  const brief = state?.brief
+  const blocked = state?.brief_blocked || (brief?.kind === 'page' && !brief.approved)
+  const changedCopy = Boolean(version && brief && !brief.matches)
   const underReview = version?.status === 'ready_for_internal_review'
   const closed = ['done','cancelled'].includes(item.status)
-  const canSubmit = version?.status === 'in_production' && version.created_by === userId && (version.filename || version.figma)
+  const canSubmit = !changedCopy && version?.status === 'in_production' && version.created_by === userId && (version.filename || version.figma)
 
   async function run(action) {
     if (flight.current) return
@@ -77,6 +81,7 @@ export default function AssignedDesignCard({projectId, item, userId}) {
         ? {p_note:note,p_figma:figma,p_digest:digest,p_filename:file?.name || null,p_keep_file:Boolean(!file && version?.filename)}
         : {p_reviewer:reviewer}
       const args = {...scope,p_action:action,p_previous:version?.id || null,...input}
+      if(brief) args.p_copy=brief.version
       if(isPage && action==='save'){args.p_desktop=desktop;args.p_mobile=mobile}
       const key = JSON.stringify(args)
       if (attempt.current?.key !== key) attempt.current = {key,id:crypto.randomUUID()}
@@ -85,7 +90,7 @@ export default function AssignedDesignCard({projectId, item, userId}) {
       if (alive.current) {
         attempt.current = null
         setMessage(action === 'submit' ? 'Submitted to your reviewer.' : 'Design draft saved on this card.')
-        setState(null); setReload(n => n + 1)
+        setState(null); setReload(n => n + 1); onSaved?.()
       }
     } catch (e) { if (alive.current) setError(e.message || 'Could not save this change.') }
     finally { flight.current = false; if (alive.current) setBusy(false) }
@@ -96,6 +101,15 @@ export default function AssignedDesignCard({projectId, item, userId}) {
       onClick={() => {setError(''); setReload(n=>n+1)}}>Reload saved work</button></p>}
     {!state && !error && <p role="status">Loading saved work…</p>}
     {state && <>
+      {brief && <section className="workspace-card p-3 space-y-2">
+        <h3>Copy v{brief.number} · {brief.approved?'Approved':'Submitted'}</h3>
+        <p className="whitespace-pre-wrap">{brief.copy}</p>
+        {brief.detail.cta && <p>Call to action · {brief.detail.cta}</p>}
+        <p className="whitespace-pre-wrap"><strong>Instructions</strong> {brief.detail.instructions}</p>
+        {brief.reason && <p role="status" className="whitespace-pre-wrap"><strong>Changes requested</strong> {brief.reason}</p>}
+        {changedCopy && <p>The last design uses different copy. Review the new brief and save a new design version.</p>}
+      </section>}
+      {blocked && <p role="status">Waiting for a submitted brief and any required copy approval.</p>}
       {version && <p><strong>Version {version.number}</strong> · {version.status.replaceAll('_',' ')}
         {version.filename && <> · {version.filename}</>}
         {version.file_path && <> · {download ? <a href={download} target="_blank" rel="noreferrer">Download file</a> :
@@ -108,7 +122,7 @@ export default function AssignedDesignCard({projectId, item, userId}) {
           }}>Get design file</button>}</>}
         {isPage?<FrameLinks desktop={state.desktop} mobile={state.mobile}/>:version.figma && <> · <a href={version.figma} target="_blank" rel="noreferrer">Open Figma design</a></>}
       </p>}
-      {underReview || closed ? <p className="whitespace-pre-wrap">{version?.note}</p> : <>
+      {underReview || closed || blocked ? <p className="whitespace-pre-wrap">{version?.note}</p> : <>
         <fieldset disabled={busy} className="space-y-3">
           <label className="block">Work notes<textarea className={field} rows={3} maxLength={4000} value={note} onChange={e=>setNote(e.target.value)}/></label>
           {isPage?<>{state.reference&&<div><p>Frames from the saved Figma build</p><FrameLinks {...state.reference}/>
@@ -117,7 +131,9 @@ export default function AssignedDesignCard({projectId, item, userId}) {
             <label className="block">Mobile Figma frame<input className={field} type="url" maxLength={2000} value={mobile} onChange={e=>setMobile(e.target.value)}/></label>
           </>:<label className="block">Figma link<input className={field} type="url" maxLength={2000} value={figma} onChange={e=>setFigma(e.target.value)}/></label>}
           <label className="block">{version?.filename ? 'Replace design file' : 'Upload design'}<input key={fileKey} className="block my-1 max-w-full" type="file" onChange={e=>setFile(e.target.files?.[0] || null)}/></label>
-          <button className={button} type="button" disabled={!dirty && (!version || version.created_by === userId)} onClick={()=>run('save')}>Save draft</button>
+          <WorkshopFilePicker projectId={projectId} onSelect={chosen=>{setFile(chosen);setFileKey(n=>n+1)}}/>
+          {file && <p role="status">Selected · {file.name}</p>}
+          <button className={button} type="button" disabled={!dirty && !changedCopy && (!version || version.created_by === userId)} onClick={()=>run('save')}>Save draft</button>
         </fieldset>
         {canSubmit && <fieldset disabled={busy || dirty} className="space-y-2">
           <label className="block">Reviewer<select className={field} value={reviewer} onChange={e=>setReviewer(e.target.value)}>

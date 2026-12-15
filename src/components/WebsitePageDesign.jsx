@@ -90,7 +90,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   <p>{page.url} · Page revision {page.revision}</p>
   <nav><a href={pageWorkspacePath(project.id,page.id,'content')}>Back to this page’s Content</a> · <a href={pageWorkspacePath(project.id,page.id,'onpage')}>Continue to on-page SEO</a></nav>
   <DesignSourceAssignment projectId={project.id} kind="page" sourceId={page.id}/>
-  <WebsiteFigmaBuild key={page.id} project={project} pages={[page]}/>
+  <WebsiteFigmaBuild key={page.id+":"+copyId} project={project} pages={[page]} requestedCopy={copyId}/>
   {(current||history.length>0)&&<details open={showHistory} onToggle={e=>setShowHistory(e.currentTarget.open)}>
   <summary>Previously saved Anka designs</summary>
   {showHistory&&<div>

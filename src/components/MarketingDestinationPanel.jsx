@@ -81,7 +81,8 @@ export default function MarketingDestinationPanel({organizationId,projectId,reco
         {row.caption&&<p>{row.caption}</p>}{row.creative_link_id&&snapshot.creatives.filter(c=>c.id===row.creative_link_id).map(c=><Link key={c.id} to={creativeAssetsHref(projectId,c.source,c.service_id)}>{c.title} · open creative</Link>)}
         {row.result_url&&<a href={row.result_url} target="_blank" rel="noreferrer">View published result</a>}
         {row.remote_id&&<p>Facebook receipt {row.remote_id}</p>}
-        {snapshot.can_write&&<div className="calendar-actions">
+        {row.team_copy&&<p>Managed in the team workspace. Open the original activity there to schedule or verify this package.</p>}
+        {snapshot.can_write&&!row.team_copy&&<div className="calendar-actions">
           {row.state==='planned'&&<button disabled={busy} type="button" onClick={()=>start(row)}>Edit delivery</button>}
           {row.state==='planned'&&row.mode==='automatic'&&<button disabled={busy||!snapshot.can_publish||snapshot.account?.page_id!==row.facebook_page_id} type="button" onClick={()=>run(()=>schedule(row))}>Approve &amp; schedule on Facebook</button>}
           {row.state==='planned'&&row.mode==='review'&&row.facebook_page_id&&<button disabled={busy||!snapshot.can_publish||snapshot.account?.page_id!==row.facebook_page_id||localDeliveryTime(Date.now(),row.timezone).slice(0,10)<localDeliveryTime(row.due_at,row.timezone).slice(0,10)} type="button" onClick={()=>run(()=>schedule(row))}>Publish now on Facebook</button>}

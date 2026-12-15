@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import React,{act,createElement} from 'react'
+import {createRoot} from 'react-dom/client'
+import {readFileSync} from 'node:fs'
+import {transformSync} from 'esbuild'
+import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
+import * as queue from './teamQueue.js'
+
+test('team shell switches roles, opens source-linked work, scopes messages and closes revoked work',async t=>{
+  const env=mountedEnvironment()
+  const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+  let poll
+  Object.assign(env.window,{setInterval:fn=>{poll=fn},clearInterval(){},matchMedia:()=>({matches:true,addEventListener(){},removeEventListener(){}})})
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const user={id:'contributor',app_metadata:{}}
+  const project={project_id:'p',project_name:'Fixture',lanes:['content','design','marketing'],writers:[],
+    designs:[{kind:'project_task',id:'task',source_kind:'page',source_id:'home',title:'Design the page',assignee:user.id}],
+    cards:[{kind:'project_task',id:'post',title:'January post',assignee:user.id}]}
+  let projects=[project]
+  const supabase={rpc(name){
+    assert.equal(name,'my_team_queue')
+    return {abortSignal:async()=>({data:projects})}
+  }}
+  const modules={
+    react:React,'../data/teamQueue.js':queue,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user})},
+    '../components/ProjectRoleWork.jsx':{Brief:({id})=>'Editing '+id},
+    '../components/MarketingManagerProjects.jsx':{MarketingManagerProjects:()=>'Create a project'},
+    '../components/TeamCollaboration.jsx':({projectId,kind,sourceId})=>[projectId,kind,sourceId].join('/'),
+    '../components/TeamMarketingDelivery.jsx':()=>'Delivery controls',
+    '../components/AssignedDesignCard.jsx':({item})=>'Assigned design '+item.id,
+    '../components/ProjectDesignerWorkshop.jsx':()=>null,
+  }
+  const code=transformSync(readFileSync(new URL('../apps/TeamWorkspace.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
+  const mod={exports:{}}
+  new Function('require','module','exports','React',code)(id=>modules[id],mod,mod.exports,React)
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const props=n=>n[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
+  const click=label=>act(async()=>props(elements(env.container,'button').find(b=>b.textContent.includes(label))).onClick())
+  const render=key=>act(async()=>root.render(createElement(mod.exports.default,{key})))
+  await render('contributor')
+  assert.match(env.container.textContent,/My Design Queue/)
+  await click('Design the page')
+  assert.match(env.container.textContent,/Assigned design task/)
+  assert.match(env.container.textContent,/p\/page\/home/)
+  assert.doesNotMatch(env.container.textContent,/Delivery controls/)
+  await act(async()=>props(elements(env.container,'select')[0]).onChange({target:{value:'studio'}}))
+  await click('January post')
+  assert.match(env.container.textContent,/Editing post/)
+  assert.match(env.container.textContent,/Delivery controls/)
+  assert.match(env.container.textContent,/p\/project_task\/post/)
+  projects=[]
+  await act(async()=>poll())
+  assert.doesNotMatch(env.container.textContent,/January post|Editing post|Delivery controls/)
+  user.app_metadata.marketing_manager=true
+  await render('new-manager')
+  await click('Projects')
+  assert.match(env.container.textContent,/Create a project/)
+  projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
+  await act(async()=>poll())
+  await click('Review')
+  await click('January post')
+  assert.match(env.container.textContent,/Assignment & deadline/)
+  // The first plan and the editor both start at revision zero. Neither should
+  // be duplicated when the status warning appears or a refresh arrives.
+  for (const copy_number of [2,3]) {
+    projects=[{...projects[0],cards:[{...projects[0].cards[0],copy_number}]}]
+    await act(async()=>poll())
+    assert.equal(elements(env.container,'summary').filter(n=>n.textContent.includes('Assignment & deadline')).length,1)
+    assert.match(env.container.textContent,/This work has changed/)
+    await click('Discard local edits')
+    assert.doesNotMatch(env.container.textContent,/This work has changed/)
+  }
+})

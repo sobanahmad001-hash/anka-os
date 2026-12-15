@@ -125,3 +125,37 @@ test('saved original reopens its own file and version after a project reconnect'
  assert.equal(url.searchParams.get('starting-point-node-id'),'44:29')
  assert.equal(elements(f.env.container,'button').some(n=>n.textContent==='Approve this version for WordPress draft'),false)
 })
+for(const scenario of [
+ {label:'keeps an explicit older approved version',requestedCopy:old,expected:old},
+ {label:'uses the team version even when an unrelated later approval exists',team:old,expected:old},
+ {label:'blocks an invalid explicit link',requestedCopy:'missing',error:/no longer approved/},
+ {label:'blocks an outdated explicit team link',requestedCopy:old,team:newer,error:/no longer approved/},
+ {label:'blocks fallback while a new team version is awaiting approval',team:'pending',error:/awaiting approval/},
+])test('Figma copy handoff '+scenario.label,async t=>{
+ const rpc=async name=>({data:name==='work_figma_settings'?{revision:4,file:{name:'Fixture'}}:name==='website_page_content_state'?{approved:approvals,team_copy_version_id:scenario.team}:[]})
+ const calls=[]
+ const invoke=async(_name,{body})=>{calls.push(body);return {data:{version:'v1',frames:[{id:'1:2',name:'Desktop',page:'Page'},{id:'1:3',name:'Mobile',page:'Page'}],sources:[]}}}
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page],requestedCopy:scenario.requestedCopy},rpc,invoke)
+ await f.click('Choose frames from bound file')
+ await f.select('Page desktop frame','1:2')
+ await f.select('Page mobile frame','1:3')
+ const preview=elements(f.env.container,'button').find(n=>n.textContent==='Preview mapped pages')
+ assert.equal(props(preview).disabled,Boolean(scenario.error))
+ if(scenario.error){assert.match(f.env.container.textContent,scenario.error);return}
+ await f.click('Preview mapped pages')
+ assert.equal(calls.find(r=>r.action==='preview-build').mappings[0].content_version_id,scenario.expected)
+})
+test('the team page selects both approved frames and the reviewed design identity in one action',async t=>{
+ const calls=[]
+ const design={status:'approved',file_key:'FixtureKey',desktop_id:'1:2',mobile_id:'1:3',version_id:'design-id'}
+ const rpc=async name=>({data:name==='work_figma_settings'?{revision:5,file:{file_key:design.file_key}}:name==='website_page_content_state'?{team_design:design,team_copy_version_id:old,approved:approvals}:[]})
+ const invoke=async(_name,{body})=>{calls.push(body);return {data:{version:'v1',frames:[{id:'1:2',name:'Desktop',page:'Page'},{id:'1:3',name:'Mobile',page:'Page'}],sources:[]}}}
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc,invoke)
+ await f.click('Choose frames from bound file')
+ await f.click('Use approved frames and copy')
+ await f.click('Preview mapped pages')
+ const m=calls.find(r=>r.action==='preview-build').mappings[0]
+ assert.deepEqual([m.design_version_id,m.desktop,m.mobile,m.content_version_id],['design-id','1:2','1:3',old])
+ await f.select('Page desktop frame','1:3')
+ assert.equal(props(elements(f.env.container,'button').find(n=>n.textContent==='Preview mapped pages')).disabled,true)
+})

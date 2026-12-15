@@ -16,7 +16,22 @@ function DesignQueueItem({projectId,item,userId}) {
   </details>
 }
 
-export default function ProjectDesignQueues() {
+function SubmittedBriefs({projectId,revision}) {
+  const [state,set]=useState(null)
+  useEffect(()=>{
+    const controller=new AbortController()
+    supabase.rpc('project_role_work',{p_project:projectId,p_action:'design_briefs'}).abortSignal(controller.signal)
+      .then(({data,error})=>{if(!controller.signal.aborted)set({data,error})})
+    return ()=>controller.abort()
+  },[projectId,revision])
+  if(state?.error)return <p role="alert">The submitted design briefs could not be loaded.</p>
+  if(!state?.data?.length)return null
+  return <section className="workspace-card p-4 my-3"><h2>Ready for design</h2>{state.data.map(b=><details key={b.kind+b.id}><summary>{b.title} · {b.task?'Linked design task':'Awaiting assignment'}</summary>
+    <p className="whitespace-pre-wrap">{b.detail.instructions}</p><p className="whitespace-pre-wrap">{b.copy}</p>
+    {b.detail.cta&&<p>Call to action · {b.detail.cta}</p>}</details>)}</section>
+}
+
+export default function ProjectDesignQueues({fixedProject}={}) {
   const {user, signOut} = useAuth()
   const [revision, refresh] = useState(0)
   const [result, setResult] = useState(null)
@@ -40,7 +55,7 @@ export default function ProjectDesignQueues() {
 
   const current = result?.uid === user.id && result.revision === revision ? result : null
   const projects = current?.projects || []
-  const project = projects.find(row => row.project_id === selected) || projects[0]
+  const project = fixedProject?projects.find(row=>row.project_id===fixedProject):projects.find(row => row.project_id === selected) || projects[0]
   return <main className="workspace-page"><div className="workspace-container">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="workspace-title">Design work</h1>
@@ -51,10 +66,11 @@ export default function ProjectDesignQueues() {
     {current?.error && <p role="alert">Your design queues could not be loaded. Refresh to try again.</p>}
     {current?.projects && !project && <p>You haven’t joined a project yet.</p>}
     {project && <>
-      <label className="block my-4">Project <select className="workspace-button" value={project.project_id}
+      {!fixedProject&&<label className="block my-4">Project <select className="workspace-button" value={project.project_id}
         onChange={e => setSelected(e.target.value)}>
         {projects.map(p => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-      </select></label>
+      </select></label>}
+      <SubmittedBriefs key={project.project_id} projectId={project.project_id} revision={revision}/>
       <ProjectDesignerWorkshop key={user.id + ':' + project.project_id} project={project} actorId={user.id} />
       <section aria-label="Project design queue"><h2>{project.project_name}</h2>
         {!project.items.length && <p>No design tasks in this project yet.</p>}

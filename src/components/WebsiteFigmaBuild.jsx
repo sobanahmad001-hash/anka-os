@@ -29,7 +29,9 @@ function BatchPreview({project,page,source,onReady}){
  return <article><h4>{page?.title||page?.path}</h4><Preview project={project} build={source.build} onReady={report}/></article>
 }
 
-function CopySelection({project,page,value,onChange}){
+function CopySelection({project,page,value,onChange,requestedCopy,fileKey,file,mapping,onUseDesign}){
+ const hasMapping=!!(mapping.desktop||mapping.mobile)
+ const [design,setDesign]=useState(null)
  const [choices,setChoices]=useState(null),[error,setError]=useState('')
  const current=useRef({value,onChange});current.current={value,onChange}
  useEffect(()=>{
@@ -37,13 +39,31 @@ function CopySelection({project,page,value,onChange}){
   supabase.rpc('website_page_content_state',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:null}).then(({data,error})=>{
    if(!active)return
    if(error||!Array.isArray(data?.approved))throw Error('Approved copy could not be loaded for this page.')
-   const ordered=orderApprovedFigmaCopy(data.approved);setChoices(ordered)
-   if(current.current.value===undefined)current.current.onChange(ordered[0]?.version_id??null)
+   const teamVersion=data.team_copy_version_id
+   const ordered=orderApprovedFigmaCopy(data.approved).filter(row=>!teamVersion||row.version_id===teamVersion)
+   if(teamVersion&&!ordered.length)throw Error('The current team copy is awaiting approval. Return to the brief before mapping this page.')
+   const selected=current.current.value??(requestedCopy||ordered[0]?.version_id||null)
+   if(selected&&!ordered.some(row=>row.version_id===selected))throw Error('The requested copy is no longer approved for this page. Reopen the approved version from Content.')
+   const approved=data.team_design
+   if(approved){
+    if(approved.status==='pending')throw Error('Waiting for the manager to approve the linked design.')
+    if(approved.status!=='approved')throw Error('The reviewed design needs a desktop and mobile Figma frame to use this importer.')
+    if(approved.file_key!==fileKey)throw Error('The reviewed frames are from a different file. Check the project connection.')
+    if(![approved.desktop_id,approved.mobile_id].every(id=>file.frames.some(frame=>frame.id===id)))throw Error('One of the approved frames is unavailable in this file version.')
+   }
+   setDesign(approved||null)
+   setChoices(ordered)
+   if(current.current.value!==selected&&!approved&&(hasMapping||selected))current.current.onChange(selected)
   }).catch(e=>{if(active)setError(e.message)})
   return()=>{active=false}
- },[project.organization_id,project.id,page.id])
+ },[project.organization_id,project.id,page.id,requestedCopy,fileKey,file,hasMapping])
  if(error)return <p role="alert">{error}</p>
  if(!choices)return <p role="status">Loading approved copy choices…</p>
+ if(design){
+   const selected=mapping.design_version_id===design.version_id&&mapping.desktop===design.desktop_id&&mapping.mobile===design.mobile_id&&value===choices[0]?.version_id
+   return <div><p>Reviewed design · Desktop {design.desktop_id} · Mobile {design.mobile_id} · Copy v{choices[0]?.version}</p>
+    {selected?<p role="status">Approved frames and wording selected</p>:<button type="button" onClick={()=>onUseDesign(design,choices[0].version_id)}>Use approved frames and copy</button>}</div>
+ }
  if(!choices.length)return <p>No linked copy · this page has no approved copy.</p>
  return <label>Approved page copy<select aria-label={(page.title||page.path)+' approved page copy'} value={value||''} onChange={e=>onChange(e.target.value)}>
   {!choices.some(v=>v.version_id===value)&&<option value="">Choose approved copy</option>}
@@ -112,7 +132,7 @@ function SavedBuild({project,page,row,approval,onChanged}){
 
 
 
-export default function WebsiteFigmaBuild({project,pages}){
+export default function WebsiteFigmaBuild({project,pages,requestedCopy}){
  const [media,setMedia]=useState(null),[ready,setReady]=useState({})
  const markReady=useCallback((id,value)=>setReady(old=>old[id]===value?old:{...old,[id]:value}),[])
  const [selectedPage,setSelectedPage]=useState(pages[0]?.id||'')
@@ -131,7 +151,14 @@ export default function WebsiteFigmaBuild({project,pages}){
   return data
  }
  function latest(page){return rows.find(r=>r.evidence.action==='website_figma_build'&&r.evidence.page_id===page.id)}
- function change(page,key,value){setPreview(null);setReview(false);if(key!=='content_version_id')setMedia(null);setMappings(old=>{const m=old.find(m=>m.page_id===page.id)||{id:crypto.randomUUID(),page_id:page.id,previous:latest(page)?.id||null,desktop:'',mobile:''};return [...old.filter(x=>x.page_id!==page.id),{...m,id:crypto.randomUUID(),workshop_media:key==='content_version_id'?m.workshop_media||{}:{},content_checksum:null,[key]:value}]})}
+ function change(page,key,value){setPreview(null);setReview(false);if(key!=='content_version_id')setMedia(null);setMappings(old=>{const m=old.find(m=>m.page_id===page.id)||{id:crypto.randomUUID(),page_id:page.id,previous:latest(page)?.id||null,desktop:'',mobile:''};return [...old.filter(x=>x.page_id!==page.id),{...m,id:crypto.randomUUID(),...(m.design_version_id?{design_version_id:undefined,content_version_id:undefined}:{}),workshop_media:key==='content_version_id'?m.workshop_media||{}:{},content_checksum:null,[key]:value}]})}
+ function applyApprovedDesign(page,design,copy){
+  setPreview(null);setReview(false);setMedia(null)
+  setMappings(old=>[...old.filter(m=>m.page_id!==page.id),{
+   id:crypto.randomUUID(),page_id:page.id,previous:latest(page)?.id||null,desktop:design.desktop_id,mobile:design.mobile_id,
+   design_version_id:design.version_id,content_version_id:copy,content_checksum:null,workshop_media:{}
+  }])
+ }
  async function chooseMedia(){
   const chosen=mappings.filter(m=>m.desktop||m.mobile)
   validateFrameMappings(chosen,pages,file.frames)
@@ -147,7 +174,8 @@ export default function WebsiteFigmaBuild({project,pages}){
   }))
   setPreview(null);setReview(false)
  }
- async function previewBatch(){setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);validateFrameMappings(chosen,pages,file.frames);const result=await invoke('preview-build',{version:file.version,mappings:chosen});setMappings(old=>old.map(m=>{const s=result.sources.find(s=>s.id===m.id);return s?{...m,content_checksum:s.build.source.content?.checksum??null}:m}));setPreview(result)}
+ const waitingForCopy=mappings.some(m=>(m.desktop||m.mobile)&&m.content_version_id===undefined)
+ async function previewBatch(){if(waitingForCopy)throw Error('Wait for copy verification on each mapped page.');setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);validateFrameMappings(chosen,pages,file.frames);const result=await invoke('preview-build',{version:file.version,mappings:chosen});setMappings(old=>old.map(m=>{const s=result.sources.find(s=>s.id===m.id);return s?{...m,content_checksum:s.build.source.content?.checksum??null}:m}));setPreview(result)}
  async function saveBatch(){if(!review||!preview||!preview.sources.every(s=>ready[s.id]))throw Error('Review the mapping and converted previews first.');const result=await invoke('save-build',{version:preview.version,mappings:mappings.filter(m=>m.desktop||m.mobile)});await load();setPreview(null);setMappings([]);setMedia(null);setReview(false);setMessage(result.saved.length+' page source versions saved. Review each exact version for draft execution.')}
  return <section aria-label="Build from Figma" style={{minWidth:0,maxWidth:'100%'}}>
  <h3>Build from Figma</h3>
@@ -177,11 +205,12 @@ export default function WebsiteFigmaBuild({project,pages}){
        </label>)}
        <FigmaOriginalFrames pageTitle={title} fileKey={settings.file?.file_key} version={file.version} desktop={mapping.desktop} mobile={mapping.mobile}
          workCardHref={pageWorkspacePath(project.id,page.id,'content')}/>
-       {(mapping.desktop||mapping.mobile)&&<CopySelection key={project.organization_id+':'+project.id+':'+page.id}
-         project={project} page={page} value={mapping.content_version_id} onChange={value=>change(page,'content_version_id',value)}/>}
+       {(pages.length===1||mapping.desktop||mapping.mobile)&&<CopySelection key={project.organization_id+':'+project.id+':'+page.id}
+         fileKey={settings.file.file_key} file={file} mapping={mapping} onUseDesign={(design,copy)=>applyApprovedDesign(page,design,copy)}
+         project={project} page={page} requestedCopy={pages.length===1?requestedCopy:null} value={mapping.content_version_id} onChange={value=>change(page,'content_version_id',value)}/>}
      </fieldset>
    })}</div>
-   <button disabled={busy||!mappings.length} onClick={()=>run(previewBatch)}>Preview mapped pages</button>
+   <button disabled={busy||waitingForCopy||!mappings.some(m=>m.desktop||m.mobile)} onClick={()=>run(previewBatch)}>Preview mapped pages</button>
  </>}
  {file&&mappings.length>0&&<button disabled={busy} onClick={()=>run(chooseMedia)}>Choose Workshop media</button>}
  {media&&<FigmaWorkshopMedia {...media} project={project} pages={pages} busy={busy} mappings={mappings} onChange={changeMedia} onMore={()=>run(async()=>{

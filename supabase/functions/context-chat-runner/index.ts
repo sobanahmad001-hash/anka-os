@@ -125,7 +125,7 @@ export function requireOpenAiCanonicalContextChoice(value: unknown, provider: N7
   return true
 }
 export async function handleRequest(request: Request, fetcher: typeof fetch = fetch,
-  env: { get: (name: string) => string | undefined } = Deno.env) {
+  env: { get: (name: string) => string | undefined } = Deno.env, teamOnly = false) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors })
   if (request.method !== 'POST') return reply({ error: 'POST required' }, 405)
 
@@ -151,6 +151,12 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     let body: Json
     try { body = object(JSON.parse(raw)) } catch { throw fail('Valid JSON is required', 400) }
     if (!body.design_brief && raw.length > 4096) throw fail('Request is too large', 400)
+    if (teamOnly || user.app_metadata?.workspace_scope === 'design') {
+      if (!teamOnly || !body.team_work || typeof body.team_work !== 'object' || Array.isArray(body.team_work) ||
+          !body.team_work.kind || !body.team_work.source_id || body.design_brief !== undefined || body.include_canonical_context) {
+        throw fail('Open the assigned work conversation', 403)
+      }
+    }
     organizationId = requiredId(body.organization_id, 'organization')
     messageId = requiredId(body.message_id, 'message')
     const membership = await one(admin.from('organization_memberships')
@@ -171,8 +177,22 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       .eq('id', source.conversation_id).eq('organization_id', organizationId)
       .eq('owner_id', user.id).maybeSingle(), 'Private conversation')
     await requirePrivateConversationAccess(admin, conversation, membership, organizationId, user.id)
-    const sharedExecution = conversation.shared_execution_only
+    // Work requests use the restricted actor's client. The database checks the
+    // current grant and assignment, source identity and immutable version stamp.
+    const teamWork = body.team_work === undefined ? null : object(body.team_work)
+    if (teamWork && (!conversation.shared_execution_only || conversation.context_kind !== 'project_team' ||
+        typeof teamWork.kind !== 'string' || !teamWork.kind || body.include_canonical_context || body.design_brief)) {
+      throw fail('Invalid work conversation', 403)
+    }
+    const readWork = async () => object(await rpc(userClient, 'team_work_collaboration', {
+      p_project:conversation.project_id, p_kind:teamWork?.kind,
+      p_source:requiredId(teamWork?.source_id,'work source'),
+      p_action:body.recover_only === true ? 'recover' : 'execution', p_input:{message_id:messageId},
+    }))
+    const sharedExecution = teamWork ? await readWork() : conversation.shared_execution_only
       ? object(await rpc(userClient, 'read_project_shared_ai_execution', {p_org:organizationId,p_message:messageId})) : null
+    if (teamWork && (sharedExecution?.channel !== 'team_work' || sharedExecution.project_id !== conversation.project_id ||
+        (body.recover_only !== true && !sharedExecution.prompt))) throw fail('Work conversation unavailable',403)
     if (sharedExecution && body.recover_only !== true &&
       (body.model_configuration_id !== sharedExecution.model_configuration_id || body.dispatch_request_id !== sharedExecution.dispatch_request_id)) {
       throw fail('Original shared request and approved model required', 409)
@@ -190,7 +210,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       const recovered = await rpc(admin, 'append_context_chat_audited_reply', {
         p_organization_id: organizationId, p_message_id: messageId, p_actor_id: user.id,
       })
-      return reply({ status: 'completed', message: recovered, design_brief: await recoverBrief(), must_not_submit: true })
+      return reply({ status: 'completed', message: teamWork ? undefined : recovered, design_brief: await recoverBrief(), must_not_submit: true })
     } catch {
       // No settled reply is available; continue through the current authorization checks.
     }
@@ -202,7 +222,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
         const recovered = await rpc(admin, 'append_context_chat_audited_reply', {
           p_organization_id: organizationId, p_message_id: messageId, p_actor_id: user.id,
         })
-        return reply({ status: 'completed', message: recovered, design_brief: await recoverBrief(), must_not_submit: true })
+        return reply({ status: 'completed', message: teamWork ? undefined : recovered, design_brief: await recoverBrief(), must_not_submit: true })
       } catch {
         return reply({ status: 'pending_append', must_not_submit: true }, 503)
       }
@@ -345,6 +365,9 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     }
     const credential = env.get(connection.secret_name)
     if (!credential) throw fail('Verified connection credential is unavailable', 503)
+    if (teamWork && (provider !== 'openai' || (await readWork()).prompt !== prompt)) {
+      throw fail('Reopen this work before asking again', 409)
+    }
     const reservation = object(await rpc(admin, 'reserve_context_chat_budget', {
       p_organization_id: organizationId, p_conversation_id: conversation.id,
       p_message_id: messageId, p_model_configuration_id: configuration.id,
@@ -361,7 +384,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
         const recovered = await rpc(admin, 'append_context_chat_audited_reply', {
           p_organization_id: organizationId, p_message_id: messageId, p_actor_id: user.id,
         })
-        return reply({ status: 'completed', message: recovered, design_brief: await recoverBrief(), must_not_submit: true })
+        return reply({ status: 'completed', message: teamWork ? undefined : recovered, design_brief: await recoverBrief(), must_not_submit: true })
       } catch {
         return reply({ status: 'already_claimed', must_not_submit: true }, 409)
       }
@@ -462,7 +485,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       const message = await rpc(admin, 'append_context_chat_audited_reply', {
         p_organization_id: organizationId, p_message_id: messageId, p_actor_id: user.id,
       })
-      return reply({ status: 'completed', message, design_brief: briefReceipt, must_not_submit: true })
+      return reply({ status: 'completed', message: teamWork ? undefined : message, design_brief: briefReceipt, must_not_submit: true })
     } catch {
       return reply({ status: 'pending_append', ai_run_id: run.id, must_not_submit: true }, 503)
     }
@@ -477,4 +500,10 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...(claimId ? { must_not_submit: true } : {}) }, status)
   }
 }
-if (import.meta.main) Deno.serve(rejectOAuthClients(request => handleRequest(request)))
+export function chatEndpoint(fetcher: typeof fetch = fetch, env: { get: (name: string) => string | undefined } = Deno.env) {
+  return rejectOAuthClients(
+    request => handleRequest(request, fetcher, env),
+    request => handleRequest(request, fetcher, env, true),
+  )
+}
+if (import.meta.main) Deno.serve(chatEndpoint())
