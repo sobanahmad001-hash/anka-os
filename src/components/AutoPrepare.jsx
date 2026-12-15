@@ -13,6 +13,37 @@ async function command(p_project,p_action='list',p_input={}){
   return data
 }
 
+const checkText={
+  configured:'Worker settings verified',disabled:'Administrator must enable paid execution',
+  credential:'Administrator must check the model credential',pricing:'Administrator must verify current pricing',
+  overdue:'Configuration check overdue',checking:'Checking settings',pending:'Waiting for the first configuration check',
+}
+
+export function PreparationChecks({state}){
+  const ready=state.readiness
+  if(!ready)return null
+  const checks=[
+    [ready.active,'Active project','Activate the project'],
+    [ready.manager,'Manager assigned','Assign a restricted marketing manager to this project'],
+    [ready.writer,'Content writer assigned','Assign an eligible content writer'],
+    [ready.scope,'Service selected','Select an active service'],
+    [state.brand,'Approved guidelines','Approve general brand guidelines'],
+    [state.models.length,'Text model connected','Connect an eligible text model'],
+  ]
+  const missing=checks.filter(([ok])=>!ok).length
+  return <section className="space-y-2 rounded border p-3">
+    <strong>{missing?missing+' setup '+(missing===1?'step':'steps')+' remaining':'Project setup complete'}</strong>
+    <ul className="space-y-1">{checks.map(([ok,label,action])=>
+      <li key={label}>{ok?'✓ '+label:'○ '+action}</li>)}</ul>
+    {state.models.map(m=>{
+      const result=ready.checks[m.id]
+      return <p key={m.id}>{m.model} · {checkText[result?.status]||checkText.pending}
+        {result?.updated&&<small className="block">Last check · {date(result.updated)}</small>}</p>
+    })}
+    <small className="block">The hourly check inspects worker configuration without contacting the AI provider. Actual model access and budget are checked during a run.</small>
+  </section>
+}
+
 function Preparation({id,refresh}){
   const [state,set]=useState(null)
   const [busy,lock]=useState(false)
@@ -20,6 +51,7 @@ function Preparation({id,refresh}){
   const [model,select]=useState('')
   const [limit,cap]=useState('')
   const [days,expire]=useState('')
+  const [once,trial]=useState(true)
   useEffect(()=>{
     let live=true
     command(id).then(data=>{if(live)set(data)}).catch(e=>{if(live)fail(e.message)})
@@ -27,28 +59,31 @@ function Preparation({id,refresh}){
   },[id])
   const policy=state?.policy
   const chosen=state?.models?.find(m=>m.id===model)
+  const setup=state?.readiness
+  const mayStart=setup?.active&&setup.manager&&setup.writer&&setup.scope&&setup.checks[model]?.status==='configured'
   async function run(action,input,confirmation){
     if(busy||(confirmation&&!window.confirm(confirmation)))return
     lock(true);fail('')
     try{
       set(await command(id,action,input))
-      if(action==='enable'){select('');cap('');expire('')}
+      if(action==='enable'){select('');cap('');expire('');trial(true)}
       if(action==='list')refresh?.()
     }catch(e){fail(e.message)}
     finally{lock(false)}
   }
   return <fieldset disabled={busy} className="space-y-3 min-w-0 border-t pt-3">
     <div className="flex gap-3 items-center justify-between flex-wrap">
-      <strong>{policy?(policy.valid?'Authorized':'Paused by prerequisite'):'Off'}</strong>
+      <strong>{policy?(state.trial_used?'Trial attempt used':policy.valid?'Authorized':'Paused by prerequisite'):'Off'}</strong>
       <button className={button} type="button" onClick={()=>run('list',{})}>Refresh jobs</button>
     </div>
     {error&&<p role="alert">{error}</p>}
     {!state&&!error&&<p role="status">Checking project access…</p>}
     {state&&<>
       <p>One first draft per new, assigned page, activity or task, including new recurring assignments. Uses this project’s approved guidelines, plan objectives, exclusions and brief. Existing drafts and blocked work are skipped. A person must review each draft.</p>
-      {!state.brand&&<p>Approve general brand guidelines before enabling preparation.</p>}
-      {!state.models.length&&<p>A verified automatic text model is required.</p>}
+      <PreparationChecks state={state}/>
+      {!setup&&<p>Setup information is unavailable. Refresh before authorizing a draft.</p>}
       {policy?<section className="space-y-2">
+        {policy.single_draft&&<p>{state.trial_used?'No more drafts will start under this allowance. Check the job result below.':'Trial · One provider attempt maximum.'}</p>}
         <p>Spent and reserved <strong>{currency(state.spent)} of {currency(policy.cap)}</strong> · Expires {date(policy.expires)}</p>
         <p>Last check · {date(policy.checked)}</p>
         {policy.issue&&<p role="status">{policy.issue}</p>}
@@ -64,10 +99,12 @@ function Preparation({id,refresh}){
           <label>Total USD<input className={field} min="0.01" max="100" step="0.01" type="number" value={limit} onChange={e=>cap(e.target.value)}/></label>
           <label>Days<input className={field} min="1" max="30" step="1" type="number" value={days} onChange={e=>expire(e.target.value)}/></label>
         </div>
-        <button className={button} type="button" disabled={!state.brand||!chosen||!/^\d+(\.\d{1,2})?$/.test(limit)||Number(limit)<0.01||Number(limit)>100||!Number.isInteger(Number(days))||Number(days)<1||Number(days)>30}
-          onClick={()=>run('enable',{brand:state.brand,model,cap:Math.round(Number(limit)*1000000),days:Number(days)},
-            'Authorize up to $'+limit+' total on '+chosen.model+' for '+days+' day(s) for new assignments in this project? Drafts will be attributed to your account.')}>
-          Authorize paid preparation
+        <label className="flex gap-2 items-center"><input type="checkbox" checked={once} onChange={e=>trial(e.target.checked)}/>Limit this allowance to one AI attempt</label>
+        <p>{once?'Only the first eligible new assignment can run. Even an uncertain provider result uses the attempt.':'All eligible new assignments may run until the total allowance is exhausted or expires.'}</p>
+        <button className={button} type="button" disabled={!mayStart||!state.brand||!chosen||!/^\d+(\.\d{1,2})?$/.test(limit)||Number(limit)<0.01||Number(limit)>100||!Number.isInteger(Number(days))||Number(days)<1||Number(days)>30}
+          onClick={()=>run('enable',{brand:state.brand,model,single_draft:once,cap:Math.round(Number(limit)*1000000),days:Number(days)},
+            'Authorize up to $'+limit+' total on '+chosen.model+' for '+days+' day(s) for '+(once?'one attempt only':'all eligible new assignments')+' in this project? Drafts will be attributed to your account.')}>
+          {once?'Authorize one paid attempt':'Authorize paid preparation'}
         </button>
       </div>:<p>Only the system owner can authorize a project allowance.</p>}
       <h4>Recent preparation</h4>

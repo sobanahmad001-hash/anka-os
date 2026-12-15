@@ -61,7 +61,21 @@ begin
  begin perform public.sphere_prepare(p,'enable',setup);raise exception 'Manager self granted';exception when insufficient_privilege then null;end;
  perform set_config('fixture.uid',owner_id::text,true);
  perform set_config('fixture.role','authenticated',true);
- perform public.sphere_prepare(p,'enable',setup);
+ if private.sphere_prep_probe(ref)<>1 or private.sphere_prep_probe(ref)<>0 then raise exception 'Bad probe count';end if;
+ select payload into req from net.requests;
+ if req-array['job','token','check']<>'{}'::jsonb or req->>'check'<>'true' then raise exception 'Probe exposed data';end if;
+ begin perform public.sphere_prep_check((req->>'job')::uuid,(req->>'token')::uuid,'open');raise exception 'Unauthorized probe';exception when insufficient_privilege then null;end;
+ perform set_config('fixture.role','service_role',true);
+ begin perform public.sphere_prep_check((req->>'job')::uuid,gen_random_uuid(),'open');raise exception 'Probe token ignored';exception when insufficient_privilege then null;end;
+ if public.sphere_prep_check((req->>'job')::uuid,(req->>'token')::uuid,'open')->>'status' is distinct from 'check' then raise exception 'No probe opening';end if;
+ perform public.sphere_prep_check((req->>'job')::uuid,(req->>'token')::uuid,'finish','{"status":"configured"}');
+ begin perform public.sphere_prep_check((req->>'job')::uuid,(req->>'token')::uuid,'open');raise exception 'Replay';exception when insufficient_privilege then null;end;
+ delete from net.requests;
+ perform set_config('fixture.role','authenticated',true);
+ result:=public.sphere_prepare(p,'enable',setup||'{"single_draft":true}'::jsonb);
+ if result#>>'{policy,single_draft}' is distinct from 'true' or
+   result->'readiness'->'checks'->(md5('model')::uuid::text)->>'status' is distinct from 'configured'
+   or result#>>'{readiness,manager}' is distinct from 'true' then raise exception 'Missing readiness %',result;end if;
  insert into public.project_service_scopes(id,organization_id,project_id,service_id,status) values(scope,org,p,gen_random_uuid(),'active');
  insert into private.sphere_plan_receipts(request_id,project_id,actor,input,result) values(r,p,m,'{"objectives":"First draft"}','{}');
  perform set_config('fixture.uid',m::text,true);
@@ -107,6 +121,13 @@ begin
    where b.project_id=p and b.source_id=id1 and c.body='New copy' and not b.ready and b.approved_version is null)
   or not exists(select from private.sphere_prep_jobs where source_id=id1 and cost=2100 and checks ? 'Missing CTA')
   then raise exception 'Unapproved draft or flags missing';end if;
+ if private.sphere_prepare_tick(ref)<>0 or exists(select from private.sphere_prep_jobs where source_id=id2)
+   then raise exception 'Trial ran twice';end if;
+ perform set_config('fixture.role','authenticated',true);
+ if public.sphere_prepare(p)->>'trial_used' is distinct from 'true' then raise exception 'Trial receipt missing';end if;
+ -- Continue the original multi-draft regression on this disposable fixture.
+ update private.sphere_prep_policy set single_draft=false where project_id=p;
+ perform set_config('fixture.role','service_role',true);
  if private.sphere_prepare_tick(ref)<>1 then raise exception 'Missing next assignment';end if;
  select * into strict current_job from private.sphere_prep_jobs where source_id=id2;
  token:=current_job.token;

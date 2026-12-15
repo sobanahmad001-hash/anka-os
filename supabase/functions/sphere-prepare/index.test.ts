@@ -3,7 +3,7 @@ import {handle} from './index.ts'
 const job='00000000-0000-4000-8000-000000000001'
 const token='00000000-0000-4000-8000-000000000002'
 const model='gpt-6-luna'
-async function fixture(mode:string) {
+async function fixture(mode:string,check=false) {
  const seen:string[]=[]
  const env:Record<string,string>={
   SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service-test',
@@ -16,6 +16,13 @@ async function fixture(mode:string) {
  }
  const fake=(async(url:RequestInfo|URL,options?:RequestInit)=>{
   const body=JSON.parse(String(options?.body))
+  if(check){
+   if(url!=='https://example.test/rest/v1/rpc/sphere_prep_check')throw Error('Probe called a different route')
+   if(body.p_action==='open')return Response.json({status:'check',key_name:mode==='missing'?'ANKA_OPENAI_MISSING':'ANKA_OPENAI_TEST',model})
+   if(body.p_action!=='finish'||Object.keys(body.p_input).length!==1)throw Error('Unexpected callback')
+   seen.push(body.p_input.status)
+   return Response.json({status:'ok'})
+  }
   if(url==='https://api.openai.com/v1/responses'){
    seen.push('provider')
    if(JSON.stringify(options).includes('service-test')||body.store!==false||body.tools.length)throw Error('Invalid request')
@@ -31,7 +38,7 @@ async function fixture(mode:string) {
   if(body.p_action==='finish'&&body.p_input.cost!==100)throw Error('Unexpected price')
   return Response.json({status:'ok'})
  }) as typeof fetch
- const request=new Request('https://example.test',{method:'POST',body:JSON.stringify({job,token:mode==='invalid'?'':token})})
+ const request=new Request('https://example.test',{method:'POST',body:JSON.stringify({job,check,token:mode==='invalid'?'':token})})
  const response=await handle(request,k=>env[k],fake)
  if(await response.text())throw Error('Worker response should be empty')
  return seen.join(',')
@@ -44,3 +51,8 @@ for(const [mode,sequence] of [
  const actual=await fixture(mode)
  if(actual!==sequence)throw Error('Unexpected execution path '+actual)
 })
+
+for(const [mode,status] of [['success','configured'],['missing','credential'],['stale','pricing'],['disabled','disabled']])
+ Deno.test('Sphere no-cost configuration check · '+mode,async()=>{
+  if(await fixture(mode,true)!==status)throw Error('Unexpected configuration result')
+ })
