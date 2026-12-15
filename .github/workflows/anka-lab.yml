@@ -51,3 +51,22 @@ jobs:
             --workdir /lab/qa/anka-lab node:24-bookworm-slim node run.mjs | tee "$RUNNER_TEMP/lab.txt"
           printf '### Anka OS · isolated rehearsal\n\n' >> "$GITHUB_STEP_SUMMARY"
           grep '^PASS ' "$RUNNER_TEMP/lab.txt" | sed 's/^PASS /- /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Build portable lab from the same revision
+        run: |
+          mkdir -p "$RUNNER_TEMP/lab-artifact"
+          docker run --rm --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --user "$(id -u):$(id -g)" \
+            --memory=2g --pids-limit=128 --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab/qa/anka-lab,readonly \
+            --mount type=bind,src="$PWD/tests",dst=/lab/tests,readonly \
+            --mount type=bind,src="$PWD/supabase/migrations",dst=/lab/supabase/migrations,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/sphere-prepare",dst=/lab/supabase/functions/sphere-prepare,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/_shared",dst=/lab/supabase/functions/_shared,readonly \
+            --mount type=bind,src="$RUNNER_TEMP/lab-artifact",dst=/output \
+            --workdir /lab/qa/anka-lab node:24-bookworm-slim node offline/build.mjs /output/Anka_OS_Lab.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anka-OS-Lab
+          path: ${{ runner.temp }}/lab-artifact/Anka_OS_Lab.html
+          if-no-files-found: error
+          retention-days: 14

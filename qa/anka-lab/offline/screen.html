@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anka OS · Test Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#eef2f1;color:#142d2b}main{width:min(1100px,92%);margin:24px auto 60px}
+header,.row,nav,li{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:0 2px 20px;font-weight:700;font-size:19px}small,.over{font:600 11px/1.5 monospace;letter-spacing:1.2px;text-transform:uppercase}
+header small{color:#246551;border:1px solid #b4cec4;border-radius:30px;padding:6px 14px}
+.hero{background:#113332;color:#f8fbf8;padding:clamp(21px,4vw,44px);border-radius:20px}
+h1{font-size:clamp(32px,4.2vw,54px);line-height:1.06;letter-spacing:-1.5px;margin:14px 0}
+p{max-width:64ch;margin:10px 0}.hero p{color:#d5e5de;font-size:16px}
+.over{color:#ace6ad}nav{justify-content:flex-start;margin-top:28px}button,select{font:inherit;font-size:14px;padding:12px 19px;border:1px solid transparent;border-radius:9px;font-weight:600;cursor:pointer}
+button{background:#c1f093;color:#173c34}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #e6b759}
+select{background:#f5faf9;color:#132f2c;max-width:100%}#export{background:none;border-color:#63817c;color:white}
+section,aside{border-radius:16px;background:white;border:1px solid #dbe4e0;padding:24px}section{margin-top:16px}
+.grid{display:grid;grid-template-columns:1.48fr 1fr;gap:16px;margin-top:16px;align-items:start}.grid section{margin:0}
+h2{font-size:19px;margin:0 0 8px}aside h2{margin-top:10px}
+#finish{font-size:22px;font-weight:650}#count,.number{font:600 14px monospace;color:#345c53}
+#status{color:#476760;overflow-wrap:anywhere}#status.fail{color:#a23a21}progress{width:100%;height:10px;accent-color:#337459;margin:14px 0 0}
+ul{list-style:none;margin:10px 0 0;padding:0}li{font-size:14px;flex-wrap:nowrap;border-top:1px solid #edf0ee;padding:10px 0}li b{white-space:nowrap;color:#287958;font-size:12px}li span{min-width:0}#empty{color:#59706a}ul:not(:empty)+#empty{display:none}
+#review{background:#fff5dc;color:#795418;border-radius:8px;padding:10px}#preview{border-top:1px solid #e8eeeb;margin-top:16px;padding-top:18px}
+footer{margin:20px 0;color:#5b706e;font-size:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:680px){.grid{grid-template-columns:1fr}nav>*{width:100%}header{font-size:15px}section,aside{padding:18px}}
+</style></head>
+<body><main>
+<header><span>ANKA OS &nbsp; / &nbsp; Test Lab</span><small>● Offline · simulated AI</small></header>
+<div class="hero"><div class="over">Sphere &nbsp; / &nbsp; Isolated test environment</div>
+<h1>Rehearse the workflow.</h1>
+<p>Run real project logic against fictional staff and projects in a fresh database. No sign-in, customer records, live publishing or paid requests.</p>
+<nav><select id="scope" aria-label="Test scope"><option value="all">All 25 checks</option><option value="drafts">7 AI draft checks</option><option value="database">18 project checks</option></select>
+<button id="run">Run checks</button><button id="export" disabled>Save results</button></nav></div>
+<section><div class="row"><span id="finish">Ready</span><span id="count">0 / 25</span></div>
+<progress id="progress" max="25" value="0"></progress>
+<div id="status" role="status">Choose a test group. Each run starts with fresh data.</div></section>
+<div class="grid"><section><div class="row"><h2>Passed checks</h2><span class="number" id="passed">0</span></div><ul id="trail"></ul><p id="empty">Results appear here as each check finishes.</p></section>
+<aside><small>Fictional project</small><h2>Juniper Fold</h2><p>A paper craft studio needs introductory copy for a workshop. An owner sets a simulated $1 limit for one attempt. A manager assigns the work to a writer.</p>
+<div id="preview" hidden><small>Test response · Draft 1</small><p id="copy"></p><h2>Design instructions</h2><p id="notes"></p><p id="review"></p></div>
+<p>The model reply is simulated. A pass confirms workflow behavior. Provider availability, output quality and live spending need a separate test.</p></aside></div>
+<footer>Offline snapshot · 15 December 2026 · Use a current desktop browser. Save your receipt before closing this tab.
+<details><summary>Software notices</summary><p>PGlite 0.6.3 · Electric DB Limited. Bundled for offline execution. Includes PostgreSQL.</p><p>PostgreSQL Database Management System<br>
+Copyright © 1996–2026, PostgreSQL Global Development Group<br>
+Copyright © 1994, The Regents of the University of California</p>
+<p>Permission to use, copy, modify, and distribute this software and its documentation for any purpose, without fee, and without a written agreement is hereby granted, provided that the above copyright notice and this paragraph and the following two paragraphs appear in all copies.</p>
+<p>IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</p>
+<p>THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN “AS IS” BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.</p><pre><!--NOTICE--></pre></details></footer>
+</main><!--PAYLOAD--><!--APP--></body></html>
