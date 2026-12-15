@@ -4,12 +4,28 @@ import React,{act,createElement} from 'react'
 import {createRoot} from 'react-dom/client'
 import {readFileSync} from 'node:fs'
 import {transformSync} from 'esbuild'
+import * as proposals from './editorProposal.js'
+import * as workTools from '../hooks/workTools.js'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
+
+function editorDependencies(){
+  const auth={useAuth:()=>({user:{id:'fixture'}})}
+  const code=transformSync(readFileSync(new URL('../hooks/useWorkingDraft.js',import.meta.url),'utf8'),{format:'cjs'}).code
+  const mod={exports:{}}
+  new Function('require','module','exports',code)(id=>id==='react'?React:auth,mod,mod.exports)
+  return {
+    '../data/editorProposal.js':proposals,
+    '../hooks/workTools.js':workTools,
+    '../hooks/useWorkingDraft.js':mod.exports,
+    './CreativePreview.jsx':({design})=>'Preview '+design.id,
+    './WorkChecks.jsx':()=>null,
+  }
+}
 
 test('combined contributor opens marketing entry, saves copy and reopens the same record',async t=>{
   const env=mountedEnvironment()
-  const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
-  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const previous={requestAnimationFrame:globalThis.requestAnimationFrame,document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+  Object.assign(globalThis,{requestAnimationFrame:fn=>fn(),document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
   let copy='Initial copy',version=null
   const supabase={async rpc(name,args){
     if(name==='my_project_work_roles')return {data:[{project_id:'p',project_name:'Fixture',lanes:['content','marketing']}]}
@@ -22,7 +38,7 @@ test('combined contributor opens marketing entry, saves copy and reopens the sam
     assert.equal(args.p_action,'read')
     return {data:{title:'January post',editable:true,copy,version,detail:{needs_design:false}}}
   }}
-  const modules={react:React,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:'fixture'}})},'../apps/ProjectDesignQueues':()=>null}
+  const modules={...editorDependencies(),react:React,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:'fixture'}})},'../apps/ProjectDesignQueues':()=>null}
   const code=transformSync(readFileSync(new URL('../components/ProjectRoleWork.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
   const mod={exports:{}}
   new Function('require','module','exports','React',code)(id=>modules[id],mod,mod.exports,React)
@@ -47,8 +63,8 @@ test('combined contributor opens marketing entry, saves copy and reopens the sam
 
 test('manager sends the displayed design and copy IDs, preserves retries and reloads revision requests',async t=>{
   const env=mountedEnvironment()
-  const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
-  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const previous={requestAnimationFrame:globalThis.requestAnimationFrame,document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+  Object.assign(globalThis,{requestAnimationFrame:fn=>fn(),document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
   const record={title:'Homepage',number:3,copy:'Headline',detail:{needs_design:true},manager:true,
     version:'copy3',editable:true,ready:true,designer:'artist',copy_approved:'copy3',receipt:'exact-page-receipt',
     design:{id:'design1',copy:'copy3',status:'ready_for_internal_review',number:1}}
@@ -65,7 +81,7 @@ test('manager sends the displayed design and copy IDs, preserves retries and rel
     }else if(args.p_action==='review')record.approved=record.version
     return {data:{}}
   }}
-  const modules={react:React,'../lib/supabase':{supabase},'../context/AuthContext':{},'../apps/ProjectDesignQueues':()=>null}
+  const modules={...editorDependencies(),react:React,'../lib/supabase':{supabase},'../context/AuthContext':{},'../apps/ProjectDesignQueues':()=>null}
   const code=transformSync(readFileSync(new URL('../components/ProjectRoleWork.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
   const mod={exports:{}}
   new Function('require','module','exports','React',code)(id=>modules[id],mod,mod.exports,React)
@@ -78,6 +94,8 @@ test('manager sends the displayed design and copy IDs, preserves retries and rel
   await open(1)
   assert.match(env.container.textContent,/exact-page-receipt/)
   assert.doesNotMatch(env.container.textContent,/Open page design/)
+  assert.match(env.container.textContent,/Preview design1/)
+  await click('Request changes')
   assert.ok(props(btn('Request design changes')).disabled)
   await act(async()=>props(elements(env.container,'textarea').at(-1)).onChange({target:{value:'Revise mobile'}}))
   await click('Request design changes')
@@ -90,6 +108,7 @@ test('manager sends the displayed design and copy IDs, preserves retries and rel
   assert.ok(!btn('Approve copy and design'))
   Object.assign(record,{change_reason:null,change_target:null,design:{...record.design,status:'ready_for_internal_review',number:2,id:'design2'}})
   await open(2)
+  assert.match(env.container.textContent,/Preview design2/)
   await click('Approve copy and design')
   assert.equal(requests.at(-1).p_previous,'copy3')
   assert.deepEqual(requests.at(-1).p_input,{design_version:'design2'})

@@ -61,3 +61,53 @@
   .tw-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .tw-metrics button { padding:.75rem; }
 }
+
+
+.team-workspace {background:var(--anka-canvas);min-height:100dvh}
+.tw-top strong {display:flex;gap:.35rem;align-items:center}
+.tw-top strong::before {content:"";height:1.65rem;width:1.65rem;margin-right:.28rem;background:var(--anka-violet);clip-path:polygon(50% 0,100% 100%,75% 100%,50% 48%,33% 82%,58% 82%,67% 100%,0 100%)}
+.tw-top>span {font-size:.83rem;font-weight:550;color:var(--anka-muted)}
+.tw-main .workspace-title {font-size:clamp(1.6rem,3vw,2.1rem);letter-spacing:-.04em}
+.tw-main {padding:clamp(1rem,2.3vw,2.6rem)}
+.tw-nav {align-self:start;position:sticky;top:0}
+.tw-nav button {align-items:center;text-align:left}
+.tw-nav button span {font-size:.74rem;border-radius:.45rem;background:var(--anka-surface);padding:.11rem .4rem}
+.tw-nav button[aria-current=page] {font-weight:680}
+.tw-line>.workspace-button {font-size:.8rem}
+.tw-detail>.tw-chat {scrollbar-width:thin}
+.tw-detail .tw-line:first-child {justify-content:space-between}
+.tw-detail .workspace-title {margin:.4rem 0}
+.tw-main .tw-state:not([data-tone]) {color:var(--anka-violet);background:var(--anka-violet-soft)}
+.tw-group {margin-top:1.25rem}
+.tw-group>h2 {display:flex;align-items:center;gap:.6rem;margin-bottom:.55rem;font-size:.92rem}
+.tw-group>h2 small {border-radius:.55rem;padding:.05rem .5rem;background:var(--anka-surface)}
+.tw-row>span:nth-child(2) small {margin-top:.32rem}
+.tw-row {grid-template-columns:minmax(0,1fr) minmax(10rem,.62fr) 10.7rem}
+.tw-metrics {margin-top:1.1rem}
+.tw-metrics button {display:flex;align-items:center;gap:.82rem;padding:.9rem 1rem;line-height:1.25}
+.tw-metrics strong {font-size:1.48rem;letter-spacing:-.035em}
+.tw-metrics button[aria-pressed=true] {background:var(--anka-violet-soft)}
+.tw-arrivals {display:flex;justify-content:space-between;gap:.75rem;color:var(--anka-violet);background:var(--anka-violet-soft);padding:.8rem 1rem;margin:.8rem 0;border-radius:.75rem}
+.tw-arrivals button:first-child {text-align:left;font-weight:650}
+.tw-assignment {margin-bottom:.75rem}
+.tw-assignment p {padding:.8rem 0}
+@media(min-width:1050px) {
+  .tw-detail.tw-focus {grid-template-columns:minmax(0,1fr);max-width:64rem;margin:auto}
+  .tw-focus .tw-chat {display:none}
+}
+@media(max-width:1049px) {
+  .tw-nav {position:static;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+  .tw-nav button {flex:none;min-height:2.65rem}
+}
+@media(max-width:700px) {
+  .tw-row {grid-template-columns:1fr}
+  .tw-metrics {gap:.5rem}
+  .tw-metrics button {font-size:.75rem;padding:.68rem;gap:.58rem}
+  .tw-top .workspace-button {padding:.4rem .6rem}
+  .tw-top select {order:3;width:100%}
+  .tw-top strong {font-size:.95rem}
+  .tw-top strong::before {width:1.2rem;height:1.2rem}
+  .tw-main .tw-line select {max-width:100%}
+}
+
+.tw-delivery-info:not(:empty) {display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.82rem;font-weight:550;color:var(--anka-muted);margin-top:.7rem}
