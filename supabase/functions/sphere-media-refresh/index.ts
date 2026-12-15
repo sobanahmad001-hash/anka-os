@@ -1,7 +1,8 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {pollMediaGeneration,ingestMediaGeneration} from '../design-workshop/mediaExecution.ts'
 const id=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-Deno.serve(async request=>{
+Deno.serve(rejectOAuthClients(async request=>{
   const deny=()=>new Response(null,{status:403})
   if(request.method!=='POST'||Number(request.headers.get('content-length')||'0')>256)return deny()
   try {
@@ -18,4 +19,4 @@ Deno.serve(async request=>{
     if(state.id!==job)return deny()
     return new Response(null,{status:204})
   } catch {return deny()}
-})
+}))

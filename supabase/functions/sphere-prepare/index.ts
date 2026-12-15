@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { conservativePipelineCeiling, measuredPipelineTokenCost, selectFreshPipelineRate } from '../_shared/n6PipelineCost.ts'
 import { buildN7TextRequest, normalizeN7TextResult } from '../_shared/n7TextProvider.ts'
 import { requireAutomaticTextModel } from '../_shared/openaiModelPolicy.js'
@@ -72,4 +73,4 @@ export async function handle(req: Request, env: (name:string)=>string|undefined,
     return reply(phase==='open'?403:503)
   }
 }
-if(import.meta.main)Deno.serve((r:Request)=>handle(r,k=>Deno.env.get(k)))
+if(import.meta.main)Deno.serve(rejectOAuthClients((r:Request)=>handle(r,k=>Deno.env.get(k))))
