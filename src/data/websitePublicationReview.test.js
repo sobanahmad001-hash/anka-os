@@ -1,7 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {reviewWebsitePublication, reviewWebsiteRollback} from '../../supabase/functions/_shared/websitePublicationReview.js'
+import {reviewWebsitePublication, reviewWebsiteRollback, validatePublicationInventory} from '../../supabase/functions/_shared/websitePublicationReview.js'
 const id = n => 'e0000000-0000-4000-8000-' + String(n).padStart(12, '0')
+test('core query permalinks identify only inherited media in inspection and never become page destinations',async()=>{
+  const {inspection}=fixture()
+  const media={...inspection.posts[0],post_id:64,post_type:'attachment',post_status:'inherit',path:'/?attachment_id=64'}
+  inspection.posts.push(media)
+  assert.deepEqual(validatePublicationInventory(inspection).posts[1],media)
+  for(const change of [{path:'/?attachment_id=65'},{path:'/?attachment_id=064'},{path:'/?attachment_id=64&a=1'},{path:'/page/?attachment_id=64'},{path:'/?attachment_id=64#x'},{post_type:'page'},{post_status:'draft'},{managed_page_id:id(81)}]){
+    assert.throws(()=>validatePublicationInventory({...inspection,posts:[{...media,...change}]}))
+  }
+  const request=fixture();request.inspection=inspection;request.pages[0].path=media.path;
+  await assert.rejects(reviewWebsitePublication(request))
+})
 function fixture() {
   const scope = {organization_id: id(1), project_id: id(2), engagement_id: id(3)}
   const target = {target_id: id(4), connection_id: id(5), site_id: id(6), origin: 'https://publication.example.test', environment: 'production', connection_revision: '2026-10-29T09:00:00Z'}
