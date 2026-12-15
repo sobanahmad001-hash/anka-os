@@ -48,7 +48,7 @@ jobs:
             --mount type=bind,src="$PWD/supabase/migrations",dst=/lab/supabase/migrations,readonly \
             --mount type=bind,src="$PWD/supabase/functions/sphere-prepare",dst=/lab/supabase/functions/sphere-prepare,readonly \
             --mount type=bind,src="$PWD/supabase/functions/_shared",dst=/lab/supabase/functions/_shared,readonly \
-            --workdir /lab/qa/anka-lab node:24-bookworm-slim node run.mjs | tee "$RUNNER_TEMP/lab.txt"
+            --workdir /lab/qa/anka-lab node:24-bookworm-slim sh -ec 'node run.mjs && node trial/test.mjs' | tee "$RUNNER_TEMP/lab.txt"
           printf '### Anka OS · isolated rehearsal\n\n' >> "$GITHUB_STEP_SUMMARY"
           grep '^PASS ' "$RUNNER_TEMP/lab.txt" | sed 's/^PASS /- /' >> "$GITHUB_STEP_SUMMARY"
       - name: Build portable lab from the same revision

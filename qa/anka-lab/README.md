@@ -28,3 +28,13 @@ Use an ordinary web browser to open the generated file. It needs no web server. 
 2. For another worker, provide a test-only transport with an exact list of expected requests. Reject unrecognized routes. Test the real handler before simulating the external reply. Add a negative case and a replay test.
 3. Run the offline checks and review the job summary. The CI trigger watches the lab, Sphere worker, shared functions, tests and migrations. Add other worker directories to the trigger and Docker mounts when extending coverage.
 4. Store only synthetic inputs and redacted evidence. Keep any separately authorized provider trial outside the offline workflow and artifact.
+
+## One approved provider trial
+
+The [manual trial](https://github.com/sobanahmad001-hash/anka-os/actions/workflows/anka-lab-trial.yml) is separate from the offline lab. Each new run requires the repository owner to choose main, enter **ONE DRAFT** and approve the deployment. Check the exact revision and confirm it contains only the approved fictional trial. Never approve an unrelated workflow that requests this environment.
+
+Create the GitHub environment **anka-lab** with the repository owner as sole required reviewer. Allow self-review for this single-owner workflow. Use **Selected branches and tags** with exactly one branch rule for **main** and no tag rules. Disable administrator bypass where available. Use only an environment secret named **ANKA_LAB_OPENAI_KEY** for a restricted test project. Never place this key in repository secrets, the browser, logs or chat. The workflow checks the public configuration before and after approval and stops if verification fails.
+
+The provider bridge uses Node built-ins only. It accepts one request from an isolated Docker child, validates the model, inputs, tools, output limit and allowance, and forwards only to OpenAI Responses. The container cannot reach the network or read the key. GitHub reruns are rejected. If a request times out, check usage before authorizing anything else. Each separate manual run requires a new decision. The $1 allowance is a per-trial request guard. Costs are based on provider usage and the versioned rates in [policy.mjs](trial/policy.mjs). Refresh those rates against [published pricing](https://developers.openai.com/api/docs/pricing) within 30 days. A stale price blocks the provider call.
+
+The repository is public. The trial summary includes token counts, estimated cost and a receipt fingerprint. It excludes the key, prompt, generated text and raw provider receipt. The isolated database is discarded after checking draft version, review state and replay protection.

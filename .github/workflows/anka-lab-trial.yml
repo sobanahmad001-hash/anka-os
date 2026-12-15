@@ -1,0 +1,64 @@
+name: Anka OS · One AI trial
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: 'Type ONE DRAFT to authorize one fictional test request with a maximum of USD 1'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anka-lab-single-trial
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && inputs.authorization == 'ONE DRAFT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require owner review and a main-only deployment policy
+        env:
+          ANKA_TRIAL_CONFIRM: ${{ inputs.authorization }}
+        run: node qa/anka-lab/trial/guard.mjs
+
+  trial:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    environment: anka-lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify protections again after approval
+        env:
+          ANKA_TRIAL_CONFIRM: ${{ inputs.authorization }}
+        run: node qa/anka-lab/trial/guard.mjs
+      - name: Install only pinned test dependencies and rehearse without credentials
+        run: |
+          docker pull node:24-bookworm-slim
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab --workdir /lab \
+            node:24-bookworm-slim npm ci --ignore-scripts --no-audit --no-fund
+          docker run --rm --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --user "$(id -u):$(id -g)" \
+            --memory=2g --pids-limit=128 --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab/qa/anka-lab,readonly \
+            --mount type=bind,src="$PWD/tests",dst=/lab/tests,readonly \
+            --mount type=bind,src="$PWD/supabase/migrations",dst=/lab/supabase/migrations,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/sphere-prepare",dst=/lab/supabase/functions/sphere-prepare,readonly \
+            --mount type=bind,src="$PWD/supabase/functions/_shared",dst=/lab/supabase/functions/_shared,readonly \
+            --workdir /lab/qa/anka-lab node:24-bookworm-slim sh -ec 'node run.mjs && node trial/test.mjs'
+      - name: Submit a single fictional request and check an unapproved draft
+        env:
+          ANKA_TRIAL_CONFIRM: ${{ inputs.authorization }}
+          ANKA_LAB_OPENAI_KEY: ${{ secrets.ANKA_LAB_OPENAI_KEY }}
+        run: node qa/anka-lab/trial/once.mjs
