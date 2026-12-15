@@ -52,7 +52,7 @@ test('only the selected Workshop bytes enter the assignment, never private gener
   assert.equal(chosen.type,'image/png')
 })
 
-test('schedule requires a delegated, matching package and a separate user confirmation',async t=>{
+test('schedule requires a granted manager, matching package and a separate user confirmation',async t=>{
   const scheduled=[]
   const state={org:'org',channel:'social',manager:false,zone:'UTC',page_id:'123',day:'2027-01-01',can_publish:true,
     package:{copy:'a',copy_number:1,design:'b',design_number:2,caption:'Agreed caption'},
@@ -75,6 +75,13 @@ test('schedule requires a delegated, matching package and a separate user confir
   await click('Refresh delivery')
   assert.doesNotMatch(env.container.textContent,/Schedule on Facebook/)
   state.delivery.delegated=true
+  await click('Refresh delivery')
+  assert.doesNotMatch(env.container.textContent,/Schedule on Facebook/)
+  state.manager=true
+  state.delivery.delegated=false
+  await click('Refresh delivery')
+  assert.doesNotMatch(env.container.textContent,/Schedule on Facebook/)
+  state.publisher=true
   await click('Refresh delivery')
   env.window.confirm=()=>false
   await click('Schedule on Facebook')

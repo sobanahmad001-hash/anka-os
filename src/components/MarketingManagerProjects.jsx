@@ -1,3 +1,5 @@
+import PublishingAccess from './PublishingAccess.jsx'
+import ManagerSetup from './ManagerSetup.jsx'
 import {createElement, useEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {createAuthorityAdministrationRepository} from '../data/authorityAdministration'
@@ -12,7 +14,7 @@ async function command(name, args) {
   return data
 }
 
-export function MarketingManagerProjects({onCreated}) {
+export function MarketingManagerProjects({onCreated,onOpenWork}) {
   const [data,setData]=useState(null)
   const [form,setForm]=useState(empty)
   const [pending,setPending]=useState(false)
@@ -54,6 +56,7 @@ export function MarketingManagerProjects({onCreated}) {
   }
   const field=name=>({className:input,value:form[name],onChange:event=>edit(name,event.target.value)})
   const client=data?.clients.find(row=>row.id===form.client_id)
+  if(data?.readiness) return <ManagerSetup initial={data} {...{command,onCreated,onOpenWork}}/>
   return <section aria-label="Managed projects" className="workspace-card p-4 space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Managed projects</h2>
@@ -166,6 +169,7 @@ function OwnerGrants({org,project}) {
           </button>}
         <button type="button" disabled={pending} className={button} onClick={()=>change(g.email,false)}>Revoke manager access</button>
       </li>})}</ul>
+      <PublishingAccess org={org} project={project} managers={grants}/>
       <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{e.preventDefault();change(email.trim(),true)}}>
         <label>Contributor email<input type="email" required className={input} value={email} onChange={e=>setEmail(e.target.value)}/></label>
         <button disabled={pending} className={button}>Grant manager access</button>
@@ -173,3 +177,4 @@ function OwnerGrants({org,project}) {
     </>}
   </div>
 }
+

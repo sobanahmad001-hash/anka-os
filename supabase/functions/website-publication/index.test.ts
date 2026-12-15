@@ -30,6 +30,12 @@ async function fixture() {
   let role = 'operations_admin', failSourcesAfterFirst = false, sourceReads = 0
   const admin = {rpc: async (name: string, args: any) => {
     calls.push({name, args})
+    if (name === 'sphere_wordpress_dispatch') {
+      assertEquals(args.p_actor,id(30))
+      assertEquals(args.p_project,common.project_id)
+      assertEquals(args.p_target,target.id)
+      return {data:true,error:null}
+    }
     if (name === 'get_website_publication_target') return {data: args.p_target_id ? {target, connection} : {connection}, error: null}
     if (name === 'bind_website_publication_target') return {data: target, error: null}
     if (name === 'record_website_publication_review') return {data: {id: id(33), created_at: '2026-10-29T10:00:00Z'}, error: null}
@@ -228,4 +234,22 @@ Deno.test('pairing exchanges only the owner-approved project consent, checks rec
   assertEquals(response.status,200,JSON.stringify({result,exchanges,saves})); assertEquals(result,{data:bound})
   assertEquals(exchanges,1); assertEquals(saves,1)
   assertEquals(JSON.stringify(result).includes(password),false); assertEquals(JSON.stringify(result).includes(signingJwk.d!),false)
+})
+
+Deno.test('destination grant revoked after reservation prevents the WordPress write', async () => {
+  const f=await executableFixture()
+  const ctx=await f.dependencies.resolveContext(request(f.publish),{} as any)
+  const original=ctx.admin.rpc
+  let denied=false
+  ctx.admin.rpc=async (name:string,args:any)=>{
+    if(name==='sphere_wordpress_dispatch'){
+      denied=true
+      return {data:null,error:{code:'42501'}}
+    }
+    return original(name,args)
+  }
+  const result=await (await handler(request(f.publish),f.dependencies)).json()
+  assertEquals(denied,true)
+  assertEquals(result.data.status,'uncertain')
+  assertEquals(f.state.published,false)
 })

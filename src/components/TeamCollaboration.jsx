@@ -1,3 +1,4 @@
+import PrivateDraft from './PrivateDraft.jsx'
 import Markdown from 'react-markdown'
 import {draftPackage,draftTargets,prepareQuestion,workPrompts} from '../data/teamAssistant.js'
 import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
@@ -36,7 +37,7 @@ function DraftNote({draft}) {
     <div><button type="button" onClick={draft.keep}>Keep draft</button>
     <button type="button" onClick={draft.discard}>Discard</button></div>
   </div>
-  if (!draft.value) return null
+  if (!draft.value||draft.remote) return null
   return <p className="ac-small">{draft.stored?'Draft saved in this browser':'Draft in progress'}</p>
 }
 
@@ -175,7 +176,7 @@ function WorkThread({projectId,kind,sourceId,revision}) {
       fail('The mentioned teammate is no longer available. Select another person or remove the mention.')
       return
     }
-    if (!recover && (tab===0 ? !modelId || !question.trim() || questionDraft.conflict : !comment.trim() || commentDraft.conflict)) return
+    if (!recover && (tab===0 ? !modelId || !question.trim() || questionDraft.conflict || questionDraft.otherSession : !comment.trim() || commentDraft.conflict || commentDraft.otherSession)) return
     report(tab===0?(recover?'Recovering saved reply…':'Saving question…'):'')
     lock.current = true
     spin(true)
@@ -236,18 +237,19 @@ function WorkThread({projectId,kind,sourceId,revision}) {
       <form className="space-y-2" onSubmit={send}>
         {!!data.models.length && <div className="ac-tools" aria-label="Add to question">
           <p className="ac-small">Prepare a question · Review before sending</p>
-          {workPrompts(tools.mode,kind).map(action=><button type="button" key={action[0]} disabled={busy||questionDraft.conflict}
+          {workPrompts(tools.mode,kind).map(action=><button type="button" key={action[0]} disabled={busy||questionDraft.conflict||questionDraft.otherSession}
             onClick={()=>stage(action)}>{action[0]}</button>)}
         </div>}
         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder="Ask about this work or choose an action…" maxLength={4000} disabled={busy}
           value={question} onChange={e=>ask(e.target.value)}/>
+        {questionDraft.remote&&<PrivateDraft draft={questionDraft}/>}
         <DraftNote draft={questionDraft}/>
         {data.models.length ? <>
           <select className={field} aria-label="Approved model" value={modelId} disabled={busy} onChange={e=>remember(e.target.value)}>
             <option value="">Choose a model</option>{data.models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
           <p className="ac-small">Your question and work context go to OpenAI. Project AI charges apply.</p>
-          <button type="submit" className={button+' ac-send'} disabled={!question.trim()||!modelId||busy||questionDraft.conflict}>{busy?'Checking…':'Ask Anka'}</button>
+          <button type="submit" className={button+' ac-send'} disabled={!question.trim()||!modelId||busy||questionDraft.conflict||questionDraft.otherSession}>{busy?'Checking…':'Ask Anka'}</button>
           {progress&&<p role="status">{progress}</p>}
         </> : <p>No verified model available for this team.</p>}
       </form>
@@ -270,8 +272,9 @@ function WorkThread({projectId,kind,sourceId,revision}) {
           {mention&&!data.participants.some(p=>p.id===mention)&&<option value={mention}>Unavailable teammate</option>}{data.participants.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
         <textarea aria-label="Team message" placeholder="Write a team message…" className={field} maxLength={4000} value={comment} disabled={busy} rows={3} onChange={e=>write(e.target.value)}/>
+        {commentDraft.remote&&<PrivateDraft draft={commentDraft}/>}
         <DraftNote draft={commentDraft}/>
-        <button type="submit" disabled={busy||!comment.trim()||commentDraft.conflict} className={button+' ac-send'}>Send message</button>
+        <button type="submit" disabled={busy||!comment.trim()||commentDraft.conflict||commentDraft.otherSession} className={button+' ac-send'}>Send message</button>
       </form>
     </>}
     {tab===2 && <ol className="max-h-96 space-y-3 overflow-y-auto">

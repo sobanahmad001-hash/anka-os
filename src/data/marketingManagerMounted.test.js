@@ -12,7 +12,7 @@ async function fixture(t,rpc) {
   const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
   env.window.confirm=()=>true
   Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
-  const modules={react:React,'../lib/supabase':{supabase:{rpc}},'../data/authorityAdministration':authority}
+  const modules={react:React,'./PublishingAccess.jsx':()=>null,'../lib/supabase':{supabase:{rpc}},'../data/authorityAdministration':authority}
   const code=transformSync(readFileSync(new URL('../components/MarketingManagerProjects.jsx',import.meta.url),'utf8'),
     {loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
   const mod={exports:{}}
