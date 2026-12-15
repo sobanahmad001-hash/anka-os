@@ -57,9 +57,19 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   await render('new-manager')
   await click('Projects')
   assert.match(env.container.textContent,/Create a project/)
-  projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true}]}]
+  projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
   await act(async()=>poll())
   await click('Review')
   await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)
+  // The first plan and the editor both start at revision zero. Neither should
+  // be duplicated when the status warning appears or a refresh arrives.
+  for (const copy_number of [2,3]) {
+    projects=[{...projects[0],cards:[{...projects[0].cards[0],copy_number}]}]
+    await act(async()=>poll())
+    assert.equal(elements(env.container,'summary').filter(n=>n.textContent.includes('Assignment & deadline')).length,1)
+    assert.match(env.container.textContent,/This work has changed/)
+    await click('Discard local edits')
+    assert.doesNotMatch(env.container.textContent,/This work has changed/)
+  }
 })

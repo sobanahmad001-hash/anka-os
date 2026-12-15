@@ -25,13 +25,13 @@ function Time({value}) {
   return <time className="text-xs opacity-70" dateTime={value}>{new Date(value).toLocaleString(undefined,
     {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time>
 }
-export default function TeamCollaboration({projectId,kind,sourceId}) {
+export default function TeamCollaboration({projectId,kind,sourceId,revision}) {
   const {user} = useAuth()
   if (!projectId || !kind || !sourceId || !user?.id) return null
-  return <WorkThread key={[user.id,projectId,kind,sourceId].join('/')} {...{projectId,kind,sourceId}}/>
+  return <WorkThread key={[user.id,projectId,kind,sourceId].join('/')} {...{projectId,kind,sourceId,revision}}/>
 }
 
-function WorkThread({projectId,kind,sourceId}) {
+function WorkThread({projectId,kind,sourceId,revision}) {
   const [data,setData] = useState(null)
   const [tab,select] = useState(0)
   const [question,ask] = useState('')
@@ -70,7 +70,7 @@ function WorkThread({projectId,kind,sourceId}) {
     const onFocus = ()=>refresh()
     window.addEventListener('focus',onFocus)
     return ()=>{alive.current=false;clearInterval(poll);window.removeEventListener('focus',onFocus)}
-  },[refresh])
+  },[refresh,revision])
   useEffect(()=>{
     if (tab !== 1 || !data?.thread.some(m=>m.unread) || document.hidden) return
     const last = data.thread.at(-1).id

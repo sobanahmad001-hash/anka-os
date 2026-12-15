@@ -95,7 +95,7 @@ function WorkDetail({row,actor,back,refresh}) {
   const [drawer,open]=useState(false)
   const [wide,setWide]=useState(()=>window.matchMedia('(min-width: 1050px)').matches)
   const [reload,reset]=useState(0)
-  const saved=useRef(false)
+  const savedFrom=useRef(null)
   const chatRef=useRef(null)
   const snapshot=JSON.stringify([card.copy_number,card.design_number,card.design_status,card.ready,card.approved,card.copy_approved,card.designer,card.changes])
   const [initial,setInitial]=useState(snapshot)
@@ -106,14 +106,14 @@ function WorkDetail({row,actor,back,refresh}) {
     return ()=>media.removeEventListener('change',change)
   },[])
   useEffect(()=>{
-    if(saved.current){saved.current=false;setInitial(snapshot)}
-  },[snapshot,row])
+    if(savedFrom.current && project!==savedFrom.current){savedFrom.current=null;setInitial(snapshot)}
+  },[snapshot,project])
   useEffect(()=>{
     if(!wide&&drawer) chatRef.current?.showModal()
   },[wide,drawer])
-  const onSaved=()=>{saved.current=true;refresh()}
+  const onSaved=()=>{savedFrom.current=project;refresh()}
   function reopen(){setInitial(snapshot);reset(n=>n+1)}
-  const chat=<TeamCollaboration projectId={project.project_id} kind={kind} sourceId={sourceId}/>
+  const chat=<TeamCollaboration revision={snapshot} projectId={project.project_id} kind={kind} sourceId={sourceId}/>
   return <div className="tw-detail">
     <section>
       <div className="tw-line">
@@ -128,8 +128,8 @@ function WorkDetail({row,actor,back,refresh}) {
       </div>
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
       {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. <button className={button} onClick={reopen}>Discard local edits & reopen</button></p>}
-      {project.lanes.includes('manager')&&!design&&<WorkPlan key={card.revision} row={row} onSaved={refresh}/>}
-      <div key={reload}>
+      {project.lanes.includes('manager')&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
+      <div key={'editor:'+reload}>
         {design?<><section className="workspace-card mt-4 p-4"><p className="whitespace-pre-wrap">{card.brief}</p>
           <AssignedDesignCard projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
