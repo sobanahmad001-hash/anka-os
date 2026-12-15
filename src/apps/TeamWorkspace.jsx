@@ -1,4 +1,6 @@
 import {Inbox} from './SalesDelivery.jsx'
+import {Disposition,Operations} from '../components/PortfolioTools.jsx'
+import EmailHandoff from '../components/EmailHandoff.jsx'
 import LegacySource from '../components/LegacySource.jsx'
 import TeamHandoffs from '../components/TeamHandoffs.jsx'
 import SphereDeliveryEvidence from '../components/SphereDeliveryEvidence.jsx'
@@ -143,7 +145,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
   function reopen(){setInitial(snapshot);reset(n=>n+1)}
   if(row.legacy)return <section>
     <button className={button} onClick={back}>← Back to reconciliation</button>
-    <h1 className="workspace-title">{card.title}</h1><LegacySource row={row}/>
+    <h1 className="workspace-title">{card.title}</h1><LegacySource row={row}/>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
   </section>
   const chat=<TeamCollaboration revision={snapshot} projectId={project.project_id} kind={kind} sourceId={sourceId}/>
   return <WorkTools.Provider value={tools}><div className={'tw-detail'+(focus?' tw-focus':'')}>
@@ -168,7 +170,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
       {project.lanes.includes('manager')&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       {card.brief&&!design&&<p className="tw-note whitespace-pre-wrap">{card.brief}</p>}
       {row.dependency?<p role="status" className="tw-note">Waiting for {row.dependency.title} · {row.dependency.owner||'Manager'}</p>:
-       row.inventory?<><p className="tw-note">Assign this item to start production.</p>
+       row.inventory?<><p className="tw-note">Assign this item to start production.</p>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
          {kind==='page'&&<SphereDeliveryEvidence projectId={project.project_id} kind={kind} sourceId={sourceId} onChanged={refresh}/>}</>:<div key={'editor:'+reload}>
         {design?<><section className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
           <AssignedDesignCard projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
@@ -176,6 +178,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
         <details className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
           <Workshop project={project} actor={actor}/>
         </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
+        {mode==='manager'&&card.email_activity&&!design&&<EmailHandoff key={[card.id,card.revision,card.execution_state].join('/')} row={row} refresh={refresh}/>}
         {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
         {!design&&(kind==='page'||(calendar&&card.public_activity!==false&&card.item_type!=='task'))&&
           <SphereDeliveryEvidence key={[card.revision,card.approved,card.execution_state,card.copy_number,card.design_number].join('/')}
@@ -243,6 +246,7 @@ function Workspace({projects,mode,actor,refresh}) {
   const nav=views[mode].filter(v=>v!=='Content'||assigned.some(p=>p.lanes.includes('content')))
   const view=nav.includes(screen)?screen:nav[0]
   const manager=mode==='manager'
+  const operations=manager&&view==='Operations'
   const special=['Projects','Team','Workshop'].includes(view)
   const inbox=visibleQueue(rows,view,query,filter)
   const metrics=[
@@ -316,9 +320,11 @@ function Workspace({projects,mode,actor,refresh}) {
               view==='Team'?<ProjectWorkMembers project={p.project_id}/>:<>
                 <p>{rows.filter(r=>r.project===p&&!r.done&&!r.inventory&&!r.legacy).length} active · {rows.filter(r=>r.project===p&&!r.inventory&&!r.legacy&&r.late).length} overdue</p>
                 <button className={button} onClick={()=>enterProject(p.project_id)}>Open work</button>
+                {manager&&<button className={button} onClick={()=>{choose(p.project_id);navigate('Operations')}}>Project operations</button>}
               </>}
           </section>)}</div>}
-        {!special&&<>
+        {manager&&(operations||view==='Results')&&<Operations key={scope+view} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
+        {!special&&!operations&&<>
           {view===openLabel[mode]&&<div className="tw-metrics">
             {metrics.map(([id,label])=><button key={id} className="workspace-metric" aria-pressed={filter===id} onClick={()=>narrow(filter===id?'':id)}>
               <strong>{visibleQueue(rows,view,'',id).length}</strong>{label}

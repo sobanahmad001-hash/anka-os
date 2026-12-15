@@ -1,5 +1,5 @@
 export const views = {
-  manager: ['Overview', 'Projects', 'Review', 'Calendar', 'Assets', 'Team', 'Results', 'Inventory', 'Reconcile'],
+  manager: ['Overview', 'Projects', 'Review', 'Calendar', 'Assets', 'Team', 'Operations', 'Results', 'Inventory', 'Reconcile'],
   studio: ['My Day', 'Projects', 'Content', 'Calendar', 'Assets'],
   design: ['My Queue', 'Projects', 'Workshop', 'Assets'],
 }
@@ -33,6 +33,8 @@ function nextStep(card,design,calendar) {
   const complete = status => ({status,done:true,nextAction:'View details'})
   const manager = (status,extra) => ({status,nextAction:status,owner:'Manager',lane:'manager',...extra})
   const marketing = (status,nextAction,extra) => ({status,nextAction,owner:'Marketing',lane:'marketing',...extra})
+  if (card.review && ['linked','excluded'].includes(card.review.decision) && ['inventory','legacy'].includes(card.item_type))
+    return {inventory:card.item_type==='inventory',legacy:card.item_type==='legacy',status:card.review.decision==='linked'?'Linked to work':'Outside scope',owner:'Manager',nextAction:'Review decision'}
   if (card.item_type==='inventory') return {inventory:true,status:'Inventory',owner:'Manager',nextAction:'Select for production'}
   if (card.item_type==='legacy') return {legacy:true,status:'Unmapped · '+(card.status||'Open').replaceAll('_',' '),owner:card.owner_name||'Manager',nextAction:'Inspect source'}
   if (card.dependency) return {dependency:card.dependency,blocked:true,status:'Blocked by '+card.dependency.title,owner:card.dependency.owner||'Manager'}
@@ -43,6 +45,7 @@ function nextStep(card,design,calendar) {
   if (!design && (['stale','reconcile'].includes(stage)||delivery.some(d=>['unknown','failed'].includes(d.state))))
     return manager(stage==='stale'?'Package changed':'Check delivery',{blocked:true,failure:true,nextAction:'Reconcile delivery'})
   if (!design && card.approved) {
+    if (stage==='email') return manager('Email handoff',{ready:true,nextAction:'Review Reach campaign'})
     if (stage==='verified') return complete('Verified')
     if (stage==='hold') return manager('Release on hold',{blocked:true,implementation:true})
     if (stage==='client') return manager('Client decision',{client:true,nextAction:'Check client approval'})

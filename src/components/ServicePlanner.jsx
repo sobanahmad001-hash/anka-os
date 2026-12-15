@@ -51,7 +51,7 @@ function Assignment({item,index,source,plan,edit,remove}) {
       {item.type==='activity'&&<>
         <label>Activity date<input type="date" min={item.due} required {...field('event_date')}/></label>
         {source.type==='internal'&&<span>Internal calendar only. Acceptance closes this work. There is no external release.</span>}
-        <label>Channel<select {...field('channel')}><option value="social">Social</option><option value="content">Content</option></select></label>
+        <label>Channel<select {...field('channel')} onChange={e=>edit({channel:e.target.value,...(e.target.value==='email'?{needs_design:false}:{})})}><option value="social">Social</option><option value="content">Content</option>{source.type!=='internal'&&<option value="email">Email · plain text</option>}</select></label>
       </>}
       <label>Writer<select {...field('assignee')}>
         <option value="">Manager to assign</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
@@ -66,7 +66,7 @@ function Assignment({item,index,source,plan,edit,remove}) {
         <option value="">No dependency</option>
         {plan.items.slice(0,index).map((i,n)=><option value={n} key={n}>{n+1} · {i.title||'Untitled'}</option>)}
       </select></label>}
-      <label className="ms-check"><input type="checkbox" checked={item.needs_design} onChange={e=>edit({needs_design:e.target.checked})}/>Design required</label>
+      <label className="ms-check"><input type="checkbox" disabled={item.channel==='email'} checked={item.needs_design} onChange={e=>edit({needs_design:e.target.checked})}/>Design required</label>
       {item.type==='activity'&&<details className="ms-wide">
         <summary>Destination and performance tracking</summary>
         <div className="ms-fields">
@@ -98,7 +98,7 @@ export function PlanPreview({plan,source}) {
         {source.writers.find(w=>w.id===item.assignee)?.name||'Manager to assign'} · Due {item.due}
         {item.event_date&&' · Activity '+item.event_date}</p>
       <p>{item.type==='page'?(item.page_id?'Use existing page':'Create page · '+item.slug)+' · Copy and SEO':'Prepare brief and copy'}
-        {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'&&source.type!=='internal'&&item.channel==='social'?'Delivery checks':'Acceptance'}</p>
+        {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'&&source.type!=='internal'&&item.channel==='social'?'Delivery checks':item.channel==='email'?'Sales approval and Reach delivery':'Acceptance'}</p>
       <p className="ms-copy">{item.brief}</p>
       {item.type==='activity'&&<p>{[item.destination,item.conversion_event,item.tracking_link,item.review_date].filter(Boolean).join(' · ')}</p>}
     </li>)}</ol>

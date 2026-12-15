@@ -1,3 +1,4 @@
+import WebsiteManagerControls,{RenderedCheck} from './WebsiteManagerControls.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 
@@ -5,7 +6,7 @@ const btn='workspace-button'
 const input='block mt-1 border rounded-lg w-full p-2 bg-transparent'
 const checks=[
   ['private','Reopened the unpublished draft and checked its post ID'],
-  ['desktop','Desktop layout'],['mobile','Mobile layout'],['media','Approved images and placements'],
+  ['fonts','Typography and web fonts on the actual private site'],['desktop','Desktop layout'],['mobile','Mobile layout'],['media','Approved images and placements'],
   ['forms','Quote and contact flows tested without sending real messages'],
   ['links','Navigation, dependencies and destination links'],['seo','Rendered title and metadata match the approved fields'],
 ]
@@ -16,13 +17,17 @@ const safeURL=value=>/^https:\/\/[^\s]+$/i.test(value||'')
 function EvidenceActions({state:s,run,busy}) {
   const page=s.provider==='wordpress',audit=s.evidence||{},stage=s.state
   const [note,write]=useState('')
-  const [rendered,copy]=useState('')
+  const [report,inspect]=useState(null)
   const [checksDone,mark]=useState({})
   const [checked,check]=useState(false)
   const [url,link]=useState('')
   const [account,confirmAccount]=useState('')
   const [when,date]=useState('')
+  const manual=s.provider==='manual'
   const proofUrl=page?s.url:audit.receipt?.url
+  const health=s.observation
+  const liveReady=!page||(health?.applied===true&&health.state==='verified'&&health.status===200&&
+    health.version===s.seo&&Date.parse(health.at)>Date.now()-86400000)
   const notes=<label className="block">What did you check?
     <textarea className={input} rows={2} value={note} onChange={e=>write(e.target.value)} maxLength={2000} placeholder="Record the observed result and any evidence reference."/>
   </label>
@@ -60,30 +65,28 @@ function EvidenceActions({state:s,run,busy}) {
         {!s.source?.approval&&<li>Obtain the separate website approval for that QA.</li>}
       </ul>}
       {stage==='qa'&&(s.can_qa?<>
-        <label className="block">Paste visible copy from the staging page for comparison
-          <textarea className={input} rows={4} value={rendered} onChange={e=>copy(e.target.value)} maxLength={100000}/>
-        </label>
+        <RenderedCheck state={s} report={report} onChange={value=>{inspect(value);mark({})}}/>
         {checks.map(([key,label])=><label key={key} className="flex items-start gap-2">
           <input type="checkbox" checked={!!checksDone[key]} onChange={e=>mark({...checksDone,[key]:e.target.checked})}/>{label}
         </label>)}
         {notes}
-        <button type="button" className={btn} disabled={!rendered.trim()||note.trim().length<10||checks.some(([key])=>!checksDone[key])}
-          onClick={()=>run('qa',{rendered,note,checks:checksDone})}>Compare copy and record staging QA</button>
+        <button type="button" className={btn} disabled={!report||note.trim().length<10||checks.some(([key])=>!checksDone[key])}
+          onClick={()=>run('qa',{rendered:report.rendered,preview:report.preview,note,checks:checksDone})}>Compare copy and record staging QA</button>
       </>:<p>The assigned writer or manager checks the rendered page.</p>)}
       {audit.qa&&<p>Staging QA · {audit.qa.note}</p>}
     </>}
     {!page&&!s.manual&&<p>Attach an approved, retained creative before manual delivery.</p>}
-    {!page&&s.manual&&!s.connected&&<p>Confirm the project service, release date and Facebook Page before manual release.</p>}
+    {!page&&s.manual&&!s.connected&&<p>Confirm the project service, release date and destination before manual release.</p>}
     {!s.granted&&<p>A manager with publishing rights for this destination must authorize and verify release.</p>}
     {s.granted&&(stage==='release'||(stage==='manual'&&s.connected))&&(
       !audit.authorize?<button type="button" className={btn} onClick={()=>{
         if(window.confirm('Authorize this exact package for '+s.destination+'? This records a decision only.'))
           run('authorize',{confirmed:true,qa:audit.qa?.id})
       }}>Authorize {page?'website release':'manual publication'}</button>:
-      page?<p>Release authorized. An eligible site publisher must separately confirm publication in the WordPress workspace.</p>:<>
-        <p>Manual delivery required. After posting the approved version on the specified Page, record the original evidence.</p>
-        <label className="block">Facebook post or reel URL<input type="url" className={input} value={url} onChange={e=>link(e.target.value)}/></label>
-        <label className="block">Confirm Facebook Page ID<input className={input} value={account} onChange={e=>confirmAccount(e.target.value)}/></label>
+      page?<p>Release authorized. Review the current destination and confirm publication separately.</p>:<>
+        <p>Manual delivery required. After posting the approved version on the specified account, record the original evidence.</p>
+        <label className="block">{manual?'Post URL under '+s.origin:'Facebook post or reel URL'}<input type="url" className={input} value={url} onChange={e=>link(e.target.value)}/></label>
+        <label className="block">{manual?'Confirm account':'Confirm Facebook Page ID'}<input className={input} value={account} onChange={e=>confirmAccount(e.target.value)}/></label>
         <label className="block">Published at · {Intl.DateTimeFormat().resolvedOptions().timeZone}
           <input className={input} type="datetime-local" step="1" value={when} onChange={e=>date(e.target.value)}/>
         </label>
@@ -92,12 +95,13 @@ function EvidenceActions({state:s,run,busy}) {
       </>
     )}
     {stage==='verification'&&s.granted&&<>
+      {!liveReady&&<p>Verify the published SEO version and page health within 24 hours of final inspection.</p>}
       <label className="flex items-start gap-2">
         <input type="checkbox" checked={checked} onChange={e=>check(e.target.checked)}/>
         I opened the public result and matched its destination, time, copy and creative to the approved version.
       </label>
       {notes}
-      <button type="button" className={btn} disabled={!checked||note.trim().length<10||!safeURL(proofUrl)}
+      <button type="button" className={btn} disabled={!liveReady||!checked||note.trim().length<10||!safeURL(proofUrl)}
         onClick={()=>run('verify',{checked,note,url:proofUrl,command:s.command?.id,receipt:audit.receipt?.id,account:s.account})}>Confirm inspection</button>
     </>}
   </fieldset>
@@ -127,6 +131,13 @@ export default function SphereDeliveryEvidence({projectId,kind,sourceId,onChange
     read().catch(()=>{if(!controller.signal.aborted)fail('Delivery checks unavailable. Reopen the work or review access.')})
     return ()=>controller.abort()
   },[projectId,kind,sourceId,revision,supported])
+  useEffect(()=>{
+    function changed({detail}){
+      if(detail?.projectId===projectId&&detail.kind===kind&&detail.sourceId===sourceId)refresh(n=>n+1)
+    }
+    window.addEventListener('sphere-channel-changed',changed)
+    return ()=>window.removeEventListener('sphere-channel-changed',changed)
+  },[projectId,kind,sourceId])
   if(!supported||(!error&&!state))return null
   async function run(action,fields={}){
     if(lock.current)return
@@ -139,6 +150,7 @@ export default function SphereDeliveryEvidence({projectId,kind,sourceId,onChange
         p_action:action,p_input:{...input,request:attempt.current.id}})
       if(error)throw error
       attempt.current=null
+      window.dispatchEvent(new CustomEvent("sphere-evidence-changed",{detail:{projectId,kind,sourceId}}))
       refresh(n=>n+1)
       onChanged?.()
     }catch(e){fail(e.code==='P0001'||e.code==='40001'?e.message:'Could not confirm the decision. Refresh before trying again.')}
@@ -154,10 +166,12 @@ export default function SphereDeliveryEvidence({projectId,kind,sourceId,onChange
     {error&&<p role="alert">{error}</p>}
     {state&&<>
       <p><strong>{stages[state.state]}</strong> · {state.destination||'Publishing setup required'}</p>
-      {state.provider==='facebook'&&<p>Facebook Page · {state.account||'Not connected'} · {state.day||'Date required'} {state.timezone} {state.filename&&'· '+state.filename}</p>}
+      {['facebook','manual'].includes(state.provider)&&<p>{state.provider==='manual'?'Account':'Facebook Page'} · {state.account||'Not connected'} · {state.day||'Date required'} {state.timezone} {state.filename&&'· '+state.filename}</p>}
       {state.command&&<p>WordPress · {state.command.state} · {state.command.id}</p>}
       {safeURL(url)&&<a className="underline" href={url} target="_blank" rel="noreferrer">{url} ↗</a>}
-      {receipt&&<p>Page {receipt.account} · {new Date(receipt.published).toLocaleString()} · Reported manually</p>}
+      {receipt&&<p>Account {receipt.account} · {new Date(receipt.published).toLocaleString()} · Reported manually</p>}
+      {state.provider==='wordpress'&&<WebsiteManagerControls key={state.package+state.state} state={state}
+        refresh={()=>{refresh(n=>n+1);onChanged?.()}}/>}
       <EvidenceActions key={state.package+state.state} state={state} run={run} busy={busy}/>
     </>}
   </section>
