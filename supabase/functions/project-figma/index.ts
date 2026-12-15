@@ -7,7 +7,7 @@ import {indexPaintSources} from '../_shared/figmaPaintSources.js'
 import {approvedFigmaCopy,sameFigmaCopyRequest} from '../_shared/figmaCopyLink.js'
 import {applyFigmaNavigation} from '../_shared/figmaNavigation.js'
 import {ensureRetainableBatch,retainBuildAssets} from './buildAssets.ts'
-import {approvedPhotos,applyWorkshopMedia,originalResponse,originalClipResponse,publicPhoto,sameWorkshopMedia} from './workshopMedia.ts'
+import {approvedPhotos,applyWorkshopMedia,canMapWorkshopPhoto,isPhotoPlate,originalResponse,originalClipResponse,publicPhoto,sameWorkshopMedia} from './workshopMedia.ts'
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -90,7 +90,8 @@ Deno.serve(async request => {
         build:compileFigmaFrames({fileKey:file.file_key,version:design.version,desktop:nodes.get(m.desktop),mobile:nodes.get(m.mobile),components,paintSources})}))
       for(const source of sources)applyFigmaNavigation(source.build,design.document,inventory.data||[])
       if (body.action==='inspect-media') return reply({pages:sources.map((s:any)=>({page_id:s.page_id,
-        slots:s.build.assets.filter((a:any)=>!a.render_role).map((a:any)=>({id:a.id,name:nodes.get(a.node_id)?.name||a.node_id,breakpoint:a.breakpoint}))})),version:design.version})
+        slots:s.build.assets.filter(canMapWorkshopPhoto).map((a:any)=>({id:a.id,name:nodes.get(a.source_node_id||a.node_id)?.name||a.node_id,
+          breakpoint:a.breakpoint,...(isPhotoPlate(a)?{plate_node_id:a.node_id}:{})}))})),version:design.version})
       for(let i=0;i<sources.length;i++){
         try{sources[i].build.source.content=await approvedFigmaCopy(db,body.org,body.project,body.mappings[i],body.action==='save-build')}
         catch(error){return reply({error:(error as Error).message},409)}

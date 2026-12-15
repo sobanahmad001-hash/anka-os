@@ -19,7 +19,8 @@ function parts(node) {
   if (actions.length!==1 || actions[0].trigger?.type!=='ON_CLICK' || steps.length!==1) return null
   const action = steps[0]
   if (action.type!=='NODE' || action.navigation!=='CHANGE_TO' || !action.destinationId) return null
-  return {summary:pieces[0].characters,answer:answers[0],destination:action.destinationId}
+  return {summary:pieces[0].characters,answer:answers[0],destination:action.destinationId,
+    label:pieces[0],marker:pieces[1],row:questions[0],body:roots[0],divider:children.find(child=>child.type==='RECTANGLE')}
 }
 
 /** Only paired variants in the same component set can supply expanded answer copy. */
@@ -38,5 +39,5 @@ export function figmaDisclosure(instance, components) {
   const answer = open ? live.answer : other.answer
   const paragraphs = visibleChildren(answer)
   if (!paragraphs.length || paragraphs.some(n=>n.type!=='TEXT') || !paragraphs.some(n=>n.characters?.trim())) return null
-  return {summary:live.summary,open,answer,sourceComponent:open?instance.componentId:live.destination}
+  return {...live,open,answer,sourceComponent:open?instance.componentId:live.destination}
 }

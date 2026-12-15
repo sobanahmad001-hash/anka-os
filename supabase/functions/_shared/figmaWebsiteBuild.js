@@ -87,13 +87,39 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components,pa
   }else if(disclosure){
    out.kind='disclosure';out.summary=disclosure.summary;out.open=disclosure.open
    out.expanded_component_id=disclosure.sourceComponent
-   out.children=[convert(disclosure.answer,mode,depth+1)]
-   issue(n,mode,'disclosure-style','Native disclosure uses the source question and expanded answer. Review its marker and spacing.','warning')
+   const answer=convert(disclosure.answer,mode,depth+1)
+   out.children=[answer]
+   const rowHeight=disclosure.row.absoluteBoundingBox?.height
+   const marker=disclosure.marker.fills?.find(p=>p.type==='SOLID'&&p.visible!==false)
+   if(marker&&Number.isFinite(rowHeight)&&rowHeight>0&&rowHeight<=4096){
+    out.markerColor=paintColor(marker)
+    const label=convert(disclosure.label,mode,depth+1)
+    for(const key of ['color','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing']){
+     if(label.style[key]!==undefined)style[key]=label.style[key]
+    }
+    const gap=number(disclosure.body.itemSpacing)
+    const top=number(disclosure.body.paddingTop),bottom=number(disclosure.body.paddingBottom)
+    // The entire original header row, including surrounding space, toggles the native disclosure.
+    style.minHeight=Math.max(44,top+rowHeight+gap)+'px'
+    if(disclosure.divider){
+     const ink=disclosure.divider.fills?.find(p=>p.type==='SOLID'&&p.visible!==false)
+     if(ink){style.borderColor=paintColor(ink);style.borderStyle='solid';style.borderWidth='0 0 '+number(disclosure.divider.absoluteBoundingBox?.height,1)+'px'}
+    }
+    answer.style.margin='0 0 '+(gap+bottom)+'px'
+   }else issue(n,mode,'disclosure-style','Review the native FAQ marker and spacing.','warning')
   }else if(n.type==='TEXT'){
    out.kind=/^h[1-6](?:\b|:)/i.test(n.name||'')?'heading':'paragraph';out.level=out.kind==='heading'?Number(n.name[1]):undefined
    out.text=String(n.characters||'');if(out.text.length>16000)throw new FigmaFrameError('Text layer exceeds the supported length.')
    const s=n.style||{};style.fontSize=number(s.fontSize,16)+'px';style.fontWeight=number(s.fontWeight,400)
-   if(s.fontFamily){style.fontFamily=String(s.fontFamily).replace(/[^\w -]/g,'').slice(0,80);issue(n,mode,'font','Font “'+style.fontFamily+'” must be available on the WordPress site; otherwise the browser uses its fallback.','warning')}
+   if(s.fontFamily){
+    const family=String(s.fontFamily).replace(/[^\w -]/g,'').trim().slice(0,80)
+    if(family){
+     const generic=/\b(?:mono\w*|courier|consolas)\b/i.test(family)?'monospace':
+      !/sans/i.test(family)&&/serif|georgia|garamond|baskerville|times|playfair|cambria/i.test(family)?'serif':'sans-serif'
+     style.fontFamily=family+', '+generic
+     issue(n,mode,'font','Font “'+family+'” must be available on the WordPress site; otherwise the browser uses its '+generic+' fallback.','warning')
+    }
+   }
    if(s.lineHeightPx)style.lineHeight=number(s.lineHeightPx)+'px'
    if(s.letterSpacing)style.letterSpacing=number(Math.abs(s.letterSpacing))*(s.letterSpacing<0?-1:1)+'px'
    style.textAlign=({LEFT:'left',CENTER:'center',RIGHT:'right',JUSTIFIED:'justify'})[s.textAlignHorizontal]||'left'
@@ -146,14 +172,15 @@ export function figmaNodeMarkup(n,assets=[]){
  }
  const body=n.kind==='image'?(asset?.bytes_base64?'<img style="width:100%;height:auto" alt="'+escape(n.alt)+'" src="data:image/png;base64,'+escape(asset.bytes_base64)+'">':'<p>Image pending: '+escape(n.alt)+'</p>'):n.text!==undefined?(n.href?'<a href="'+escape(n.href)+'">'+escape(n.text)+'</a>':escape(n.text)):n.children.map(child=>figmaNodeMarkup(child,assets)).join('')
  const open=n.kind==='disclosure'&&n.open?' open':''
- const summary=n.kind==='disclosure'?'<summary>'+escape(n.summary)+'</summary>':''
+ const faq=n.kind==='disclosure'&&/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(n.markerColor||'')
+ const summary=n.kind==='disclosure'?(faq?'<summary style="min-height:'+escape(n.style.minHeight||'44px')+'"><span>'+escape(n.summary)+'</span><span data-faq-marker aria-hidden="true" style="color:'+n.markerColor+'"></span></summary>':'<summary>'+escape(n.summary)+'</summary>'):''
  const id=figmaAnchor(n.id)
  if(n.kind==='disclosure'&&n.menu===true){
-  return '<div id="'+id+'" style="'+escape(style)+'"><button type="button" style="font:inherit;color:inherit;background:transparent;border:0;cursor:pointer" popovertarget="menu-'+id+'">'+escape(n.summary)+'</button><nav popover id="menu-'+id+'" aria-label="'+escape(n.summary)+'">'+body+'<button type="button" popovertarget="menu-'+id+'" popovertargetaction="hide">Close menu</button></nav></div>'
+  return '<div id="'+id+'" style="'+escape(style)+'"><button type="button" aria-haspopup="true" style="width:100%;height:100%;padding:0;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer" popovertarget="menu-'+id+'">'+escape(n.summary)+'</button><nav popover id="menu-'+id+'" aria-label="'+escape(n.summary)+'">'+body+'<button type="button" popovertarget="menu-'+id+'" popovertargetaction="hide">Close menu</button></nav></div>'
  }
- return '<'+tag+open+' id="'+id+'" data-figma-node="'+escape(n.id)+'" style="'+escape(style)+'">'+summary+body+'</'+tag+'>'
+ return '<'+tag+open+(faq?' data-figma-faq':'')+' id="'+id+'" data-figma-node="'+escape(n.id)+'" style="'+escape(style)+'">'+summary+body+'</'+tag+'>'
 }
 export function figmaPreviewDocument(build,mode){
  if(!['desktop','mobile'].includes(mode))throw Error('Known breakpoint required.')
- return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}[data-figma-node]:has(>[data-figma-paint]){isolation:isolate}[data-figma-paint]{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}[data-figma-paint] img,[data-figma-paint] figure{display:block;width:100%;height:100%;max-width:none;margin:0}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
+ return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}[data-figma-node]:has(>[data-figma-paint]){isolation:isolate}[data-figma-paint]{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}[data-figma-paint] img,[data-figma-paint] figure{display:block;width:100%;height:100%;max-width:none;margin:0}[data-figma-faq]>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:inherit;cursor:pointer;list-style:none}[data-figma-faq]>summary::-webkit-details-marker{display:none}[data-faq-marker]{flex:0 0 24px;text-align:center;font-size:26px;line-height:1}[data-faq-marker]::after{content:\'+\'}[data-figma-faq][open]>summary [data-faq-marker]::after{content:\'−\'}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
 }

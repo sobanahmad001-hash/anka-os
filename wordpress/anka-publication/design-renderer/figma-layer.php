@@ -3,7 +3,8 @@ if (!defined('ABSPATH')) { exit; }
 function anka_published_figma_attributes($a) {
  $allowed=array('nodeId','kind','style','text','level','href');
  if(($a['kind']??null)==='disclosure'){
-  $allowed=array('nodeId','kind','style','summary','open','menu');
+  $allowed=array('nodeId','kind','style','summary','open','menu','markerColor');
+  if(isset($a['markerColor'])&&(!is_string($a['markerColor'])||!preg_match('/^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/iD',$a['markerColor'])))throw new Exception('Invalid FAQ marker colour');
   if(isset($a['menu'])&&!is_bool($a['menu']))throw new Exception('Expected a navigation menu flag');
   $summary=$a['summary']??null;
   if(!is_string($summary)||strlen($summary)>6400||trim($summary)===''||!is_bool($a['open']??null))throw new Exception('FAQ question and initial state required');
@@ -41,9 +42,12 @@ function anka_published_figma_render($attributes,$content) {
   $summary=esc_html(html_entity_decode($a['summary'],ENT_QUOTES|ENT_HTML5,'UTF-8'));
   if(!empty($a['menu'])){
    $menu='menu-'.$anchor;
-   return '<div id="'.esc_attr($anchor).'" style="'.esc_attr($style).'"><button type="button" style="font:inherit;color:inherit;background:transparent;border:0;cursor:pointer" popovertarget="'.esc_attr($menu).'">'.$summary.'</button><nav popover id="'.esc_attr($menu).'" aria-label="'.esc_attr(wp_strip_all_tags($summary)).'">'.$content.'<button type="button" popovertarget="'.esc_attr($menu).'" popovertargetaction="hide">Close menu</button></nav></div>';
+   return '<div id="'.esc_attr($anchor).'" style="'.esc_attr($style).'"><button type="button" aria-haspopup="true" style="width:100%;height:100%;padding:0;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer" popovertarget="'.esc_attr($menu).'">'.$summary.'</button><nav popover id="'.esc_attr($menu).'" aria-label="'.esc_attr(wp_strip_all_tags($summary)).'">'.$content.'<button type="button" popovertarget="'.esc_attr($menu).'" popovertargetaction="hide">Close menu</button></nav></div>';
   }
-  return '<details id="'.esc_attr($anchor).'" data-figma-node="'.esc_attr($a['nodeId']).'" style="'.esc_attr($style).'"'.($a['open']?' open':'').'><summary>'.$summary.'</summary>'.$content.'</details>';
+  $formatted=isset($a['markerColor']);
+  if($formatted)$summary='<span>'.$summary.'</span><span data-faq-marker aria-hidden="true" style="color:'.esc_attr($a['markerColor']).'"></span>';
+  $summaryTag=$formatted?'<summary style="min-height:'.esc_attr($a['style']['minHeight']??'44px').'">':'<summary>';
+  return '<details'.($formatted?' data-figma-faq':'').' id="'.esc_attr($anchor).'" data-figma-node="'.esc_attr($a['nodeId']).'" style="'.esc_attr($style).'"'.($a['open']?' open':'').'>'.$summaryTag.$summary.'</summary>'.$content.'</details>';
  }
  if(in_array($kind,array('heading','paragraph'),true)){$content=esc_html(html_entity_decode($a['text']??'',ENT_QUOTES|ENT_HTML5,'UTF-8'));if(isset($a['href']))$content='<a href="'.esc_url($a['href']).'">'.$content.'</a>';}
  return '<'.$tag.' id="'.esc_attr($anchor).'" data-figma-node="'.esc_attr($a['nodeId']).'" style="'.esc_attr($style).'">'.$content.'</'.$tag.'>';
@@ -55,7 +59,7 @@ add_action('init',static function() {
  if(!$registry->is_registered('anka/figma-layer')) {
   register_block_type('anka/figma-layer',array('api_version'=>3,'render_callback'=>'anka_published_figma_render',
    'attributes'=>array('nodeId'=>array('type'=>'string'),'kind'=>array('type'=>'string'),'style'=>array('type'=>'object'),
-   'text'=>array('type'=>'string'),'summary'=>array('type'=>'string'),'open'=>array('type'=>'boolean'),'menu'=>array('type'=>'boolean'),'level'=>array('type'=>'number'),'href'=>array('type'=>'string'))));
+   'text'=>array('type'=>'string'),'markerColor'=>array('type'=>'string'),'summary'=>array('type'=>'string'),'open'=>array('type'=>'boolean'),'menu'=>array('type'=>'boolean'),'level'=>array('type'=>'number'),'href'=>array('type'=>'string'))));
  }
 },90);
 function anka_publication_existing_figma_page($post_id,$source_draft=0){

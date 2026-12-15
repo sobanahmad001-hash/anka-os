@@ -19,6 +19,14 @@ test('flex siblings retain normal document flow while absolute children use thei
   assert.deepEqual(figmaLayoutGeometry(parent,null).style,{position:'relative'})
 })
 
+test('fixed auto-layout keeps measured CTA height while flexible or invalid sizes stay natural',()=>{
+ const n={...frame,layoutMode:'HORIZONTAL',layoutSizingVertical:'FIXED',absoluteBoundingBox:{x:0,y:0,width:342,height:48}}
+ assert.deepEqual(figmaLayoutGeometry(n,frame).style,{position:'absolute',left:'-200px',top:'18px',width:'342px',height:'48px',maxWidth:'none',minHeight:'48px'})
+ for(const [sizing,h,expected] of [['FIXED',76,'76px'],['HUG',48,undefined],['FILL',48,undefined],['FIXED',40000,undefined]]){
+  const node={...n,layoutSizingVertical:sizing,absoluteBoundingBox:{...n.absoluteBoundingBox,height:h}}
+  assert.equal(figmaLayoutGeometry(node,null).style.height,expected)
+ }
+})
 test('missing, rotated, oversized and grid measurements retain the unsupported-layout signal',()=>{
   for(const child of [{...text,rotation:0.5},{type:'TEXT'},{...text,absoluteBoundingBox:{...text.absoluteBoundingBox,width:40000}}]){
     assert.equal(figmaLayoutGeometry({...frame,children:[child]},null).freeLayout,false)

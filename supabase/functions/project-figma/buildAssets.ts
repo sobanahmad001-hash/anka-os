@@ -18,7 +18,7 @@ export function ensureRetainableBatch(sources:unknown) {
   if (bytes>2_000_000) throw new FigmaReadError(413,'This selection exceeds the saved build size limit. Review fewer pages or use smaller source frames.')
 }
 
-async function readPng(href:string, budget:number, fetcher:typeof fetch) {
+async function readPng(href:string, budget:number, fetcher:typeof fetch, embed=true) {
   const target = new URL(href)
   const allowedHost = /(^|\.)s3[.-][a-z0-9-]+\.amazonaws\.com$/.test(target.hostname) ||
     target.hostname === 's3.amazonaws.com' || target.hostname.endsWith('.figma.com')
@@ -47,10 +47,12 @@ async function readPng(href:string, budget:number, fetcher:typeof fetch) {
   }
   const view = new DataView(bytes.buffer), width = view.getUint32(16), height = view.getUint32(20)
   if (!width || !height || width*height > 32_000_000) throw new FigmaReadError(400,'Image dimensions exceed the supported limit.')
+  const checksum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
+  const proof={checksum,byte_length:size,mime_type:'image/png',width,height}
+  if(!embed)return proof
   let binary = ''
   for (let i=0; i<size; i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192))
-  const checksum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
-  return {checksum,byte_length:size,mime_type:'image/png',bytes_base64:btoa(binary),width,height}
+  return {...proof,bytes_base64:btoa(binary)}
 }
 
 /** Retain individual, version-pinned image layers. The aggregate counts every embedded placement. */
@@ -71,16 +73,32 @@ export async function retainBuildAssets(builds:any[], token:string, fetcher=fetc
       refs.push({build,asset}); slots.set(asset.node_id,refs)
     }
   }
+  async function exportUrls(ids:string[],scale:number) {
+    const url = new URL('https://api.figma.com/v1/images/'+source.file_key)
+    url.search = new URLSearchParams({ids:ids.join(','),version:source.file_version,format:'png',scale:String(scale)}).toString()
+    const response=await fetcher(url,{headers:{'X-Figma-Token':token},redirect:'error',signal:AbortSignal.timeout(18000)})
+    if(!response.ok)throw new FigmaReadError(response.status===429?429:502,'Figma image export unavailable. No draft was saved.')
+    return (await response.json()).images
+  }
+  // A plate contains the photo plus its Figma crop and paint stack. A different
+  // file would silently change that artwork even if its size and name matched.
+  const plates=assets.filter(asset=>asset.render_role==='paint'&&asset.workshop)
+  if(plates.length){
+    const ids=[...new Set<string>(plates.map(asset=>asset.node_id))]
+    const urls=await exportUrls(ids,1)
+    for(const id of ids){
+      const proof=typeof urls?.[id]==='string'?await readPng(urls[id],10*1024*1024,fetcher,false):null
+      for(const plate of plates.filter(asset=>asset.node_id===id)){
+        if(!proof||proof===retrySmaller||proof.checksum!==plate.workshop.checksum)
+          throw new FigmaReadError(409,'This background needs the exact approved PNG exported from its Figma layer at 1×, including its crop and overlays.')
+        Object.assign(plate,proof)
+      }
+    }
+  }
   let pending = [...slots.keys()], remainingBytes = maxRetainedBytes
   for (const scale of [1,0.5,0.25,0.125]) {
     if (!pending.length) break
-    const url = new URL('https://api.figma.com/v1/images/'+source.file_key)
-    url.search = new URLSearchParams({ids:pending.join(','),version:source.file_version,format:'png',scale:String(scale)}).toString()
-    const response = await fetcher(url,{headers:{'X-Figma-Token':token},redirect:'error',signal:AbortSignal.timeout(18000)})
-    if (!response.ok) {
-      throw new FigmaReadError(response.status===429?429:502,'Figma image export unavailable. No draft was saved.')
-    }
-    const {images} = await response.json()
+    const images=await exportUrls(pending,scale)
     const occurrences = pending.reduce((n,id)=>n+slots.get(id)!.length,0)
     const share = Math.min(maxPngBytes,Math.floor(remainingBytes/occurrences))
     const retry:string[] = []

@@ -30,6 +30,11 @@ export function figmaLayoutGeometry(node, parent) {
   const container = containerTypes.has(node.type), bounds = box(node)
   const freeLayout = Boolean(container && free(node) && children.length && bounds && children.every(child => offset(child,node)))
   const style = {}
+  if (container && autoLayout(node) && bounds && node.layoutSizingVertical === 'FIXED') {
+    style.height = px(bounds.height)
+    // A nested flex item can otherwise surrender its fixed source height to its siblings.
+    style.minHeight = style.height
+  }
   if (freeLayout || (container && children.some(child => child.layoutPositioning === 'ABSOLUTE' && offset(child,node)))) {
     style.position = 'relative'
     if (freeLayout || node.layoutSizingVertical === 'FIXED') style.height = px(bounds.height)

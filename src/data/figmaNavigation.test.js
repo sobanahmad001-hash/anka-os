@@ -33,11 +33,12 @@ test('navigation cannot approve changed text, unknown destinations or unrelated 
 
 test('semantic menus remove their replaced icons from export while retaining other frame artwork',()=>{
  const build=fixture()
- const icon={id:'1:5',kind:'image',asset_id:'desktop:1:5',name:'Icon',children:[],style:{}}
+ const icon={id:'1:5',kind:'image',asset_id:'desktop:1:5',name:'Icon',children:[],style:{backgroundColor:'#fafafa'}}
  build.frames.desktop.children[2].children.push(icon)
  build.assets.push({id:icon.asset_id,node_id:icon.id,breakpoint:'desktop'},{id:'mobile:3:2',node_id:'3:2',breakpoint:'mobile'})
  build.issues.push({code:'asset-pending',node_id:icon.id,breakpoint:'desktop',severity:'blocked'})
  applyFigmaNavigation(build,file([{source:'1:4',label:'Menu',items:[{label:'Service',path:'/service/'}]}]),[{path:'/service'}])
  assert.deepEqual(build.assets.map(a=>a.id),['mobile:3:2'])
+ assert.equal(build.frames.desktop.children[2].style.color,'#fafafa')
  assert.ok(!build.issues.some(i=>i.node_id===icon.id))
 })

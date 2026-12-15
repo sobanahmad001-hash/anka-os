@@ -73,6 +73,10 @@ def render_build(build, images=None):
                 raise ValueError('A reviewed FAQ question, answer and initial state are required')
             attrs['summary']=html.escape(summary,quote=True).replace(':','&#58;').replace('=','&#61;')
             attrs['open']=n['open']
+            if 'markerColor' in n:
+                if not re.fullmatch(r'#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?',n['markerColor'] or ''):
+                    raise ValueError('A source FAQ marker colour is required')
+                attrs['markerColor']=n['markerColor']
             if n.get('menu') is True:
                 attrs['menu']=True
             inner=''.join(node(child,depth+1) for child in n['children'])

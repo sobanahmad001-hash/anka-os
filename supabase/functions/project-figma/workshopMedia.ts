@@ -32,6 +32,15 @@ export function publicPhoto(row:any) {
     review_id:row.review[0].id,checksum:row.review[0].object_checksum,mime_type:row.mime_type}
 }
 
+// A paint slot comes exclusively from the server compiler’s verified rectangle.
+export function isPhotoPlate(layer:any) {
+  return layer.render_role==='paint' && Boolean(layer.source_node_id && layer.image_ref)
+}
+
+export function canMapWorkshopPhoto(layer:any) {
+  return !layer.render_role || isPhotoPlate(layer)
+}
+
 // Only IDs are accepted from clients. Names, checksums, approvals and file paths come from the registry.
 export function applyWorkshopMedia(sources:any[], mappings:any[], photos:any[], clips:any[] = []) {
   const byVersion = new Map(photos.map(p=>[p.id,p]))
@@ -43,9 +52,10 @@ export function applyWorkshopMedia(sources:any[], mappings:any[], photos:any[], 
       const item=entry as {version_id:string,alt:string,video_version_id?:string}
       if(!item || typeof item.alt!=='string' || item.alt.length>300 || !uuid.test(item.version_id))
         throw new FigmaReadError(400,'Review the image and its alt text.')
-      const layer=build.assets.find((a:any)=>a.id===slot&&!a.render_role)
+      const layer=build.assets.find((a:any)=>a.id===slot&&canMapWorkshopPhoto(a))
       const photo=byVersion.get(item.version_id)
       if (!layer || !photo) throw new FigmaReadError(409,'An image placement or approved Workshop version changed. Review it again.')
+      if(isPhotoPlate(layer)&&(item.video_version_id||item.alt.trim()!==''))throw new FigmaReadError(400,'A decorative photo background requires its exact full-size PNG, with empty alt text and no video.')
       layer.workshop=publicPhoto(photo)
       layer.alt=item.alt.trim()
       const setAlt=(node:any)=>{if(node.asset_id===slot)node.alt=layer.alt;for (const child of node.children||[])setAlt(child)}

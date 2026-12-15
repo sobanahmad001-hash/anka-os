@@ -51,6 +51,19 @@ export function applyFigmaNavigation(build,document,pages) {
      // Instance-style IDs keep generated menu rows distinct from actual source layers.
      return {id:'I'+src.id+';0:'+index,kind:'paragraph',name:item.label,text:item.label,style:{margin:'0',padding:'8px',backgroundColor:'#ffffff',color:'#14283b'},children:[],...(href?{href}:{})}
     })
+    // Preserve the foreground treatment of the source trigger when its prototype
+    // contents become a native menu. Icon-only controls use their stroke/fill.
+    const label=src.children.find(child=>typeof child.text==='string')
+    if(label){
+     for(const key of ['color','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing']){
+      if(label.style[key])src.style[key]=label.style[key]
+     }
+     if(link.label.toLowerCase()===label.text.trim().toLowerCase())link.label=label.text.trim()
+    }else{
+     const mark=src.children.find(child=>child.style?.backgroundColor||child.style?.borderColor)
+     const ink=mark?.style.backgroundColor||mark?.style.borderColor
+     if(ink)src.style.color=ink
+    }
     src.children.forEach(markReplacedArtwork)
     src.kind='disclosure';src.summary=link.label;src.open=false;src.menu=true;src.children=entries
     delete src.text;delete src.href
