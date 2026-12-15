@@ -1,6 +1,6 @@
 import { GoTrueClient } from 'npm:@supabase/auth-js@2.112.4'
 import { assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@1.0.14'
-import { handleRequest, requireOpenAiCanonicalContextChoice, requirePrivateChatPaidExecution, requirePrivateConversationAccess } from './index.ts'
+import { chatEndpoint, handleRequest, requireOpenAiCanonicalContextChoice, requirePrivateChatPaidExecution, requirePrivateConversationAccess } from './index.ts'
 import { buildPrivateConversationPrompt, canonicalOpenAiContext } from '../_shared/contextChatPrompt.js'
 
 Deno.test('ordinary project Send grounds two fresh unscoped chats through user readers and fails closed on unavailable scope', async () => {
@@ -9,6 +9,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
  GoTrueClient.prototype.startAutoRefresh=async()=>{}
  const rate={provider:'openai',model_id:'verified',verified_at:new Date().toISOString(),source_url:'https://developers.openai.com/api/docs/pricing',input_usd_per_million:1,cached_input_usd_per_million:1,cache_write_usd_per_million:null,output_usd_per_million:1}
  const config:Record<string,string>={SUPABASE_URL:'http://127.0.0.1:54321',SUPABASE_ANON_KEY:'offline-public',SUPABASE_SERVICE_ROLE_KEY:'offline-service',CONTEXT_CHAT_PAID_EXECUTION_ENABLED:'true',ANKA_OPENAI_TEST:'offline-key',N6_OPENAI_MODEL_PRICING_JSON:JSON.stringify([rate])}
+ const workAuth='Bearer header.'+btoa(JSON.stringify({role:'anka_design_only',app_metadata:{workspace_scope:'design'}}))+'.fixture'
  let scenario='fresh',chat=chatA,settled=false,providers=0,reservations=0
  const prompts:string[]=[],reads:Array<{path:string,select:string,authorization:string}>=[]
  try {
@@ -27,7 +28,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    }
    else if(path.endsWith('/department_chat_conversations'))data={id:chat,organization_id:id,owner_id:id,context_kind:'project_team',project_id:id,department_id:null,state:'active',shared_execution_only:scenario.startsWith('shared')}
    else if(path.endsWith('/team_work_collaboration')){
-    assertEquals(authorization,'Bearer offline')
+    assertEquals(authorization,workAuth)
     assertEquals(args.p_input,{message_id:id})
     assertEquals([args.p_project,args.p_source,args.p_kind],[id,chatA,'page'])
     if(scenario==='shared_work_revoked')return Response.json({message:'Revoked'},{status:403})
@@ -91,18 +92,22 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   scenario='shared_revoked'
   assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status>=400,true)
   assertEquals(providers,beforeShared+1)
-  const workRequest=(recover_only=false)=>new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer offline'},body:JSON.stringify({
+  const endpoint=chatEndpoint(fetcher,{get:name=>config[name]})
+  const workRequest=(recover_only=false)=>new Request('https://example.test',{method:'POST',headers:{Authorization:workAuth},body:JSON.stringify({
     organization_id:id,message_id:id,model_configuration_id:id,dispatch_request_id:id,recover_only,
     team_work:{kind:'page',source_id:chatA,prompt:'Injected prompt'},
   })})
   scenario='shared_work';settled=false
-  const workResult=await handleRequest(workRequest(),fetcher,{get:name=>config[name]})
+  const generic=sharedRequest()
+  generic.headers.set('Authorization',workAuth)
+  assertEquals((await endpoint(generic)).status,403)
+  const workResult=await endpoint(workRequest())
   assertEquals(workResult.status,200)
   assertEquals((await workResult.json()).message,undefined)
   assertEquals(prompts.at(-1),'Only the assigned page brief')
-  assertEquals((await handleRequest(workRequest(true),fetcher,{get:name=>config[name]})).status,200)
+  assertEquals((await endpoint(workRequest(true))).status,200)
   scenario='shared_work_revoked'
-  assertEquals((await handleRequest(workRequest(true),fetcher,{get:name=>config[name]})).status>=400,true)
+  assertEquals((await endpoint(workRequest(true))).status>=400,true)
   assertEquals(providers,beforeShared+2)
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })

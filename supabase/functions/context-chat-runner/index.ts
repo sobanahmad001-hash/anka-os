@@ -125,7 +125,7 @@ export function requireOpenAiCanonicalContextChoice(value: unknown, provider: N7
   return true
 }
 export async function handleRequest(request: Request, fetcher: typeof fetch = fetch,
-  env: { get: (name: string) => string | undefined } = Deno.env) {
+  env: { get: (name: string) => string | undefined } = Deno.env, teamOnly = false) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors })
   if (request.method !== 'POST') return reply({ error: 'POST required' }, 405)
 
@@ -151,6 +151,12 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     let body: Json
     try { body = object(JSON.parse(raw)) } catch { throw fail('Valid JSON is required', 400) }
     if (!body.design_brief && raw.length > 4096) throw fail('Request is too large', 400)
+    if (teamOnly || user.app_metadata?.workspace_scope === 'design') {
+      if (!teamOnly || !body.team_work || typeof body.team_work !== 'object' || Array.isArray(body.team_work) ||
+          !body.team_work.kind || !body.team_work.source_id || body.design_brief !== undefined || body.include_canonical_context) {
+        throw fail('Open the assigned work conversation', 403)
+      }
+    }
     organizationId = requiredId(body.organization_id, 'organization')
     messageId = requiredId(body.message_id, 'message')
     const membership = await one(admin.from('organization_memberships')
@@ -494,4 +500,10 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...(claimId ? { must_not_submit: true } : {}) }, status)
   }
 }
-if (import.meta.main) Deno.serve(rejectOAuthClients(request => handleRequest(request)))
+export function chatEndpoint(fetcher: typeof fetch = fetch, env: { get: (name: string) => string | undefined } = Deno.env) {
+  return rejectOAuthClients(
+    request => handleRequest(request, fetcher, env),
+    request => handleRequest(request, fetcher, env, true),
+  )
+}
+if (import.meta.main) Deno.serve(chatEndpoint())

@@ -12,7 +12,7 @@ async function rpc(client:Db, name:string, args:Record<string,unknown>) {
   if(error) throw Object.assign(Error('Delivery access or saved version changed. Reopen the entry.'),{status:error.code==='42501'?403:409})
   return data
 }
-async function handle(request:Request) {
+async function handle(request:Request,teamOnly=false) {
   if(request.method==='OPTIONS')return new Response('ok',{headers:cors})
   if(request.method!=='POST')return reply({error:'POST required'},405)
   const authorization=request.headers.get('Authorization')
@@ -23,6 +23,11 @@ async function handle(request:Request) {
     const {data:{user},error}=await client.auth.getUser()
     if(error||!user)return reply({error:'Sign in to Anka'},401)
     const body=await request.json()
+    if(teamOnly || user.app_metadata?.workspace_scope==='design'){
+      if(!teamOnly || body.team!==true || !['schedule','verify'].includes(body.action)){
+        return reply({error:'Use an approved team delivery.'},403)
+      }
+    }
     if(![body.org,body.project].every(x=>typeof x==='string'&&uuid.test(x)))return reply({error:'Choose a project'},400)
     const admin=createClient(api,namedKey('SUPABASE_SECRET_KEYS','SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}})
     const material=Deno.env.get('META_TOKEN_ENCRYPTION_KEY')||'', graphVersion=Deno.env.get('META_GRAPH_API_VERSION')||'v24.0'
@@ -98,4 +103,4 @@ async function handle(request:Request) {
     return reply({error:err.status?err.message:'Facebook could not verify the request. Reopen the delivery to check its status.'},err.status||422)
   }
 }
-if(import.meta.main)Deno.serve(rejectOAuthClients(handle))
+if(import.meta.main)Deno.serve(rejectOAuthClients(handle,request=>handle(request,true)))
