@@ -46,6 +46,7 @@ const authority='20260919145156_n1c_assignment_enforcement.sql'
 for(const section of ['onboarding','planning','execution','evidence'])sql.push(read('sphere-'+section+'-setup.sql'))
 sql.push(read(migrations+'20261217090100_sphere_team_operations.sql'))
 sql.push(read('sphere-results-setup.sql'),read('sphere-portfolio-setup.sql'),read(migrations+'20261218090100_sphere_project_operations.sql'))
+sql.push(read(migrations+'20261218090300_sphere_preparation_readiness.sql'))
 const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio','accept','links','holds','media','ten']
 for(const name of suiteNames) {
   sql.push('savepoint suite;')
