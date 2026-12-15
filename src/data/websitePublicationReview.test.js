@@ -13,6 +13,25 @@ test('core query permalinks identify only inherited media in inspection and neve
   const request=fixture();request.inspection=inspection;request.pages[0].path=media.path;
   await assert.rejects(reviewWebsitePublication(request))
 })
+test('published Elementor template query routes are retained only as distinct unmanaged inventory', async () => {
+  const template = {...fixture().inspection.posts[0], post_id:18, post_status:'publish',
+    post_type:'elementor_library', post_name:'example-header', path:'/?elementor_library=example-header'}
+  const inspect = (...posts) => validatePublicationInventory({...fixture().inspection, posts})
+  assert.deepEqual(inspect(template).posts, [template])
+  for (const change of [{post_name:'other'},{post_name:undefined},{post_type:'page'},{post_status:'draft'},
+    {managed_page_id:id(18)},{path:'/nested/?elementor_library=example-header'},
+    {path:'/?elementor_library=example-header&extra=x'},{path:'/?elementor_library=example-header#anchor'}]) {
+    assert.throws(() => inspect({...template,...change}))
+  }
+  for (const slug of ['', 'A', 'a%2fb', 'a/b', 'x'.repeat(201), 'x\n']) {
+    assert.throws(() => inspect({...template,post_name:slug,path:'/?elementor_library='+slug}))
+  }
+  assert.throws(() => inspect(template,{...template,post_id:19}))
+  const request=fixture()
+  request.inspection.posts.push(template)
+  request.pages[0].path=template.path
+  await assert.rejects(reviewWebsitePublication(request))
+})
 function fixture() {
   const scope = {organization_id: id(1), project_id: id(2), engagement_id: id(3)}
   const target = {target_id: id(4), connection_id: id(5), site_id: id(6), origin: 'https://publication.example.test', environment: 'production', connection_revision: '2026-10-29T09:00:00Z'}

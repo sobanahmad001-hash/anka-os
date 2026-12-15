@@ -215,6 +215,19 @@ add_filter('attachment_link',$bad_media,10,2);
 $denied=false;try{anka_publication_post($draft_photo);}catch(Throwable $error){$denied=true;}
 remove_filter('attachment_link',$bad_media,10);
 installed_check($denied && anka_publication_post($draft_photo)===$media_state,'mismatched media query is rejected and restoring it retains the exact receipt');
+register_post_type('elementor_library',array('public'=>true,'publicly_queryable'=>true,'query_var'=>'elementor_library','rewrite'=>false));
+$library_id=wp_insert_post(array('post_type'=>'elementor_library','post_status'=>'publish','post_title'=>'Template fixture','post_name'=>'template-fixture'));
+$template=anka_publication_post($library_id);
+installed_check($template['path']==='/?elementor_library=template-fixture' && $template['post_name']==='template-fixture' && in_array($template,anka_publication_inventory()['posts'],true),'published Elementor query matches the stored slug and stays in inventory');
+$bad_template=static function($url,$post)use($library_id){return $post->ID===$library_id?home_url('/?elementor_library=other'):$url;};
+add_filter('post_type_link',$bad_template,10,2);
+$denied=false;try{anka_publication_post($library_id);}catch(Throwable $error){$denied=true;}
+remove_filter('post_type_link',$bad_template,10);
+installed_check($denied,'template may not report a different slug');
+update_post_meta($library_id,'_anka_publication_page_id',wp_generate_uuid4());
+$denied=false;try{anka_publication_post($library_id);}catch(Throwable $error){$denied=true;}
+delete_post_meta($library_id,'_anka_publication_page_id');
+installed_check($denied && anka_publication_post($library_id)===$template,'template cannot claim a managed page identity and its prior checksum reopens');
 $overlay_page=wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Overlay fixture','post_content'=>'Original'));
 update_option('show_on_front','page');update_option('page_on_front',$overlay_page);
 update_post_meta($overlay_page,'_elementor_data',wp_slash('[{"original":true}]'));

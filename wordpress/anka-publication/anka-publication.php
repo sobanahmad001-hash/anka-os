@@ -63,10 +63,15 @@ function anka_publication_post($id) {
  if(in_array($post->post_status,array('draft','pending','future'),true)){if($post->post_name===''){throw new Exception('Unpublished posts need an explicit reviewed slug.');}$link_post->post_status='publish';}
  $url=get_permalink($link_post);$origin=untrailingslashit(home_url());$parts=wp_parse_url($url);
  $media_path='/?attachment_id='.(int)$id;
+ $template_path='/?elementor_library='.$post->post_name;
+ $query_template=$post->post_type==='elementor_library' && $post->post_status==='publish'
+  && preg_match('/^[a-z0-9_-]{1,200}$/D',$post->post_name) && $url===$origin.$template_path;
  if($post->post_type==='attachment' && $post->post_status==='inherit' && $url===$origin.$media_path){
   // Core uses this permalink for media parented to a draft. Retain its real
   // identity in inventory and rollback. Publication still requires a page path.
   $path=$media_path;
+ }elseif($query_template){
+  $path=$template_path;
  }else{
   if(!$url||strpos($url,$origin.'/')!==0||!empty($parts['query'])||!empty($parts['fragment'])){throw new Exception('Inventory requires supported canonical local permalinks.');}
   $path=isset($parts['path'])?rtrim($parts['path'],'/'):'/';if($path===''){$path='/';}
@@ -78,7 +83,12 @@ function anka_publication_post($id) {
  $state=(object)array('post_id'=>(int)$id,'post_type'=>$post->post_type,'post_status'=>$post->post_status,'post_title'=>$post->post_title,'post_content'=>$post->post_content,'post_excerpt'=>$post->post_excerpt,'post_name'=>$post->post_name,'post_parent'=>(int)$post->post_parent,'post_modified_gmt'=>$post->post_modified_gmt,'template'=>get_post_meta($id,'_wp_page_template',true),'meta_description'=>get_post_meta($id,'_anka_meta_description',true),'managed_page_id'=>$managed===''?null:$managed,'path'=>$path);
  $overlay=function_exists('anka_overlay_option')?anka_publication_option_read(anka_overlay_option($id)):null;
  if(is_array($overlay)){$state->overlay_sha256=anka_publication_digest((object)$overlay);$managed=$overlay['binding']['page_id'];}
- return array('post_id'=>(int)$id,'revision'=>$revision,'path'=>$path,'sha256'=>anka_publication_digest($state),'managed_page_id'=>$managed===''?null:$managed,'post_type'=>$post->post_type,'post_status'=>$post->post_status);
+ $row=array('post_id'=>(int)$id,'revision'=>$revision,'path'=>$path,'sha256'=>anka_publication_digest($state),'managed_page_id'=>$managed===''?null:$managed,'post_type'=>$post->post_type,'post_status'=>$post->post_status);
+ if($query_template){
+  if($row['managed_page_id']!==null){throw new Exception('An Elementor template cannot be a registered publication page.');}
+  $row['post_name']=$post->post_name;
+ }
+ return $row;
 }
 
 function anka_publication_theme($stylesheet=null) {

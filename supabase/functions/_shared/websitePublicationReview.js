@@ -24,10 +24,14 @@ export function validatePublicationInventory(inspection) {
   if (!uuid(inspection.site_id) || stagingOrigin(inspection.origin) !== inspection.origin || inspection.environment !== 'production' || (inspection.head !== null && !uuid(inspection.head)) || !hash(inspection.inventory_sha256) || !hash(inspection.theme_sha256) || inspection.complete !== true || !Array.isArray(inspection.posts) || inspection.posts.length > 5000) throw Error('Complete exact production inventory required')
   const ids = new Set(), paths = new Set(), pages = new Set()
   for (const post of inspection.posts) {
-    exact(post, ['post_id', 'revision', 'path', 'sha256', 'managed_page_id', 'post_type', 'post_status'])
+    const slug = post?.post_name
+    const queryTemplate = post?.post_type === 'elementor_library' && post.post_status === 'publish' &&
+      post.managed_page_id === null && typeof slug === 'string' && slug.length > 0 && slug.length <= 200 &&
+      !/[^a-z0-9_-]/.test(slug) && post.path === '/?elementor_library=' + slug
+    exact(post, ['post_id', 'revision', 'path', 'sha256', 'managed_page_id', 'post_type', 'post_status', ...(queryTemplate ? ['post_name'] : [])])
     const queryAttachment = post.post_type === 'attachment' && post.post_status === 'inherit' &&
       post.managed_page_id === null && post.path === `/?attachment_id=${post.post_id}`
-    if (!queryAttachment) pagePath(post.path)
+    if (!queryAttachment && !queryTemplate) pagePath(post.path)
     if (typeof post.post_type !== 'string' || !/^[a-z0-9_-]{1,20}$/.test(post.post_type) || !['publish', 'future', 'draft', 'pending', 'private', 'inherit'].includes(post.post_status)) throw Error('Explicit inspected WordPress post type and status required')
     if (!Number.isSafeInteger(post.post_id) || post.post_id <= 0 || !Number.isSafeInteger(post.revision) || post.revision <= 0 || !hash(post.sha256) || (post.managed_page_id !== null && !uuid(post.managed_page_id)) || ids.has(post.post_id) || paths.has(post.path)) throw Error('Exact distinct WordPress post inventory required')
     ids.add(post.post_id); paths.add(post.path)
