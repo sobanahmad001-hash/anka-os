@@ -48,7 +48,7 @@ begin
  perform set_config('fixture.uid',md5('mm_manager')::uuid::text,true);
  rp:=(public.marketing_manager_projects('create',gen_random_uuid(),null,jsonb_build_object('name','Client retainer','type','retainer',
    'client_id',md5('client')::uuid,'brand_id',md5('brand')::uuid))->>'project_id')::uuid;
- payload:='{"services":["organic"],"activate":true,"objectives":"Calendar","timezone":"UTC","period_start":"2027-01-01","period_end":"2027-01-31","renewal":"manual","items":[{"type":"activity","service":"organic","title":"Client campaign","due":"2027-01-08"}]}';
+ payload:='{"services":["organic"],"activate":true,"objectives":"Calendar","timezone":"America/New_York","period_start":"2027-01-01","period_end":"2027-01-31","renewal":"manual","items":[{"type":"activity","service":"organic","title":"Client campaign","due":"2027-01-08"}]}';
  result:=public.sphere_plan(rp,'apply',payload,gen_random_uuid());
  duplicate:=public.sphere_plan(rp,'apply',payload-'activate',gen_random_uuid());
  if duplicate is distinct from result then raise exception 'Duplicated retainer activity';end if;
@@ -65,6 +65,9 @@ begin
     or (select count(*) from public.task_dependencies where project_id=p)<>1 then raise exception 'Wrong source count';end if;
  if not exists(select from public.tasks where project_id=p and title='Campaign' and assigned_to=md5('both')::uuid and due_date='2027-01-04')
     then raise exception 'Reassignment or activity date lost';end if;
+ if not exists(select from private.marketing_activity_details d cross join lateral
+    private.marketing_delivery_slot(d.organization_id,d.project_id,d.record_kind,d.record_id) s
+    where d.draft_deadline='2027-01-08' and s.zone='America/New_York') then raise exception 'Plan timezone lost';end if;
  if (select count(*) from private.sphere_plan_receipts where period_start is not null)<>1
     or not exists(select from private.marketing_activity_details where draft_deadline='2027-01-08' and engagement_id is not null)
    then raise exception 'Retainer period mapping lost'; end if;

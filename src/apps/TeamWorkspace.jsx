@@ -167,7 +167,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
       {project.lanes.includes('manager')&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       {card.brief&&!design&&<p className="tw-note whitespace-pre-wrap">{card.brief}</p>}
       {row.dependency?<p role="status" className="tw-note">Waiting for {row.dependency.title} · {row.dependency.owner||'Manager'}</p>:
-       row.inventory?<p className="tw-note">Assign this page to start production.</p>:<div key={'editor:'+reload}>
+       row.inventory?<><p className="tw-note">Assign this item to start production.</p>
+         {kind==='page'&&<SphereDeliveryEvidence projectId={project.project_id} kind={kind} sourceId={sourceId} onChanged={refresh}/>}</>:<div key={'editor:'+reload}>
         {design?<><section className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
           <AssignedDesignCard projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>

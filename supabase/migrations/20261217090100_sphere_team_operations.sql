@@ -1276,6 +1276,19 @@ begin
  execute replace(def,anchor,anchor||$guard$ and private.sphere_blocker(p_project,p_kind,p_card) is null and (v.client_approval_required is not true or v.review_status in ('client_approved','delivered_published'))$guard$);
 end;$package$;
 
+-- The plan's calendar timezone follows the individual activity through authorization,
+-- reservation and verification. No change to the project's existing timezone or older calendars.
+alter function private.marketing_delivery_slot(uuid,uuid,text,uuid) rename to sphere_existing_slot;
+revoke all on function private.sphere_existing_slot(uuid,uuid,text,uuid) from public,anon,authenticated,anka_design_only,service_role;
+create function private.marketing_delivery_slot(p_org uuid,p_project uuid,p_kind text,p_card uuid)
+returns table(day date,zone text,can_publish boolean) language sql stable set search_path='' as $$
+ select s.day,coalesce(r.input->>'timezone',s.zone),s.can_publish
+ from private.sphere_existing_slot(p_org,p_project,p_kind,p_card) s
+ left join private.sphere_plan_items i on i.project_id=p_project and i.source_kind=p_kind and i.source_id=p_card and i.item_type='activity'
+ left join private.sphere_plan_receipts r on r.project_id=i.project_id and r.request_id=i.request_id
+$$;
+revoke all on function private.marketing_delivery_slot(uuid,uuid,text,uuid) from public,anon,authenticated,anka_design_only,service_role;
+
 -- Sphere Delivery Evidence
 -- Immutable attestations against the original brief, QA, destination and receipts.
 -- No parallel task, publication command, credential store or second dispatch path.
