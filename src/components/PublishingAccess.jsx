@@ -34,7 +34,7 @@ export default function PublishingAccess({org,project,managers}){
   }
   return <section aria-label="Publishing access" className="border-t pt-4 space-y-3">
     <h3>Publishing access · {project.name}</h3>
-    <p>Only a manager assigned to this project can receive access. Each grant covers one destination. You cannot grant yourself access.</p>
+    <p>An active organization owner can publish approved pages to this project’s verified WordPress site. To delegate publishing, grant an assigned manager access to a specific destination.</p>
     {error&&<p role="alert">{error}</p>}
     {state&&<>
       <details className="border rounded-xl p-3 space-y-2">
@@ -49,7 +49,7 @@ export default function PublishingAccess({org,project,managers}){
           onClick={()=>change('add',channel,'Register '+channel.label+' · '+channel.account+' at '+channel.origin)}>Register account</button>
       </details>
       {!state.destinations.length&&<p>Register a channel, connect Facebook or bind a verified WordPress site first.</p>}
-      {!state.managers.length&&<p>Assign a manager to this project to enable publishing.</p>}
+      {!state.managers.length&&<p>Assign a project manager to delegate publishing.</p>}
       {state.grants.map(g=><div key={g.id} className="flex flex-wrap items-center gap-2">
         <span>{g.email} · {g.provider} · {g.label||g.target} · {g.effective?'Active':'Inactive'}</span>
         <button type="button" className="workspace-button" disabled={busy} onClick={()=>change('revoke',{p_grant:g.id},

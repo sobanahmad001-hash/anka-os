@@ -3,6 +3,22 @@ import {useEffect,useMemo,useState,useRef} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createWebsitePublicationRepository} from '../data/websitePublicationRepository.js'
 
+const releaseSteps={
+ access_required:'Ask an organization owner or a project manager with access to this WordPress destination to publish.',
+ check_destination:'Check the live site and the page’s Work dependencies.',
+ hold:'Public release is on hold. Review the hold in Work.',
+ client:'Obtain the required client decision for this version.',
+ business_approval:'Approve the current copy and any required design on the page’s Work card.',
+ private_draft:'Open the saved draft and verify the page’s link to the current WordPress destination in Work.',
+ seo:'Save and review the SEO fields for this exact page in Work.',
+ qa:'Record the desktop and mobile checks against this private draft in Work.',
+ authorization:'Authorize the reviewed package on the page’s Work card.',
+ release:'The Work package is authorized. Review the exact live destination below.',
+ reconcile:'Reopen the existing publication attempt to check its outcome.',
+ verified:'The released page has been verified.',
+ verification:'Verify the published page in Work.',
+}
+
 // Mount with the saved reply/approval as key. No design content is supplied by this UI.
 export default function WebsiteDesignPublication({project,page,row,approval,actorId,figma=false}) {
  const repo=useMemo(()=>createWebsitePublicationRepository(supabase),[])
@@ -32,6 +48,17 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
  const origin=new URL(pageUrl).origin
  const targets=workspace?.targets?.filter(t=>t.current&&t.base_url===origin)||[]
  const source=status?.sources?.find(s=>s.target_id===targetId&&s.proof.manifest.draft_approval_id===approval.id)
+ const [releaseCheck,setReleaseCheck]=useState(null),[checkCount,recheck]=useState(0)
+ const checkKey=JSON.stringify([actorId,scope?.organizationId,project.id,page.id,targetId,row.id,source?.qa_receipt_id,source?.approval_id,checkCount])
+ useEffect(()=>{
+  if(!scope||!targetId)return
+  let current=true
+  supabase.rpc('sphere_wordpress_readiness',{p_project:project.id,p_page:page.id,p_target:targetId})
+   .then(({data,error})=>{if(current)setReleaseCheck({key:checkKey,stage:error?null:data})})
+   .catch(()=>{if(current)setReleaseCheck({key:checkKey,stage:null})})
+  return ()=>{current=false}
+ },[scope,project.id,page.id,targetId,checkKey])
+ const stage=releaseCheck?.key===checkKey?releaseCheck.stage:undefined
  const options=()=>({signal:live.current.signal})
  async function refresh(){const d=await repo.designStatus(scope,page.id,row.id,options());setStatus(d)}
  function persist(value){sessionStorage.setItem(key,JSON.stringify(value));setPending(value)}
@@ -65,6 +92,8 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
   {error&&<p role="alert">{error}</p>}
   {workspace&&!targets.length&&<p>This page is limited to drafts until a publication-capable WordPress receiver is installed and separately bound to this project.</p>}
   {!!targets.length&&<label className="block">Publication destination<select className="block w-full" aria-label="Publication destination" value={targetId} disabled={busy||pending?.action==='publish'} onChange={e=>{setTargetId(e.target.value);setReview(null);setThemeMode('retain');setThemePreview(null);setImpact(false);setDesktop(false);setMobile(false);setApproved(false);setConfirmed(false)}}><option value="">Select verified destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.base_url} · site {t.site_id.slice(0,8)}</option>)}</select></label>}
+  {scope&&targetId&&<div><p role="status">{stage===undefined?'Checking WordPress release readiness…':releaseSteps[stage]||'Check this page’s release status in Work.'}</p>
+   <button className="workspace-button" disabled={busy||stage===undefined} onClick={()=>recheck(n=>n+1)}>Refresh release status</button></div>}
   {scope&&targetId&&!source&&<button className="workspace-button" disabled={busy} onClick={()=>run(prepare)}>Verify saved draft for publication</button>}
   {source&&<>
    <p>Verified draft {source.proof.manifest.source_draft.post_id} · {source.proof.manifest.page.title}</p>
@@ -89,7 +118,7 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
    {source.qa_receipt_id&&!source.approval_id&&<><label className="block"><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> I approve this exact saved design for publication to {source.proof.manifest.origin+source.proof.manifest.page.path}</label><button className="workspace-button" disabled={busy||!approved} onClick={()=>run(approve)}>Approve version for publication</button></>}
    {source.approval_id&&<button className="workspace-button" disabled={busy||pending?.action==='publish'||(themeMode==='replace'&&(!impact||themePreview?.sourceId!==source.id))} onClick={()=>run(inspect)}>Review live destination</button>}
   </>}
-  {review&&pending?.action!=='publish'&&<><p>{review.snapshot.pages[0].operation==='replace'?'Replace':'Create'} {review.snapshot.target.origin+review.snapshot.pages[0].path} · WordPress page {review.snapshot.pages[0].post_id??'new'} · saved version {review.snapshot.site_version_id}{review.snapshot.theme_change?.mode==='replace'?' - Activate the reviewed site theme':''}</p><label className="block"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Publish this exact approved version to this public destination now</label><button className="workspace-button" disabled={busy||!confirmed} onClick={()=>run(publish)}>Publish approved version</button></>}
+  {review&&pending?.action!=='publish'&&<><p>{review.snapshot.pages[0].operation==='replace'?'Replace':'Create'} {review.snapshot.target.origin+review.snapshot.pages[0].path} · WordPress page {review.snapshot.pages[0].post_id??'new'} · saved version {review.snapshot.site_version_id}{review.snapshot.theme_change?.mode==='replace'?' - Activate the reviewed site theme':''}</p><label className="block"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Publish this exact approved version to this public destination now</label><button className="workspace-button" disabled={busy||!confirmed||stage!=='release'} onClick={()=>run(publish)}>Publish approved version</button></>}
   {pending?.action==='publish'&&scope&&<button className="workspace-button" disabled={busy} onClick={()=>run(()=>recover(pending.requestId))}>Reopen publication receipt</button>}
   {result&&<p role="status">Publication {result.status} · request {result.request_id}</p>}
   {status?.history?.map(h=><div key={h.request_id}><p>Publication {h.status} · {h.created_at}</p><button className="workspace-button" disabled={busy} onClick={()=>run(()=>recover(h.request_id))}>Reopen saved receipt</button></div>)}
