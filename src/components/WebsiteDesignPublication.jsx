@@ -29,6 +29,7 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
  const key=['anka:website-publication:v1',actorId,project.id,page.id,row.id,approval.id].join(':')
  const [pending,setPending]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}})
  const [review,setReview]=useState(null),[result,setResult]=useState(null)
+ const [closing,setClosing]=useState(null)
  const live=useRef(null)
  useEffect(()=>{const controller=new AbortController();live.current=controller
   async function load(){
@@ -84,7 +85,17 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
   persist(request)
   const r=await repo.execute(scope,review,request.requestId,{...options(),confirmed});setResult(r);await refresh()
  }
- async function recover(requestId){const r=await repo.recover(scope,requestId,options());setResult(r);await refresh()}
+ async function recover(requestId){
+  const r=await repo.recover(scope,requestId,options());setResult(r)
+  if(r.status==='failed'&&pending?.requestId===requestId){persist(null);setConfirmed(false);setReview(null)}
+  await refresh()
+ }
+ async function closeExpired(requestId){
+  const r=await repo.closeExpired(scope,requestId,{...options(),confirmed:closing===requestId})
+  setResult(r);setClosing(null);setReview(null);setConfirmed(false)
+  if(pending?.requestId===requestId&&r.status==='failed')persist(null)
+  await refresh()
+ }
  return <section aria-label="Publish approved version" className="border p-3 space-y-2 break-words">
   <h6>Publish approved version</h6>
   <p>Saved version {row.id.slice(0,8)} · {pageUrl}</p>
@@ -120,8 +131,13 @@ export default function WebsiteDesignPublication({project,page,row,approval,acto
   </>}
   {review&&pending?.action!=='publish'&&<><p>{review.snapshot.pages[0].operation==='replace'?'Replace':'Create'} {review.snapshot.target.origin+review.snapshot.pages[0].path} · WordPress page {review.snapshot.pages[0].post_id??'new'} · saved version {review.snapshot.site_version_id}{review.snapshot.theme_change?.mode==='replace'?' - Activate the reviewed site theme':''}</p><label className="block"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Publish this exact approved version to this public destination now</label><button className="workspace-button" disabled={busy||!confirmed||stage!=='release'} onClick={()=>run(publish)}>Publish approved version</button></>}
   {pending?.action==='publish'&&scope&&<button className="workspace-button" disabled={busy} onClick={()=>run(()=>recover(pending.requestId))}>Reopen publication receipt</button>}
-  {result&&<p role="status">Publication {result.status} · request {result.request_id}</p>}
-  {status?.history?.map(h=><div key={h.request_id}><p>Publication {h.status} · {h.created_at}</p><button className="workspace-button" disabled={busy} onClick={()=>run(()=>recover(h.request_id))}>Reopen saved receipt</button></div>)}
+  {result&&<p role="status">{result.phase==='closed_before_admission'?'Closed before WordPress accepted the publication.':('Publication '+result.status)} {result.notice} · {result.request_id}</p>}
+  {status?.history?.map(h=><div key={h.request_id}><p>Publication {h.status} · {h.created_at}</p><button className="workspace-button" disabled={busy} onClick={()=>run(()=>recover(h.request_id))}>Reopen saved receipt</button>
+   {workspace?.can_close_expired&&h.status==='uncertain'&&Date.now()>=Date.parse(h.created_at)+600000&&
+    (closing===h.request_id?<div><p>WordPress must confirm the reviewed site is unchanged and this request never started. Closing it permanently prevents that request from running.</p>
+     <button type="button" disabled={busy} onClick={()=>run(()=>closeExpired(h.request_id))}>Confirm closure</button>
+     <button type="button" disabled={busy} onClick={()=>setClosing(null)}>Cancel</button></div>:
+     <button type="button" disabled={busy} onClick={()=>setClosing(h.request_id)}>Close expired request</button>)}</div>)}
  </section>
 }
 
