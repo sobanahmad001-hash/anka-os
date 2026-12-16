@@ -89,7 +89,7 @@ export function callBrief(row,audit){
  const listed=conflict?'':owner||str(candidates[0]?.value)
  const decision=str(d.decision_maker)||listed
  const channels=contactChannels(d,report,listed,conflict)
- const ownerURL=decision&&((norm(decision)===norm(owner)&&link(d.owner_source))||link(candidates.find(i=>norm(i.value)===norm(decision))?.url))
+ const ownerURL=listed&&((norm(listed)===norm(owner)&&link(d.owner_source))||link(candidates.find(i=>norm(i.value)===norm(listed))?.url))
  const book=industry?auditBrief(industry,row,[str(d.brief),str(d.notes),str(pitch?.quote)].join(' '),row.history||[],row.tasks||[],{evidence}):null
  const topic=book?.topics[0]
  const angle=str(ai?.hypothesis)||str(pitch?.ai?.opportunity)||str(pitch?.opportunity)||str(pitch?.why)||topic?.offer||'Ask where a new inquiry can stall before suggesting a change.'

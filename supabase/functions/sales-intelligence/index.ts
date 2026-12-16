@@ -19,14 +19,14 @@ Deno.serve(rejectOAuthClients(async req=>{
   }
   // The single-use ticket selects the record. No client-supplied URLs, identities or prompts.
   const lead=await rpc('start')
-  const site=companySite(lead.website)
+  const site=lead.owner_only?null:companySite(lead.website)
   const read=(s:string)=>livePage(s).catch(()=>null)
   const home=site?await read(site):null
   const extra=home?await Promise.all(home.about.filter(u=>new URL(u).origin===new URL(home.url).origin)
    .sort((a,b)=>Number(!a.includes('contact'))-Number(!b.includes('contact'))).slice(0,3).map(read)):[]
-  const report:Record<string,any>=collect(lead,[home,...extra].filter(Boolean))
+  const report:Record<string,any>=lead.owner_only?lead.previous:collect(lead,[home,...extra].filter(Boolean))
   const plan=hunterPlan(lead,report)
-  if(lead.funded&&plan){
+  if(lead.funded&&plan&&(!lead.owner_only||plan.kind==='owner')){
    try{
     const key=(await rpc('account')).key
     if(!key)throw Error()
@@ -47,6 +47,7 @@ Deno.serve(rejectOAuthClients(async req=>{
      let status='unconfirmed'
      try{
       const answer=hunterAnswer(plan,await hunter(plan.path,plan.params))
+      if(answer.ownerEmail&&[lead.public_email,lead.verified_email,report.companyEmail?.value].some(v=>v?.toLowerCase()===answer.ownerEmail.value.toLowerCase()))delete answer.ownerEmail
       Object.assign(report,answer)
       status=report.verification?.status||(Object.keys(answer).length?'found':'no result')
      }finally{await rpc('hunter_done',{status})}
@@ -54,7 +55,7 @@ Deno.serve(rejectOAuthClients(async req=>{
    }catch{report.emailReview='Check Hunter result or available credits.'}
   }
   const cue=report.pitch||report.signals?.[0]
-  if(lead.funded&&cue?.quote&&cue.url?.startsWith('https://')){
+  if(!lead.owner_only&&lead.funded&&cue?.quote&&cue.url?.startsWith('https://')){
    try{
     const {data:p}=await db.from('sales_research_provider').select('connection_id').eq('organization_id',lead.org).single()
     const {data:c}=await db.from('integration_connections').select('provider,status,last_check_status,secret_name,public_config')

@@ -58,3 +58,11 @@ test('embedded calls require a unique checked reference, never the CRM contact I
  assert.deepEqual(result,{reference,phone:'+15125550100'})
  await assert.rejects(embeddedCall({rpc:async()=>({data:{phone:lead.phone,reference:'A'}})},'A'))
 })
+
+test('owner-only pass preserves the company result and rejects conflicts',()=>{
+ const d={...lead,owner_only:true,public_email:'info@sampleheating.com',lookup_done:true}
+ assert.equal(hunterPlan(d,{site:url}).kind,'owner')
+ assert.equal(hunterPlan(d,{site:url,conflict:true}),null)
+ assert.equal(hunterPlan(d,{}),null)
+ assert.equal(hunterPlan(d,{site:url,ownerEmail:{value:'owner@sampleheating.com'}}),null)
+})

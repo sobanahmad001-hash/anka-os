@@ -56,6 +56,11 @@ export function hunterPlan(d,r){
  const raw=clean(d.public_email).toLowerCase()
  const site=companySite(d.website)
  const domain=site?new URL(site).hostname.replace(/^www\./,''):''
+ if(d.owner_only){
+  const full_name=clean(d.owner||r.owner?.name)
+  if(!r.site||!domain||r.conflict||r.ownerEmail||!full_name.includes(' '))return null
+  return {kind:'owner',path:'email-finder',params:{domain,full_name}}
+ }
  if(raw&&email.test(raw)&&!d.lookup_done&&!d.verified_email)return {kind:'verify',path:'email-verifier',params:{email:raw}}
  if(!domain)return null
  if(!raw&&!r.companyEmail&&(!d.verified_email||!desk.test(d.verified_email)))return {kind:'domain',path:'domain-search',params:{domain,type:'generic',limit:'5'}}
