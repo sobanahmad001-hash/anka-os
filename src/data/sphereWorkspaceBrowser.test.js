@@ -92,6 +92,15 @@ async function check(){
   document.body.classList.add('overflow-hidden')
   team.dataset.workshopTheme='light'
   if(getComputedStyle(document.body).overflowY!=='auto')throw Error('Workshop cannot scroll')
+  if(innerWidth<1050){
+    const list=document.createElement('div')
+    list.className='tw-chat-list'
+    list.innerHTML='<section><input type="search"><button class="tw-pick"><strong>Check a very long assignment name for desktop and mobile layouts</strong></button></section>'
+    team.appendChild(list)
+    const picker=list.firstElementChild
+    if(picker.scrollWidth>picker.clientWidth+1 || picker.lastChild.offsetTop<picker.firstChild.offsetTop+picker.firstChild.offsetHeight ||
+       picker.lastChild.firstChild.scrollWidth>picker.lastChild.firstChild.clientWidth+1)throw Error('Mobile assignment clipped')
+  }
   delete team.dataset.workshopTheme
   if(getComputedStyle(document.body).overflowY!=='hidden')throw Error('Host scroll lock lost')
   document.body.removeAttribute('class')
