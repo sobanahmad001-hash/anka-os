@@ -57,6 +57,7 @@ sql.push(read(migrations+'20261218090700_owner_page_copy_review.sql').replace(/^
 sql.push('alter table private.project_shared_chat_messages add primary key(id);',read(migrations+'20261218090800_owner_external_figma_design.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 sql.push(read(migrations+'20261218090900_signed_work_live_seo.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 sql.push(read(migrations+'20261218091100_owner_work_copy_review.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
+sql.push(read(migrations+'20261218091300_read_only_external_figma_reference.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const baseSql=sql.slice()
 suiteNames.push('owner-wordpress','wordpress-dependencies','signed-draft','owner-page-copy')
 suiteNames.push('external-figma','owner-work-copy')
