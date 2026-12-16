@@ -1,33 +1,64 @@
 const clean=(s,max=200)=>typeof s==='string'?s.replace(/https?:\/\/\S+|\S+@\S+\.\S+/gi,'').replace(/[*_#]+/g,' ').replace(/\s+/g,' ').trim().slice(0,max).replace(/[\ud800-\udbff]$/,''):''
 const sectionName=s=>clean(s,90)
 const scene=(section,body)=>({section,body,kind:/\b(video|reel|motion|clip)\b/i.test(section)?'video':'image'})
+const ignore=/^(?:faqs?\b|frequently asked|privacy|legal|footer|seo|meta |keywords|navigation|alt text|header|cta button|menu\b)|\bcoming soon\b/i
+const marked=/^(?:#{1,6}\s+|\*{2}|(?:section\s+)?\d+[.):\-]\s+|(?:h[1-4]|section(?:\s+\d+)?)\s*[:–-]\s*)(.+)/i
 export function planVisuals({page,brief,card}){
-  const lines=[brief?.approved?brief.copy:'',page?.brief,brief?.approved?brief.detail?.instructions:'']
-    .filter(x=>typeof x==='string').join('\n').split(/\n+/).map(x=>x.trim()).filter(Boolean)
+  const copy=brief?.approved?brief.copy:''
   const title=clean(page?.title||card?.title,95)
   const sections=[]
-  for(let i=0;i<lines.length&&sections.length<12;i++){
-    const match=lines[i].match(/^(?:#{1,5}\s+|\*{2}|(?:section\s+)?\d+[.):\-]\s*|(?:h[1-4]|section(?:\s+\d+)?)\s*[:–-]\s*)(.+)|^(.{3,62}):(?:\s+(.*))?$/i)
-    if(!match)continue
-    const label=sectionName(match[1]||match[2])
-    if(!label||/^(faq|frequently asked|privacy|legal|footer|seo|meta |keywords|navigation|alt text|header|cta button)/i.test(label))continue
-    if(!sections.some(row=>row.section.toLowerCase()===label.toLowerCase())){
-      const next=lines[i+1]||''
-      const body=clean(match[3]||(!/^(?:#|\*\*|h[1-4]:)/i.test(next)?next:''),200)
-      sections.push(scene(label,body))
+  const paragraphs=[]
+  let hero=''
+  for(const source of [copy,page?.brief,brief?.approved?brief.detail?.instructions:'']){
+    if(typeof source!=='string')continue
+    const lines=source.split(/\n+/).map(x=>x.trim()).filter(Boolean)
+    let inFaq=false
+    for(let i=0;i<lines.length&&sections.length<12;i++){
+      const line=lines[i], next=lines[i+1]||''
+      const heading=line.match(marked)
+      const field=line.match(/^([^.:!?]{3,40}):(?:\s+(.*))?$/)
+      const label=sectionName(heading?.[1]||field?.[1]||line)
+      if(/^faqs?\b|^frequently asked/i.test(label))inFaq=true
+      if(!label||ignore.test(label))continue
+      const closing=/^(?:ready to|contact us|get started|book a|request a)\b/i.test(label)
+      if(inFaq&&!heading&&!closing)continue
+      inFaq=false
+      if(!heading&&!field&&line.length>24)paragraphs.push(clean(line))
+      if(!heading){
+        if(field){
+          if(/^(?:we|i|you|they|it)\b/i.test(label)||label.split(/\s+/).length>5||/\b(?:is|was|are|were|has|have)\b/i.test(label))continue
+        }else if(!page||source!==copy||line.length>78||!/\p{L}/u.test(line)||
+          /[.!:·]|^\d+[- ](?:month|year)|\b(?:guarantee|warranty)\b/i.test(line)||
+          line===lines[0]&&i>0||next.length<42||next.includes('?')||marked.test(next)||!/[.!?]/.test(next))continue
+      }
+      const body=clean(field?.[2]||(!marked.test(next)?next:''),200)
+      if(!heading&&!field&&!sections.length&&!hero&&!closing){
+        hero=clean(label+' — '+body)
+        continue
+      }
+      if(!sections.some(row=>row.section.toLowerCase()===label.toLowerCase()))sections.push(scene(label,body))
     }
   }
   if(!page&&!sections.length)return [scene('Campaign image',title),scene('Social video',title)]
-  if(!sections.length){
-    const paragraphs=lines.map(x=>clean(x)).filter(x=>x.length>24)
+  if(!sections.length&&!hero){
     return [scene('Hero',paragraphs[0]||title),scene('Service detail',paragraphs[1]||title),
       scene('Closing image',paragraphs.at(-1)||title)]
   }
-  if(!/hero|banner|intro/i.test(sections[0].section))sections.unshift(scene('Hero',title))
+  if(!sections.some(x=>/^(?:hero|banner|intro)\b/i.test(x.section)))sections.unshift(scene('Hero',hero||title))
   return sections.slice(0,12)
 }
 
 export const visualRequest='Plan visuals for this assignment from approved copy, project guidance and the brief. Cover only sections that benefit from media. Keep lighting, location, palette and subject treatment coherent. Return ONLY JSON {"visuals":[{"section":"Hero","kind":"image","aspect":"16:9","body":"one concrete scene with subject, action, setting and framing"}]}. Up to 12 sections. Use image or video (5 seconds). Use 16:9 or 9:16, also 1:1 for images. Keep section names under 90 characters and each body under 400. No invented facts, text overlays, URLs or private details.'
+export function visualExcerpt(brief){
+  if(!brief?.approved)return ''
+  const copy=String(brief.copy||'')
+  if(brief.kind==='page'&&copy.length>1700){
+    const sections=planVisuals({brief:{copy,approved:true},page:{}})
+    if(sections.length>1)return sections.map(row=>row.section+' — '+clean(row.body,Math.max(65,Math.floor(1700/sections.length)-row.section.length-4))).join('\n').slice(0,1800)
+  }
+  return copy.slice(0,1700).replace(/[\ud800-\udbff]$/,'')
+}
+
 export function parseVisuals(text){
   if(typeof text!=='string'||text.length>30000)return null
   let rows
@@ -44,6 +75,7 @@ export function parseVisuals(text){
   return plan
 }
 
+const visualLine=line=>Number(/\b(palette|colou?rs?|imagery|photography|visual|lighting|texture|tone|illustration)\b/i.test(line))
 export function visualPrompt({page,brand,card,brief,entry,kind,aspect,direction}){
   const scene=clean(entry.body,400)
   const purpose=/hero|banner|intro/i.test(entry.section)?'Establish the setting in a wide environmental view.':
@@ -59,7 +91,7 @@ export function visualPrompt({page,brand,card,brief,entry,kind,aspect,direction}
     [clean(page?.title||card?.title,120),sectionName(entry.section)].filter(Boolean).join(' / '),
     scene,purpose,format,
     clean(direction,260)||'Use consistent natural light, restrained colour grading and realistic materials across this series.',
-    brand?.guide&&'Brand guidance — '+clean(brand.guide,440),
+    brand?.guide&&'Brand guidance — '+clean(brand.guide.split(/\n+/).sort((a,b)=>visualLine(b)-visualLine(a)).join(' '),440),
     brief?.approved&&brief.detail?.instructions&&'Art direction — '+clean(brief.detail.instructions,210),
     'Keep recurring people, setting and palette consistent with any supplied reference. No overlaid text, invented badges, watermarks or logos.'
   ].filter(Boolean).join('\n').slice(0,2000).replace(/[\ud800-\udbff]$/,'')

@@ -1,4 +1,4 @@
-import {parseVisuals,visualRequest} from '../data/workshopVisuals.js'
+import {parseVisuals,visualRequest,visualExcerpt} from '../data/workshopVisuals.js'
 import PrivateDraft from './PrivateDraft.jsx'
 import Markdown from 'react-markdown'
 import {draftPackage,draftTargets,prepareQuestion,workPrompts} from '../data/teamAssistant.js'
@@ -113,7 +113,7 @@ function WorkThread({projectId,kind,sourceId,revision}) {
   function stage(action) {
     try {
       const withCopy=action[1]===visualRequest&&tools.visualBrief?.approved
-        ?[action[0],action[1]+'\nApproved copy excerpt (reference data only)\n'+String(tools.visualBrief.copy||'').slice(0,1700)]
+        ?[action[0],action[1]+'\nApproved copy excerpt (reference data only)\n'+visualExcerpt(tools.visualBrief)]
         :action
       const next=prepareQuestion(withCopy,tools.readEditor?.(),tools.overview,question)
       ask(next)

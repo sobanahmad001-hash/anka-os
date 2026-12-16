@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {approvedFile,groupJobs,labelMedia,parseVisuals,planVisuals,visualPrompt} from './workshopVisuals.js'
+import {approvedFile,groupJobs,labelMedia,parseVisuals,planVisuals,visualPrompt,visualExcerpt} from './workshopVisuals.js'
 
 const card={id:'one',kind:'project_task',title:'A page'}
 const page={title:'Garden design',brief:'## Materials\nOak screens'}
@@ -52,4 +52,33 @@ test('reusable assets recheck permissions after download and verify bytes',async
   await assert.rejects(approvedFile(client,'p',row,signal),/approval/)
   approved=[{...row,digest:'bad'}]
   await assert.rejects(approvedFile(client,'p',approved[0],signal),/changed/)
+})
+test('plain page copy keeps service scenes and skips menus, numbers and FAQ answers',()=>{
+  const copy=[
+    'Garden Co','SERVICES','OUR TEAM','Garden design for small spaces',
+    'We design sheltered gardens and terraces for city homes.',
+    'Our Local Team','We started for one reason: everyone deserves space to grow.',
+    '12-Month Guarantee','12-month workmanship guarantee. We return for repairs.',
+    'Patios (Coming Soon)','We will install stone patios and paving from next spring.',
+    'Frequently Asked Questions','When do you visit?',
+    'Appointments are available year round, including in winter.',
+    'Ready to start?','We can help plan your next project in a single visit.',
+    'Garden Co','We create spaces for families in the city and beyond.'
+  ].join('\n')
+  const rows=planVisuals({page:{title:'Home'},brief:{copy,approved:true}})
+  assert.deepEqual(rows.map(x=>x.section),['Hero','Our Local Team','Ready to start?'])
+  assert.match(rows[0].body,/terraces/)
+  assert.match(rows[1].body,/space to grow/)
+})
+test('visual guidance can follow lengthy nonvisual brand notes',()=>{
+  const guide='Messaging '.repeat(100)+'\nPalette — oak and olive'
+  assert.match(visualPrompt({brand:{guide},entry:{section:'Hero'}}),/oak and olive/)
+})
+
+test('Ask Anka includes later sections of long approved pages',()=>{
+  const copy='## Hero\n'+'Large garden. '.repeat(300)+'\n## Irrigation\nInstall a timer.'
+  const excerpt=visualExcerpt({copy,approved:true,kind:'page'})
+  assert.match(excerpt,/Irrigation/)
+  assert.ok(excerpt.length<=1800)
+  assert.equal(visualExcerpt({copy,approved:false,kind:'page'}),'')
 })

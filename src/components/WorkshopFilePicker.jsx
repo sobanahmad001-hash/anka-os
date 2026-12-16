@@ -15,6 +15,8 @@ export default function WorkshopFilePicker({projectId,onSelect,reuse=false,photo
   const [busy,setBusy]=useState(false)
   const request=useRef(null)
   useEffect(()=>{
+    setBusy(false)
+    setError('')
     setJobs(null)
     setApproved(null)
     return ()=>request.current?.abort()
@@ -50,7 +52,7 @@ export default function WorkshopFilePicker({projectId,onSelect,reuse=false,photo
     try {
       if(!job) {
         const {jobs:rows}=await invoke('list')
-        setJobs(rows.filter(row=>row.status==='ready'&&row.outputs?.length))
+        setJobs(rows.filter(row=>row.status==='ready'&&row.outputs?.length&&(!photosOnly||row.kind==='image')))
         return
       }
       const {outputs}=await originalReader(invoke).read(job)
