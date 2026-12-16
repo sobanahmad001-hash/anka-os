@@ -86,7 +86,7 @@ function OverviewRow({ item, navigation, onOpenConnections }) {
 }
 
 function EmptyOverview({ facet, onOpenBrief, onOpenPrivate }) {
-  return <div className="rounded-2xl border border-dashed border-slate-700 px-6 py-8 text-center"><p className="text-sm text-slate-400">No {label(facet).toLowerCase()} matches these filters.</p><div className="mt-4 flex justify-center gap-3"><button type="button" onClick={onOpenBrief} className={BUTTON}>Create brief</button><button type="button" onClick={onOpenPrivate} className={BUTTON}>Explore privately</button></div></div>
+  return <div className="rounded-2xl border border-dashed border-slate-700 px-6 py-8 text-center"><p className="text-sm text-slate-400">No {label(facet).toLowerCase()} matches these filters.</p><div className="mt-4 flex justify-center gap-3"><button type="button" onClick={onOpenBrief} className={BUTTON}>Create brief</button>{onOpenPrivate && <button type="button" onClick={onOpenPrivate} className={BUTTON}>Explore privately</button>}</div></div>
 }
 
 function OverviewSkeleton() {

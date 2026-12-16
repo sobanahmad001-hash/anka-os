@@ -81,7 +81,7 @@ export default function WorkspaceHome() {
           </section>
 
           <section className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-            <Panel title="Blockers" description="Explicitly blocked Project Tasks and Engagement Work Items." action="View all projects" onAction={() => navigate('/sphere/portfolio')}>
+            <Panel title="Blockers" description="Blocked project work." action="View all projects" onAction={() => navigate('/sphere/portfolio')}>
               <WorkList rows={snapshot.blockers.slice(0, 6)} empty="No work is explicitly blocked." navigate={navigate} />
             </Panel>
             <Panel title="Reviews" description="Exact deliverable versions awaiting a human review decision." action="Open review queue" onAction={() => navigate('/sphere/my-work?tab=review')}>
@@ -106,8 +106,7 @@ export default function WorkspaceHome() {
 function Summary({ snapshot, navigate }) {
   const cards = [
     ['Active projects', snapshot.summary.activeProjects, 'Portfolio', '/sphere/portfolio', 'violet'],
-    ['Project Tasks', snapshot.summary.projectTasks, 'Open tasks across projects', '/sphere/portfolio', 'sky'],
-    ['Engagement Work Items', snapshot.summary.engagementWorkItems, 'Open delivery items', '/sphere/portfolio', 'indigo'],
+    ['Open assignments', snapshot.summary.projectTasks + snapshot.summary.engagementWorkItems, 'Across all projects', '/sphere/portfolio', 'sky'],
     ['Due in 14 days', snapshot.summary.dueSoon, `${snapshot.summary.overdue} overdue`, '/sphere/my-work', snapshot.summary.overdue ? 'rose' : 'emerald'],
     ['Blocked', snapshot.summary.blocked, 'Explicit blocked state', '/sphere/portfolio', snapshot.summary.blocked ? 'amber' : 'emerald'],
     ['Reviews', snapshot.summary.reviews, 'Human decisions waiting', '/sphere/my-work?tab=review', 'fuchsia'],
@@ -117,7 +116,7 @@ function Summary({ snapshot, navigate }) {
 
 function WorkList({ rows, empty, navigate, showPriority = false, showDue = false }) {
   if (!rows.length) return <Empty text={empty} />
-  return <div className="divide-y divide-[var(--anka-line)]">{rows.map((row) => <button type="button" key={`${row.source}-${row.id}`} onClick={() => navigate(projectPath(row.projectId, row.tab))} className="group flex w-full min-w-0 items-start gap-3 py-3 text-left first:pt-0 last:pb-0"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${row.source === 'Project Task' ? 'bg-[var(--anka-info)]' : 'bg-[var(--anka-violet)]'}`} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-[var(--anka-ink)] group-hover:text-[var(--anka-ink)]">{row.title}</span><span className="mt-1 block truncate text-xs text-[var(--anka-muted)]">{row.source} · {row.projectName}</span></span><span className="shrink-0 text-right">{showPriority && <Badge tone={row.priority === 'urgent' ? 'rose' : 'amber'}>{label(row.priority)}</Badge>}{showDue && <span className={`block text-xs font-medium ${row.overdue ? 'text-[var(--anka-danger)]' : 'text-[var(--anka-muted)]'}`}>{row.overdue ? 'Overdue · ' : ''}{date(row.dueDate)}</span>}{!showPriority && !showDue && <Badge tone="amber">Blocked</Badge>}</span></button>)}</div>
+  return <div className="divide-y divide-[var(--anka-line)]">{rows.map((row) => <button type="button" key={`${row.source}-${row.id}`} onClick={() => navigate(projectPath(row.projectId, row.tab))} className="group flex w-full min-w-0 items-start gap-3 py-3 text-left first:pt-0 last:pb-0"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${row.source === 'Project Task' ? 'bg-[var(--anka-info)]' : 'bg-[var(--anka-violet)]'}`} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-[var(--anka-ink)] group-hover:text-[var(--anka-ink)]">{row.title}</span><span className="mt-1 block truncate text-xs text-[var(--anka-muted)]">{row.projectName}</span></span><span className="shrink-0 text-right">{showPriority && <Badge tone={row.priority === 'urgent' ? 'rose' : 'amber'}>{label(row.priority)}</Badge>}{showDue && <span className={`block text-xs font-medium ${row.overdue ? 'text-[var(--anka-danger)]' : 'text-[var(--anka-muted)]'}`}>{row.overdue ? 'Overdue · ' : ''}{date(row.dueDate)}</span>}{!showPriority && !showDue && <Badge tone="amber">Blocked</Badge>}</span></button>)}</div>
 }
 
 function ReviewList({ rows, navigate }) {
@@ -127,7 +126,7 @@ function ReviewList({ rows, navigate }) {
 
 function DepartmentSummary({ rows, navigate }) {
   const paths = { content: '/sphere/content', design: '/sphere/design', marketing: '/sphere/marketing', development: '/sphere/delivery' }
-  return <section className="mt-5"><div className="mb-3 flex items-end justify-between gap-3"><div><h2 className="text-base font-semibold">Department summary</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">Operational load only; these counts are not performance scores.</p></div></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{rows.map((row) => <button type="button" key={row.id} onClick={() => navigate(paths[row.id])} className="workspace-card group p-4 text-left"><div className="flex items-center justify-between gap-3"><h3 className="font-medium text-[var(--anka-ink)]">{row.name}</h3><span className="text-[var(--anka-muted)] transition-transform group-hover:translate-x-0.5">→</span></div><div className="mt-4 grid grid-cols-2 gap-2 text-xs"><MiniMetric label="Project Tasks" value={row.projectTasks} tone="sky" /><MiniMetric label="Engagement Items" value={row.engagementWorkItems} tone="violet" /><MiniMetric label="Due soon" value={row.dueSoon} /><MiniMetric label="Blocked" value={row.blocked} tone={row.blocked ? 'rose' : 'slate'} /></div></button>)}</div></section>
+  return <section className="mt-5"><div className="mb-3 flex items-end justify-between gap-3"><div><h2 className="text-base font-semibold">Department summary</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">Operational load only; these counts are not performance scores.</p></div></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{rows.map((row) => <button type="button" key={row.id} onClick={() => navigate(paths[row.id])} className="workspace-card group p-4 text-left"><div className="flex items-center justify-between gap-3"><h3 className="font-medium text-[var(--anka-ink)]">{row.name}</h3><span className="text-[var(--anka-muted)] transition-transform group-hover:translate-x-0.5">→</span></div><div className="mt-4 grid grid-cols-2 gap-2 text-xs"><MiniMetric label="Assignments" value={row.projectTasks + row.engagementWorkItems} tone="sky" /><MiniMetric label="Due soon" value={row.dueSoon} /><MiniMetric label="Blocked" value={row.blocked} tone={row.blocked ? 'rose' : 'slate'} /></div></button>)}</div></section>
 }
 
 function ActivityList({ rows, navigate }) {

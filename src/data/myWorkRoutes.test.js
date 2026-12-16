@@ -22,8 +22,8 @@ test('daily queue reads assignments, handoffs, deliverables, and reviews', () =>
   assert.match(repository, /owner_id\.eq\.\$\{userId\},requested_by\.eq\.\$\{userId\}/)
   assert.match(repository, /ready_for_internal_review/)
   assert.match(repository, /ready_for_client_review/)
-  assert.match(screen, /Project Tasks/)
-  assert.match(screen, /Engagement Work Items/)
+  assert.match(screen, /Open assignments/)
+  assert.match(screen, /assignmentRows.*workspace.*tasks.*workspace.*workItems/)
   assert.match(screen, /Exact-version internal review/)
 })
 

@@ -79,7 +79,7 @@ export default function ContentWorkshopHomePanel({
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-400">Content records</p>
         <h2 id="content-home-title" className="mt-1 text-2xl font-semibold text-white">Content home</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">Browse saved content, choose an exact version and continue in its editor.</p>
-      </div><div className="flex flex-wrap gap-2"><button type="button" className={PRIMARY} disabled={stale} onClick={onNewContent}>New content</button><button type="button" className={BUTTON} onClick={onOpenBrief}>Open brief</button><a className={BUTTON} href="/sphere/quick-tasks">Start private exploration</a></div></div>
+      </div><div className="flex flex-wrap gap-2"><button type="button" className={PRIMARY} disabled={stale} onClick={onNewContent}>New content</button><button type="button" className={BUTTON} onClick={onOpenBrief}>Open brief</button></div></div>
       <details className="content-record-context mt-4"><summary>Context details</summary><dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
         <Meta label="Organization" value={context.organizationId} /><Meta label="Project" value={context.projectId} />
         <Meta label="Engagement" value={workspace.engagement?.name || context.engagementId} /><Meta label="Brand" value={workspace.engagement?.brands?.name || context.brandId} />

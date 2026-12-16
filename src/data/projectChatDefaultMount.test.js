@@ -71,7 +71,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     ['website-work','website-work'],['marketing-work','work'],['resources','overview'],['services', 'overview'], ['journey', 'overview'], ['outputs', 'outputs'], ['reviews', 'work'], ['activity', 'overview'],
     ['unknown', 'overview'], ['', 'overview']]) {
     params = new URLSearchParams({ tab }); await render()
-    const treeSections = {overview:'overview',work:'work','website-work':'project-chat','marketing-work':'marketing-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
+    const treeSections = {'project-tasks':'work','engagement-work':'work',planning:'work',overview:'overview',work:'work','website-work':'project-chat','marketing-work':'marketing-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
     assert.equal(selected(), tab in treeSections ? 'tree-' + treeSections[tab] : `project-tab-${primary}`, tab)
     if(tab==='overview') assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
   }
@@ -126,10 +126,10 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   defer = false
   organization = { ...organization, activeOrganizationId: 'org-b', scopeRevision: 2, requestSignal: new AbortController().signal }
   projectId = 'project-b'; await render()
-  assert.equal(selected(),'project-tab-work')
+  assert.equal(selected(),'tree-work')
   await act(async () => resolveLate(workspace('org-a', 'project-delayed')))
   assert.doesNotMatch(env.container.textContent, /project-delayed|org-a/)
-  assert.equal(selected(), 'project-tab-work')
+  assert.equal(selected(), 'tree-work')
   const documentSource = readFileSync(new URL('../apps/LivingProjectReference.jsx', import.meta.url), 'utf8')
   assert.match(documentSource, /encodeURIComponent\(projectId\)\}\?tab=overview/)
 })

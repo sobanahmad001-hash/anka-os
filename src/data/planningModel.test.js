@@ -94,7 +94,7 @@ test('P5 migration and verifier enforce the approved database boundary', () => {
   assert.match(verifier, /rollback;\s*$/)
 })
 
-test('P5 is wired into Project Workspace without cross-type drag or browser date conversion', () => {
+test('P5 stays inactive in Project Workspace without cross-type drag or browser date conversion', () => {
   const workspaceSource = readFileSync(new URL('../apps/ProjectEngagementWorkspace.jsx', import.meta.url), 'utf8')
   const planningSource = readFileSync(new URL('../components/ProjectPlanningPanel.jsx', import.meta.url), 'utf8')
   const repositorySource = readFileSync(new URL('./projectEngagementWorkspaceRepository.js', import.meta.url), 'utf8')
@@ -102,7 +102,7 @@ test('P5 is wired into Project Workspace without cross-type drag or browser date
   const myWorkSource = readFileSync(new URL('../apps/MyWork.jsx', import.meta.url), 'utf8')
   const deliverySource = readFileSync(new URL('./deliveryRepository.js', import.meta.url), 'utf8')
 
-  assert.match(workspaceSource, /\['planning', 'Schedule & Planning'\]/)
+  assert.doesNotMatch(workspaceSource, /\['planning', 'Schedule & Planning'\]/)
   assert.match(workspaceSource, /<ProjectPlanningPanel[\s\S]*organizationId=\{activeOrganizationId\}[\s\S]*membership=\{activeMembership\}/)
   assert.match(planningSource, /Project Tasks are not draggable/)
   assert.match(planningSource, /WORK_ITEM_STATUSES\.map\(status/)

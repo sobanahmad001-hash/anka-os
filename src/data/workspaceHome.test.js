@@ -41,8 +41,8 @@ test('Workspace Home is read-only, active-organization scoped, and exposes every
   assert.match(repository, /\.eq\('organization_id', organizationId\)/)
   assert.doesNotMatch(repository, /\.(insert|update|upsert|delete|rpc|functions)\s*\(/)
   for (const title of ['Priorities', 'Due work', 'Blockers', 'Reviews', 'Department summary', 'Recent activity']) assert.match(screen, new RegExp(title))
-  assert.match(screen, /Project Tasks/)
-  assert.match(screen, /Engagement Work Items/)
+  assert.match(screen, /snapshot.summary.projectTasks \+ snapshot.summary.engagementWorkItems/)
+  assert.match(screen, /Open assignments/)
   assert.match(project, /useSearchParams/)
 })
 

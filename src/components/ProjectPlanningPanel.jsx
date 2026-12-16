@@ -57,7 +57,7 @@ function ListView({ plan, workspace, authority, saving, mutate, organizationId }
   </div>
 }
 
-function RecordEditor({ record, workspace, capability, disabled, save }) {
+export function RecordEditor({ record, workspace, capability, disabled, save }) {
   disabled = disabled || !capability.can_execute
   const isTask = record.recordKind === 'project_task'
   const [status, setStatus] = useState(record.status)
@@ -75,7 +75,7 @@ function RecordEditor({ record, workspace, capability, disabled, save }) {
     <label className="text-[10px] text-slate-500">Assignee<select className={`${INPUT} mt-1 w-full`} value={assigneeId} disabled={disabled || !capability.can_assign} onChange={event => setAssigneeId(event.target.value)}><option value="">Unassigned</option>{(workspace.teamMembers || []).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
     {!isTask && <label className="text-[10px] text-slate-500">Start date<input type="date" className={`${INPUT} mt-1 w-full`} value={startDate} disabled={disabled} onChange={event => setStartDate(event.target.value)} /></label>}
     <label className="text-[10px] text-slate-500">Due date<input type="date" className={`${INPUT} mt-1 w-full`} value={dueDate} disabled={disabled} onChange={event => setDueDate(event.target.value)} /></label>
-    <button type="button" disabled={disabled} onClick={() => save(changes)} className="self-end rounded-lg border border-violet-500/25 px-3 py-2 text-xs text-violet-200 disabled:opacity-40">Save {isTask ? 'Project Task' : 'Work Item'}</button>
+    <button type="button" disabled={disabled} onClick={() => save(changes)} className="self-end rounded-lg border border-violet-500/25 px-3 py-2 text-xs text-violet-200 disabled:opacity-40">Save assignment</button>
   </div>
 }
 

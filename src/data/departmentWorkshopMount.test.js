@@ -358,7 +358,9 @@ for (const department of departments) {
     assert.doesNotMatch(environment.container.textContent, /department_private:/)
     const work = all(environment.container).find(node => node.tagName === 'BUTTON' && node.textContent === 'Work')
     await act(async () => work.dispatchEvent(new TestEvent('click')))
-    assert.match(environment.container.textContent, /No Project Tasks in this workstream/)
+    assert.match(environment.container.textContent, /No assignments in this workstream/)
+    assert.match(environment.container.textContent, /Manage project work/)
+    assert.doesNotMatch(environment.container.textContent, /Add task|Task title/)
   })
 }
 
@@ -440,13 +442,13 @@ test('mounted workshops accept valid exact context and reject missing pointers',
 
     await waitForStable(
       environment,
-      () => /No Project Tasks in this workstream/.test(environment.container.textContent),
+      () => /No assignments in this workstream/.test(environment.container.textContent),
       `valid-context-${department}`,
     )
 
     const validText = environment.container.textContent
     assert.equal(/Cannot read properties/.test(validText), false)
-    assert.ok(/No Project Tasks in this workstream|No active/.test(validText))
+    assert.ok(/No assignments in this workstream|No active/.test(validText))
     await cleanup()
   }
 
@@ -511,7 +513,7 @@ test('unified Chat retains explicit private deep links and Development task defa
   const { default: Workshop } = await vite.ssrLoadModule('/src/apps/DepartmentWorkshop.jsx')
   for (const [department, search, expected] of [
     ['design', '?ctxWorkshopTab=private', /department_private:design:true/],
-    ['development', '', /No Project Tasks in this workstream/],
+    ['development', '', /No assignments in this workstream/],
   ]) {
     const { environment, cleanup } = await mountWorkshop(t, Workshop, department, {
       auth: { user: { id: 'user-1' } }, organization: withOrganizationScope(), search,

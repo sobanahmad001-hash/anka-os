@@ -32,7 +32,7 @@ export const environmentNav = [
       { label: 'Marketing Workshop', path: '/sphere/marketing', dept: 'marketing', activePrefixes: ['/sphere/marketing'] },
       { label: 'Coordination', path: null, isHeader: true },
       { label: 'Reviews & Delivery', path: '/sphere/reviews' },
-      { label: 'Planning', path: '/sphere/planning', activePrefixes: ['/sphere/events'] },
+      { label: 'Brand events', path: '/sphere/events' },
       { label: 'Reports', path: '/sphere/reports' },
       { label: 'Development delivery', path: '/sphere/delivery', dept: 'development', activePrefixes: ['/sphere/delivery'] },
       { label: 'Client Portal', path: '/sphere/portal' },
