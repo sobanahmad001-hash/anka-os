@@ -100,3 +100,30 @@ export function checkWork(form,record,kind) {
   }
   return warnings
 }
+
+export function specialistPrompts(mode,kind,topic=false,research=false){
+ if(research)return [
+  ['Compare competitors','Compare the offer, proof, CTA and content gaps on at least two competing public websites. Cite URLs and dates. Market, location and language: '],
+  ['Search intent','Research organic and local intent, page types and related customer questions. Cite dated sources. No invented metrics. Service and market: '],
+ ]
+ const studio=[
+  ['Discovery gaps','Reconcile the offer, audience, territory, buyer questions, evidence, business objectives, conversion route and constraints. Label facts, proposals, contradictions and unknowns. Ask the three highest-impact questions first.'],
+  ['Brand strategy','Propose positioning, audience, voice, reasons to believe, messaging boundaries and three distinct creative directions, each with a sample headline, visual rationale and trade-off. Flag missing evidence.'],
+  ['Keyword map','Group terms by intent and market. Recommend distinct pages, slugs, internal links and primary actions. Identify cannibalisation, gaps and missing volume or ranking evidence.'],
+  ['Page brief','Build a page brief with intended visitor, search intent, primary and secondary terms, conversion objective, section order, proof required, links, CTA, metadata, visuals and mobile constraints. Respect approved templates.'],
+  ['Campaign brief','Plan the audience, message, channel, offer, dates, deliverables, captions, story beats, design sizes, CTA, tracking, success metric and approval risks. Do not schedule or publish.'],
+ ]
+ const design=[
+  ['Identity kit','Develop the selected direction into an editable Figma identity checklist. Include wordmark variants, minimum sizes, accessible palette, type tokens, spacing, reusable templates, asset rights and export formats.'],
+  ['Responsive brief','Prepare a desktop and mobile Figma build plan. Preserve approved wording, hierarchy, component rules, readable type, contrast, spacing, CTA and safe crops. List frame names and required exports.'],
+  ['Storyboard','Draft a five-second vertical storyboard with timed beats, visual continuity, overlays, safe areas, motion and final CTA. Avoid unsupported claims. No generation.'],
+ ]
+ const management=[
+  ['Decision brief','Summarise the current project queue, named blockers, deadlines and next responsible people. Separate milestone decisions from routine work. No approval or release.','overview'],
+  ['Release risks','Identify missing review evidence, desktop and mobile checks, content or SEO drift, permissions and unverified delivery. Flag unknowns, never infer release.','overview'],
+  ['Campaign results','Distinguish verified outcomes from activity. State source, date range, attribution gaps, uncertainty and a proposed experiment. Never invent metrics.'],
+ ]
+ if(mode==='manager')return management
+ if(mode==='design')return design
+ return topic||kind==='guideline_general'?studio:kind==='page'?[studio[3],studio[2],studio[0]]:[studio[4],studio[0],studio[1]]
+}

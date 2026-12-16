@@ -1,0 +1,177 @@
+import {useEffect,useRef,useState} from 'react'
+import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
+import {attention,batchRows,batchStamp,queueSummary,runBatch,welcome} from '../data/teamWorkshop.js'
+import {draftPackage} from '../data/teamAssistant.js'
+import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
+import {supabase} from '../lib/supabase'
+import {WorkTools} from '../hooks/workTools.js'
+import TeamCollaboration from './TeamCollaboration.jsx'
+import TeamHandoffs from './TeamHandoffs.jsx'
+import SphereProduction from './SphereProduction.jsx'
+import './teamWorkshop.css'
+
+async function call(name,args){
+ const {data,error}=await supabase.rpc(name,args)
+ if(error)throw Error(error.message)
+ return data
+}
+const button='workspace-button'
+function Tasks({items,open,mode}){
+ return items.map((r,i)=><button type="button" className={'ws-task'+(!i?' ws-first':'')} key={r.key} onClick={()=>open(r.key)}>
+  <span><small>{r.project.project_name} · {r.status}</small>
+  <strong>{r.card.title}</strong>
+  <small>{r.owner||'Owner pending'} · <span className={r.late?'tw-late':''}>{r.target?(r.late?'Overdue · ':'Due ')+r.target:'No deadline'}</span>
+   {r.unread>0?' · '+r.unread+' unread':''}</small></span>
+  <span>{r.nextAction||welcome[mode][2]}　→</span>
+ </button>)
+}
+
+function PageGroup({mode,rows,id,open}){
+ const [chosen,select]=useState([]),[results,record]=useState({}),[busy,spin]=useState(false),[error,fail]=useState('')
+ const eligible=batchRows(rows,mode,id)
+ const selected=eligible.filter(r=>chosen.includes(batchStamp(r))&&!results[batchStamp(r)])
+ const current=useRef(rows),running=useRef(false)
+ useEffect(()=>{current.current=rows},[rows])
+ useEffect(()=>()=>{running.current=false},[])
+ const action={studio:'Draft page packages',design:'Plan visual assets',manager:'Check for exceptions'}[mode]
+ async function start(){
+  if(running.current||!selected.length||!window.confirm(action+' for '+selected.length+' pages? Each uses one private AI request with project charges. Nothing is submitted.'))return
+  running.current=true
+  spin(true);fail('')
+  let last
+  try{
+   await runBatch({rows:selected,mode,projectId:id,readRows:()=>current.current,active:()=>running.current,
+    call,run:createContextChatRunnerRepository(supabase).run,
+    progress:(item,status,text)=>{const key=batchStamp(item);last=key;record(old=>({...old,[key]:{status,text}}))}})
+  }catch(e){
+   if(last)record(old=>old[last]?.text?old:{...old,[last]:{status:'Check this assignment'}})
+   fail(e.message+' Open the affected page to check its private chat. Completed replies are kept.')
+  }
+  finally{spin(false);running.current=false}
+ }
+ const text=eligible.map(r=>[r,results[batchStamp(r)]?.text]).filter(([,t])=>t)
+ const overlap=new Map()
+ for(const [r,t] of text){
+  const copy=draftPackage(t,'page')?.copy||t
+  for(const part of new Set(copy.toLowerCase().split(/[.!?\n]/).map(v=>v.trim()).filter(v=>v.length>50))){
+   if(!overlap.has(part))overlap.set(part,[])
+   overlap.get(part).push(r.card.title)
+  }
+ }
+ const duplicates=[...overlap].filter(([,names])=>names.length>1)
+ return <section className="ws-panel">
+  <h2>{action}</h2>
+  <p>Choose current pages in this project. Each reply stays in the original assignment chat for review. Leaving this screen stops further requests.</p>
+  {!eligible.length?<p role="status">No eligible pages. Check assignments and dependencies in Project Work.</p>:<>
+   <div className="tw-line"><button disabled={busy} className={button} onClick={()=>select(eligible.map(batchStamp))}>Select all</button>
+    <button disabled={busy} onClick={()=>select([])}>Clear</button>
+    {busy?<button className={button} onClick={()=>{running.current=false}}>Stop after current request</button>
+    :<button className="ws-cta" disabled={!selected.length} onClick={start}>{action} · {selected.length}</button>}</div>
+   {error&&<p role="alert">{error}</p>}
+   {eligible.map(r=>{
+    const k=batchStamp(r),result=results[k]
+    return <div className="ws-item" key={k}><div className="tw-line"><label><input type="checkbox" disabled={busy||!!result} checked={chosen.includes(k)}
+      onChange={e=>select(e.target.checked?[...chosen,k]:chosen.filter(x=>x!==k))}/> {r.card.title}</label>
+     <small role="status">{result?.status||r.status}</small>
+     <button disabled={busy} onClick={()=>open(r.key)}>Open assignment ↗</button></div>
+     {result?.text&&<details><summary>Preview private reply</summary><p className="whitespace-pre-wrap">{draftPackage(result.text,'page')?.copy||result.text}</p></details>}
+    </div>
+   })}
+   {!!duplicates.length&&<details open><summary>Repeated wording · {duplicates.length}</summary>
+    {duplicates.map(([part,names])=><p key={part}>{names.join(' / ')} — {part}</p>)}</details>}
+  </>}
+ </section>
+}
+
+function Conversations({id,mode,open,revision}){
+ const [list,set]=useState([]),[filter,find]=useState(''),[error,fail]=useState(false)
+ useEffect(()=>{
+  let live=true
+  const kinds=['workshop_'+mode,...mode==='design'?[]:['research_'+mode]]
+  Promise.all(kinds.map(async kind=>{
+   const data=await call('team_work_collaboration',{p_project:id,p_kind:kind,p_source:id,p_action:'topics'})
+   return data.map(t=>({...t,kind}))
+  })).then(all=>{if(live){set(all.flat().sort((a,b)=>b.updated.localeCompare(a.updated)));fail(false)}})
+  .catch(()=>{if(live){set([]);fail(true)}})
+  return()=>{live=false}
+ },[id,mode,revision])
+ if(error)return <small>Chat history unavailable. Reopen the project to retry.</small>
+ if(!list.length)return null
+ return <details className="ws-recents"><summary>Private conversations · {list.length}</summary>
+  <input type="search" aria-label="Search private conversations" placeholder="Find a conversation" value={filter} onChange={e=>find(e.target.value)}/>
+  {list.filter(t=>t.title.toLowerCase().includes(filter.toLowerCase())).map(t=><button key={t.kind+t.id} onClick={()=>open(t)}>
+    {t.title}<small>{t.kind.startsWith('research')?'Research · ':''}{new Date(t.updated).toLocaleDateString()}</small>
+  </button>)}
+ </details>
+}
+
+export default function TeamWorkshop({mode,rows,project,assigned,choose,open,navigate,refresh,media,initial}){
+ const [panel,set]=useState(initial||''),[topic,chat]=useState(()=>['workshop','research'].includes(initial)?{kind:initial+'_'+mode,id:crypto.randomUUID()}:null),[revision,update]=useState(0)
+ const id=project?.project_id
+ const [title,role]=welcome[mode]
+ const items=attention(rows,mode)
+ const [more,expand]=useState(false)
+ const manager=mode==='manager'
+ const [intent,request]=useState('')
+ const scratch=useWorkingDraft(['ideas',id,mode].join('/'),'','local',Boolean(id))
+ const inProgress=useWorkingDraft(['last-topic',id,mode].join('/'),null,'local',Boolean(id))
+ function begin(e){
+  e.preventDefault()
+  const next={kind:'workshop_'+mode,id:crypto.randomUUID(),seed:scratch.value.trim()}
+  chat(next);set('workshop');inProgress.setValue({...next,seed:undefined});scratch.clear()
+ }
+ function go(action){
+  if(!id){request(action);return}
+  request('')
+  const next=['workshop','research'].includes(action)?{kind:action+'_'+mode,id:crypto.randomUUID()}:null
+  set(action)
+  if(next)inProgress.setValue(next)
+  chat(next)
+ }
+ const options=[['workshop','＋ New project chat'],...(mode!=='design'?[['research','Web research']]:[['media','Project media']]),
+  ['group','Work on pages'],...manager?[['plan','Milestones & batches']]:[]]
+ function resume(t){
+  if(!['workshop_'+mode,...mode==='design'?[]:['research_'+mode]].includes(t.kind))return
+  set(t.kind.split('_')[0]);chat(t)}
+ const overview=id?queueSummary(rows,id):null
+ return <div className={'ws-home'+(panel?' ws-working':'')}>
+  <div className="ws-bar"><span>{role} Workshop</span>
+   <select className={button} aria-label="Workshop project" value={id||''} onChange={e=>choose(e.target.value,'')}>
+    <option value="">All my projects</option>{assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
+   </select></div>
+  {panel?<div className="ws-body">
+   <button className="ws-back" onClick={()=>go('')}>← Today</button>
+   {topic&&<><div className="tw-line"><h1>{panel==='research'?'Website research':'Private project chat'}</h1>
+    <button className={button} onClick={()=>go(panel)}>＋ New</button></div>
+    <WorkTools.Provider value={{mode,topic:true,research:panel==='research',overview,seed:topic.seed,remember:()=>inProgress.setValue({kind:topic.kind,id:topic.id}),updated:()=>update(x=>x+1)}}>
+     <TeamCollaboration key={topic.kind+topic.id} projectId={id} sourceId={topic.id} kind={topic.kind}/>
+    </WorkTools.Provider></>}
+   {panel==='media'&&media}
+   {panel==='group'&&<PageGroup {...{mode,rows,id,open}}/>}
+   {panel==='plan'&&manager&&<SphereProduction id={id} team expanded refresh={refresh} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
+  </div>:<div className="ws-start">
+   <svg width="38" height="38" viewBox="0 0 40 40" className="ws-spark" aria-hidden="true">{Array.from({length:12},(_,i)=><path key={i} d="M20 3V14" transform={'rotate('+i*30+' 20 20)'} stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>)}</svg>
+   <h1>{title}</h1>
+   <p>{items.filter(r=>r.actionable).length} ready for you　·　{items.filter(r=>r.blocked).length} blocked　·　{items.filter(r=>r.late).length} overdue</p>
+   <div className="ws-actions">{options.map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
+   {!assigned.length&&<p>No assigned projects yet. {manager?'Open Projects to check project setup.':'Ask a manager to check your project access.'}</p>}
+   {intent&&<div className="ws-panel"><h2>Choose a project for {options.find(o=>o[0]===intent)?.[1]}</h2>
+    <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,intent)}>{p.project_name}</button>)}
+    <button onClick={()=>request('')}>Cancel</button></div></div>}
+   {manager&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
+   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">No queued actions. Select a project to develop ideas or check existing work.</p>}
+   {items.length>4&&<button className="ws-back" onClick={()=>expand(!more)}>{more?'Show less':'Show all '+items.length+' items'}</button>}
+   <TeamHandoffs rows={rows} mode={mode} select={open}/>
+   {id&&<form className="ws-idea" onSubmit={begin}>
+     <textarea placeholder="Explore an idea in this project…" aria-label="Private project idea" rows={2} maxLength={4000} value={scratch.value} onChange={e=>scratch.setValue(e.target.value)}/>
+     <div className="tw-line"><small>Private · {project.project_name}</small>
+     <button disabled={!scratch.value.trim()} className="ws-cta">Review in chat →</button></div>
+   </form>}
+   {id&&inProgress.value&&<button className="ws-back" onClick={()=>resume(inProgress.value)}>Resume last private chat →</button>}
+   <div className="ws-shortcuts"><button onClick={()=>navigate('Work chat')}>Find an assignment ↗</button>
+    {manager?<><button onClick={()=>navigate('Review')}>Review inbox ↗</button><button onClick={()=>navigate('Results')}>Performance ↗</button><button onClick={()=>navigate('Operations')}>Release checks ↗</button></>
+    :<button onClick={()=>navigate(mode==='design'?'Assets':'Calendar')}>{mode==='design'?'Linked designs':'Content calendar'} ↗</button>}</div>
+  </div>}
+  {id&&(!panel||topic)&&<Conversations {...{id,mode,revision}} open={resume}/>}
+ </div>
+}
