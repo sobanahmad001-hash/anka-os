@@ -105,3 +105,6 @@
 @media(min-width:1050px){
  .team-workspace .tw-nav{min-height:calc(100dvh - 4.5rem);height:100dvh;overflow:auto;scrollbar-width:thin}
 }
+/* The host locks body scrolling for its fixed-height shells. The team route
+   uses the window for both mobile scrolling and restoring queue position. */
+body:has(#root .team-workspace[data-workshop-theme]){overflow:auto}
