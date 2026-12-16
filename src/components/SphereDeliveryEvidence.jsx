@@ -1,3 +1,4 @@
+import ReviewedWordPressDraft from './ReviewedWordPressDraft.jsx'
 import WebsiteManagerControls,{RenderedCheck} from './WebsiteManagerControls.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
@@ -73,7 +74,7 @@ function EvidenceActions({state:s,run,busy}) {
         <button type="button" className={btn} disabled={!report||note.trim().length<10||checks.some(([key])=>!checksDone[key])}
           onClick={()=>run('qa',{rendered:report.rendered,preview:report.preview,note,checks:checksDone})}>Compare copy and record staging QA</button>
       </>:<p>The assigned writer or manager checks the rendered page.</p>)}
-      {audit.qa&&<p>Staging QA · {audit.qa.note}</p>}
+      {audit.qa&&<p>{audit.qa.method==='signed_wordpress_draft'?'Reviewed WordPress draft QA':'Staging QA'} · {audit.qa.note}</p>}
     </>}
     {!page&&!s.manual&&<p>Attach an approved, retained creative before manual delivery.</p>}
     {!page&&s.manual&&!s.connected&&<p>Confirm the project service, release date and destination before manual release.</p>}
@@ -170,7 +171,9 @@ export default function SphereDeliveryEvidence({projectId,kind,sourceId,onChange
       {state.command&&<p>WordPress · {state.command.state} · {state.command.id}</p>}
       {safeURL(url)&&<a className="underline" href={url} target="_blank" rel="noreferrer">{url} ↗</a>}
       {receipt&&<p>Account {receipt.account} · {new Date(receipt.published).toLocaleString()} · Reported manually</p>}
-      {state.provider==='wordpress'&&<WebsiteManagerControls key={state.package+state.state} state={state}
+      {state.provider==='wordpress'&&state.can_review_signed_draft&&<ReviewedWordPressDraft
+        key={[projectId,sourceId,state.package,state.target,state.state].join('/')} projectId={projectId} pageId={sourceId} state={state} run={run} busy={busy}/>}
+      {state.provider==='wordpress'&&<WebsiteManagerControls key={'manager/'+state.package+state.state} state={state}
         refresh={()=>{refresh(n=>n+1);onChanged?.()}}/>}
       <EvidenceActions key={state.package+state.state} state={state} run={run} busy={busy}/>
     </>}

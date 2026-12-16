@@ -51,13 +51,14 @@ sql.push('alter table public.organization_memberships add column if not exists u
   read(migrations+'20261218090400_owner_wordpress_release_eligibility.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio','accept','links','holds','media','ten']
 sql.push(read(migrations+'20261218090500_work_wordpress_release_dependencies.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
+sql.push(read(migrations+'20261218090600_work_signed_draft_qa.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const baseSql=sql.slice()
-suiteNames.push('owner-wordpress','wordpress-dependencies')
+suiteNames.push('owner-wordpress','wordpress-dependencies','signed-draft')
 export function suiteSql(name) {
   if(!suiteNames.includes(name))throw Error('Unknown suite')
   const sql=[]
   sql.push('savepoint suite;')
-  if(['planning','recurrence','owner-wordpress'].includes(name)) sql.push(
+  if(['planning','recurrence','owner-wordpress','signed-draft'].includes(name)) sql.push(
     routine(authority,'n1c_actor','private'),
     routine(authority,'n1c_require_scope','private'),
     routine(authority,'n1c_can_assign','private'),

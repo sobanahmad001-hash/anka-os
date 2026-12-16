@@ -1,5 +1,6 @@
 import {useState,useRef} from 'react'
 import {supabase} from '../lib/supabase.js'
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import {inspectStaging,releaseReview} from '../data/websiteRender.js'
 
 const btn='workspace-button'
@@ -40,6 +41,7 @@ export default function WebsiteManagerControls({state:s,refresh}){
   const lock=useRef(false)
   const request=useRef(null)
   if(!s.granted||s.hold||s.client||!s.approved||!s.evidence?.authorize||!s.engagement_id)return null
+  if(s.evidence.qa?.method==='signed_wordpress_draft')return <a className={btn} href={pageWorkspacePath(s.project_id,s.page_id,'design')}>Open this page’s approved design and WordPress controls</a>
   if(!s.evidence.qa?.preview)return <p>Refresh staging evidence before using manager publishing.</p>
   const target={target_id:s.target}
   const version={...target,page_id:s.page_id,version_id:s.seo}
