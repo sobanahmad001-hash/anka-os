@@ -53,6 +53,7 @@ export default function ContactAuditRun({contact,industry,onResult}){
       sessionStorage.removeItem(key)
       if(alive.current){
         publish.current(data.result)
+        window.dispatchEvent(new CustomEvent('sales-audit-saved',{detail:contact.id}))
         setNotice(data.result.evidence?.length?'Audit saved to this contact.':'Saved with limited evidence. Verify the source before calling.')
       }
     }catch(e){if(alive.current)setNotice(e.message)}
@@ -71,3 +72,4 @@ export default function ContactAuditRun({contact,industry,onResult}){
     {notice&&<p role="status">{notice}</p>}
   </fieldset>
 }
+
