@@ -17,3 +17,9 @@
 .sd-desk [role=alert] {border-left:3px solid #cd732e;padding-left:.6rem}
 .sd-desk button:disabled {opacity:.55}
 .sd-desk .sd-line input:not([type=checkbox]) {flex:1 1 9rem}
+.sd-progress{display:flex;flex-wrap:wrap;gap:.4rem}
+.sd-progress span{font-size:.79rem;padding:.3rem .55rem;border:1px solid #85899455;border-radius:.5rem}
+.sd-progress [data-ready=true],.sd-review [aria-pressed=true]{background:color-mix(in srgb,#009979 13%,transparent);border-color:#00997982}
+.sd-review{border:1px solid #85899455;border-radius:.75rem;margin-block:.8rem;padding:.9rem;min-width:0;overflow-wrap:anywhere}
+.sd-review .sd-line{margin-block:.65rem}
+.sd-section[open]{scroll-margin-top:5rem}

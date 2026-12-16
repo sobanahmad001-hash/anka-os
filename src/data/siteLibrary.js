@@ -8,6 +8,31 @@ export function impact(pages,target,family){
 }
 
 const html=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+export function layoutCandidates(pages,theme,layout){
+ if(!theme?.target||theme.family!=='theme'||layout?.target!==theme.target||
+   !['home','service','location','about','contact'].includes(layout.family))return []
+ return pages.filter(p=>p.target===theme.target&&p.approved&&p.package&&p.copy&&!p.blocked&&
+  !['hold','reconcile','verification','prerequisite'].includes(p.state)&&
+  (!p.bound||p.bound.family===layout.family&&p.bound.target===p.target&&
+   (!p.bound.current||p.bound.layout!==layout.id||p.bound.theme!==theme.id||p.bound.copy!==p.copy)))
+}
+
+export function layoutBatch(pages,ids,theme,layout){
+ const choices=layoutCandidates(pages,theme,layout).filter(p=>ids.includes(p.id))
+ if(!ids.length||ids.length>30||choices.length!==ids.length||new Set(ids).size!==ids.length)throw Error('Review the selected pages and pattern again.')
+ return choices.map(p=>({target:p.target,page:p.id,package:p.package,previous:p.bound?.id??null,
+  copy:p.copy,original:p.bound?.original??null,theme:theme.id,layout:layout.id,family:layout.family,options:{}}))
+}
+
+function sectionCopy(body,sections,color){
+ if(!sections)return html(body)
+ const styles=sections.split(',')
+ return String(body??'').split(/\r?\n[ \t]*\r?\n/).map((part,i)=>{
+  const style=styles[i]==='accent'?'border-left:4px solid '+color+';padding:1em':
+   styles[i]==='inset'?'padding:1em 2em;background-color:#f3f5f7;color:#21222a':''
+  return '<p style="'+style+'">'+html(part)+'</p>'
+ }).join('')
+}
 export function sitePreview({title,body,theme,layout,cta,seo,destination,family}){
   const color=/^#[a-f0-9]{6}$/i.test(theme.accent)?theme.accent:'#213047'
   const font=theme.font==='serif'?'Georgia,serif':'system-ui,sans-serif'
@@ -19,7 +44,7 @@ export function sitePreview({title,body,theme,layout,cta,seo,destination,family}
     ';max-width:'+(layout.width==='wide'?1060:760)+'px;overflow-wrap:anywhere}header{font-weight:bold;padding:.8em 0;text-align:'+
     (layout.align==='center'?'center':'left')+';'+(layout.style==='banner'?'padding:1.5em;background:'+color+';color:white':'color:'+color)+
     '}h1{font-size:clamp(1.7rem,5vw,3.4rem);line-height:1.1}article{white-space:pre-wrap}a{color:'+color+'}footer{margin:2em 0;border-top:1px solid #ccc;padding-top:1em;font-size:.83em}</style>'+
-    '<body><header>'+html(theme.brand)+'</header><h1>'+html(title)+'</h1><article data-anka-copy>'+html(body)+'</article>'+
+    '<body><header>'+html(theme.brand)+'</header><h1>'+html(title)+'</h1><article data-anka-copy>'+sectionCopy(body,layout.sections,color)+'</article>'+
     (cta?'<p><a href="'+html(site+action)+'">'+html(cta)+'</a></p>':'')+
     (family==='archive'?'<p>WordPress lists published articles in the selected categories here.</p>':'')+
     '<footer>'+html(theme.footer)+'</footer></body></html>'

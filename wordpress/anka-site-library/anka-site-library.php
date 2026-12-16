@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Site Library
  * Description: Import an approved Anka site package into a private WordPress draft. Includes article taxonomy and category archives.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires PHP: 7.4
  */
 defined('ABSPATH') || exit;
@@ -144,7 +144,22 @@ final class Anka_Site_Library {
             $html = "<div class=\"anka-site-content\" style=\"max-width:{$width}px;margin:auto;font-family:$font;line-height:1.65\">";
             $html .= "<p style=\"$header text-align:$align\">" . self::text($t['brand']) . '</p>';
             if ($image && !$post) $html .= wp_get_attachment_image($image, 'large');
-            $html .= '<p data-anka-copy="true">' . nl2br(self::text($s['body'])) . '</p>';
+            if (isset($l['sections'])) {
+                if (!is_string($l['sections']) || !preg_match('~^(plain|inset|accent)(,(plain|inset|accent)){0,11}$~D', $l['sections'])) {
+                    throw new RuntimeException('Invalid section pattern.');
+                }
+                $sections = explode(',', $l['sections']);
+                $html .= '<div data-anka-copy="true">';
+                foreach (preg_split('/\r?\n[ \t]*\r?\n/', $s['body']) as $i => $part) {
+                    $style = '';
+                    if (($sections[$i] ?? '') === 'accent') $style = "border-left:4px solid $accent;padding:1em";
+                    if (($sections[$i] ?? '') === 'inset') $style = 'padding:1em 2em;background-color:#f3f5f7;color:#21222a';
+                    $html .= '<p style="' . esc_attr($style) . '">' . nl2br(self::text($part)) . '</p>';
+                }
+                $html .= '</div>';
+            } else {
+                $html .= '<p data-anka-copy="true">' . nl2br(self::text($s['body'])) . '</p>';
+            }
             if (!empty($s['cta'])) $html .= '<p><a href="' . esc_url(home_url($t['nav'])) . '">' . self::text($s['cta']) . '</a></p>';
             $html .= '<p>' . self::text($t['footer'] ?? '') . '</p></div>';
             $args = ['ID'=>$id, 'post_status'=>'draft', 'post_title'=>sanitize_text_field($s['title']), 'post_type'=>$type,
