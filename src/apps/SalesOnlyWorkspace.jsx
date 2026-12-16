@@ -1,3 +1,4 @@
+import SalesPhone from './SalesEmbeddedDialer.jsx'
 import Deal,{DealList,Inquiries} from './SalesDelivery.jsx'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
@@ -141,7 +142,7 @@ function SalesDesk({org}){
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Calling desk':items.find(([key])=>key===current)?.[1]
  function navigate(key){entry.current=false;setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
- return <section className="sales-workspace">
+ return <SalesPhone key={user.id+org+role}><section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
@@ -171,6 +172,6 @@ function SalesDesk({org}){
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
   <h3>Activity{manager?' and recordings':''}</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{manager&&a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
  {role==='rep'&&<ContactMailbox key={user.id+selected.id} actor={user.id} contact={selected} onActivity={()=>refresh(n=>n+1)}/>}
- <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section>
+ <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={selected} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section></SalesPhone>
 }
 

@@ -5,6 +5,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
+import * as phone from './salesEmbeddedDialer.js'
 import * as briefs from './salesCallBrief.js'
 import * as work from './salesWork.js'
 
@@ -22,12 +23,19 @@ function loadComponent(file, resolve) {
 test('switching the Assistant contact isolates wrap-up drafts, delayed failures and retry IDs', async t => {
   const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100'} }))
   const calls = []
-  let finishFirstSave
+  let finishFirstSave, finishCheck
+  const checked = [], messages = []
   const client = {
     async rpc(name, args) {
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
+      if(name==='sales_checked_phone'){
+        checked.push(args.target)
+        if(checked.length===1) return {error:Error('Phone restricted')}
+        if(checked.length===2) return new Promise(resolve=>{finishCheck=resolve})
+        return {data:'+15125550132'}
+      }
       if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
@@ -77,6 +85,8 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   modules['./SalesCallAssistant.jsx'] = loadComponent('../apps/SalesCallAssistant.jsx', resolve)
   modules['../data/salesCallBrief.js'] = briefs
   modules['./SalesCallBrief.jsx'] = loadComponent('../apps/SalesCallBrief.jsx', resolve)
+  modules['../data/salesEmbeddedDialer.js'] = phone
+  modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
@@ -96,7 +106,25 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const change = (name, value) => act(async () => props(field(name)).onChange({ target: { value } }))
   const submit = () => props(editor()).onSubmit({ currentTarget: editor(), preventDefault() {} })
 
+  const click = title=>act(async()=>props(find(node=>node.tagName==='BUTTON' && node.textContent===title)).onClick())
+  const dialer=()=>find(node=>node.tagName==='IFRAME')
+  assert.equal(dialer(),undefined)
+  await click('Open dialer')
+  const screen=dialer()
+  assert.equal(props(screen).src,phone.dialerPage)
+  screen.contentWindow={postMessage:(...args)=>messages.push(args)}
+  await act(async()=>props(screen).onLoad())
+  assert.equal(checked.length,0)
+  await click('Call')
+  assert.match(env.container.textContent,/Phone restricted/)
+  assert.equal(messages.length,0)
+  await click('Call')
+  await selectContact('Bravo')
+  await act(async()=>finishCheck({data:'+15125550131'}))
+  assert.equal(messages.length,0)
+  assert.equal(screen,dialer())
   await selectContact('Alpha')
+  await click('Minimize')
   await change('outcome', 'Interested')
   await change('note', 'Alpha conversation')
   await change('next', 'Alpha specific callback')
@@ -130,6 +158,12 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await act(async () => props(quick).onClick())
   assert.equal(value('outcome'), 'No answer')
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
+  assert.equal(screen,dialer())
+  assert.equal(messages.length,0)
+  await click('Call')
+  assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
+  assert.equal(messages.length,1)
+  assert.match(messages[0][0].message,/crmUniqueId=Bravo$/)
   assert.equal(calls[3].target, 'Alpha')
   assert.equal(calls[3].p.outcome, 'No answer')
   assert.match(env.container.textContent, /Bravo previous call/)
