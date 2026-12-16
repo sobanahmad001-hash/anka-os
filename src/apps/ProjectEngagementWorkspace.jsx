@@ -55,7 +55,8 @@ import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/works
 const TABS = [
   ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
 ]
-const WORK_TABS = [['work', 'Project plan'], ['branding-work','Branding & Design'], ['reviews','Reviews & delivery'], ['website-work','Website'], ['marketing-work','Marketing']]
+const SPECIALIST_TABS = [['branding-work','Branding & Design'], ['website-work','Website'], ['marketing-work','Marketing']]
+const WORK_TABS = [['work', 'Project plan'], ...SPECIALIST_TABS, ['reviews','Reviews & delivery']]
 const SERVICES_TABS = [['services', 'Scope & Services'], ['journey', 'Journey']]
 const MORE_TABS = [['services', 'Services & Pipelines'], ['journey', 'Journey'], ['reviews', 'Reviews & Delivery'], ['activity', 'Activity']]
 const primaryTab = id => WORK_TABS.some(([key]) => key === id) || id === 'retainer-planning'
@@ -224,7 +225,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = [['dashboard','Dashboard'],['project-chat','Workshop'],['work','Work'],['outputs','Assets'],['overview','Settings']]
+  const tabs = [['dashboard','Dashboard'],['work','Work'],['project-chat','Workshop'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = tab==='discussion'?'project-chat':primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS, ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
@@ -248,7 +249,20 @@ export default function ProjectEngagementWorkspace() {
   const panel = <>
     {tab==='overview'&&<section className="workspace-card p-4 space-y-3" aria-label="Project setup">
       <h2 className="font-semibold">Project setup</h2>
-      <button type="button" className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('services')}>Services & scope</button>
+      <nav aria-label="Project operations" className="s21-tabs">
+        <button type="button" className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('services')}>Services & scope</button>
+        {showRetainerPlanning&&<button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('retainer-planning')}>Recurring planning</button>}
+        <button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('reviews')}>Reviews &amp; recovery</button>
+      </nav>
+      {execution&&<details className="s21-specialists">
+        <summary>Advanced · Specialist tools and history</summary>
+        <nav aria-label="Specialist tools" className="s21-tabs mt-3">
+          {SPECIALIST_TABS.map(([id,name])=>
+            <button className="workspace-button" key={id} disabled={isNavigationBusy} onClick={()=>selectTab(id)}>{name}</button>)}
+          <button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('journey')}>Recorded pipeline</button>
+          <button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('activity')}>History</button>
+        </nav>
+      </details>}
       <h3>Manager and team access</h3>
       {activeMembership?.organization?.slug==='anka-sphere'&&<p>The owner can manage and activate projects directly or assign a manager. Project roles control which work contributors can see.</p>}
       {activeMembership?.role==='system_owner'&&<MarketingManagerAccess project={project} key={navigationOwner} organizationId={activeOrganizationId}/>}
@@ -313,10 +327,7 @@ export default function ProjectEngagementWorkspace() {
           {legacyWorkEnabled && tab === 'engagement-work' && <EngagementWork workspace={workspace} rows={workspace.engagementWorkItems} hasEngagement={identity.hasEngagement} workshopLinks={workspace.workshopLinks} navigate={navigate} />}
           {legacyWorkEnabled && tab === 'planning' && <ProjectPlanningPanel workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} onRefresh={load} />}
           {tab === 'retainer-planning' && showRetainerPlanning && <RetainerPlanningPanel project={project} engagement={workspace.engagement} services={workspace.services} />}
-          {tab === 'outputs' && <><section className="workspace-card p-4"><h2 className="font-semibold">Project assets</h2><nav aria-label="Asset libraries" className="flex flex-wrap gap-2 mb-3">
-            <button className="workspace-button" onClick={()=>selectTab('branding-work')}>Brand guidelines</button>
-            <button className="workspace-button" onClick={()=>selectTab('branding-work','marketing')}>Marketing creatives</button>
-          </nav><ProjectDrive key={navigationOwner} project={workspace.project}/><WorkCardAssets project={workspace.project}/><p>Open existing page and campaign assets with their work, versions, keywords and history.</p><div className="mt-3 flex flex-wrap gap-2">{(workspace.pipelineGroups||[]).some(group=>group.kind==='website')&&<button className="workspace-button" onClick={()=>selectTab('website-work')}>Website pages</button>}{(workspace.pipelineGroups||[]).some(group=>group.kind==='marketing')&&<button className="workspace-button" onClick={()=>selectTab('marketing-work')}>Marketing assets</button>}</div></section><SuppliedBrandAssets key={navigationOwner} project={workspace.project}/><Outputs workspace={workspace} exactSelection={exactOutput} busy={isNavigationBusy} stale={Boolean(error)} /></>}
+          {tab === 'outputs' && <AssetLibrary key={navigationOwner} workspace={workspace} exactSelection={exactOutput} busy={isNavigationBusy} stale={Boolean(error)} selectTab={selectTab}/>}
           {tab === 'reviews' && <><section className="workspace-card p-4"><h2 className="font-semibold">Delivery & exact-version reviews</h2><p>Review recorded versions and release evidence. A prepared output or completed work item does not establish publication.</p><div className="mt-3 flex flex-wrap gap-2"><button className="workspace-button" onClick={()=>selectTab('outputs')}>Open outputs</button><button className="workspace-button" onClick={()=>selectTab('journey')}>Recorded pipeline</button></div></section><_ProjectReviewEvidencePanel key={workspace.project?.id} deliverables={workspace.deliverables} busy={isNavigationBusy} stale={Boolean(error)} /><details className="studio-delivery-tools"><summary>Work, Workshop results & recovery paths</summary><ProjectDeliveryContextPanel workspace={workspace} compact busy={isNavigationBusy} stale={Boolean(error)} onRefresh={load} onOpen={selectTab}/></details></>}
           {tab === 'activity' && <Activity rows={workspace.activity} />}
   </>
@@ -326,7 +337,7 @@ export default function ProjectEngagementWorkspace() {
         <Navigation {...(tab === 'discussion' ? {className: 'project-workspace-navigation'} : {})}>
         <button type="button" onClick={() => {if(allowLeavingCurrentView())navigate('/sphere/portfolio')}} className="text-sm font-medium text-[var(--anka-muted)] hover:text-[var(--anka-ink)]">← Portfolio Workspace</button>
         <header className={hasTreeNavigation ? "mt-2 flex flex-wrap justify-end gap-2" : "studio-project-header mt-3 flex flex-wrap items-start justify-between gap-3"}>
-          <div className={hasTreeNavigation ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>
+          <div className={hasTreeNavigation ? "s21-project-heading min-w-0 flex-1 [overflow-wrap:anywhere]" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>
             <div className={`flex flex-wrap items-center gap-2 text-xs ${tab === 'discussion' ? 'sr-only' : ''}`}><Pill>{identity.workType}</Pill><Pill>{label(project.engagement_type)}</Pill>{identity.hasEngagement && <Pill>Engagement connected</Pill>}</div>
             <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight text-[var(--anka-ink)] sm:text-3xl">{project.name}</h1>
             <p className={`mt-2 text-sm text-[var(--anka-muted)] ${tab === 'discussion' ? 'sr-only' : ''}`}>{[identity.clientName, identity.brandName].filter(Boolean).join(' · ') || (identity.workType === 'Internal Work' ? 'Internal project; no client identity is required.' : 'No client or brand identity is attached.')}</p>
@@ -347,7 +358,7 @@ export default function ProjectEngagementWorkspace() {
         </nav>}
 
         {execution && !hasTreeNavigation && subTabs.length > 0 && <nav aria-label={`${selectedPrimaryTab === 'work' ? 'Work' : 'Services'} views`} className="mt-4 flex flex-wrap gap-2">{subTabs.map(([id, title]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => selectTab(id)} className={`rounded-lg border px-3 py-2 text-sm ${tab === id ? 'border-[var(--anka-violet)] bg-[var(--anka-violet-soft)] text-[var(--anka-violet)]' : 'border-[var(--anka-line)] text-[var(--anka-muted)]'}`}>{title}</button>)}</nav>}
-        {execution && tab === 'overview' && <details className="mt-3 text-sm"><summary className="cursor-pointer text-[var(--anka-muted)]">History & advanced</summary><nav aria-label="Project tools" className="mt-2 flex flex-wrap gap-2">{MORE_TABS.filter(([id])=>['reviews','activity'].includes(id)).map(([id,title])=><button key={id} type="button" disabled={isNavigationBusy} aria-pressed={tab===id} className="workspace-button" onClick={()=>selectTab(id)}>{id==='activity'?'History':title}</button>)}</nav></details>}
+
         </Navigation>
         <div id="project-workspace-panel" role="tabpanel" aria-label={hasTreeNavigation?"Project workspace":undefined} aria-labelledby={hasTreeNavigation?undefined:`project-tab-${selectedPrimaryTab}`} className="mt-6" tabIndex={0}>
           {treeWorkspace
@@ -490,6 +501,27 @@ export function WorkRecord({ item, kind, context, automation = false, workshopPa
     <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">{item.overdue && <Pill attention>Overdue</Pill>}{automation && <Pill attention>Automation flag</Pill>}<Pill>{label(item.priority)}</Pill></div>
     {details ? <div className="mt-3 space-y-2 border-t border-[var(--anka-line)] pt-3"><p className="text-xs text-[var(--anka-muted)]"><strong>Next action: </strong>{details.next.reason}</p><button type="button" onClick={() => navigate(details.next.path)} className="workspace-button w-full whitespace-normal text-left">{details.next.label}</button></div> : workshopPath && <button type="button" onClick={() => navigate(workshopPath)} className="workspace-button mt-3">Open in Workshop</button>}
   </article>
+}
+
+function AssetLibrary({workspace, exactSelection, busy, stale, selectTab}) {
+  const [source,setSource]=useState(exactSelection?'versions':'all')
+  const show=id=>source==='all'||source===id
+  return <section className="space-y-4" aria-label="Project assets">
+    <header className="s21-strip"><h2>Project assets</h2>
+      <nav aria-label="Asset sources" className="s21-tabs">
+        {[['all','All sources'],['work','Work library'],['brand','Supplied files'],['versions','Outputs & versions'],['drive','Drive']].map(([id,title])=>
+          <button type="button" key={id} className="workspace-button" aria-pressed={source===id} onClick={()=>setSource(id)}>{title}</button>)}
+      </nav>
+    </header>
+    <div hidden={!show('work')} className="workspace-card p-4"><WorkCardAssets project={workspace.project}/></div>
+    <div hidden={!show('brand')}><SuppliedBrandAssets project={workspace.project}/></div>
+    <div hidden={!show('versions')}><Outputs workspace={workspace} exactSelection={exactSelection} busy={busy} stale={stale}/></div>
+    <div hidden={!show('drive')} className="workspace-card p-4"><ProjectDrive project={workspace.project}/></div>
+    <div className="workspace-card p-4"><nav aria-label="Asset libraries" className="flex flex-wrap gap-2 mb-3">
+            <button className="workspace-button" onClick={()=>selectTab('branding-work')}>Brand guidelines</button>
+            <button className="workspace-button" onClick={()=>selectTab('branding-work','marketing')}>Marketing creatives</button>
+          </nav><p>Open existing page and campaign assets with their work, versions, keywords and history.</p><div className="mt-3 flex flex-wrap gap-2">{(workspace.pipelineGroups||[]).some(group=>group.kind==='website')&&<button className="workspace-button" onClick={()=>selectTab('website-work')}>Website pages</button>}{(workspace.pipelineGroups||[]).some(group=>group.kind==='marketing')&&<button className="workspace-button" onClick={()=>selectTab('marketing-work')}>Marketing assets</button>}</div></div>
+  </section>
 }
 
 function Outputs({ workspace, busy, stale, exactSelection }) {

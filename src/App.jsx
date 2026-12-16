@@ -109,6 +109,7 @@ export default function App() {
         <Route path="sphere/engagements" element={<OperatingSpine initialView="engagements" />} />
         <Route path="sphere/projects" element={<Navigate to="/sphere/portfolio" replace />} />
         <Route path="sphere/my-work" element={<MyWork />} />
+        <Route path="sphere/work-calendar" element={<MyWork initialTab="calendar" title="Calendar" />} />
         <Route path="sphere/reviews" element={<MyWork initialTab="review" title="Reviews & Delivery" />} />
         <Route path="sphere/planning" element={legacyWorkEnabled ? <PlanningWorkspace /> : <Navigate to="/sphere/events" replace />} />
         <Route path="sphere/workspace/items/:recordKind/:recordId" element={<WorkItemDetail />} />

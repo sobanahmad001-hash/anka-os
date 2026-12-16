@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {assignmentRows,assignmentSource,assignmentTab,legacyWorkEnabled,projectWorkPath,projectWorkTab} from '../config/sphereWork.js'
+import {scheduleRows,workOwner,workshopTarget,assignmentRows,assignmentSource,assignmentTab,legacyWorkEnabled,projectWorkPath,projectWorkTab} from '../config/sphereWork.js'
 import {workRecordPath} from './workItemExperience.js'
 
 test('retired paths converge without changing specialist views',()=>{
@@ -50,4 +50,44 @@ test('retired Quick Tasks rejects authenticated requests before any database or 
     assert.equal(response.status,410,action)
   }
   assert.equal((await handleRequest(new Request('https://example.test',{method:'POST',body:'{}'}))).status,401)
+})
+
+test('calendar and recovery use the same scoped queues, retain source IDs and omit closed records',()=>{
+  const scope={
+    tasks:[{id:'same',due_date:'2026-12-01',status:'in_progress'},{id:'done',status:'done'}],
+    workItems:[{id:'same',status:'blocked'}],
+    requests:[{id:'request',required_by:'2026-12-19',status:'open'},{id:'closed',status:'declined'}],
+    deliverables:[{id:'asset',due_date:'2026-12-16',status:'changes_requested'},{id:'history',status:'delivered_published'}],
+  }
+  assert.deepEqual(scheduleRows(scope,'2026-12-16').map(r=>[r.kind,r.day,r.reason]),[
+    ['project_task','2026-12-01','overdue'],['deliverables','2026-12-16','changes requested'],
+    ['handoffs','2026-12-19',''],['engagement_work_item','','blocked'],
+  ])
+  assert.deepEqual(scheduleRows({},'2026-12-16'),[])
+})
+
+test('inventory stays separate from assignments and Workshop receives an exact card destination',()=>{
+  assert.equal(workOwner({key:'page:1'}),'inventory')
+  assert.equal(workOwner({key:'project_task:1'}),'unassigned')
+  assert.equal(workOwner({key:'project_task:1',ownerId:'m1',owner:'Alex'}),'m1')
+  for (const kind of ['project_task','page','engagement_work_item']){
+    assert.equal(workshopTarget('a/b',kind+':x&y'),'/sphere/workspace/projects/a%2Fb?tab=project-chat&cardKind='+kind+'&cardId=x%26y')
+  }
+  for(const key of ['other:1','page:','project_task:id:extra'])assert.equal(workshopTarget('a',key),'')
+})
+
+test('recovery follows the newest version and preserves returned tasks without deadlines',()=>{
+  const v1={version_number:1,review_status:'changes_required'}
+  const v2={version_number:2,review_status:'ready_for_internal_review'}
+  const rows=scheduleRows({
+    tasks:[{id:'task',status:'changes_required'}],
+    deliverables:[
+      {id:'returned',status:'active',deliverable_versions:[v1]},
+      {id:'submitted',status:'active',deliverable_versions:[v2,v1]},
+      {id:'delivered',status:'active',deliverable_versions:[v1,{version_number:2,review_status:'delivered_published'}]},
+    ],
+  },'2026-12-16')
+  assert.deepEqual(rows.map(r=>[r.item.id,r.reason,r.version]),[
+    ['task','changes required',undefined],['returned','changes required',1],['submitted','',2],
+  ])
 })

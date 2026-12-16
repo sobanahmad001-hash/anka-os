@@ -17,7 +17,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   return (
-    <div className="anka-shell flex h-screen flex-col overflow-hidden">
+    <div data-sphere={pathname.startsWith('/sphere/') && !pathname.startsWith('/sphere/sales') ? "v21" : undefined} className="anka-shell flex h-screen flex-col overflow-hidden">
       <a className="shell-skip-link" href="#main-workspace">Skip to workspace</a>
       <Header sidebarCollapsed={sidebarCollapsed} onToggleSidebar={() => setSidebarCollapsed(value => !value)} />
       <OrganizationGate>

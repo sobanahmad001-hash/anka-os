@@ -113,7 +113,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function rowView(row){return <li key={row.key}><button type="button" className="pipeline-pilot-row" onClick={()=>openCard(row)}><strong>{row.title}</strong><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{row.key.startsWith('page:')?'Page':status(row.workStatus||row.status)}</span></button></li>}
  const phase=PROJECT_STAGE_PHASES.find(p=>p.key===card?.evidencePhase)
  const record=card&&records.get(card.key)
- const destinations=[['dashboard','Dashboard'],['project-chat','Workshop'],['work','Work'],['outputs','Assets'],['overview','Settings']]
+ const destinations=[['dashboard','Dashboard'],['work','Work'],['project-chat','Workshop'],['outputs','Assets'],['overview','Settings']]
  const external=section!=='work'
  const destination=['services','resources'].includes(section)?'overview':section
  function returnToWork(values){
@@ -170,8 +170,8 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  return <section className="pipeline-pilot" aria-label="Work and Pipeline pilot">
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
-   <p className="pipeline-pilot-crumb">{external?project.name:card&&website==='designs'?'Website / Page design':card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':guideline?guidelineLabels[guideline]:creativeLibrary?'Marketing creatives':card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):section==='marketing-work'?'Marketing':external?destinations.find(([id])=>id===destination)?.[1]:project.name}</h2>{!external&&!card&&result?.header?.can_manage&&<button type="button" onClick={onOpenSetup}>Manage services</button>}</header>
+   <p className="pipeline-pilot-crumb">{external?'Project workspace':card&&website==='designs'?'Website / Page design':card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:'Projects / Work'}</p>
+   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':guideline?guidelineLabels[guideline]:creativeLibrary?'Marketing creatives':card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):section==='marketing-work'?'Marketing':external?destinations.find(([id])=>id===destination)?.[1]:'Work across services'}</h2>{!external&&!card&&result?.header?.can_manage&&<button type="button" onClick={onOpenSetup}>Manage services</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}

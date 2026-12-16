@@ -1,4 +1,4 @@
-import { assignmentRows, assignmentTab } from '../config/sphereWork.js'
+import { assignmentRows, assignmentTab, scheduleRows } from '../config/sphereWork.js'
 import _WorkspaceDialog from '../components/WorkspaceDialog.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -11,6 +11,8 @@ import { buildMyWorkPlan, WORK_RECORD_TYPES, workRecordPath } from '../data/work
 const TABS = [
   ['overview', 'Readiness'],
   ['assignments', 'Assignments'],
+  ['calendar', 'Calendar'],
+  ['recovery', 'Needs attention'],
   ['handoffs', 'Requests & Handoffs'],
   ['deliverables', 'My Deliverables'],
   ['review', 'Internal Review'],
@@ -219,7 +221,7 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
       <header className="border-b border-[var(--anka-line)] pb-5">
         <p className="workspace-eyebrow">Personal operating queue</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-4">
-          <div>{safeWorkshopReturn && <Link to={safeWorkshopReturn}>Return to Workshop</Link>}<h1 className="workspace-title">{title}</h1><p className="mt-1 text-sm text-[var(--anka-muted)]">Personal readiness and supported actions across assignments, handoffs, exact-version review, and controlled release.</p></div>
+          <div>{safeWorkshopReturn && <Link to={safeWorkshopReturn}>Return to Workshop</Link>}<h1 className="workspace-title">{activeTab === 'calendar' ? 'Calendar' : activeTab === 'recovery' ? 'Needs attention' : initialTab === 'calendar' ? 'My Work' : title}</h1><p className="mt-1 text-sm text-[var(--anka-muted)]">Personal readiness and supported actions across assignments, handoffs, exact-version review, and controlled release.</p></div>
           <div className="flex flex-wrap gap-3"><Metric label="Open assignments" value={readiness.projectTasks.total + readiness.engagementWorkItems.total} /><Metric label="Awaiting review" value={readiness.internalReviews.total} /><Metric label="Ready to release" value={readiness.controlledReleases.total} /></div>
         </div>
       </header>
@@ -234,6 +236,12 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
         {activeTab === 'overview' && <ReadinessOverview readiness={readiness} plan={plan} />}
         {activeTab === 'assignments' && <AssignmentQueue rows={assignmentRows(workspace?.tasks, workspace?.workItems)} saving={saving} onTransition={(task, status) => mutate(`task-${task.id}`, () => delivery.transitionTask(task.id, status, task.completion_evidence || '', task.row_version, activeOrganizationId), `Project Task status ${labelize(status)}`)} />}
 
+        {['calendar','recovery'].includes(activeTab) && <Schedule workspace={workspace || {}} recovery={activeTab === 'recovery'}
+          month={searchParams.get('month')} onMonth={value => {
+            const next = new URLSearchParams(searchParams)
+            next.set('month',value)
+            setSearchParams(next)
+          }} onOpen={setActiveTab} />}
         {activeTab === 'handoffs' && <RequestQueue requests={workspace?.requests || []} />}
         {activeTab === 'deliverables' && <DeliverableQueue deliverables={workspace?.deliverables || []} saving={saving} onCreateVersion={item => { setVersionTarget(item); setVersionForm({ title: item.title, changeSummary: '', previewUrl: '', file: null, clientApprovalRequired: false }) }} onSubmitReview={openSubmission} />}
         {activeTab === 'review' && <ReviewQueue versions={workspace?.reviewVersions || []} onReview={setReviewTarget} />}
@@ -298,3 +306,38 @@ function Metric({ label, value }) { return <div className="min-w-24 rounded-xl b
 function Field({ label, children }) { return <label><span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--anka-muted)]">{label}</span>{children}</label> }
 function Modal({ title, onClose, children, wide = false, busy = false }) { return <_WorkspaceDialog title={title} onClose={onClose} wide={wide} busy={busy}>{children}</_WorkspaceDialog> }
 function QueueState({ title, message, busy, retry }) { return <div className="flex min-h-full items-center justify-center bg-[var(--anka-canvas)] px-4 py-16 text-[var(--anka-ink)]"><div className="w-full max-w-lg workspace-card p-8 text-center">{busy && <div className="mx-auto mb-5 h-8 w-8 animate-spin rounded-full border-b-2 border-[var(--anka-violet)]" />}<p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--anka-violet)]">Personal operating queue</p><h1 className="mt-2 text-xl font-semibold">{title}</h1><p className="mt-3 text-sm leading-6 text-[var(--anka-muted)]">{message}</p>{retry && <button type="button" onClick={retry} className="mt-6 rounded-xl workspace-button workspace-button-primary px-4 py-2 text-sm font-semibold">Try again</button>}</div></div> }
+
+function Schedule({workspace, recovery, month, onMonth, onOpen}) {
+  const today = new Date().toISOString().slice(0,10)
+  const selected = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : today.slice(0,7)
+  const rows = scheduleRows(workspace,today)
+  const visible = rows.filter(row => recovery ? row.reason : row.day.startsWith(selected + '-'))
+  const groups = new Map()
+  for (const row of visible) {
+    if (!groups.has(row.day)) groups.set(row.day,[])
+    groups.get(row.day).push(row)
+  }
+  return <section className="s21-schedule space-y-4" aria-label={recovery ? 'Recovery' : 'Cross-project calendar'}>
+    <header className="s21-strip">
+      <div><h2>{recovery ? 'Blocked, overdue or returned' : 'Upcoming work across projects'}</h2>
+        <p>Open assignments, requests and deliverables in your queues · {visible.length} shown · {rows.filter(r => !r.day).length} without a date</p>
+      </div>
+      {recovery ? <button className="workspace-button" onClick={()=>onOpen('review')}>Internal review</button> :
+        <label>Month <input type="month" value={selected} onChange={e => onMonth(e.target.value)}/></label>}
+    </header>
+    {!visible.length && <p role="status">{recovery ? 'No current exceptions in these queues.' : 'No open work due this month.'}</p>}
+    {[...groups].map(([day,items])=><section key={day} className="s21-table">
+      <h3>{dateLabel(day)}</h3>
+      {items.map(({item,kind,reason,status,version}) => {
+        const queue = ['handoffs','deliverables'].includes(kind)
+        return <article className="s21-row" key={kind+':'+item.id}>
+          <div><strong>{item.title}</strong><small>{item.projects?.name || 'Project'} · {labelize(kind)}{version?' · v'+version:''}</small></div>
+          <span className="s21-tag" data-attention={Boolean(reason)}>{reason==='overdue'?'Overdue · ':''}{labelize(status)}</span>
+          {queue ? <button className="workspace-button" onClick={()=>onOpen(kind)}>{kind==='handoffs'?'Open requests':'My deliverables'}</button> :
+            <Link className="s21-action" to={workRecordPath(kind,item.id)}>Open work</Link>}
+        </article>
+      })}
+    </section>)}
+    <button className="workspace-button" onClick={()=>onOpen('assignments')}>All assignments</button>
+  </section>
+}

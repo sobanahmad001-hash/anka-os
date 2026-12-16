@@ -59,7 +59,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
     const key=kind+':'+item.id
     const overlay=kind==='engagement_work_item'?overlays.get(item.id):null
     return {...(overlay?.brandKind?{brandKind:overlay.brandKind,deliverableId:overlay.deliverableId}:{}),key,title:item.title,rowVersion:item.row_version,evidencePhase:item.pipeline_evidence_phase_key,group:overlay?.group||(websiteWork.has(key)?'Website':groups[item.department_id]||item.department_id||'Project'),
-      status:overlay?.status||item.status,workStatus:item.status,dueDate:item.due_date,day:overlay?.day||item.due_date,owner:owners.get(item.assignee_id||item.assigned_to),
+      status:overlay?.status||item.status,workStatus:item.status,dueDate:item.due_date,day:overlay?.day||item.due_date,ownerId:item.assignee_id||item.assigned_to,owner:owners.get(item.assignee_id||item.assigned_to),
       href:overlay?.href||'/sphere/workspace/items/'+kind+'/'+item.id}
   }
   const pageRows=new Map(website.map(p=>[p.id,{key:'page:'+p.id,title:includePipelineEvidence?displayPageTitle(p.title):p.title,group:'Website',status:p.state||'Page',
