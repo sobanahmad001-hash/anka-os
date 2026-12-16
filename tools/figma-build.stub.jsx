@@ -17,7 +17,10 @@ window.figmaFixture={state,changeSource:()=>{state.version='v2';persist()}}
 export const supabase={
  rpc:async(name,args)=>{
   if(name==='work_figma_settings')return {data:{revision:1,file:{id:id(6),file_key:'FixtureFile',name:'Disposable Buyer and Seller'},manage:true}}
-  if(name==='read_website_figma_builds')return {data:[...state.rows].reverse()}
+  if(name==='website_figma_history')return {data:[...state.rows].reverse()
+   .filter(r=>!args.p_page||r.evidence.page_id===args.p_page)
+   .map(({id,author_id,created_at,evidence:{action,page_id,version_id,checksum,build}})=>({id,author_id,created_at,evidence:{action,page_id,version_id,checksum,file_version:build?.source.file_version}}))}
+  if(name==='read_website_figma_build_request')return {data:state.rows.filter(r=>args.p_ids.includes(r.id)&&r.evidence.action==='website_figma_build')}
   if(name==='website_page_content_state')return {data:{approved:[],selected_approval:null}}
   if(name==='website_figma_draft_target')return {data:{target_id:id(20),base_url:'https://figma-fixture.example.test',site_id:id(21)}}
   if(name==='approve_website_figma_build'){

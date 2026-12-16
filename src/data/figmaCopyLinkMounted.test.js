@@ -54,8 +54,11 @@ test('reviewed photo backgrounds identify the Figma plate and only normal image 
 })
 
 test('mapping defaults latest, selects older, preserves Workshop video and saves canonical checksum',async t=>{
- const calls=[],checksum=await figmaCopyChecksum('Original')
- const rpc=async(name)=>({data:name==='work_figma_settings'?{revision:4,file:{name:'Fixture'}}:name==='website_page_content_state'?{approved:approvals}:[]})
+ const calls=[],reads=[],checksum=await figmaCopyChecksum('Original')
+ const rpc=async(name,args)=>{
+  reads.push({name,args})
+  return {data:name==='work_figma_settings'?{revision:4,file:{name:'Fixture'}}:name==='website_page_content_state'?{approved:approvals}:[]}
+ }
  const invoke=async(_name,{body})=>{calls.push(body);if(body.action==='frames')return {data:{version:'figma-v1',frames:[{id:'1:2',name:'Desktop',page:'Page'},{id:'1:3',name:'Mobile',page:'Page'}]}};if(body.action==='inspect-media')return {data:{pages:[]}};if(body.action==='list-workshop-photos')return {data:{photos:[]}};if(body.action==='save-build')return {data:{saved:[{}]}};return {data:{version:'figma-v1',sources:body.mappings.map(m=>({id:m.id,page_id:m.page_id,build:{source:{desktop_width:1200,mobile_width:390,content:{version_id:m.content_version_id,checksum}},assets:[],issues:[],executable:true}}))}}}
  const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc,invoke)
  await f.click('Choose frames from bound file');await f.select('Page desktop frame','1:2');await f.select('Page mobile frame','1:3')
@@ -66,6 +69,30 @@ test('mapping defaults latest, selects older, preserves Workshop video and saves
  await act(async()=>props(elements(f.env.container,'input').find(n=>props(n).type==='checkbox')).onChange({target:{checked:true}}))
  await f.click('Save reviewed source versions')
  const saved=calls.find(c=>c.action==='save-build');assert.equal(saved.mappings[0].content_version_id,old);assert.equal(saved.mappings[0].content_checksum,checksum)
+ const scope={p_org:project.organization_id,p_project:project.id},pageScope={...scope,p_page:page.id}
+ assert.deepEqual(reads.filter(r=>r.name==='website_figma_history').map(r=>r.args),[pageScope,pageScope])
+ assert.deepEqual(reads.filter(r=>r.name==='work_figma_settings').map(r=>r.args),[scope,scope])
+})
+test('multi-page mapping reads project history and connection settings at project scope',async t=>{
+ const calls=[],scope={p_org:project.organization_id,p_project:project.id}
+ const pages=[page,{id:'other',title:'Other'}]
+ const summaries=pages.map(p=>({id:'build-'+p.id,evidence:{action:'website_figma_build',page_id:p.id,checksum:p.id,file_version:'v1'}}))
+ const rpc=async(name,args)=>{
+  calls.push({name,args})
+  if(name==='website_figma_history')return {data:summaries}
+  if(name==='read_website_figma_build_request'){
+   const summary=summaries.find(s=>s.id===args.p_ids[0])
+   return {data:[{...summary,evidence:{...summary.evidence,build:{source:{file_key:'file',file_version:'v1'},assets:[],issues:[],frames:{}}}}]}
+  }
+  return {data:null}
+ }
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages},rpc)
+ assert.deepEqual(calls.slice(0,2),[{name:'work_figma_settings',args:scope},{name:'website_figma_history',args:scope}])
+ const opened=()=>calls.filter(c=>c.name==='read_website_figma_build_request').map(c=>c.args)
+ assert.deepEqual(opened(),[{...scope,p_ids:[summaries[0].id]}])
+ await f.select('Saved page build','other')
+ assert.deepEqual(opened(),summaries.map(s=>({...scope,p_ids:[s.id]})))
+ assert.match(f.env.container.textContent,/Other · Saved Figma build/)
 })
 test('saved comparison pins old linked version despite newer approval',async t=>{
  const checksum=await figmaCopyChecksum('Original'),calls=[]
@@ -128,12 +155,22 @@ test('missing version or unsupported source cannot embed a different design',asy
 test('saved original reopens its own file and version after a project reconnect',async t=>{
  const build={source:{file_key:'OriginalFile',file_version:'5581',desktop_id:'35:65',mobile_id:'44:29'},frames:{},assets:[],issues:[],executable:false}
  const row={id:'saved',evidence:{action:'website_figma_build',page_id:page.id,build}}
- const rpc=async name=>({data:name==='work_figma_settings'?{revision:5,file:{file_key:'Replacement',name:'Replacement'}}:name==='read_website_figma_builds'?[row]:null})
+ const earlier={id:'historical',evidence:{action:'website_figma_build',page_id:page.id,file_version:'5580'}}
+ const summary={id:row.id,evidence:{action:'website_figma_build',page_id:page.id,file_version:'5581'}}
+ const rpc=async(name,args)=>{
+  if(name==='work_figma_settings')return {data:{revision:5,file:{file_key:'Replacement',name:'Replacement'}}}
+  if(name==='website_figma_history')return {data:[summary,earlier]}
+  if(name==='read_website_figma_build_request'){
+   assert.deepEqual(args,{p_org:project.organization_id,p_project:project.id,p_ids:[row.id]})
+   return {data:[row]}
+  }
+  return {data:null}
+ }
  const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc)
  await f.click('View original Figma design');await f.click('Mobile')
  const frame=elements(f.env.container,'iframe').find(n=>props(n).title.includes('original mobile'))
  const url=new URL(props(frame).src)
- assert.equal(url.pathname,'/proto/OriginalFile');assert.equal(url.searchParams.get('version-id'),'5581')
+ assert.match(f.env.container.textContent,/historical · Figma 5580/);assert.equal(url.pathname,'/proto/OriginalFile');assert.equal(url.searchParams.get('version-id'),'5581')
  assert.equal(url.searchParams.get('starting-point-node-id'),'44:29')
  assert.equal(elements(f.env.container,'button').some(n=>n.textContent==='Approve this version for WordPress draft'),false)
 })

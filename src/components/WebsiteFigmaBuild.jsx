@@ -134,14 +134,51 @@ function SavedBuild({project,page,row,approval,onChanged}){
 
 
 
+function OpenSavedBuild({project,page,summary,approval,onChanged}){
+ const [row,setRow]=useState(null),[error,setError]=useState(''),[attempt,retry]=useState(0)
+ useEffect(()=>{
+  let active=true
+  const args={p_org:project.organization_id,p_project:project.id,p_ids:[summary.id]}
+  setError('')
+  supabase.rpc('read_website_figma_build_request',args).then(({data,error})=>{
+   if(!active)return
+   if(error)throw error
+   const record=data?.find(r=>r.id===summary.id&&r.evidence?.page_id===page.id&&
+    r.evidence.action==='website_figma_build'&&r.evidence.checksum===summary.evidence.checksum)
+   if(!record)throw Error('The selected Figma version could not be reopened.')
+   setRow(record)
+  }).catch(e=>{if(active)setError(e.message)})
+  return ()=>{active=false}
+ },[project.organization_id,project.id,page.id,summary.id,summary.evidence.checksum,attempt])
+ if(error)return <p role="alert">{error} <button onClick={()=>retry(n=>n+1)}>Retry saved version</button></p>
+ if(!row)return <p role="status">Opening saved Figma version…</p>
+ return <SavedBuild project={project} page={page} row={row} approval={approval} onChanged={onChanged}/>
+}
+
 export default function WebsiteFigmaBuild({project,pages,requestedCopy}){
  const [media,setMedia]=useState(null),[ready,setReady]=useState({})
  const markReady=useCallback((id,value)=>setReady(old=>old[id]===value?old:{...old,[id]:value}),[])
  const [selectedPage,setSelectedPage]=useState(pages[0]?.id||'')
  const [settings,setSettings]=useState(null),[file,setFile]=useState(null),[rows,setRows]=useState([]),[mappings,setMappings]=useState([]),[preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[review,setReview]=useState(false)
- const scope={p_org:project.organization_id,p_project:project.id}
- async function load(){const [a,b]=await Promise.all([supabase.rpc('work_figma_settings',scope),supabase.rpc('read_website_figma_builds',scope)]);if(a.error||b.error)throw a.error||b.error;setSettings(a.data);setRows(b.data||[])}
- useEffect(()=>{let active=true;Promise.all([supabase.rpc('work_figma_settings',scope),supabase.rpc('read_website_figma_builds',scope)]).then(([a,b])=>{if(!active)return;if(a.error||b.error)throw a.error||b.error;setSettings(a.data);setRows(b.data||[])}).catch(e=>{if(active)setMessage(e.message)});return()=>{active=false}},[project.id,project.organization_id])
+ const singlePageId=pages.length===1?pages[0].id:null
+ const readSaved=useCallback(async()=>{
+  const scope={p_org:project.organization_id,p_project:project.id}
+  const [connection,history]=await Promise.all([
+   supabase.rpc('work_figma_settings',scope),
+   supabase.rpc('website_figma_history',singlePageId?{...scope,p_page:singlePageId}:scope),
+  ])
+  if(connection.error||history.error)throw connection.error||history.error
+  return {settings:connection.data,rows:history.data||[]}
+ },[project.organization_id,project.id,singlePageId])
+ const load=useCallback(async(isCurrent=()=>true)=>{
+  const saved=await readSaved()
+  if(isCurrent()){setSettings(saved.settings);setRows(saved.rows)}
+ },[readSaved])
+ useEffect(()=>{
+  let active=true
+  load(()=>active).catch(e=>{if(active)setMessage(e.message)})
+  return ()=>{active=false}
+ },[load])
  async function run(fn){if(busy)return;setBusy(true);setMessage('');try{await fn()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
  async function invoke(action,extra={}){
   const {data,error}=await supabase.functions.invoke('project-figma',{body:{org:project.organization_id,project:project.id,revision:settings.revision,action,...extra}})
@@ -221,8 +258,8 @@ export default function WebsiteFigmaBuild({project,pages,requestedCopy}){
  })}/>}
  {preview&&<div>{preview.sources.map(s=><BatchPreview key={s.id} project={project} page={pages.find(p=>p.id===s.page_id)} source={s} onReady={markReady}/>)}<label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> I reviewed these page mappings and source previews.</label><button disabled={busy||!review||!preview.sources.every(s=>ready[s.id])} onClick={()=>run(saveBatch)}>Save reviewed source versions</button></div>}
  {pages.some(p=>latest(p))&&<label>Saved page build<select aria-label="Saved page build" value={selectedPage} onChange={e=>setSelectedPage(e.target.value)}>{pages.map(p=><option key={p.id} value={p.id}>{p.title||p.path}{latest(p)?'':' · No Figma build'}</option>)}</select></label>}
- {pages.filter(p=>p.id===selectedPage).map(page=>{const row=latest(page);return row?<SavedBuild key={row.id+':'+rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)?.id} project={project} page={page} row={row} approval={rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)} onChanged={load}/>:null})}
- {rows.filter(r=>r.evidence.action==='website_figma_build').length>pages.filter(p=>latest(p)).length&&<details><summary>Earlier Figma source versions</summary>{rows.filter(r=>r.evidence.action==='website_figma_build'&&pages.some(p=>p.id===r.evidence.page_id)&&latest(pages.find(p=>p.id===r.evidence.page_id))?.id!==r.id).map(r=><p key={r.id}>{r.created_at} · {r.id} · Figma {r.evidence.build.source.file_version}</p>)}</details>}
+ {pages.filter(p=>p.id===selectedPage).map(page=>{const row=latest(page);return row?<OpenSavedBuild key={row.id+':'+rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)?.id} project={project} page={page} summary={row} approval={rows.find(a=>a.evidence.action==='website_figma_build_approval'&&a.evidence.version_id===row.id)} onChanged={load}/>:null})}
+ {rows.filter(r=>r.evidence.action==='website_figma_build').length>pages.filter(p=>latest(p)).length&&<details><summary>Earlier Figma source versions</summary>{rows.filter(r=>r.evidence.action==='website_figma_build'&&pages.some(p=>p.id===r.evidence.page_id)&&latest(pages.find(p=>p.id===r.evidence.page_id))?.id!==r.id).map(r=><p key={r.id}>{r.created_at} · {r.id} · Figma {r.evidence.file_version}</p>)}</details>}
  {message&&<p role="status">{message}</p>}
  </section>
 }

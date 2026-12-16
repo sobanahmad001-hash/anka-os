@@ -113,14 +113,14 @@ for (const [label,records,action,area] of [
     const screen=await mount(t,(name,args)=>{
       if(name==='website_page_health')return {data:[{id:'home',targets:[{query:'fixture'}]}]}
       if(name==='website_page_content_state')return {data:{approved:[{version_id:'copy'}]}}
-      assert.equal(name,'read_website_figma_builds')
+      assert.equal(name,'website_figma_history')
       assert.deepEqual(args,{p_org:'org',p_project:'project',p_page:'home'})
       return {data:records}
     },{selectedServices:['website']})
     assert.equal(screen.href(action),pageWorkspace.pageWorkspacePath('project','home',area))
     assert.ok(screen.href('General brand guidelines'))
     assert.match(screen.text(),/Previously saved Anka designs/)
-    assert.deepEqual(screen.calls.map(c=>c.name),['website_page_health','website_page_content_state','read_website_figma_builds'])
+    assert.deepEqual(screen.calls.map(c=>c.name),['website_page_health','website_page_content_state','website_figma_history'])
   })
 }
 
