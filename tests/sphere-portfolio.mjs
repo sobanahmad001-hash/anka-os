@@ -54,7 +54,6 @@ sql.push(read(migrations+'20261218090500_work_wordpress_release_dependencies.sql
 sql.push(read(migrations+'20261218090600_work_signed_draft_qa.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 sql.push(read(migrations+'20261218090700_owner_page_copy_review.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 sql.push(read(migrations+'20261218091100_owner_work_copy_review.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
-sql.push(read(migrations+'20261218090900_signed_work_live_seo.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const baseSql=sql.slice()
 suiteNames.push('owner-wordpress','wordpress-dependencies','signed-draft','owner-page-copy')
 suiteNames.push('owner-work-copy')
