@@ -7,6 +7,7 @@ import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
 import * as phone from './salesEmbeddedDialer.js'
 import * as briefs from './salesCallBrief.js'
+import * as research from './salesPrecall.js'
 import * as work from './salesWork.js'
 
 const props = node => node[Object.keys(node).find(key => key.startsWith('__reactProps$'))] || {}
@@ -50,6 +51,8 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     },
   }
   const env = mountedEnvironment()
+  const bus=new EventTarget()
+  for(const method of ['addEventListener','removeEventListener','dispatchEvent'])env.window[method]=bus[method].bind(bus)
   const Element = env.window.HTMLElement.prototype
   const previousScroll = { scrollTo: Element.scrollTo, scrollIntoView: Element.scrollIntoView }
   Object.assign(Element, { scrollTo() {}, scrollIntoView() {} })
@@ -78,6 +81,12 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
     '../data/salesWork.js': work,
+    '../data/salesPrecall.js': research,
+    '../data/salesPrecallQueue.js': {
+      warmQueue:()=>undefined,
+      prepareSite:async()=>null,
+      webCheck:async body=>body.action==='balance'?{available:10000000}:body.action==='recent'?{outcome:'new'}:{report:{answer:{text:body.contact+' web result',sources:['https://example.org/']}}},
+    },
     '../data/salesAudit.js': { industryFor: () => '' },
     '../data/salesCallAssistant.js': {},
   }
@@ -93,7 +102,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /Alpha previous call/)
   assert.doesNotMatch(env.container.textContent, /Bravo previous call/)
-  const button = find(node => node.tagName === 'BUTTON' && node.textContent === 'Sales Assistant')
+  const button = find(node => node.tagName === 'BUTTON' && node.textContent === 'Ask Anka')
   await act(async () => props(button).onClick())
   const selectContact = id => {
     const label = find(node => node.tagName === 'LABEL' && node.textContent.startsWith('Current contact'))
@@ -107,6 +116,13 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const submit = () => props(editor()).onSubmit({ currentTarget: editor(), preventDefault() {} })
 
   const click = title=>act(async()=>props(find(node=>node.tagName==='BUTTON' && node.textContent===title)).onClick())
+  assert.match(env.container.textContent,/Team search/)
+  await click('Check reviews')
+  assert.match(env.container.textContent,/Alpha web result/)
+  await selectContact('Bravo')
+  assert.doesNotMatch(env.container.textContent,/Alpha web result/)
+  await selectContact('Alpha')
+  assert.match(env.container.textContent,/Alpha web result/)
   const dialer=()=>find(node=>node.tagName==='IFRAME')
   assert.equal(dialer(),undefined)
   await click('Open dialer')
