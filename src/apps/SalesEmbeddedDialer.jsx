@@ -99,7 +99,7 @@ export default function SalesPhone({children}) {
     {panel !== 'off' && <aside className={'ch-panel'+(panel==='mini'?' ch-mini':'')} aria-label="CallHippo phone">
       <div className="ch-title">
         <div><strong>CallHippo</strong>{number && <span>Last request · {number}</span>}</div>
-        <button className="ch-control" type="button" onClick={()=>show(panel==='mini'?'open':'mini')}>{panel==='mini'?'Show phone':'Minimize'}</button>
+        <button className="ch-control" type="button" onClick={()=>show(panel==='mini'?'open':'mini')}>{panel==='mini'?'Show phone':'Minimize phone'}</button>
         <button className="ch-control" type="button" aria-label="Close phone" onClick={close}>✕</button>
       </div>
       <iframe ref={frame} title="CallHippo dialer" src={dialerPage} allow="microphone" referrerPolicy="no-referrer" onLoad={ready}/>
