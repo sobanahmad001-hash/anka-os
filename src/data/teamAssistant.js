@@ -43,8 +43,7 @@ export function workPrompts(mode,kind) {
     ['Explain brief','Summarize the audience, objective, key message, required assets and open questions.'],
   ]
   if (mode==='design') return design
-  if (mode==='manager') return [...review,...writing]
-  return [...writing,['Check draft','Check this draft for consistency with the brief, brand guidance and factual support. Flag omissions or uncertain claims with specific fixes.','draft']]
+  return [...(mode==='manager'?review:[]),...writing,['Check draft','Check this draft for consistency with the brief, brand guidance and factual support. Flag omissions or uncertain claims with specific fixes.','draft']]
 }
 
 // Stage prompt and visible excerpts only. The server attaches the authorized saved context.
@@ -123,7 +122,7 @@ export function specialistPrompts(mode,kind,topic=false,research=false){
   ['Release risks','Identify missing review evidence, desktop and mobile checks, content or SEO drift, permissions and unverified delivery. Flag unknowns, never infer release.','overview'],
   ['Campaign results','Distinguish verified outcomes from activity. State source, date range, attribution gaps, uncertainty and a proposed experiment. Never invent metrics.'],
  ]
- if(mode==='manager')return management
  if(mode==='design')return design
- return topic||kind==='guideline_general'?studio:kind==='page'?[studio[3],studio[2],studio[0]]:[studio[4],studio[0],studio[1]]
+ const prompts=topic||kind==='guideline_general'?studio:kind==='page'?[studio[3],studio[2],studio[0]]:[studio[4],studio[0],studio[1]]
+ return mode==='manager'?[...management,...prompts]:prompts
 }
