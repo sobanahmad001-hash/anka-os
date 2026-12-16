@@ -1,5 +1,6 @@
 import {compileFigmaFrames} from '../_shared/figmaWebsiteBuild.js'
 import {indexPaintSources} from '../_shared/figmaPaintSources.js'
+import {applyFigmaNavigation} from '../_shared/figmaNavigation.js'
 
 function transcript(node:any):string[] {
   const own=node.kind==='disclosure'?[node.summary]:['heading','paragraph'].includes(node.kind)?[node.text]:[]
@@ -20,9 +21,12 @@ export async function externalDesign(db:any,admin:any,user:string,body:any,file:
    visit(design.document)
    if(!design.frames.some((f:any)=>f.id===source.desktop)||!design.frames.some((f:any)=>f.id===source.mobile))throw Error('The original mapped desktop or mobile frame is unavailable.')
    const build=compileFigmaFrames({fileKey:file,version:design.version,desktop:nodes.get(source.desktop),mobile:nodes.get(source.mobile),components,paintSources:indexPaintSources(design.document)})
+   const inventory=await db.rpc('website_manual_inventory',{p_org:body.org,p_project:body.project})
+   if(inventory.error||!Array.isArray(inventory.data))throw Error('The project page inventory could not be verified.')
+   applyFigmaNavigation(build,design.document,inventory.data)
    // This step checks the source wording. The normal importer subsequently
    // resolves prototype links and retains original assets before a build can execute.
-   if(build.issues.some((issue:any)=>issue.severity==='blocked'&&!['asset-pending','interaction'].includes(issue.code)))
+   if(build.issues.some((issue:any)=>issue.severity==='blocked'&&issue.code!=='asset-pending'))
      throw Error('The current Figma layouts have conversion issues. Review the source before submission.')
    desktop=transcript(build.frames.desktop);mobile=transcript(build.frames.mobile);version=design.version
  }else if(body.mode!=='saved')throw Error('Select the saved or current Figma version.')

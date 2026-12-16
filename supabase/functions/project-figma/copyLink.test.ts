@@ -4,7 +4,7 @@ Deno.test('external saved and corrected original frames require fresh source, ex
  const calls:any[]=[],body:any={project:'p',page:'c',original:'v',request:'r',action:'review-external-design',mode:'saved'}
  const state:any={page:'c',copy:'copy',original:'v',file:'Example',desktop:'1:2',mobile:'1:3',version:'1',checksum:'c'.repeat(64),
  copy_text:'Revised wording.',saved_desktop:['Prior wording.'],saved_mobile:['Prior wording.']}
- const db={rpc:async(name:string,args:any)=>{calls.push({name,args});return {data:name==='page_figma_reference'?state:'new-design'}}}
+ const db={rpc:async(name:string,args:any)=>{calls.push({name,args});return {data:name==='page_figma_reference'?state:name==='website_manual_inventory'?[{path:'/'}]:'new-design'}}}
  const admin={rpc:async(name:string,args:any)=>{calls.push({name,args});return {error:null}}}
  const frame=(id:string,paragraph:string,image:string)=>({id,name:'Layout',type:'FRAME',layoutMode:'VERTICAL',children:[
   {id:paragraph,name:'Copy',type:'TEXT',characters:'Revised wording.'},
@@ -16,7 +16,13 @@ Deno.test('external saved and corrected original frames require fresh source, ex
  await rejects('wording differs')
  state.saved_desktop=['Revised wording.'];const saved=await run();equal(saved.reference?.version,'1')
  body.mode='current';const current=await run();equal(current.reference?.version,'2');equal(current.mobile,['Revised wording.'])
- equal(calls.every(c=>c.name==='page_figma_reference'),true)
+ // A source menu can contribute wording beyond the ordinary Figma text layers.
+ const menu:any={type:'CANVAS',name:'Anka · Website navigation',children:[{type:'TEXT',name:'Navigation for 1:2',
+   characters:JSON.stringify([{source:'2:2',label:'Menu',items:[{label:'Homepage',path:'/'}]}])}]}
+ source.document.children.push(menu);state.copy_text='Menu Homepage'
+ equal((await run()).desktop,['Menu','Homepage'])
+ source.document.children.pop();state.copy_text='Revised wording.'
+ equal(calls.every(c=>['page_figma_reference','website_manual_inventory'].includes(c.name)),true)
  Object.assign(body,{confirmed:true,client_required:true,fingerprint:saved.fingerprint,action:'record-external-design'})
  await rejects('confirm the exact selection')
  body.fingerprint=current.fingerprint;body.confirmed=false;await rejects('confirm the exact selection')
