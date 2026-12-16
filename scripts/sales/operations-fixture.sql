@@ -125,7 +125,7 @@ begin
  perform public.sales_team_roster(o);
  if public.sales_prospect_list(o,q)#>>'{0,state}' is distinct from 'review' then raise exception 'No review';end if;
  b=public.sales_work_board(o);
- if b->'activity_totals'='null'::jsonb and not b?'stock' then raise exception 'No metrics';end if;
+ if b->>'review_access' is distinct from 'true' or not b?'stock' then raise exception 'No metrics';end if;
  item=jsonb_build_array(jsonb_build_object('id',p.id,'revision',p.revision,'agent',rep));
  perform public.sales_prospect_action(o,gen_random_uuid(),'approve',item);
  perform public.sales_prospect_action(o,gen_random_uuid(),'assign',jsonb_set(item,'{0,revision}',to_jsonb(p.revision+1)));
@@ -133,12 +133,16 @@ begin
  perform set_config('request.jwt.claims',json_build_object('sub',rep,'role','anka_sales_only')::text,true);
  begin perform public.sales_prospect_list(o,q);raise exception 'Leak';exception when others then if sqlerrm not like 'Sales manager required%' then raise;end if;end;
  b=public.sales_work_board(o);
- if b->>'activity_totals' is not null or public.sales_work_board(o,c)#>>'{rows,0,details,phone}' is distinct from '+15125550176' then raise exception 'Wrong access';end if;
+ if b->>'review_access' is distinct from 'false' or b->>'activity_totals' is not null or public.sales_work_board(o,c)#>>'{rows,0,details,phone}' is distinct from '+15125550176' then raise exception 'Wrong access';end if;
  r=gen_random_uuid();
  payload=jsonb_build_object('op','book','call_result','Meeting requested','direction','outgoing','owner',mgr,'zone','America/Chicago','due',now()+interval '2 days','end',now()+interval '2 days 1 hour','invite','pending','problem','Estimate delays','answer','Interested','step','Review');
  perform public.sales_work_action(c,r,payload);
  perform public.sales_work_action(c,r,payload);
  if (select count(*) from sales_private.sales_meetings where contact=c)<>1 or (select count(*) from public.sales_activities where record_id=c and kind='Call')<>1 then raise exception 'Request replay';end if;
+ r=gen_random_uuid();
+ insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,details) values(r,c,rep,'Call',now(),'{"source":"CallHippo","outcome":"completed","direction":"outgoing","duration_seconds":23}');
+ perform public.sales_work_action(c,gen_random_uuid(),jsonb_build_object('op','log','kind','Call','provider',r,'outcome','Gatekeeper'));
+ if (select details->>'rep_outcome' from public.sales_activities where id=r) is distinct from 'Gatekeeper' then raise exception 'Provider result';end if;
  foreach k in array array['Gatekeeper','Wrong number','Do not call'] loop
  r=gen_random_uuid();payload=jsonb_build_object('op','log','kind','Call','direction','outgoing','outcome',k,'note','QA test');
  perform public.sales_work_action(c,r,payload);

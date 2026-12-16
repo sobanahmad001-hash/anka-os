@@ -116,7 +116,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
  <div className="so-stages">{['review','ready','assigned','hold'].map(k=><button key={k} aria-pressed={state===k} onClick={()=>{clear();setState(k)}}>{labels[k]} · {rows.filter(r=>r.state===k).length}</button>)}</div>
  <section className="sales-desk-card">
- <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('review');setQuery('');setCoverage('');filter({});setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
+ <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('review');setQuery('');setCoverage('');filter({});setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.waiting||0} to review · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
  <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>
  <label>Research<select value={coverage} onChange={e=>{clear();setCoverage(e.target.value)}}><option value="">All</option>
  {Object.entries({ready:'Sourced brief',ai:'AI suggestion',owner:'Owner evidence',missing:'Missing source',review:'Check evidence',blocked:'Ineligible',failed:'Failed'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
@@ -126,10 +126,11 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
  <p>{filtered.length} listings · {selected.length} selected</p>
  {waiting.length>0&&<p><b>{waiting.length} awaiting review in these results</b> · {waiting.filter(b=>b.channels.main).length} phones · {waiting.filter(b=>b.channels.address).length} emails · {waiting.filter(b=>b.channels.checked==='valid').length} verified · {waiting.filter(b=>b.listed).length} owners · {waiting.filter(b=>b.channels.ownerPhone).length} direct lines · {waiting.filter(b=>b.channels.ownerEmail).length} owner emails</p>}
+ <button type="button" onClick={()=>{clear();filter({});setCoverage('');setQuery('')}}>Reset filters</button>
  <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
   {selected.length>0&&<section className="sales-desk-card so-selection"><h2>{selected.length} selected</h2>
  {!ownerMode&&<button onClick={()=>review('research')}>Prepare briefs</button>}
- <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state))}>Approve selected</button>
+ <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state)&&!r.restriction)}>Approve selected</button>
  {!ownerMode&&<button disabled={selected.some(r=>r.owner)} onClick={()=>review('suppress')}>Suppress selected</button>}
  {selected.every(r=>['assigned','ready'].includes(r.state))&&<><h3>Split by agent</h3>
  {!agents.length&&<p>No active agents. Invite an agent in Team first.</p>}
@@ -148,7 +149,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <span className="so-status">{r.person.city} · {r.person.industry} · {r.restriction||r.intel?.state||"Not researched"}</span>
  <ResearchPreview row={r}/>
  <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence} intel={r.intel}/>
- {r.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
+ {(r.history||[]).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
  </div>)}
  {filtered.length>20&&<div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> {page+1} / {Math.ceil(filtered.length/20)} <button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
  </section>
