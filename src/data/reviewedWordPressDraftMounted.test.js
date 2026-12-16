@@ -66,10 +66,16 @@ test('owner reviews all wording and explicitly records exact private draft evide
 test('signed WordPress evidence continues in the exact page’s existing WordPress workflow',async t=>{
   const ui=mount(t)
   const View=component('WebsiteManagerControls.jsx',{'../lib/supabase.js':{},'../data/websiteRender.js':{},'../data/websitePageWorkspace.js':{pageWorkspacePath}})
-  const state={granted:true,approved:true,evidence:{authorize:{id:'A'},qa:{method:'signed_wordpress_draft'}},engagement_id:'E',project_id:'P',page_id:'About'}
+  const state={state:'release',granted:true,approved:true,evidence:{authorize:{id:'A'},qa:{method:'signed_wordpress_draft'}},engagement_id:'E',project_id:'P',page_id:'About'}
   await act(async()=>ui.root.render(createElement(View,{state})))
   assert.equal(ui.props(ui.nodes('a')[0]).href,pageWorkspacePath('P','About','design'))
   assert.equal(ui.nodes('button').length,0)
+  await act(async()=>ui.root.render(createElement(View,{state:{...state,state:'verification'}})))
+  assert.match(ui.text(),/Refresh the publication receipt/)
+  await act(async()=>ui.root.render(createElement(View,{state:{...state,state:'verification',signed_seo_post:{post_id:77}}})))
+  assert.match(ui.text(),/Review live SEO/)
+  assert.match(ui.text(),/Verify SEO and page health/)
+  assert.doesNotMatch(ui.text(),/Publish reviewed version/)
   await act(async()=>ui.root.render(createElement(View,{state:{...state,granted:false}})))
   assert.equal(ui.nodes('a').length,0)
 })
