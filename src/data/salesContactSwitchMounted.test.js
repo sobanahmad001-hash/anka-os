@@ -237,3 +237,57 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   assert.equal(value('problem'),'Call routing')
   assert.equal(screen,dialer())
 })
+
+test('contact composer submits only on send and threads checked replies',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  const storage=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage')
+  const items=new Map()
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+    getItem:key=>items.get(key),setItem:(key,value)=>items.set(key,value),removeItem:key=>items.delete(key),
+  }})
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{
+    await act(async()=>root.unmount())
+    Object.assign(globalThis,previous)
+    if(storage)Object.defineProperty(globalThis,'sessionStorage',storage)
+    else delete globalThis.sessionStorage
+  })
+  const sends=[],history=[]
+  let refreshed=0
+  const client={functions:{async invoke(name,{body}){
+    assert.equal(name,'sales-mailbox-connect')
+    if(body.action==='status')return {data:{address:'fixture@ankasphere.com',connected:true,delivery:true,can_sync:true}}
+    if(body.action==='list')return {data:[...history]}
+    if(body.action==='sync'){
+      history.push({id:'inbound',direction:'in',thread:'thread',peer:'lead@example.org',subject:'Details',body:'Thanks',state:'received',at:'2026-12-16'})
+      return {data:{more:false}}
+    }
+    assert.equal(body.action,'send')
+    sends.push(body)
+    return {data:{state:'accepted'}}
+  }}}
+  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:{supabase:client})
+  const contact={id:'contact',details:{email:'lead@example.org'}}
+  await act(async()=>root.render(React.createElement(ContactMailbox,{actor:'rep',contact,onActivity:()=>refreshed++})))
+  const find=(tag,title)=>descendants(env.container).find(n=>n.tagName===tag&&(!title||n.textContent===title))
+  const edit=(tag,value)=>act(async()=>props(find(tag)).onChange({target:{value}}))
+  const send=()=>act(async()=>props(find('FORM')).onSubmit({preventDefault(){}}))
+  await edit('INPUT','Details')
+  await edit('TEXTAREA','Plain text')
+  assert.equal(sends.length,0)
+  await send()
+  assert.equal(sends.length,1)
+  assert.equal(sends[0].expected,'lead@example.org')
+  assert.equal(sends[0].parent,null)
+  assert.equal(items.size,0)
+  await act(async()=>props(find('BUTTON','Check replies')).onClick())
+  await act(async()=>props(find('BUTTON','Reply')).onClick())
+  await edit('TEXTAREA','Reply text')
+  await send()
+  assert.equal(sends.length,2)
+  assert.equal(sends[1].subject,'Re: Details')
+  assert.equal(sends[1].parent,'inbound')
+  assert.equal(refreshed,3)
+})
