@@ -114,7 +114,7 @@ export default function Calendar({org,actor,manager,rows,meetings,onOpen,onChang
  const active=meetings.filter(m=>['accepted','pending'].includes(m.state))
  const tasks=rows.flatMap(r=>r.tasks.map(t=>({id:t.id,starts:t.due_at,row:r,title:t.title})))
  const schedule=[...active,...(reminders?tasks:[])].sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
- const pending=active.filter(m=>m.state==='pending'||m.calendar_state==='declined')
+ const pending=active.filter(m=>m.state==='pending'||m.calendar_state==='declined'||Date.parse(m.ends)<now)
  const upcoming=active.filter(m=>m.state==='accepted'&&Date.parse(m.ends)>=now)
  const [selected,select]=useState('')
  const target=active.find(m=>m.id===selected)||pending[0]||upcoming[0]||active.at(-1)
@@ -129,7 +129,7 @@ export default function Calendar({org,actor,manager,rows,meetings,onOpen,onChang
    warn(results.some(v=>v.status==='rejected')?'Calendar sync incomplete. Open the meeting and check RSVP.':'')
    if(results.some(v=>v.status==='fulfilled'&&!v.value.unchanged))onChange()
   })
- },[now,status?.mine])
+ },[now,status?.mine,actor,onChange,org,active])
  return <section className="sc-work">
  <div className="sc-head"><div><small>{manager?'Manager':'Agent'} Workshop</small><h2>{manager?'Team calendar':'My calendar'}</h2></div><button onClick={back}>← My day</button></div>
  <Connection {...{org,status,set}}/>
@@ -170,7 +170,7 @@ export function WorkshopDay({rows,ready,manager,meetings,board,onOpen,openCalend
  <button onClick={()=>manager&&(requests.length||review.length)?openCalendar():onOpen(next)}>{manager?'Review →':'Open calling desk →'}</button></>}</div>
  <div className="sc-box"><h3>{manager?'Needs attention':'Calling queue'}</h3>
  <p><b>{due.length}</b> contacts with work due · <b>{requests.length}</b> pending meetings</p>
- {manager?<><p>{board.stock?.review||0} leads awaiting approval · {review.length} meetings to follow up</p>
+ {manager?<><p>{meetings.filter(m=>m.state==='accepted'&&m.invite==='confirmed'&&m.link).length} confirmed · {meetings.filter(m=>m.state==='held').length} held · {meetings.filter(m=>m.deal).length} qualified</p><p>{board.stock?.review||0} leads awaiting approval · {review.length} meetings to follow up</p>
  {!!linked&&<small>{linked} unlinked CallHippo events. Check attribution before comparing agents.</small>}</>:<>
  <p>{ready.length} eligible · {prepared.length} with a prepared brief</p>
  {ready.slice(1,3).map(r=><button className="sc-list" key={r.id} onClick={()=>onOpen(r)}>{r.name} · {prepared.includes(r)?'Prepared':'Verify on call'}</button>)}</>}

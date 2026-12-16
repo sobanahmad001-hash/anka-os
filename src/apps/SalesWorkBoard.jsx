@@ -30,7 +30,7 @@ function BookingFields({m,board,row,bind,org,update}){
  <label>Business problem<input {...field('problem',m?.problem||'')} required/></label>
  <label>Prospect’s answer<input {...field('answer',m?.answer||'')} required/></label>
  <label>Proposed next step<input {...field('step',m?.next_step||'')} required/></label>
- <small>Saving requests closer acceptance. No invitation is sent.</small>
+ <small>Saving requests closer acceptance. Pending holds expire in 15 minutes. No invitation is sent.</small>
  </>
 }
 function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onChange}){

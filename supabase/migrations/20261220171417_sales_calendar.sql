@@ -25,11 +25,14 @@ begin
    raise exception 'Manage the linked event in Calendar';
   end if;
  end if;
+ if tg_op='UPDATE' and old.state='pending' and old.hold_until<=now() and old.calendar_state is null
+   and new.state='accepted' then raise exception 'Hold expired. Agree a new time';end if;
  if new.state in ('pending','accepted') and (tg_op='INSERT' or new.starts<>old.starts or new.ends<>old.ends or new.closer<>old.closer or new.state<>old.state or new.calendar_state is distinct from old.calendar_state or new.change_start is distinct from old.change_start) then
   perform pg_advisory_xact_lock(hashtextextended('discovery:'||new.org::text||new.closer::text,0));
   if new.state='pending' and new.calendar_state is null then
    if new.starts<=now() then raise exception 'Choose a future meeting time';end if;
-   new.hold_until=least(new.starts,now()+interval '15 minutes');
+   -- Never expire invitations already sent or confirmed outside Anka.
+   new.hold_until=case when new.invite='pending' then least(new.starts,now()+interval '15 minutes') end;
   end if;
   if exists(select from sales_private.sales_meetings x where x.id<>new.id and x.org=new.org and x.closer=new.closer
     and (x.state='accepted' or (x.state='pending' and (x.hold_until is null or x.hold_until>now() or x.calendar_state='sending')))
