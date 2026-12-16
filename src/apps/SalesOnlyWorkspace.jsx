@@ -3,7 +3,7 @@ import Deal,{DealList,Inquiries} from './SalesDelivery.jsx'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
-import {MyMailbox,ContactMailbox} from './SalesMailbox.jsx'
+import {MyMailbox} from './SalesMailbox.jsx'
 import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
@@ -172,7 +172,6 @@ function SalesDesk({org}){
  <h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
   <h3>Activity{manager?' and recordings':''}</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{manager&&a.sales_call_recordings?.media_url&&<audio controls preload="none" src={a.sales_call_recordings.media_url}/>}</div>)}
- {role==='rep'&&<ContactMailbox key={user.id+selected.id} actor={user.id} contact={selected} onActivity={()=>refresh(n=>n+1)}/>}
  <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={view==='record'?selected:null} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section></SalesPhone>
 }
 

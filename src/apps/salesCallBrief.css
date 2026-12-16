@@ -57,3 +57,17 @@
 
 
 .cb-summary .cb-people{overflow-wrap:anywhere;gap:5px 14px;line-height:1.5}.cb-summary .cb-phone{flex-wrap:wrap}.cb-summary details p{overflow-wrap:anywhere}
+
+.cb-contact-buttons{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sw-call .cb-phone .cb-email{color:inherit;background:transparent;border:1px solid #6c9891}
+.sw-call .cb-phone .cb-email[aria-expanded=true],.sw-call .cb-phone .cb-email:hover:not(:disabled){background:#195d55;color:white}
+.sw-call .cb-mail{border:1px solid #718f8d75;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+.sw-call .cb-mail h3,.sw-call .cb-mail p{margin:0 0 .6rem}
+.sw-call .cb-mail form,.sw-call .cb-mail label{display:grid;gap:8px;min-width:0}
+.sw-call .cb-mail form{margin-top:14px;gap:14px}
+.sw-call .cb-mail input,.sw-call .cb-mail textarea{box-sizing:border-box;width:100%;min-width:0;font:inherit}
+.sw-call .cb-mail textarea{resize:vertical;min-height:130px}
+.sw-call .cb-mail button[type=submit]{background:#126451;color:white;min-height:44px;border-radius:10px}
+.sw-call .cb-mail button:disabled{opacity:.55;cursor:not-allowed}
+.sw-call .cb-mail details{margin:10px 0;max-height:18rem;overflow:auto}
+.sw-call .cb-mail [role=status]:not(:empty){margin-top:12px}

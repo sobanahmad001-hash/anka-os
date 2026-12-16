@@ -24,11 +24,17 @@ function loadComponent(file, resolve) {
 }
 
 test('switching the Assistant contact isolates wrap-up drafts, delayed failures and retry IDs', async t => {
-  const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100'} }))
+  const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100',email:id.toLowerCase()+'@example.org'} }))
   const calls = []
   let finishFirstSave, finishCheck
   const checked = [], messages = []
+  const mailCalls=[]
   const client = {
+    functions:{async invoke(name,{body}){
+      assert.equal(name,'sales-mailbox-connect')
+      mailCalls.push(body)
+      return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
+    }},
     async rpc(name, args) {
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
@@ -106,6 +112,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   modules['./SalesCallBrief.jsx'] = loadComponent('../apps/SalesCallBrief.jsx', resolve)
   modules['../data/salesEmbeddedDialer.js'] = phone
   modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
+  modules['./SalesMailbox.jsx'] = loadComponent('../apps/SalesMailbox.jsx', resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
@@ -126,6 +133,12 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const submit = () => props(editor()).onSubmit({ currentTarget: editor(), preventDefault() {} })
 
   const click = title=>act(async()=>props(find(node=>node.tagName==='BUTTON' && node.textContent===title)).onClick())
+  await click('Email')
+  assert.match(env.container.textContent,/alpha@example.org/)
+  assert.match(env.container.textContent,/Send email/)
+  assert.deepEqual(mailCalls.map(c=>c.action),['status','list'])
+  assert.equal(mailCalls[1].contact,'Alpha')
+  await click('Email')
   assert.match(env.container.textContent,/Team search/)
   assert.equal(webCalls.length,0)
   await click('Find website')

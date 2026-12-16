@@ -15,6 +15,19 @@ on:
 permissions:
   contents: read
 jobs:
+  mailbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --no-config --no-lock --node-modules-dir=none --allow-net=127.0.0.1 --allow-run=openssl supabase/functions/sales-mailbox-connect/index.test.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test src/data/sales*.test.js
   manual-core:
     runs-on: ubuntu-latest
     services:
