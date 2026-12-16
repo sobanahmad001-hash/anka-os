@@ -1,3 +1,4 @@
+import {addFiles,acceptedFiles} from '../data/workshopFiles.js'
 import {useEffect,useRef,useState} from 'react'
 
 export function downloadText(name,body){
@@ -7,8 +8,8 @@ export function downloadText(name,body){
  setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
-// Text only. Nothing is uploaded until the author reviews and sends the prompt.
-export default function WorkshopInput({value,edit,disabled,children}){
+// File selections stay local until Send. Only explicitly inserted text enters the prompt.
+export default function WorkshopInput({value,edit,disabled,children,files,setFiles,shared=false}){
  const [notice,tell]=useState(''),[listening,show]=useState(false)
  const reader=useRef(null),mounted=useRef(false),latest=useRef({value,disabled,edit})
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -24,6 +25,10 @@ export default function WorkshopInput({value,edit,disabled,children}){
   const next=[start,text.trim()].filter(Boolean).join('\n\n')
   if(next.length>4000){tell('Shorten the note to fit the 4,000 character limit.');return}
   latest.current.edit(next);tell('Added to your draft. Review before sending.')
+ }
+ function stage(list){
+  if(disabled||!list?.length)return
+  try{setFiles(addFiles(files,list));tell('')}catch(e){tell(e.message)}
  }
  async function attach(file){
   if(!file||disabled)return
@@ -41,9 +46,15 @@ export default function WorkshopInput({value,edit,disabled,children}){
    r.start();reader.current=r;show(true)
   }catch{tell('Voice input unavailable.')}
  }
- return <div className="ws-composer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();attach(e.dataTransfer.files[0])}}>
+ return <div className="ws-composer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();stage(e.dataTransfer.files)}}>
+  {files.map(({file,id})=><div className="ws-attachment" key={id}>
+   <span>{file.name} · {Math.ceil(file.size/1024)} KB</span>
+   {/\.(txt|md|csv)$/i.test(file.name)&&<button type="button" disabled={disabled} onClick={()=>attach(file)}>Insert text</button>}
+   <button type="button" disabled={disabled} aria-label={'Remove '+file.name} onClick={()=>{setFiles(files.filter(f=>f.id!==id));tell('')}}>×</button>
+  </div>)}
+  {!!files.length&&<p className="ac-small">{shared?'Shared with this assignment’s team on send.':'Saved privately on send. Anka only reads the text in your message.'} Unsent files clear when you leave.</p>}
   {children}
-  <div className="tw-line"><label className="ws-file">＋ Add notes<input disabled={disabled} type="file" accept=".txt,.md,.csv" onChange={e=>{attach(e.target.files[0]);e.target.value=''}}/></label>
+  <div className="tw-line"><label className="ws-file">＋ Attach<input aria-label="Attach files" title="Up to 3 files, 10 MB each" disabled={disabled} type="file" multiple accept={acceptedFiles} onChange={e=>{stage(e.target.files);e.target.value=''}}/></label>
    {Recognition&&<button type="button" disabled={disabled} onClick={listen}>{listening?'Stop':'Dictate'}</button>}
    <small>{value.length} / 4000</small>
   </div>

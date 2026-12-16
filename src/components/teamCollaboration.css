@@ -28,3 +28,12 @@
 .ac-warning { color:var(--anka-warning); padding:.7rem; border-radius:.6rem; background:var(--anka-warning-soft); }
 .ac-warning div { margin-top:.4rem; }
 @container(max-width:275px){.ac-tab{padding:.5rem .15rem;font-size:.71rem}}
+.ws-composer .ws-file {font-weight:600;color:var(--anka-violet);display:flex;align-items:center;min-height:2.4rem}
+.ws-composer .ws-file input {width:100%;height:100%}
+.ws-composer .tw-line {padding:.1rem .35rem;font-size:.82rem}
+.ws-attachment,.ws-download {padding:.5rem .6rem;border-radius:.65rem;background:var(--anka-violet-soft);margin:.3rem 0;overflow-wrap:anywhere;font-size:.82rem}
+.ws-attachment {display:flex;align-items:center;gap:.4rem}
+.ws-attachment span {flex:1;min-width:0}
+.ws-attachment button {min-height:2.2rem;color:var(--anka-violet)}
+.ws-attachment button:last-child {min-width:2.2rem;font-size:1.2rem}
+.ws-download {display:block;max-width:100%;text-align:left;color:var(--anka-violet)}

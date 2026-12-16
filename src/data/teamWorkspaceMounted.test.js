@@ -12,8 +12,8 @@ import * as queue from './teamQueue.js'
 test('team shell switches roles, opens source-linked work, scopes messages and closes revoked work',async t=>{
   const env=mountedEnvironment()
   const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
-  let poll
-  Object.assign(env.window,{setInterval:fn=>{poll=fn},clearInterval(){},matchMedia:()=>({matches:true,addEventListener(){},removeEventListener(){}})})
+  let poll,wide=true
+  Object.assign(env.window,{setInterval:fn=>{poll=fn},clearInterval(){},matchMedia:()=>({matches:wide,addEventListener(){},removeEventListener(){}})})
   Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
   const user={id:'contributor',app_metadata:{}}
   const project={project_id:'p',project_name:'Fixture',lanes:['content','design','marketing'],writers:[],
@@ -101,4 +101,16 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     await click('Reopen & compare')
     assert.doesNotMatch(env.container.textContent,/This work has changed/)
   }
+  wide=false
+  await render('phone')
+  await click('Work chat')
+  await click('January post')
+  const thread=()=>elements(env.container,'aside').find(n=>props(n)['aria-label']==='Work conversation')
+  assert.equal(props(thread()).hidden,false)
+  await click('Review work')
+  assert.equal(props(thread()).hidden,true)
+  await click('Chat')
+  assert.equal(props(thread()).hidden,false)
+  await click('← Assignments')
+  assert.equal(thread(),undefined)
 })

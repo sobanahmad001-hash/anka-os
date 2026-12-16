@@ -83,7 +83,6 @@
 }
 @media(max-width:1049px){
  .ws-projects{display:none}
- .team-workspace .tw-nav{flex-flow:row nowrap;overflow:auto;white-space:nowrap}
  .ws-start{padding-top:2rem}
 }
 @media(max-width:600px){

@@ -104,7 +104,7 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}) {
+function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,assignments}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -139,7 +139,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
   function suggest(proposal){
     display(proposal.target==='media'?'Media':'Work')
     setSuggestion(proposal)
-    if(!wide)chatRef.current?.close()
+    if(desk)showEditor(true)
+    else if(!wide)chatRef.current?.close()
     requestAnimationFrame(()=>{
       const preview=document.querySelector('.tw-suggestion')
       preview?.scrollIntoView({block:'center'})
@@ -151,8 +152,10 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
   const [canvas,display]=useState('Work')
+  const [editing,showEditor]=useState(false)
   const [drawer,open]=useState(false)
   const [wide,setWide]=useState(()=>window.matchMedia('(min-width: 1050px)').matches)
+  const phone=desk&&!wide
   const [reload,reset]=useState(0)
   const savedFrom=useRef(null)
   const chatRef=useRef(null)
@@ -163,8 +166,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
     function shortcut(e){
       if(e.key.toLowerCase()==='j'&&(e.ctrlKey||e.metaKey)){
         e.preventDefault()
-        if(wide)chatRef.current?.querySelector('textarea')?.focus()
-        else open(true)
+        showEditor(false)
+        requestAnimationFrame(()=>chatRef.current?.querySelector('textarea')?.focus())
       }
     }
     window.addEventListener('keydown',shortcut)
@@ -197,12 +200,17 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
   </section>
   const chat=<TeamCollaboration revision={snapshot} projectId={project.project_id} kind={kind} sourceId={sourceId}/>
   return <WorkTools.Provider value={tools}><div className={'tw-detail'+(desk?' tw-desk':'')+(focus&&!desk?' tw-focus':'')}>
-    <section>
-      <div className="tw-line">
+    {phone&&<div className="tw-thread-bar">
+      <button type="button" onClick={assignments}>← Assignments</button>
+      <button type="button" aria-pressed={!editing} onClick={()=>showEditor(false)}>Chat</button>
+      <button type="button" aria-pressed={editing} onClick={()=>showEditor(true)}>{mode==='manager'?'Review work':'Editor'}</button>
+    </div>}
+    <section hidden={phone&&!editing}>
+      {!phone&&<div className="tw-line">
         <button className={button} onClick={back}>{desk?'← Today':'← Back to queue'}</button>
         {wide&&!desk&&<button className={button} onClick={()=>{queueState(actor,mode,'layout',{focus:!focus});setFocus(!focus)}}>{focus?'Show collaboration':'Focus mode'}</button>}
         {!wide&&<button className={button} aria-expanded={drawer} onClick={()=>open(true)}>Chat & activity {row.unread||''}</button>}
-      </div>
+      </div>}
       <p className="workspace-eyebrow mt-3">{project.project_name}</p>
       <h1 className="workspace-title">{card.title}</h1>
       <div className="tw-line mt-3"><span className="tw-state">{status}</span>
@@ -248,7 +256,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
       </div>}
       </div>
     </section>
-    {wide?<aside ref={chatRef} aria-label="Work conversation" className="tw-chat">{chat}</aside>:
+    {wide||desk?<aside ref={chatRef} aria-label="Work conversation" hidden={phone&&editing} className={phone?'tw-phone-thread':'tw-chat'}>{chat}</aside>:
       drawer&&<dialog ref={chatRef} aria-label="Work conversation" className="tw-chat" onClose={()=>open(false)}>
         <button className={button} onClick={()=>chatRef.current.close()}>← Return to work</button>
         {chat}
@@ -316,6 +324,7 @@ function Workspace({projects,mode,actor,refresh}) {
   const [screen,show]=useState(returnProject?'Operations':link.mode===mode&&['Today','Work chat',...views[mode]].includes(link.screen)?link.screen:'Today')
   const [initial,launch]=useState('')
   const [homeKey,resetHome]=useState(0)
+  const [more,setMore]=useState(false)
   const [collapsed,collapse]=useState(false)
   const [saved]=useState(()=>queueState(actor,mode,screen))
   const [key,pick]=useState(link.mode===mode?link.key:'')
@@ -364,7 +373,7 @@ function Workspace({projects,mode,actor,refresh}) {
     if(!key&&id)scroll.current=window.scrollY||0
     pick(id);updateLink(mode,view,id)
   }
-  function navigate(v){if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  function navigate(v){setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
   function today(id,action=''){
     navigate('Today');choose(id);launch(action)
   }
@@ -375,6 +384,8 @@ function Workspace({projects,mode,actor,refresh}) {
   }
   const chatRows=rows.filter(r=>!r.legacy&&!r.direct&&(!r.inventory||mode==='manager')&&(!r.done||r.key===key))
   const active=chatRows.find(r=>r.key===key)
+  const matches=chatRows.filter(r=>query==='Writer needed'?r.assignment:
+    [r.card.title,r.project.project_name,r.status,r.owner].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const projectRows=rows.filter(r=>r.project===(view==='Work chat'?active:row)?.project&&!r.done&&!r.inventory&&!r.legacy)
   const overview=manager?{active:projectRows.length,overdue:projectRows.filter(r=>r.late).length,
     review:projectRows.filter(r=>r.review).length,blocked:projectRows.filter(r=>r.blocked).length,
@@ -398,9 +409,10 @@ function Workspace({projects,mode,actor,refresh}) {
   const isWorkshop=view==='Today'||view==='Work chat'
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
     <button className="ws-collapse" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?'☰':'◧'}</button>
-    <nav aria-label="Workspace" className="tw-nav">
-      {nav.map(v=><button key={v} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
+    <nav aria-label="Workspace" className={'tw-nav'+(more?' tw-expanded':'')}>
+      {nav.map(v=><button key={v} className={['Today','Work chat',manager?'Review':views[mode][0]].includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
         {mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
+      <button className="tw-more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less ↑':'More ↓'}</button>
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
         {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>today(p.project_id)}>
          <span>{p.project_name.slice(0,1)}</span>{p.project_name}</button>)}</div>}
@@ -409,29 +421,29 @@ function Workspace({projects,mode,actor,refresh}) {
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
        <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk}
         media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<>
-        <div className="tw-line">
+        <div className="tw-line tw-chat-heading">
          <h1 className="workspace-title">{mode==='design'?'Workshop':'Work chat'}</h1>
          <select className={button} aria-label="Work chat project" value={scope} onChange={e=>changeProject(e.target.value)}>
           <option value="">All my projects</option>{assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
          </select>
         </div>
-        {!active&&<p className="workspace-description">Choose an assignment to open its conversation and editor.</p>}
-        {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
-        <div className="tw-chat-list">
+        {!active&&project&&<button className="tw-new-chat" onClick={()=>today(scope,'workshop')}>＋ New project chat</button>}
+        <div className={'tw-chat-list'+(active?' has-active':'')}>
          <section aria-label="Pending assignments">
           <input aria-label="Find an assignment" placeholder="Find an assignment" type="search" value={query} onChange={e=>search(e.target.value)}/>
-          {chatRows.filter(r=>query==='Writer needed'?r.assignment:[r.card.title,r.project.project_name,r.status,r.owner].join(' ').toLowerCase().includes(query.toLowerCase())).map(r=>
+          {matches.map(r=>
             <button className="tw-pick" key={r.key} aria-pressed={r===active} onClick={()=>select(r.key)}>
-             <small>{r.project.project_name} · {r.owner||r.status}</small><strong>{r.card.title}</strong>
+             <small>{r.project.project_name}{r.owner?' · '+r.owner:''}</small><strong>{r.card.title}</strong>
              <span className={r.late?'tw-late':''}>{r.status}{r.target?' · '+date(r.target):''}</span>
             </button>)}
          </section>
          <section>{active?<WorkDetail key={active.key} desk row={active} mode={mode} actor={actor} overview={overview} refresh={refresh}
-          back={()=>today(scope)} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
-          <><p role="status">{key?'Assignment unavailable. Select another item.':chatRows.length?'Select work above or search by project, owner or status.':'No pending work. Open Today for a new project chat.'}</p>
+          back={()=>today(scope)} assignments={()=>select('')} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
+          <>{(key||!matches.length)&&<p role="status">{key?'Assignment unavailable. Select another item.':query?'No matching assignments.':project?'No pending work.':'No pending work. Choose a project to start a chat.'}</p>}
           {mode==='design'&&project&&<Workshop key={project.project_id} project={project} actor={actor}/>}</>}
          </section>
         </div>
+        {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
       </>:row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{titles[view]||view}</h1>
@@ -506,6 +518,7 @@ function TeamSession({switcher,user,signOut}){
   const projects=result?.projects||[]
   const modes=workspaces(projects,user.app_metadata?.marketing_manager===true)
   const mode=modes.includes(choice)?choice:modes[0]
+  const [menu,setMenu]=useState(false)
   const [dark,theme]=useState(()=>{
     try{return (localStorage.getItem('anka:workshop:theme')||document.documentElement?.dataset?.theme)==='dark'}catch{return false}
   })
@@ -519,10 +532,13 @@ function TeamSession({switcher,user,signOut}){
       {modes.length===1?<span>{roles[mode]}</span>:modes.length>1&&<select className={button} aria-label="Workspace role" value={mode} onChange={e=>{choose(e.target.value);updateLink(e.target.value,'Today','')}}>
         {modes.map(m=><option key={m} value={m}>{roles[m]}</option>)}
       </select>}
+      <button className="workspace-button tw-menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?'Close':'Menu'}</button>
+      <div className={'tw-account'+(menu?' tw-expanded':'')}>
       {switcher}
       <button className={button} aria-label="Switch colour theme" onClick={swapTheme}>{dark?'Light':'Dark'}</button>
       <button className={button} onClick={refresh}>Refresh</button>
       <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
+      </div>
     </header>
     {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<p role="alert" className="p-6">Unable to load your assignments. Refresh to try again.</p>:
      !mode?<p className="p-6">No active project assignments.</p>:
