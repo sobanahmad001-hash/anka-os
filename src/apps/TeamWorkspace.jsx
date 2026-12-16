@@ -419,7 +419,7 @@ function Workspace({projects,mode,actor,refresh}) {
     </nav>
     <div className="tw-main">
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
-       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk}
+       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk}
         media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<>
         <div className="tw-line tw-chat-heading">
          <h1 className="workspace-title">{mode==='design'?'Workshop':'Work chat'}</h1>

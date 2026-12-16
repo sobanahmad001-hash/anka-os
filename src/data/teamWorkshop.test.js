@@ -81,3 +81,27 @@ test('cross-project, stale, paused or unsettled work cannot continue spending',a
  await assert.rejects(runBatch({...args,active:()=>!jobs.length}),/stopped/)
  assert.equal(jobs.length,1)
 })
+
+test('manager creation and review use the same records and distinct batches',async()=>{
+ const {managerWork}=await import('./teamWorkshop.js')
+ const {workPrompts}=await import('./teamAssistant.js')
+ const p={...project,lanes:['manager','content','marketing'],cards:[
+  {...project.cards[0]}, {...project.cards[1],assignee:'writer'},
+  {...project.cards[2],ready:true,assignee:'writer'},
+  {...project.cards[3],dependency:{title:'Search plan'}},
+ ]}
+ const rows=buildQueue([p],'manager','me')
+ const ids=items=>items.map(r=>r.sourceId).sort()
+ assert.deepEqual(ids(managerWork(rows)),['id0','id3'])
+ assert.deepEqual(ids(batchRows(rows,'studio','a')),['id0'])
+ assert.deepEqual(ids(batchRows(rows,'manager','a')),['id2'])
+ assert.equal(focusOf(rows.find(r=>r.sourceId==='id0'),'manager')[0],'Website copy')
+ assert.equal(focusOf(rows.find(r=>r.sourceId==='id2'),'manager')[0],'Review')
+ assert.deepEqual(batchRows(buildQueue([{...p,lanes:['manager']}],'manager','me'),'studio','a'),[])
+ for(const fn of [workPrompts,specialistPrompts]){
+  for(const kind of ['page','guideline_general','project_task']){
+   const available=new Set(fn('manager',kind).map(([name])=>name))
+   for(const [name] of fn('studio',kind))assert.ok(available.has(name),name)
+  }
+ }
+})

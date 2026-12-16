@@ -108,7 +108,7 @@ function Discovery({s,d,edit,team}){
 }
 
 function Plan({s,d,edit,submit,dirty}){
- const [selected,select]=useState([]),[writer,setWriter]=useState(s.writers.find(w=>!w.manager)?.id||'')
+ const [selected,select]=useState([]),[writer,setWriter]=useState(s.writers.find(w=>!w.manager)?.id||(s.writers.length===1?s.writers[0].id:''))
  const [due,setDue]=useState(plusDays(d.start,6))
  const eligible=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&(!c.dependency||/^M[2-5] ·/.test(c.dependency))&&
    (c.kind==='page'?d.tracks.includes('website'):c.type==='activity'?d.tracks.includes('organic'):c.type==='brand'))
@@ -135,7 +135,7 @@ function Plan({s,d,edit,submit,dirty}){
   </fieldset>}
   <details><summary>Assignment proposals · {eligible.length} unassigned records</summary>
    <p>Check existing calendar dates before assignment. A due date here is an internal deadline. It will not schedule publication.</p>
-   <div className="sp-line"><label>Writer<select value={writer} onChange={e=>setWriter(e.target.value)}><option value="">Choose writer</option>{s.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.manager?' · separate review needed':''}</option>)}</select></label>
+   <div className="sp-line"><label>Writer<select value={writer} onChange={e=>setWriter(e.target.value)}><option value="">Choose writer</option>{s.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.manager?' · can approve own copy':''}</option>)}</select></label>
     <label>Editorial deadline<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
    <button type="button" className={btn} onClick={()=>select(items.length?[]:eligible.slice(0,50).map(c=>c.id))}>{items.length?'Clear selection':'Select up to 50'}</button>
    {eligible.map(c=><label className="sp-option" key={c.id}><input type="checkbox" checked={selected.includes(c.id)} onChange={()=>select(toggle(selected,c.id))}/>{c.title}</label>)}

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
+import {queueState} from '../data/teamNavigation.js'
 import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
-import {attention,batchRows,batchStamp,queueSummary,runBatch,welcome} from '../data/teamWorkshop.js'
+import {attention,managerWork,batchRows,batchStamp,queueSummary,runBatch,welcome} from '../data/teamWorkshop.js'
 import {draftPackage} from '../data/teamAssistant.js'
 import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
 import {supabase} from '../lib/supabase'
@@ -105,11 +106,18 @@ function Conversations({id,mode,open,revision}){
  </details>
 }
 
-export default function TeamWorkshop({mode,rows,project,assigned,choose,open,navigate,refresh,media,initial}){
+export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,open,navigate,refresh,media,initial}){
  const [panel,set]=useState(initial||''),[topic,chat]=useState(()=>['workshop','research'].includes(initial)?{kind:initial+'_'+mode,id:crypto.randomUUID()}:null),[revision,update]=useState(0)
  const id=project?.project_id
- const [title,role]=welcome[mode]
- const items=attention(rows,mode)
+ const [personal,changeView]=useState(()=>initial==='draft'||(mode==='manager'&&queueState(actor,mode,'managerView').personal===true))
+ function switchView(personal){
+  changeView(personal)
+  queueState(actor,mode,'managerView',{personal})
+ }
+ const mine=mode==='manager'&&personal
+ const [title]=welcome[mine?'studio':mode]
+ const role=welcome[mode][1]
+ const items=mine?managerWork(rows):attention(rows,mode)
  const [more,expand]=useState(false)
  const manager=mode==='manager'
  const [intent,request]=useState('')
@@ -129,7 +137,10 @@ export default function TeamWorkshop({mode,rows,project,assigned,choose,open,nav
   chat(next)
  }
  const options=[['workshop','＋ New project chat'],...(mode!=='design'?[['research','Web research']]:[['media','Project media']]),
-  ['group','Work on pages'],...manager?[['plan','Milestones & batches']]:[]]
+  ...manager?[
+    ...(!project||project.lanes.includes('content'))?[['draft','Draft page packages']]:[],
+    ...mine?[]:[['group','Review pages'],['plan','Milestones & batches']]
+   ]:[['group','Work on pages']]]
  function resume(t){
   if(!['workshop_'+mode,...mode==='design'?[]:['research_'+mode]].includes(t.kind))return
   set(t.kind.split('_')[0]);chat(t)}
@@ -147,10 +158,16 @@ export default function TeamWorkshop({mode,rows,project,assigned,choose,open,nav
      <TeamCollaboration key={topic.kind+topic.id} projectId={id} sourceId={topic.id} kind={topic.kind}/>
     </WorkTools.Provider></>}
    {panel==='media'&&media}
+   {panel==='draft'&&manager&&(project?.lanes.includes('content')?
+     <PageGroup key={'draft/'+id} mode="studio" {...{rows,id,open}}/>:<p role="status">Content access is required on this project.</p>)}
    {panel==='group'&&<PageGroup {...{mode,rows,id,open}}/>}
    {panel==='plan'&&manager&&<SphereProduction id={id} team expanded refresh={refresh} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
   </div>:<div className="ws-start">
    <svg width="38" height="38" viewBox="0 0 40 40" className="ws-spark" aria-hidden="true">{Array.from({length:12},(_,i)=><path key={i} d="M20 3V14" transform={'rotate('+i*30+' 20 20)'} stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>)}</svg>
+   {manager&&<div className="ws-tabs" role="group" aria-label="Manager view">
+    <button type="button" aria-pressed={!mine} onClick={()=>switchView(false)}>Manage Team</button>
+    <button type="button" aria-pressed={mine} onClick={()=>switchView(true)}>My Work</button>
+   </div>}
    <h1>{title}</h1>
    <p>{items.filter(r=>r.actionable).length} ready for you　·　{items.filter(r=>r.blocked).length} blocked　·　{items.filter(r=>r.late).length} overdue</p>
    <div className="ws-actions">{options.map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
@@ -158,8 +175,8 @@ export default function TeamWorkshop({mode,rows,project,assigned,choose,open,nav
    {intent&&<div className="ws-panel"><h2>Choose a project for {options.find(o=>o[0]===intent)?.[1]}</h2>
     <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,intent)}>{p.project_name}</button>)}
     <button onClick={()=>request('')}>Cancel</button></div></div>}
-   {manager&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
-   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">No queued actions. Select a project to develop ideas or check existing work.</p>}
+   {manager&&!mine&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
+   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No personal assignments. Open Manage Team to assign work to yourself.':'No queued actions. Select a project to develop ideas or check existing work.'}</p>}
    {items.length>4&&<button className="ws-back" onClick={()=>expand(!more)}>{more?'Show less':'Show all '+items.length+' items'}</button>}
    <TeamHandoffs rows={rows} mode={mode} select={open}/>
    {id&&<form className="ws-idea" onSubmit={begin}>
@@ -169,7 +186,7 @@ export default function TeamWorkshop({mode,rows,project,assigned,choose,open,nav
    </form>}
    {id&&inProgress.value&&<button className="ws-back" onClick={()=>resume(inProgress.value)}>Resume last private chat →</button>}
    <div className="ws-shortcuts"><button onClick={()=>navigate('Work chat')}>Find an assignment ↗</button>
-    {manager?<><button onClick={()=>navigate('Review')}>Review inbox ↗</button><button onClick={()=>navigate('Results')}>Performance ↗</button><button onClick={()=>navigate('Operations')}>Release checks ↗</button></>
+    {mine?<><button onClick={()=>navigate('Content')}>Content ↗</button><button onClick={()=>navigate('Calendar')}>Content calendar ↗</button></>:manager?<><button onClick={()=>navigate('Review')}>Review inbox ↗</button><button onClick={()=>navigate('Results')}>Performance ↗</button><button onClick={()=>navigate('Operations')}>Release checks ↗</button></>
     :<button onClick={()=>navigate(mode==='design'?'Assets':'Calendar')}>{mode==='design'?'Linked designs':'Content calendar'} ↗</button>}</div>
   </div>}
   {id&&(!panel||topic)&&<Conversations {...{id,mode,revision}} open={resume}/>}

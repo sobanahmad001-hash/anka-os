@@ -1,5 +1,5 @@
 export const views = {
-  manager: ['Overview', 'Projects', 'Review', 'Calendar', 'Assets', 'Team', 'Operations', 'Results', 'Inventory', 'Reconcile'],
+  manager: ['Overview', 'Projects', 'Content', 'Review', 'Calendar', 'Assets', 'Team', 'Operations', 'Results', 'Inventory', 'Reconcile'],
   studio: ['My Day', 'Projects', 'Content', 'Calendar', 'Assets'],
   design: ['My Queue', 'Projects', 'Workshop', 'Assets'],
 }

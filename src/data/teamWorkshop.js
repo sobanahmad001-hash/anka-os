@@ -8,8 +8,11 @@ export function attention(rows,mode){
  return rows.filter(r=>!r.done&&!r.legacy&&!r.inventory&&
   (r.actionable||r.unread||r.changesDue||r.blocked||r.mine||mode==='manager'&&(r.late||r.review)))
 }
+export function managerWork(rows){
+ return attention(rows,'manager').filter(row=>row.mine || row.actionable&&row.lane==='marketing')
+}
 export function focusOf(row,mode){
- if(mode==='manager') return ['Review','Check evidence and versions. Route the specific change or record a decision in Project Work.']
+ if(mode==='manager'&&!(row.mine&&row.lane==='content')&&row.lane!=='marketing') return ['Review','Check evidence and versions. Route the specific change or record a decision in Project Work.']
  if(mode==='design')return row.kind==='page'
   ?['Responsive design','Use approved copy. Check desktop and mobile, plan media, then attach the Figma frames and current exports.']
   :['Creative production','Check usage rights and dimensions. Prepare the visual, editable Figma source and review export.']
