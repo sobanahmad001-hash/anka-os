@@ -1,3 +1,4 @@
+import * as workshop from './teamWorkshop.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import React,{act,createElement} from 'react'
@@ -26,6 +27,8 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     return {abortSignal:async()=>({data:projects})}
   }}
   const modules={
+    '../data/teamWorkshop.js':workshop,
+    '../components/TeamWorkshop.jsx':({open,rows})=>createElement('button',{onClick:()=>open(rows[0].key)},'Start today'),
     './SalesDelivery.jsx':{Inbox:()=>null},
     '../hooks/workTools.js':{WorkTools:React.createContext({})},
     '../data/teamNavigation.js':navigation,
@@ -52,11 +55,14 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   const click=label=>act(async()=>props(elements(env.container,'button').find(b=>b.textContent.includes(label))).onClick())
   const render=key=>act(async()=>root.render(createElement(mod.exports.default,{key})))
   await render('contributor')
+  await click('Start today')
   assert.match(env.container.textContent,/Workshop for this assignment/)
   assert.equal(elements(env.container,'button').filter(b=>b.textContent==='Workshop').length,1)
   await click('My Queue')
   assert.match(env.container.textContent,/My Design Queue/)
   await click('Workshop')
+  await click('Design the page')
+  await click('Brief')
   assert.match(env.container.textContent,/Pilot typography/)
   assert.match(env.container.textContent,/desktop ↗/)
   await click('Design the page')
@@ -80,6 +86,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
   await act(async()=>poll())
   await click('Work chat')
+  await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)
   await click('Review')
   await click('January post')

@@ -1,0 +1,110 @@
+.team-workspace[data-workshop-theme=light] {
+ color-scheme:light;--anka-ink:#172d2a;--anka-canvas:#f6f8f6;--anka-surface:#fff;--anka-surface-raised:#f0f4f2;
+ --anka-muted:#536663;--anka-line:#dbe4de;--anka-violet:#006a59;--anka-violet-soft:#e3f3ee;--anka-on-violet:white;
+ --anka-warning:#814517;--anka-warning-soft:#fff1df;--anka-danger:#a62c1c;--anka-info:#075f58;--anka-info-soft:#e3f2f0;
+ --anka-success:#14603e;--anka-success-soft:#dcf4e7
+}
+.team-workspace[data-workshop-theme=dark] {
+ color-scheme:dark;--anka-ink:#ecf4f1;--anka-canvas:#101b19;--anka-surface:#162421;--anka-surface-raised:#213632;
+ --anka-muted:#b3c7bf;--anka-line:#354a43;--anka-violet:#8ee1c9;--anka-violet-soft:#1d4037;--anka-on-violet:#102e25;
+ --anka-danger:#ffaba0;--anka-info:#ace9ed;--anka-info-soft:#203b44;--anka-warning:#ffc68a;--anka-warning-soft:#422d18;
+ --anka-success:#a3f1be;--anka-success-soft:#1a3929
+}
+.team-workspace [hidden]{display:none!important}
+.team-workspace .ac-send,.team-workspace .workspace-button-primary{background:var(--anka-violet);color:var(--anka-on-violet)}
+.team-workspace :focus-visible {outline:2px solid var(--anka-violet);outline-offset:2px}
+.team-workspace .tw-body{position:relative}
+.ws-collapse{display:none}
+.ws-projects{margin-block:1.3rem;border-top:1px solid var(--anka-line);padding-top:1rem}
+.ws-projects small{display:block;text-transform:uppercase;font-size:.64rem;letter-spacing:.13em;margin:0 .9rem .7rem}
+.team-workspace .ws-projects button{width:100%;justify-content:flex-start;align-items:center;text-align:left;overflow-wrap:anywhere}
+.ws-projects button span{background:var(--anka-violet-soft);color:var(--anka-violet);border-radius:.4rem;padding:.16rem .4rem}
+.ws-projects button[aria-pressed=true],.ws-item label:hover{color:var(--anka-violet)}
+.ws-home{margin:auto;max-width:72rem}
+.ws-bar,.ws-task,.ws-shortcuts,.ws-recents>button{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.ws-bar{border-bottom:1px solid var(--anka-line);padding-bottom:1rem;font-size:.85rem;font-weight:600}
+.ws-bar select{max-width:52%}
+.ws-home h1,.ws-shell .tw-desk h1{font:normal clamp(1.65rem,3vw,2.9rem)/1.14 Georgia,serif;letter-spacing:-.035em;text-wrap:balance}
+.ws-home .ws-body h1,.ws-shell .tw-desk h1{font-size:1.75rem}
+.ws-start,.ws-recents{max-width:47rem;margin:auto}
+.ws-start{padding:clamp(1.6rem,7vh,5rem) 0 1.2rem;text-align:center}
+.ws-spark{font-size:2.4rem;line-height:1.3;color:var(--anka-violet)}
+.ws-start>p,.ws-panel>p,.ws-brief p{color:var(--anka-muted);line-height:1.6;margin:.7rem 0}
+.ws-actions,.ws-tabs{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:center;margin:1.5rem 0}
+.ws-actions button,.ws-tabs button{padding:.62rem .9rem;border-radius:2rem;border:1px solid var(--anka-line);background:var(--anka-surface);font-size:.8rem;font-weight:550}
+.ws-actions button:hover,.ws-tabs button[aria-pressed=true]{color:var(--anka-violet);background:var(--anka-violet-soft);border-color:var(--anka-violet)}
+.ws-task,.ws-recents>button{width:100%;text-align:left;padding:1.1rem;border-bottom:1px solid var(--anka-line);overflow-wrap:anywhere}
+.ws-task:hover,.ws-recents>button:hover{background:var(--anka-surface-raised)}
+.ws-task :is(small,strong){display:block}
+.ws-task strong{margin:.25rem 0;font-size:1.02rem}
+.ws-task>span:last-child{font-size:.78rem;font-weight:600;color:var(--anka-violet);flex-shrink:0;max-width:42%}
+.ws-task.ws-first{background:var(--anka-violet-soft);border-radius:1rem;border:0;padding:1.5rem;margin-bottom:.55rem}
+.ws-first strong{font-size:1.2rem}
+.ws-task.ws-first>span:last-child,.ws-cta{background:var(--anka-violet);color:var(--anka-on-violet);border-radius:.7rem;padding:.85rem 1.1rem}
+.ws-shortcuts,.ws-back{margin-top:1.25rem;color:var(--anka-violet);font-size:.83rem;flex-wrap:wrap}
+.ws-back{margin-bottom:1rem}
+.ws-body>.tw-line{margin-bottom:1.2rem}
+.ws-working .ws-body:has(.ac-thread){max-width:47rem;margin:auto}
+.ws-panel,.ws-recents{padding:1rem;border:1px solid var(--anka-line);border-radius:1rem;background:var(--anka-surface);text-align:left}
+.ws-item{padding:1rem 0;border-bottom:1px solid var(--anka-line)}
+.ws-item button{color:var(--anka-violet);margin-left:auto}
+.ws-item input{accent-color:var(--anka-violet)}
+.ws-panel button:disabled{opacity:.55;cursor:default}
+.ws-brief{border-left:3px solid var(--anka-violet);padding:.3rem 1rem;margin-top:1rem;font-size:.84rem}
+.ws-brief p{margin:.15rem 0}
+.ws-tabs{justify-content:flex-start;margin:1rem 0}
+.ws-tabs button{border-radius:.6rem}
+.ws-recents input,.ac-thread input[type=search]{width:100%;font-size:.82rem;border-radius:.6rem;padding:.55rem;background:var(--anka-surface);border:1px solid var(--anka-line)}
+.ws-recents input{margin-top:.8rem}
+.ws-composer{border-radius:1rem;padding:.55rem;border:1px solid var(--anka-line);background:var(--anka-surface);box-shadow:var(--anka-shadow)}
+.ws-composer:focus-within{border-color:var(--anka-violet)}
+.ws-composer textarea{border:0;outline:none}
+.ws-composer .tw-line{padding:.4rem}
+.ws-composer small{margin-left:auto;font-size:.7rem}
+.ws-file{position:relative;cursor:pointer;overflow:hidden}
+.ws-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ws-file:focus-within{outline:2px solid var(--anka-violet)}
+.ac-tools details[open]{width:100%}
+.ac-tools details button{margin:.25rem}
+.ac-tools summary{font-size:.76rem;color:var(--anka-violet)}
+.team-workspace .tw-brief{max-height:none}
+@media(min-width:1050px){
+ .team-workspace .tw-body.ws-compact{grid-template-columns:minmax(0,1fr)}
+ .ws-compact>.tw-nav{display:none}
+ .ws-collapse{display:block;position:absolute;top:1rem;left:1rem;font-size:1.25rem;line-height:1;color:var(--anka-muted)}
+ .team-workspace .tw-nav{padding-top:3.2rem}
+ .team-workspace .ws-compact>.tw-main{padding-top:3rem}
+ .team-workspace .ws-shell>.tw-main{padding-inline:clamp(1rem,2vw,2.3rem);background:var(--anka-surface);min-height:calc(100dvh - 5rem)}
+ .team-workspace .tw-chat-list{display:block}
+ .team-workspace .tw-chat-list>section:first-child{position:static;display:flex;align-items:center;gap:.6rem;overflow:auto;margin-bottom:1rem}
+ .team-workspace .tw-chat-list>section:first-child>*{min-width:12rem;max-width:15rem}
+ .team-workspace .tw-pick{font-size:.8rem;gap:.1rem;margin:0;padding:.55rem}
+ .team-workspace .tw-pick>*{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}
+@media(max-width:1049px){
+ .ws-projects{display:none}
+ .team-workspace .tw-nav{flex-flow:row nowrap;overflow:auto;white-space:nowrap}
+ .ws-start{padding-top:2rem}
+}
+@media(max-width:600px){
+ .ws-bar{gap:.4rem;font-size:.76rem}
+ .ws-shortcuts{justify-content:center}
+ .ws-actions{margin:1rem 0}
+ .ws-task,.ws-task.ws-first{padding:1rem;gap:.6rem;flex-wrap:wrap}
+ .ws-task>span:last-child{max-width:100%}
+ .ws-task.ws-first>span:last-child{padding:.6rem .9rem}
+ .ws-tabs button{font-size:.76rem;padding:.48rem .65rem}
+}
+.ws-spark{margin:0 auto .7rem}
+.ws-idea{text-align:left;background:var(--anka-surface);border:1px solid var(--anka-line);border-radius:1rem;padding:1rem;margin-top:1.25rem;box-shadow:var(--anka-shadow)}
+.ws-idea textarea{width:100%;resize:vertical}
+.ws-idea button{margin-left:auto;font-size:.8rem;padding:.6rem .85rem}
+.ws-idea button:disabled{opacity:.5;cursor:default}
+.team-workspace .ws-collapse{z-index:2;color:#e5f8ef}
+.team-workspace .ws-compact .ws-collapse{color:var(--anka-ink)}
+@media(min-width:1050px){
+ .team-workspace .tw-nav{min-height:calc(100dvh - 4.5rem);height:100dvh;overflow:auto;scrollbar-width:thin}
+}
+/* The host locks body scrolling for its fixed-height shells. The team route
+   uses the window for both mobile scrolling and restoring queue position. */
+body:has(#root .team-workspace[data-workshop-theme]){overflow:auto}

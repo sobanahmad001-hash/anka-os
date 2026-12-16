@@ -40,6 +40,7 @@ import SharedProjectWork from './components/SharedProjectWork.jsx'
 import MyWork from './apps/MyWork.jsx'
 import ManagerSetup from './components/ManagerSetup.jsx'
 import './apps/teamWorkspace.css'
+import './components/teamWorkshop.css'
 const managed={id:'a',name:'Assigned',status:'active',manager_bound:true,type:'internal'}
 const initial={projects:[managed],readiness:{account:true,grant:true,bound_projects:1,eligible_staff:[]},setup:{revision:0,draft:{}},
   project_directory:[managed,{id:'b',name:'Other project',type:'retainer',status:'planning',manager_bound:true},
@@ -85,6 +86,15 @@ async function check(){
   Array.from(document.querySelectorAll('[aria-label="My work views"] button')).find(b=>b.textContent==="Needs attention").click()
   await wait()
   if(!count('[aria-label="Recovery"] article'))throw Error('recovery')
+  // The main app normally locks the viewport. Entering a Workshop must
+  // release that lock for the window-based editor and leave other shells alone.
+  const team=document.querySelector('.team-workspace')
+  document.body.classList.add('overflow-hidden')
+  team.dataset.workshopTheme='light'
+  if(getComputedStyle(document.body).overflowY!=='auto')throw Error('Workshop cannot scroll')
+  delete team.dataset.workshopTheme
+  if(getComputedStyle(document.body).overflowY!=='hidden')throw Error('Host scroll lock lost')
+  document.body.removeAttribute('class')
   document.body.dataset.result='passed'
 }
 check().catch(e=>document.body.dataset.result=e.message)

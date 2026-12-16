@@ -1,3 +1,4 @@
+import * as workshop from './teamWorkshop.js'
 import * as visuals from './workshopVisuals.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -43,7 +44,7 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
     detail.questions[0].answer='Saved answer'
   }}
   const proposals=[]
-  const modules={react:React,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
+  const modules={react:React,'../data/teamWorkshop.js':workshop,'./WorkshopInput.jsx':({children})=>children,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
     '../hooks/workTools.js':{useWorkTools:()=>({mode:'studio',suggest:p=>proposals.push(p),readEditor:()=>({selection:'A snippet',editable:true})})},
     '../hooks/useWorkingDraft.js':{useWorkingDraft:(_key,initial)=>{
       const [value,setValue]=React.useState(initial)

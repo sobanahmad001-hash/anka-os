@@ -1,0 +1,50 @@
+-- Run in a disposable sphere-portfolio transaction. No real requests.
+insert into public.integration_connections values(md5('connector')::uuid,md5('org')::uuid,'verified','openai',null);
+insert into public.context_chat_organization_models values(md5('model')::uuid,'gpt-6.1-sol',md5('connector')::uuid,md5('org')::uuid,null);
+insert into private.sphere_production_log values(md5('Joined')::uuid,'{"summary":"Approved evidence","notes":"private notes"}','{}',1);
+select set_config('fixture.uid',md5('both')::uuid::text,true),set_config('fixture.role','anka_design_only',true);
+set local role anka_design_only;
+do $$declare p uuid:=md5('Joined')::uuid; s uuid:=md5('page')::uuid; topic text:='workshop_studio';
+ state jsonb; args jsonb; job jsonb; x jsonb;
+begin
+ perform set_config('request.path','/rpc/team_work_collaboration',true);
+ perform public.hybrid_oauth_api_guard();
+ state:=public.team_work_collaboration(p,topic,s);
+ if state->'thread'<>'[]' or state->'participants'<>'[]' or state->'activity'<>'[]' then raise exception 'Topic exposed team data'; end if;
+ args:=jsonb_build_object('id',gen_random_uuid(),'body','Brainstorm','model',md5('model')::uuid,'stamp',state->'stamp');
+ job:=public.team_work_collaboration(p,topic,s,'prepare',args);
+ if public.team_work_collaboration(p,topic,s,'prepare',args)->>'replay' is distinct from 'true' then raise exception 'Duplicate dispatch';end if;
+ x:=public.team_work_collaboration(p,topic,s,'execution',job);
+ if x->>'prompt' not like '%Approved evidence%' or x->>'prompt' like '%private notes%' or x->>'prompt' like '%Homepage text%' or x#>>'{input,kind}' is not null then raise exception 'Unexpected topic context %',x; end if;
+ if public.team_work_collaboration(p,topic,s,'topics')#>>'{0,title}' is distinct from 'Brainstorm' then raise exception 'Missing topic';end if;
+ begin perform public.team_work_collaboration(p,topic,s,'post',args);raise exception 'Posted from private topic';exception when insufficient_privilege then null;end;
+ begin perform public.team_work_collaboration(p,'workshop_manager',s);raise exception 'Manager scope bypass';exception when insufficient_privilege then null;end;
+ begin perform public.team_work_collaboration(md5('Future')::uuid,topic,s);raise exception 'Project scope bypass';exception when insufficient_privilege then null;end;
+ begin perform public.team_work_collaboration(p,topic,gen_random_uuid(),'execution',job);raise exception 'Wrong conversation';exception when insufficient_privilege then null;end;
+ perform set_config('fixture.topic',job::text,true);
+ state:=public.team_work_collaboration(p,'research_studio',s);
+ args:=args||jsonb_build_object('stamp',state->'stamp','id',gen_random_uuid(),'body','Public query only');
+ job:=public.team_work_collaboration(p,'research_studio',s,'prepare',args);
+ x:=public.team_work_collaboration(p,'research_studio',s,'execution',job);
+ if x->>'prompt' is distinct from 'Public query only' or x#>>'{input,kind}' is distinct from 'page_research' then raise exception 'Unexpected search payload %',x; end if;
+ state:=public.team_work_collaboration(p,'page',s);
+ args:=args||jsonb_build_object('stamp',state->'stamp','id',gen_random_uuid(),'body','Ordinary assignment');
+ job:=public.team_work_collaboration(p,'page',s,'prepare',args);
+ x:=public.team_work_collaboration(p,'page',s,'execution',job);
+ if x->>'prompt' not like '%Homepage text%' or x#>>'{input,kind}' is not null then raise exception 'Work snapshot lost';end if;
+end;$$;
+reset role;
+update private.sphere_production_log set active='{"summary":"Changed"}';
+set local role anka_design_only;
+do $$begin
+ perform public.team_work_collaboration(md5('Joined')::uuid,'workshop_studio',md5('page')::uuid,'execution',current_setting('fixture.topic')::jsonb);
+ raise exception 'Stale guidance dispatched';exception when serialization_failure then null;
+end;$$;
+reset role;
+select set_config('fixture.uid',md5('designer')::uuid::text,true);
+set local role anka_design_only;
+do $$declare p uuid:=md5('Joined')::uuid;s uuid:=md5('page')::uuid;begin
+ if public.team_work_collaboration(p,'workshop_design',s)->'questions'<>'[]' then raise exception 'Actor isolation lost'; end if;
+ begin perform public.team_work_collaboration(p,'workshop_studio',s,'execution',current_setting('fixture.topic')::jsonb);raise exception 'Wrong actor';exception when insufficient_privilege then null;end;
+end;$$;
+reset role;

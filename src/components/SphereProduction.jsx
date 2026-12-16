@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
+import {modelFor} from '../data/teamWorkshop.js'
 import {questions,foundation,statuses,steps,actions,proposedPlan,proposeSummary,missing,researchPrompt,applyResearch,schedule,canBatch,pageProgress,plusDays} from '../data/sphereProduction.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
@@ -12,7 +13,8 @@ const clip=(s,n)=>s?.length>n?s.slice(0,n)+'…':s
 const label=s=>s?.replaceAll('_',' ')
 const panels=['Discovery','Execution plan','Milestones','Page batches','History']
 function ManagerResearch({project,prompt,answer}){
- const [state,load]=useState(null),[model,choose]=useState(''),[busy,spin]=useState(false),[error,fail]=useState('')
+ const [state,load]=useState(null),[busy,spin]=useState(false),[error,fail]=useState('')
+ const model=modelFor(state?.models,prompt)
  const request=useRef(null)
  async function call(action,input={}){
   const {data,error}=await supabase.rpc('team_work_collaboration',{p_project:project,p_kind:'guideline_general',p_source:project,p_action:action,p_input:input})
@@ -43,8 +45,8 @@ function ManagerResearch({project,prompt,answer}){
   }catch(e){fail(e.message)}finally{spin(false)}
  }
  return <>
-  {state&&<label>Approved model<select value={model} onChange={e=>choose(e.target.value)}><option value="">Select model</option>{state.models.map(m=><option key={m.id} value={m.id}>{m.name||m.label||m.id}</option>)}</select></label>}
-  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?'Ask Anka to fill gaps':'Check available AI models'}</button>
+  {state&&!model&&<p>No approved assistant available.</p>}
+  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?'Ask Anka to fill gaps':'Check AI access'}</button>
   {prompt.length>4000&&<p>Shorten the question to 4,000 characters before sending.</p>}
   {error&&<p role="alert">{error}</p>}
  </>
@@ -243,16 +245,16 @@ function Batches({s,submit,team,openWork}){
  </>
 }
 
-export default function SphereProduction({id,team=false,refresh,openWork}){
- const [visible,toggleOpen]=useState(false),unsaved=useRef(false)
+export default function SphereProduction({id,team=false,refresh,openWork,expanded=false}){
+ const [visible,toggleOpen]=useState(expanded),unsaved=useRef(false)
  return <section className="sp-work workspace-card">
   <div className="sp-line"><div><h2>Production plan</h2><p>Discovery, assignments and approvals in Project Work</p></div>
    <button type="button" className={btn} aria-expanded={visible} onClick={()=>{if(!visible||!unsaved.current||window.confirm('Close and discard unsaved changes?')){unsaved.current=false;toggleOpen(!visible)}}}>{visible?'Collapse plan':'Open production plan'}</button></div>
-  {visible&&<Planner key={id} {...{id,team,refresh,openWork,unsaved}}/>}
+  {visible&&<Planner key={id} {...{id,team,refresh,openWork,unsaved,expanded}}/>}
  </section>
 }
-function Planner({id,team,refresh,openWork,unsaved}){
- const [s,set]=useState(null),[d,change]=useState(null),[panel,tab]=useState(0)
+function Planner({id,team,refresh,openWork,unsaved,expanded}){
+ const [s,set]=useState(null),[d,change]=useState(null),[panel,tab]=useState(expanded?2:0)
  const [busy,spin]=useState(false),[error,fail]=useState(''),[message,say]=useState(''),[dirty,mark]=useState(false)
  const lock=useRef(false),attempt=useRef(null),alive=useRef(false)
  async function read(){
