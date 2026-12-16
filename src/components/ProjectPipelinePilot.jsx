@@ -27,10 +27,16 @@ const guidelineLabels = {
 }
 const repository=createProjectStagePlanRepository(supabase)
 const status=value=>({done:'Done',in_progress:'In progress',not_started:'Not started',blocked:'Blocked',in_review:'In review'}[value]||value||'Status unavailable')
-const selectedServices=params=>{
- const chosen=(params.get('pipelineServices')||Object.keys(services).join(',')).split(',')
- const valid=Object.keys(services).filter(key=>chosen.includes(key))
- return valid.length?valid:Object.keys(services)
+// A bookmark cannot narrow scope. Keep saved work available after a service changes.
+function selectedServices(workspace, rows, params, section) {
+ const all=Object.keys(services)
+ const departments={design:'branding',marketing:'marketing',development:'website',web:'website',website:'website'}
+ const active=(workspace.activeServices||[]).map(s=>departments[s.service_catalog?.department_id])
+ if(!rows||!active.length||active.includes(undefined))return all
+ const requested=section==='work'?params.get('pipelineService'):section.split('-')[0]
+ return all.filter(key=>key==='branding'||key===requested||active.includes(key)
+   ||workspace.pipelineGroups?.some(group=>group.kind===key)
+   ||rows.some(row=>row.evidencePhase?.startsWith(key+'.')||row.group===services[key]||key==='website'&&row.page))
 }
 
 function ProjectWorkNavigation({children,currentLabel,locationKey,heading}) {
@@ -63,7 +69,7 @@ function ProjectWorkNavigation({children,currentLabel,locationKey,heading}) {
 // This pilot arranges existing records only. Applying the preview changes the URL,
 // never service activation, stage mappings, cards, approvals or plan versions.
 export default function ProjectPipelinePilot({workspace,rows,error,searchParams,setSearchParams,onRefresh,onOpenSetup,section="work",sectionContent,onSection,allowLeaving,DepartmentBoard,stageRepository=repository}){
- const [result,setResult]=useState(null),[refresh,setRefresh]=useState(0),[screen,setScreen]=useState('pipeline'),[choices,setChoices]=useState(()=>selectedServices(searchParams))
+ const [result,setResult]=useState(null),[refresh,setRefresh]=useState(0)
  const heading=useRef(null)
  const [showDepartmentBoard,setShowDepartmentBoard]=useState(false)
  const {project,engagement}=workspace
@@ -72,7 +78,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
   if(engagement?.id)stageRepository.read({organizationId:project.organization_id,projectId:project.id,engagementId:engagement.id},{signal:controller.signal}).then(header=>{if(!controller.signal.aborted)setResult({header})}).catch(cause=>{if(!controller.signal.aborted)setResult({error:cause.message})})
   return()=>controller.abort()
  },[stageRepository,project.organization_id,project.id,engagement?.id,refresh])
- const selected=selectedServices(searchParams)
+ const selected=selectedServices(workspace,rows,searchParams,section)
  const brandRoute=section==='branding-work'||section==='project-chat'&&searchParams.get('channel')==='branding'
  const website=section==='project-chat'?null:websiteView(section,searchParams)
  const branch=searchParams.get('designBranch')
@@ -85,22 +91,20 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  const passed=pages.filter(row=>row.manualSeoReview?.passed&&row.schemaReview?.status==='passed').length
  const card=section==='work' && unique.find(row=>row.key===searchParams.get('pipelineCard'))
  const records=new Map((workspace.engagementWorkItems||[]).map(row=>['engagement_work_item:'+row.id,row]))
- const reviewRows=unique.filter(row=>choices.some(key=>row.evidencePhase?.startsWith(key+'.')||row.group===services[key])&&!row.key.startsWith('page:'))
- const ready=Boolean(rows)&&!error&&!result?.error&&Boolean(result?.header)
  function navigate(values){const next=new URLSearchParams(searchParams);for(const [key,value] of Object.entries(values)){if(value===null)next.delete(key);else next.set(key,value)}setSearchParams(next);}
- function show(next){setScreen(next);requestAnimationFrame(()=>heading.current?.focus())}
+ function focusHeading(){requestAnimationFrame(()=>heading.current?.focus())}
  function openCard(row){navigate({brandView:null,pipelineCard:row.key});requestAnimationFrame(()=>heading.current?.focus())}
  function visitMarketing(view='overview',channel=null) {
   if (allowLeaving && !allowLeaving()) return
   navigate({tab:'marketing-work',workView:'pipeline',pipelineService:'marketing',marketingView:view,
     calendarChannel:channel,marketingCampaign:null,pipelineCard:null,websiteView:null,designBranch:null,
     brandView:null,channel:null,source:null,fromPage:null,fromActivityKind:null,fromActivity:null,creativeSource:null,creativeService:null})
-  show('pipeline')
+  focusHeading()
  }
  const calendarOpen = section === 'marketing-work' && searchParams.get('marketingView') === 'calendar'
  function visitWebsite(view,extra={}){
   if(allowLeaving&&!allowLeaving())return
-  navigate({...websiteDestination(view),...extra});show('pipeline')
+  navigate({...websiteDestination(view),...extra});focusHeading()
  }
  const fromPageCard = website === 'designs' && card?.page?.id && searchParams.get('returnWebsitePage') === card.page.id
  function back(){
@@ -115,7 +119,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  function returnToWork(values){
   if(external&&allowLeaving&&!allowLeaving())return
   navigate({brandView:null,...values,tab:'work',workView:'pipeline'})
-  show('pipeline')
+  focusHeading()
  }
  const moodBoards=unique.filter(row=>row.brandKind==='mood_board')
  const moodBoard=moodBoards.find(row=>row.deliverableId===searchParams.get('deliverable'))||(moodBoards.length===1?moodBoards[0]:null)
@@ -130,7 +134,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    pipelineService:view==='project'?track:view==='marketing'?'marketing':'branding',brandView:groupFor(view)?view:view==='logo'?'logo-suite':view==='mood'?'mood-board':null,
    deliverable:view==='mood'?board?.deliverableId||null:null,channel:view==='project'||view==='chat'?'project':null,
    cardKind:view==='chat'&&board?'engagement_work_item':null,cardId:view==='chat'&&board?board.key.slice('engagement_work_item:'.length):null})
-  show('pipeline')
+  focusHeading()
  }
  const foundationView=section==='work'&&searchParams.get('brandView')==='foundation'
  const workOpen=['work','website-work','marketing-work','branding-work'].includes(section)&&website!=='connectors'
@@ -147,7 +151,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <ul>{items.map(row=><li key={row.key}><button type="button" aria-current={card?.key===row.key?'page':undefined} onClick={()=>returnToWork({pipelineCard:row.key})}>{row.title}</button></li>)}</ul></details>
   }
   return <div key={key}><button className="pipeline-tree-service" type="button" aria-pressed={active} onClick={()=>key==='branding'?openBranding('guidelines'):key==='website'?visitWebsite('structure'):visitMarketing()}>{services[key]}</button>
-   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links">{Object.entries(guidelineLabels).map(([id,label])=>
+   {active&&<div className="pipeline-tree-children">{key==='branding'&&<div className="brand-tree-links"><button type="button" aria-current={foundationView?'page':undefined} onClick={()=>returnToWork({brandView:'foundation',pipelineService:'branding',pipelineCard:null})}>Brand foundation</button>{Object.entries(guidelineLabels).map(([id,label])=>
     <button type="button" key={id} aria-current={guideline===id?'page':undefined} onClick={()=>openBranding(id)}>{label}</button>)}</div>}
     {key==='website'&&<div className="brand-tree-links">{websiteEntries.filter(([id])=>!['chat','connectors'].includes(id)).map(([id,label])=><button type="button" key={id} aria-current={(website==='inventory'?'pages':website==='designs'?'design-queue':website)===id?'page':undefined} onClick={()=>visitWebsite(id)}>{label}</button>)}</div>}{key==='marketing' && <div className="brand-tree-links">
      <button type="button" aria-current={!creativeLibrary&&searchParams.get('marketingView')==='campaigns'?'page':undefined} onClick={()=>visitMarketing('campaigns')}>Campaigns</button>
@@ -166,8 +170,8 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
  return <section className="pipeline-pilot" aria-label="Work and Pipeline pilot">
   <div className="pipeline-pilot-top"><strong>ANKA OS</strong><span>Project workspace</span></div>
   <div className="pipeline-pilot-content">
-   <p className="pipeline-pilot-crumb">{external?project.name:card&&website==='designs'?'Website / Page design':card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:screen==='services'?'Project setup':screen==='review'?'Project setup / Review':'Projects / Work'}</p>
-   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':guideline?guidelineLabels[guideline]:creativeLibrary?'Marketing creatives':card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):section==='marketing-work'?'Marketing':external?destinations.find(([id])=>id===destination)?.[1]:screen==='services'?'Choose services':screen==='review'?'Review your plan':project.name}</h2>{!external&&screen==='pipeline'&&!card&&<button type="button" disabled={!ready} onClick={()=>{setChoices(selected);show('services')}}>Choose services to show</button>}</header>
+   <p className="pipeline-pilot-crumb">{external?project.name:card&&website==='designs'?'Website / Page design':card?`${services[phase?.track]||card.group} / ${phase?.label||'Work'}`:'Projects / Work'}</p>
+   <header><h2 tabIndex={-1} ref={heading}>{foundationView?'Brand foundation':assetGroup?assetGroup.label:logoView?'Logo suite':moodView?'Mood board':guideline?guidelineLabels[guideline]:creativeLibrary?'Marketing creatives':card?card.title:website==='designs'?'Page design':website?(websiteEntries.find(([id])=>id===(website==='inventory'?'pages':website))?.[1]):section==='marketing-work'?'Marketing':external?destinations.find(([id])=>id===destination)?.[1]:project.name}</h2>{!external&&!card&&result?.header?.can_manage&&<button type="button" onClick={onOpenSetup}>Manage services</button>}</header>
    {error&&<p role="alert">{error}</p>}{result?.error&&<p role="alert">{result.error}</p>}
    {!engagement?.id?<p>No linked engagement.</p>:!result&&<p role="status">Loading saved plan…</p>}{!rows&&!error&&<p role="status">Loading project cards…</p>}
    {searchParams.get('pipelineCard')&&!card&&rows&&<p role="status">This card is unavailable in the current project. <button onClick={back}>Back to pipeline</button></p>}
@@ -185,6 +189,8 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
    </article></div>:card?<div className="pipeline-pilot-layout">{serviceTree}<article className="pipeline-pilot-detail pipeline-pilot-stages">
     <span className={card.workStatus==='done'||card.status==='done'?'pipeline-pilot-badge pipeline-pilot-done':'pipeline-pilot-badge'}>{status(card.workStatus||card.status)}</span>
     {card.group==='Branding & Design' && record && <PipelineBrandPreviews key={project.organization_id+':'+project.id+':'+record.id} project={project} workItemId={record.id}/>}
+    {card.group==='Website'&&/^site structure$/i.test(card.title.trim())&&<button type="button" onClick={()=>visitWebsite('structure')}>Open site structure · {pages.length} pages</button>}
+    {card.group==='Branding & Design'&&/^brand foundation$/i.test(card.title.trim())&&<button type="button" onClick={()=>returnToWork({pipelineService:'branding',pipelineCard:card.key,brandView:'foundation'})}>Open foundation worksheet</button>}
     <h3>Approval and evidence</h3><p>Recorded Work status: {status(card.workStatus||card.status)}. Card completion and output approval are separate.</p>
     {record?.description&&<details><summary>Recorded card evidence</summary><p className="pipeline-pilot-evidence">{record.description}</p></details>}
     {card.manualSeoReview&&<p>Manual SEO review: {card.manualSeoReview.passed?'Passed':'Review required'} · {card.manualSeoReview.date}</p>}{card.key.startsWith('page:')&&<p>Schema/breadcrumb {card.schemaReview?.status||'pending'}</p>}
@@ -193,16 +199,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
     <Link to={card.href} state={{from:location.pathname+'?'+searchParams.toString()}}>Open original record and approval history</Link>
     {!card.key.startsWith('page:')&&<><h3>Next action</h3><p>{card.nextAction||recordedNextAction(record?.description)||'No next action recorded. Review the original card before continuing.'}</p></>}
     <button type="button" className="pipeline-pilot-primary" onClick={back}>{card.key.startsWith('page:')&&searchParams.get('websiteView')?(website==='designs'?'Back to page designs':website==='structure'?'Back to product structure':'Back to web pages'):'Back to pipeline'}</button>
-   </article></div>:screen==='services'?<>
-    <p className="pipeline-pilot-subtitle">Each service includes its standard stages.</p><p>Choose services to show in this preview. Saved project scope stays unchanged.</p>
-    <fieldset className="pipeline-pilot-choices"><legend className="sr-only">Services in the preview</legend>{Object.entries(services).map(([key,name])=><label key={key}><input type="checkbox" checked={choices.includes(key)} onChange={event=>setChoices(old=>event.target.checked?[...old,key]:old.filter(x=>x!==key))}/><strong>{name}</strong></label>)}</fieldset>
-    <footer><button onClick={()=>show('pipeline')}>Cancel</button><button className="pipeline-pilot-primary" disabled={!choices.length||!ready} onClick={()=>show('review')}>Review plan</button></footer>
-   </>:screen==='review'?<>
-    <p className="pipeline-pilot-subtitle">Reuse these existing cards in the selected stages.</p>
-    <ul className="pipeline-pilot-review">{reviewRows.map(row=><li key={row.key}><strong>{row.title}</strong><span>{PROJECT_STAGE_PHASES.find(p=>p.key===row.evidencePhase)?.label||row.group}</span><span className={row.workStatus==='done'||row.status==='done'?'pipeline-pilot-done':''}>{status(row.workStatus||row.status)}</span></li>)}</ul>
-    {!reviewRows.length&&<p>No existing cards in these services.</p>}<p>Applies this preview only. Existing card IDs, approvals and history are retained.</p>
-    <footer><button onClick={()=>show('services')}>Back</button><button className="pipeline-pilot-primary" disabled={!ready} onClick={()=>{navigate({pipelineServices:choices.join(','),pipelineService:choices.includes(track)?track:choices[0],pipelineCard:null});show('pipeline')}}>Apply preview</button></footer>
-   </>:<>
+   </article></div>:<>
     <div className="pipeline-pilot-layout">{serviceTree}
      <div className="pipeline-pilot-stages">
       {rows&&!error&&<ProjectWorkHandoff workspace={workspace} rows={unique} selectedServices={selected} params={searchParams} onSelect={(key,value)=>navigate({[key]:value})}/>}
@@ -216,7 +213,7 @@ export default function ProjectPipelinePilot({workspace,rows,error,searchParams,
       {!board&&!unique.some(row=>row.evidencePhase?.startsWith(track+'.')||row.group===services[track])&&rows&&<p>No recorded cards.</p>}
       </details>
      </div></div>
-    <details className="pipeline-pilot-advanced"><summary>Saved plan and evidence settings</summary><p>{result?.header?.plan_version?'Saved plan v'+result.header.plan_version:'No saved plan yet'}. Work status and execution mapping remain separate.</p><button onClick={()=>{setRefresh(n=>n+1);onRefresh?.()}}>Refresh saved records</button>{result?.header?.can_manage&&<><button onClick={onOpenSetup}>Manage saved project scope</button><PipelineEvidenceEditor workspace={workspace} rows={rows} onRefresh={onRefresh}/></>}{result?.header&&!result.header.can_manage&&<p>Read-only project access. Preview controls do not change saved records.</p>}</details>
+    <details className="pipeline-pilot-advanced"><summary>Saved plan and evidence settings</summary><p>{result?.header?.plan_version?'Saved plan v'+result.header.plan_version:'No saved plan yet'}. Work status and execution mapping remain separate.</p><button onClick={()=>{setRefresh(n=>n+1);onRefresh?.()}}>Refresh saved records</button>{result?.header?.can_manage&&<><PipelineEvidenceEditor workspace={workspace} rows={rows} onRefresh={onRefresh}/></>}{result?.header&&!result.header.can_manage&&<p>Read-only project access.</p>}</details>
    </>}
   </div>
  </section>

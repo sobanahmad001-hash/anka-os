@@ -71,7 +71,7 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
    </>:<p>{r.body}</p>}
    <details><summary>Design record</summary><p>{r.created_at}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(r,null,2)}</pre></details>
   </article>}
- const inputs=sources&&<>
+ const _inputs=sources&&<>
    <label className="block">Approved page wording<select value={copyId} onChange={e=>setCopyId(e.target.value)}><option value="">No approved Content source selected</option>{approvedCopies.map(c=><option key={c.version_id} value={c.version_id}>{c.title} · v{c.version}</option>)}</select></label>
    {approvedCopy&&sourceCopy?.id===copyId&&<details open><summary>Approved wording for this design</summary>{sourceCopy.error?<p role="alert">{sourceCopy.error}</p>:<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{sourceCopy.body}</p>}</details>}{copyId&&<p>Exact Content version: {copyId}. Saved output must retain every nonempty line of approved wording verbatim; incompatible output fails validation.</p>}
    {!sources.cards.length&&<p>Link a Work card to this page to start its design.</p>}
@@ -101,11 +101,11 @@ export default function WebsitePageDesign({project,page,onContentChange,renderDe
   <p><a href={'?tab=project-chat&workView=pipeline&pipelineService=branding&channel=branding&designBranch=guidelines'}>Saved brand guidelines</a></p>
   {error&&<p role="alert">{error}</p>}
   {!sources&&!error&&<p>Loading page workflow…</p>}
-  {!current&&sources&&<p>No saved design for this page. Choose its sources below to prepare a first review version.</p>}
+  {!current&&sources&&<p>No current design for this page.</p>}
   {current?<>
    <WebsiteDesignStudio key={current.id} project={project} page={page} row={current} initialSection={activeSection} onSectionChange={selectSection} onSaved={()=>setRefresh(n=>n+1)}/>
-   {!editing&&<details open={copyId?true:undefined}><summary>Start another design</summary>{inputs}</details>}
-  </>:inputs}
+
+  </>:null}
   {history.length>0&&<details><summary>Earlier design versions ({history.length})</summary>{history.map(design)}</details>}
   </div>}</details>}
  </section>

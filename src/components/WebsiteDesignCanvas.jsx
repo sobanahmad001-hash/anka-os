@@ -34,7 +34,6 @@ function CanvasPage({project,page,onSelect,revision}){
 export default function WebsiteDesignCanvas({project,pages=[],onManageInventory}){
  const [params,setParams]=useSearchParams()
  const [inventory,setInventory]=useState(null),[error,setError]=useState('')
- const [legacy,setLegacy]=useState(false)
  const [mapping,setMapping]=useState(false)
  const pageId=params.get('designPage')
  useEffect(()=>{
@@ -50,7 +49,6 @@ export default function WebsiteDesignCanvas({project,pages=[],onManageInventory}
  const allPages=[...new Map([...pages,...(inventory||[])].map(p=>[p.id,p])).values()]
  const current=allPages.find(p=>p.id===pageId)
  function select(id){const next=new URLSearchParams(params);if(id)next.set('designPage',id);else next.delete('designPage');next.delete('designSection');setParams(next)}
- if (legacy) return <><button onClick={()=>setLegacy(false)}>Back to Figma designs</button><SavedDesignCanvas project={project} pages={allPages} onManageInventory={onManageInventory}/></>
  if (pageId) return <section><button onClick={()=>select('')}>Back to website designs</button>{current
   ?<WebsitePageDesign key={current.id} project={project} page={current} designOnly initialSection={params.get('designSection')}/>
   :<p role="status">{error||(inventory?'Page unavailable in this project.':'Loading page…')}</p>}</section>
@@ -60,7 +58,6 @@ export default function WebsiteDesignCanvas({project,pages=[],onManageInventory}
   {allPages.length>0?<><ul>{allPages.map(p=><li key={p.id}><button onClick={()=>select(p.id)}>{displayPageTitle(p.title)||p.path}</button> <small>{p.path}</small></li>)}</ul>
    <details onToggle={e=>setMapping(e.currentTarget.open)}><summary>Map several pages from Figma</summary>{mapping&&<WebsiteFigmaBuild project={project} pages={allPages}/>}</details></>
    :inventory?<button onClick={onManageInventory}>Add or import a page</button>:!error&&<p role="status">Loading pages…</p>}
-  <details><summary>Previous Anka workspace</summary><button onClick={()=>setLegacy(true)}>Open saved design canvas</button></details>
  </section>
 }
 

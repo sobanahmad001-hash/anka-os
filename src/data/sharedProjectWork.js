@@ -64,5 +64,7 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   }
   const pageRows=new Map(website.map(p=>[p.id,{key:'page:'+p.id,title:includePipelineEvidence?displayPageTitle(p.title):p.title,group:'Website',status:p.state||'Page',
     page:p,schemaReview:includePipelineEvidence?latestSchemaReview(p):null,manualSeoReview:includePipelineEvidence?latestManualSeoReview(p.brief,p.url):null,nextAction:recordedNextAction(p.brief),href:ownerPath({tab:'website-work',page:p.id})}]))
-  return [...work.map(w=>canonical(w,'engagement_work_item')),...tasks.map(t=>canonical(t,'project_task')),...(includePageAssets?[...pageRows.values()]:[])]
+  const visible=work.filter(w=>w.id!==workspace.foldedFoundation||w.assignee_id||w.due_date||
+    w.status!=='not_started'||w.title!=='Brand foundation'||overlays.has(w.id)||w.pipeline_evidence_phase_key)
+  return [...visible.map(w=>canonical(w,'engagement_work_item')),...tasks.map(t=>canonical(t,'project_task')),...(includePageAssets?[...pageRows.values()]:[])]
 }

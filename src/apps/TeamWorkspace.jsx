@@ -143,6 +143,13 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview}) {
   },[wide,drawer])
   const onSaved=()=>{savedFrom.current=project;refresh()}
   function reopen(){setInitial(snapshot);reset(n=>n+1)}
+  if(row.direct)return <section className="workspace-card p-4 space-y-3">
+    <button className={button} onClick={back}>← Back to queue</button>
+    <p>{project.project_name} · Project Work</p>
+    <h1 className="workspace-title">{card.title}</h1>
+    <p>{status} · {row.due?'Due '+date(row.due):'No deadline'}</p>
+    <p>Your project manager updates this assignment in Project Work. Any review or publishing steps appear separately when assigned.</p>
+  </section>
   if(row.legacy)return <section>
     <button className={button} onClick={back}>← Back to reconciliation</button>
     <h1 className="workspace-title">{card.title}</h1><LegacySource row={row}/>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
@@ -222,7 +229,7 @@ function Queue({rows,select,view,filtered,reset,empty,grouped}) {
         <small>{row.nextAction===row.status?'Next · '+row.owner:row.nextAction}</small></span>
       <span className={row.late?'tw-late':''}>
         {view==='Calendar'&&row.card.calendar_date&&<small>Calendar · {date(row.card.calendar_date)}</small>}
-        {row.target?(row.late?'Overdue · ':row.lane==='marketing'?'Delivery · ':'Due · ')+date(row.target):'No deadline'}
+        {row.target?(row.late?'Overdue · ':!row.direct&&row.lane==='marketing'?'Delivery · ':'Due · ')+date(row.target):'No deadline'}
       </span>
     </button>
   )}</div>

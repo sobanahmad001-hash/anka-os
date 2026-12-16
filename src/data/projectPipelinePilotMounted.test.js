@@ -30,38 +30,36 @@ test('Marketing sidebar reopens the departmental Work board with its heading and
  await ui.click('View marketing brand guidelines')
  assert.match(ui.env.container.textContent,/Guidelines for marketing · Raahbaan Properties/)
 })
-async function mount(t,{canManage=false,deferred=false,extraRows=[],DepartmentBoard,query="tab=work&workView=pipeline"}={}){
+async function mount(t,{canManage=false,deferred=false,extraRows=[],DepartmentBoard,activeServices=[],query="tab=work&workView=pipeline"}={}){
  const env=mountedEnvironment(),keys=['window','document','IS_REACT_ACT_ENVIRONMENT','requestAnimationFrame','location'],previous=Object.fromEntries(keys.map(k=>[k,globalThis[k]]))
  Object.assign(globalThis,{window:env.window,document:env.document,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:fn=>fn(),location:{pathname:'/sphere/workspace/projects/pilot'}})
  const module={exports:{}},calls=[]
- const modules={'./ProjectWorkHandoff.jsx':{__esModule:true,default:()=>null},'./ProjectBrandFoundationStart.jsx':{__esModule:true,default:()=>null},'./PageSeoDetails.jsx':{__esModule:true,default:({pageId})=>React.createElement('p',null,pageId)},'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
+ const modules={'./ProjectWorkHandoff.jsx':{__esModule:true,default:()=>null},'./ProjectBrandFoundationStart.jsx':{__esModule:true,default:()=>null},'./PageSeoDetails.jsx':{__esModule:true,default:({pageId})=>React.createElement('p',null,pageId)},'./WebsitePageDesign.jsx':{__esModule:true,default:({page,designOnly})=>React.createElement('p',null,designOnly&&page.title)},'./BrandGuidelines.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Guide fixture')},'../data/websiteWorkspaceNavigation.js':websiteNavigation,'./WebsiteInventoryViews.jsx':{__esModule:true,default:()=>null},'../data/brandAssetGroups.js':brandAssetGroups,react:React,'react-router-dom':{Link:({children,to})=>React.createElement('a',{href:to},children)},'../lib/supabase.js':{supabase:{}},'../data/projectStagePlanRepository.js':{createProjectStagePlanRepository:()=>({})},'../data/projectStagePlan.js':stages,'../data/projectWorkPipeline.js':pipeline,'./PipelineEvidenceEditor.jsx':{__esModule:true,default:()=>React.createElement('p',null,'Evidence editor')},'./WorkCardAssets.jsx':{__esModule:true,default:()=>null},'./BrandAssetPreview.jsx':{PipelineBrandPreviews:()=>null},'./projectPipelinePilot.css':{}}
  modules['./BrandApplicationGuidelines.jsx']={
   __esModule:true,
   default:({kind,project})=>React.createElement('p',null,`Guidelines for ${kind} · ${project.name}`),
  }
  modules['../data/projectMarketingWorkspace.js']=marketingWorkspace
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
- const workspace={project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
+ const workspace={activeServices,project:{id:pipeline.pipelineProjectId,organization_id:'org',name:'Raahbaan Properties'},engagement:{id:'engagement'},engagementWorkItems:[{id:'home',description:'Next action: Monitor the live URL.'}]}
  const rows=[{key:'engagement_work_item:brand',title:'Brand foundation',workStatus:'done',evidencePhase:'branding.positioning',href:'/brand'},{key:'engagement_work_item:identity',title:'Visual identity guide',workStatus:'done',evidencePhase:'branding.identity',href:'/identity'},{key:'engagement_work_item:home',title:'Homepage',workStatus:'done',evidencePhase:'website.build',href:'/home'},...Array.from({length:8},(_,i)=>({key:'page:'+i,title:'Page '+i,group:'Website',href:'/page/'+i,manualSeoReview:{passed:true,date:'30 November 2026'}}))]
  rows.push(...extraRows)
  let params=new URLSearchParams(query),resolve
  const stageRepository={read:(scope,options)=>{calls.push({scope,options});return deferred?new Promise(r=>{resolve=r}):Promise.resolve({plan_version:2,can_manage:canManage})}}
  const root=createRoot(env.container)
- const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,DepartmentBoard,section:params.get('tab'),sectionContent:React.createElement('p',null,'Conversation fixture'),searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
+ const render=()=>root.render(React.createElement(module.exports.default,{workspace,rows,DepartmentBoard,onOpenSetup:()=>params.set('tab','services'),section:params.get('tab'),sectionContent:React.createElement('p',null,'Conversation fixture'),searchParams:params,setSearchParams:next=>{params=next;render()},stageRepository}))
  await act(async()=>render())
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
  const find=label=>nodes(env.container).find(node=>node.tagName==='BUTTON'&&node.textContent===label)
  const click=async label=>{const node=find(label);assert.ok(node,label);assert.ok(!props(node).disabled,label+' enabled');await act(async()=>props(node).onClick())}
  return {env,rows,calls,click,find,params:()=>params,render,resolve:value=>resolve(value)}
 }
-test('pilot reuses three Done cards, applies and retries only URL state, and reopens original mobile card',async t=>{
- const ui=await mount(t)
+test('old preview filters cannot hide saved project work or alter its cards',async t=>{
+ const ui=await mount(t,{query:'tab=work&pipelineServices=marketing'})
  assert.match(ui.env.container.textContent,/0\/8 passed/)
- await ui.click('Choose services to show');await ui.click('Review plan')
- assert.match(ui.env.container.textContent,/Brand foundation/);assert.match(ui.env.container.textContent,/Visual identity guide/)
- const original=JSON.stringify(ui.rows)
- await ui.click('Apply preview');await ui.click('Choose services to show');await ui.click('Review plan');await ui.click('Apply preview')
- assert.equal(JSON.stringify(ui.rows),original);assert.equal(ui.calls.length,1)
+ assert.ok(ui.find('Branding & Design'))
+ assert.equal(ui.rows.length,11)
+ assert.equal(ui.calls.length,1)
  await ui.click('HomepageDone')
  assert.equal(ui.params().get('pipelineCard'),'engagement_work_item:home')
  assert.match(ui.env.container.textContent,/Monitor the live URL/)
@@ -69,20 +67,17 @@ test('pilot reuses three Done cards, applies and retries only URL state, and reo
  assert.match(ui.env.container.textContent,/Approval and evidence/)
  await ui.click('Back to pipeline');assert.equal(ui.params().get('pipelineCard'),null);assert.match(ui.env.container.textContent,/0\/8 passed/)
 })
-test('read-only pilot never renders mutation controls and retains all records when filtering services',async t=>{
+test('read-only pilot has no setup or preview controls',async t=>{
  const ui=await mount(t)
- assert.doesNotMatch(ui.env.container.textContent,/Evidence editor|Manage saved project scope/)
- await ui.click('Choose services to show')
- const checks=nodes(ui.env.container).filter(node=>node.tagName==='INPUT')
- await act(async()=>props(checks[0]).onChange({target:{checked:false}}))
- await ui.click('Review plan');assert.doesNotMatch(ui.env.container.textContent,/Brand foundation/)
- await ui.click('Apply preview');assert.equal(ui.rows.length,11);assert.equal(ui.params().get('pipelineServices'),'website,marketing')
+ assert.doesNotMatch(ui.env.container.textContent,/Evidence editor|Manage services|Choose services to show/)
 })
-test('preview review cannot proceed while saved access has not been checked',async t=>{
+test('only confirmed managers go directly to saved service setup',async t=>{
  const ui=await mount(t,{deferred:true})
- assert.equal(props(ui.find('Choose services to show')).disabled,true)
- await act(async()=>ui.resolve({can_manage:false,plan_version:2}))
- assert.equal(props(ui.find('Choose services to show')).disabled,false)
+ assert.equal(ui.find('Manage services'),undefined)
+ await act(async()=>ui.resolve({can_manage:true,plan_version:2}))
+ await ui.click('Manage services')
+ assert.equal(ui.params().get('tab'),'services')
+ assert.equal(ui.params().has('pipelineServices'),false)
 })
 
 test('Branding opens general guidelines and shows the project-specific Website and Marketing guidelines',async t=>{
@@ -92,7 +87,7 @@ test('Branding opens general guidelines and shows the project-specific Website a
  assert.equal(ui.params().get('channel'),null)
  assert.equal(ui.params().get('designBranch'),'guidelines')
  const menu=nodes(ui.env.container).find(node=>props(node).className==='brand-tree-links')
- assert.deepEqual(menu.childNodes.map(node=>node.textContent),['General brand guidelines','Website brand guidelines','Marketing brand guidelines'])
+ assert.deepEqual(menu.childNodes.map(node=>node.textContent),['Brand foundation','General brand guidelines','Website brand guidelines','Marketing brand guidelines'])
  assert.match(ui.env.container.textContent,/Guide fixture/)
  assert.doesNotMatch(ui.env.container.textContent,/Conversation fixture/)
  assert.equal(ui.find('Branding chat'),undefined)
@@ -248,4 +243,11 @@ test('page-card design returns to the same Website page and originating area',as
  assert.equal(ui.params().get('websiteView'),'pages')
  assert.equal(ui.params().get('pageArea'),'technical')
  assert.equal(ui.params().get('returnWebsitePage'),null)
+})
+
+test('saved scope keeps shared branding and existing work without opening unsaved services',async t=>{
+ const ui=await mount(t,{activeServices:[{service_catalog:{department_id:'development'}}]})
+ assert.ok(ui.find('Branding & Design'))
+ assert.ok(ui.find('Website'))
+ assert.equal(ui.find('Marketing'),undefined)
 })

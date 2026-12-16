@@ -73,6 +73,9 @@ assertProjectId(projectId)
     taskIds.length ? supabase.from('task_dependencies').select('id, organization_id, project_id, task_id, depends_on_task_id, dependency_type, note').eq('organization_id', organizationId).abortSignal(signal).eq('project_id', projectId).in('task_id', taskIds) : EMPTY,
     workItemIds.length ? supabase.from('work_item_dependencies').select('organization_id, work_item_id, depends_on_work_item_id, created_at').eq('organization_id', organizationId).abortSignal(signal).in('work_item_id', workItemIds) : EMPTY,
   ])
+  const allWork = rows(workItems, 'Engagement Work Items')
+  const foldedFoundation = await emptyFoundationDuplicate(allWork,
+    rows(workItemDependencies, 'Engagement Work Item dependencies'), project, engagementId, signal)
   const pipelineOrigin = row(pipelineOriginResult, 'pipeline origin')
   const pipelineVersionResult = pipelineOrigin
     ? await supabase.from('pipeline_template_versions').select('id, organization_id, pipeline_template_id, version_number, name, description, created_at').eq('organization_id', organizationId).abortSignal(signal).eq('id', pipelineOrigin.pipeline_template_version_id).eq('organization_id', org).maybeSingle()
@@ -94,7 +97,7 @@ assertProjectId(projectId)
     deliverables: rows(deliverables, 'deliverables'), deliverableVersions: rows(deliverableVersions, 'deliverable versions'), projectActivity: rows(projectActivity, 'project activity'),
     deliverableApprovals: rows(deliverableApprovals, 'deliverable approvals'), pmConfirmations: rows(pmConfirmations, 'PM confirmations'), lifecycleEvents: rows(lifecycleEvents, 'deliverable lifecycle events'),
     memberships: rows(memberships, 'memberships'), profiles: rows(profiles, 'profiles'), services: rows(services, 'services'), stages: rows(stages, 'journey stages'),
-    stageDependencies: rows(stageDependencies, 'stage dependencies'), prerequisites: rows(prerequisites, 'prerequisites'), engagementAssets: rows(engagementAssets, 'engagement assets'), workItems: rows(workItems, 'Engagement Work Items'),
+    stageDependencies: rows(stageDependencies, 'stage dependencies'), prerequisites: rows(prerequisites, 'prerequisites'), engagementAssets: rows(engagementAssets, 'engagement assets'), workItems: allWork.filter(item=>item.id!==foldedFoundation), foldedFoundation,
     taskDependencies: rows(taskDependencies, 'Project Task dependencies'),
     workItemDependencies: rows(workItemDependencies, 'Engagement Work Item dependencies'),
     artifacts: artifactRows, artifactVersions: rows(artifactVersions, 'artifact versions'), artifactApprovals: rows(artifactApprovals, 'artifact approvals'), engagementActivity: rows(engagementActivity, 'engagement activity'),
@@ -105,4 +108,31 @@ assertProjectId(projectId)
     pipelineTemplate: row(pipelineTemplateResult, 'pipeline template'),
   }
 
+}
+
+// Fold a repeated manual start only while the first card has a saved asset and
+// the later card is untouched. A failed read or ambiguous match keeps both.
+async function emptyFoundationDuplicate(items, dependencies, project, engagementId, signal) {
+  const matches=items.filter(w=>w.title==='Brand foundation'&&w.department_id==='design')
+    .sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at))
+  if(matches.length!==2)return null
+  const [first,second]=matches
+  const gap=Date.parse(second.created_at)-Date.parse(first.created_at)
+  if(!(gap>0&&gap<=5000)||first.description!==second.description||
+    matches.some(w=>w.project_id!==project.id||w.engagement_id!==engagementId||w.created_via!=='manual'||
+      w.assignee_id||w.due_date||w.start_date||w.parent_work_item_id||w.recurring_occurrence_id||
+      w.linked_artifact_id||w.linked_artifact_version_id||w.linked_page_key||w.linked_page_path||
+      w.linked_engagement_stage_instance_id||w.status!=='not_started'||Number(w.row_version)!==1)||
+    items.some(w=>w.parent_work_item_id===second.id)||
+    dependencies.some(d=>[d.work_item_id,d.depends_on_work_item_id].includes(second.id)))return null
+  const scope={p_org:project.organization_id,p_project:project.id,p_card_kind:'engagement_work_item'}
+  try {
+    const [pin,other,files]=await Promise.all([
+      supabase.rpc('work_primary_asset',{...scope,p_card_id:first.id}).abortSignal(signal),
+      supabase.rpc('work_primary_asset',{...scope,p_card_id:second.id}).abortSignal(signal),
+      supabase.rpc('list_work_card_assets',{...scope,p_card_id:second.id,p_search:'',p_offset:0}).abortSignal(signal),
+    ])
+    if(!pin.error&&pin.data?.id&&!other.error&&!other.data?.id&&!files.error&&files.data?.attached?.length===0)return second.id
+  } catch (error) { if(signal?.aborted)throw error }
+  return null
 }

@@ -29,6 +29,11 @@ const priority = {urgent:0,high:1,normal:2}
 // Routing follows the saved work stage. Ownership of an earlier step never transfers
 // authority to approve, schedule, or inspect material outside the viewer's grants.
 function nextStep(card,design,calendar) {
+  if (card.item_type==='direct') {
+    const done=['done','completed','cancelled','archived'].includes(card.status)
+    return {direct:true,done,blocked:card.status==='blocked',lane:card.lane,owner:'You',
+      status:card.status.replaceAll('_',' '),nextAction:'View assignment'}
+  }
   const delivery = card.deliveries || []
   const complete = status => ({status,done:true,nextAction:'View details'})
   const manager = (status,extra) => ({status,nextAction:status,owner:'Manager',lane:'manager',...extra})
@@ -125,9 +130,18 @@ function localDay(value) {
   return Number.isFinite(date.getTime()) ? dayKey(date) : null
 }
 
+function queueCards(project,mode,actor) {
+  if(mode==='design') return project.designs
+  if(mode!=='studio'||!project.direct?.length) return project.cards
+  const seen=new Set(project.cards.map(c=>c.kind+':'+c.id))
+  const direct=project.direct.filter(c=>c.assignee===actor && project.lanes.includes(c.lane)
+    && !seen.has(c.kind+':'+c.id)).map(c=>({...c,item_type:'direct'}))
+  return [...project.cards,...direct]
+}
+
 export function buildQueue(projects,mode,actor,today=dayKey()) {
   const design = mode==='design'
-  return projects.flatMap(project => (design?project.designs:project.cards).map(card => {
+  return projects.flatMap(project => queueCards(project,mode,actor).map(card => {
     const calendar=!design && (card.item_type?card.item_type==='activity':['project_task','engagement_work_item'].includes(card.kind))
     const reference=design&&card.kind==='project_task'?'design_assignment':card.kind
     const kind=card.source_kind||reference
@@ -154,7 +168,7 @@ export function buildQueue(projects,mode,actor,today=dayKey()) {
     ))
     // An approved entry has passed its editorial deadline. Only the delivery
     // date can put it back at risk. Publication and work dates stay distinct.
-    const target=step.lane==='marketing'||(calendar && card.approved)?publication:due
+    const target=!step.direct&&(step.lane==='marketing'||(calendar && card.approved))?publication:due
     const late=Boolean(!step.done && !excluded && target && target<today)
     const dueToday=Boolean(!step.done && !excluded && target===today)
     const rank=step.done?9:!actionable?(late||step.blocked?7:8):
