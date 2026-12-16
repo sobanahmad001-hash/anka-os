@@ -1,3 +1,4 @@
+import Artwork from './Artwork.jsx'
 import PrivateDraft from './PrivateDraft.jsx'
 import {useEffect, useRef, useState} from 'react'
 import WorkshopFilePicker from './WorkshopFilePicker'
@@ -175,6 +176,7 @@ function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMes
             <label>Mobile Figma frame<input className={field} type="url" maxLength={2000} value={mobile} onChange={e=>update({mobile:e.target.value})}/></label>
           </div>
         </>:<label className="block">Figma link<input className={field} type="url" maxLength={2000} value={figma} onChange={e=>update({figma:e.target.value})}/></label>}
+        {!isPage&&<Artwork key={projectId} project={projectId} headline={brief?.copy||''} onSelect={choose}/>}
         <div className="cp-bar">
           <label>{version?.filename ? 'Replace design file' : 'Upload design'} · Up to 50 MB<input key={fileKey} className="block my-1 max-w-full" type="file" onChange={e=>choose(e.target.files?.[0]||null)}/></label>
           <WorkshopFilePicker projectId={projectId} onSelect={choose}/>

@@ -1,3 +1,4 @@
+import Artwork from './Artwork.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {matchPages} from '../../supabase/functions/_shared/sphereDesignIndex.js'
@@ -107,6 +108,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
  function save(action,input){run(action,{generation:source?.generation,version:source?.file_version,revision:source?.revision,...input})}
  if(brandOnly)return source?<div className="sd-desk">
   <fieldset disabled={busy}><Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/></fieldset>
+  <Artwork key={id} project={id} manage revision={data.brand?.version}/>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  </div>:null
  return <section aria-label="Website delivery" className="sd-desk workspace-card">
@@ -131,6 +133,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    <div className="sd-line"><span>Figma · {data.file?'Last scan '+stamp(source?.checked):'No file'}</span>
     {data.file&&<button className={button} onClick={()=>run('scan')}>Scan Figma now</button>}</div>
    {source&&<Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/>}
+   {source&&<Artwork key={id} project={id} manage revision={data.brand?.version}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}
    {data.pages.map((page,i)=><Page key={[page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}

@@ -95,10 +95,9 @@ function WorkPlan({row,onSaved}) {
   </details>
 }
 
-function Workshop({project,actor}) {
+function Workshop({project,actor,proposal,consume}) {
   return <>
-    <p className="workspace-description">Paid generation requires a separate Workshop allowance for this project.</p>
-    <ProjectDesignerWorkshop project={project} actorId={actor}/>
+    <ProjectDesignerWorkshop project={project} actorId={actor} proposal={proposal} consume={consume}/>
   </>
 }
 
@@ -215,8 +214,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
         {design?<><section className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
           <AssignedDesignCard matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
-        <details open={desk||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
-          <Workshop project={project} actor={actor}/>
+        <details open={desk||suggestion?.target==='media'||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
+          <Workshop project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
         </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
         {mode==='manager'&&card.email_activity&&!design&&<EmailHandoff key={[card.id,card.revision,card.execution_state].join('/')} row={row} refresh={refresh}/>}
         {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
@@ -289,7 +288,7 @@ function Workspace({projects,mode,actor,refresh}) {
    const url=window.location
    return url&&new URLSearchParams(url.search).has('connector')?url.pathname?.split('/projects/')[1]?.split('/')[0]||'':''
   })
-  const [screen,show]=useState(returnProject?'Operations':link.mode===mode&&['Work chat',...views[mode]].includes(link.screen)?link.screen:openLabel[mode])
+  const [screen,show]=useState(returnProject?'Operations':link.mode===mode&&['Work chat',...views[mode]].includes(link.screen)?link.screen:mode==='design'?'Work chat':openLabel[mode])
   const [saved]=useState(()=>queueState(actor,mode,screen))
   const [key,pick]=useState(link.mode===mode?link.key:'')
   const [scope,choose]=useState(returnProject|| (saved.scope&&(!key||key.split('/')[1]===saved.scope)?saved.scope:''))
@@ -302,8 +301,8 @@ function Workspace({projects,mode,actor,refresh}) {
   const scoped=project?[project]:scope?[]:assigned
   const rows=buildQueue(scoped,mode,actor)
   const row=rows.find(r=>r.key===key)
-  const nav=[...views[mode].slice(0,1),'Work chat',...views[mode].slice(1)].filter(v=>v!=='Content'||assigned.some(p=>p.lanes.includes('content')))
-  const view=nav.includes(screen)?screen:nav[0]
+  const nav=[...views[mode].slice(0,1),'Work chat',...views[mode].slice(1)].filter(v=>v!=='Workshop'&&(v!=='Content'||assigned.some(p=>p.lanes.includes('content'))))
+  const view=mode==='design'&&screen==='Workshop'?'Work chat':nav.includes(screen)?screen:nav[0]
   const manager=mode==='manager'
   const operations=manager&&view==='Operations'
   const special=['Projects','Team','Workshop'].includes(view)
@@ -363,12 +362,12 @@ function Workspace({projects,mode,actor,refresh}) {
   return <div className="tw-body">
     <nav aria-label="Workspace" className="tw-nav">
       {nav.map(v=><button key={v} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
-        {v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
+        {mode==='design'&&v==='Work chat'?'Workshop':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
     </nav>
     <div className="tw-main">
       {view==='Work chat'?<>
         <div className="tw-line">
-         <h1 className="workspace-title">Work chat</h1>
+         <h1 className="workspace-title">{mode==='design'?'Workshop':'Work chat'}</h1>
          <select className={button} aria-label="Work chat project" value={scope} onChange={e=>changeProject(e.target.value)}>
           <option value="">All my projects</option>{assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
          </select>
@@ -386,7 +385,8 @@ function Workspace({projects,mode,actor,refresh}) {
          </section>
          <section>{active?<WorkDetail key={active.key} desk row={active} mode={mode} actor={actor} overview={overview} refresh={refresh}
           back={()=>navigate(openLabel[mode])} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
-          <p role="status">{key?'Assignment unavailable. Select another item.':'No pending work in this project.'}</p>}
+          <><p role="status">{key?'Assignment unavailable. Select another item.':'No pending work. Choose a project to open media tools.'}</p>
+          {mode==='design'&&project&&<Workshop key={project.project_id} project={project} actor={actor}/>}</>}
          </section>
         </div>
       </>:row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>

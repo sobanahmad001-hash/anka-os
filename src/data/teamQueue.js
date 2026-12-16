@@ -92,7 +92,7 @@ function nextStep(card,design,calendar) {
     return {status:card.copy_number?'Writing':'Open',owner:writer,lane:'content',
       nextAction:card.copy_number?'Continue writing':'Draft copy'}
   }
-  if (card.kind==='page' && !card.copy_approved) return manager('Review copy',{review:true})
+  if ((card.kind==='page'||(card.needs_design && !(card.matches_copy && reviewStates.has(card.design_status)))) && !card.copy_approved) return manager('Review copy',{review:true})
   if (card.needs_design) {
     if (!card.designer) return manager('Assign designer',{assignment:true,blocked:true})
     if (!card.matches_copy || !reviewStates.has(card.design_status)) {

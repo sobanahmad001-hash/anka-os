@@ -128,7 +128,7 @@ function Proposal({proposal,form,kind,range,apply,close,saveAlternative}) {
 
 const primary=button+' be-primary'
 function BriefForm({project,kind,id,record,onSaved,embedded}) {
-  const saved={copy:record.copy||'',instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:kind!=='guideline_general',...record.detail}
+  const saved={copy:record.copy||'',instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:true,...record.detail}
   const scope=['brief',project,kind,id].join('/')
   const draft=useWorkingDraft(scope+'/form',saved,record.version||'new',Boolean(record.editable))
   const design=record.design
@@ -138,8 +138,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const {value:reason,setValue:setReason}=feedback
   const {suggestion,consume,registerEditor,row}=useWorkTools()
   const [variant,setVariant]=useState(null)
-  const [designer,setDesigner]=useState(record.designer||'')
-  const [route,setRoute]=useState(false)
+  const [designer,setDesigner]=useState(record.designer||(record.designers?.length===1?record.designers[0].id:''))
   const [range,selectRange]=useState(null)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -164,7 +163,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const designNeeded=saved.needs_design
   const reviewable=design?.copy===record.version && ['ready_for_internal_review','ready_for_client_review','client_reviewing','client_approved','delivered_published'].includes(design?.status)
   const copyApproved=Boolean(record.version && record.copy_approved===record.version)
-  const needsApproval=kind==='page' && designNeeded && !copyApproved
+  const needsApproval=designNeeded && !copyApproved && (kind==='page'||!reviewable)
   const canReview=review&&!dirty&&!draft.locked&&!feedback.locked&&!draft.conflict&&!draft.otherSession&&!feedback.otherSession
   const proposal=suggestion||variant
   const proposingReason=proposal?.target==='reason'
@@ -202,37 +201,32 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   async function act(action){
     if(lock.current||draft.locked||feedback.locked||draft.conflict||draft.otherSession||feedback.otherSession)return
     lock.current=true;setBusy(true);setError('')
-    let approvedHere=false
+
     try{
       const writing=['save','submit'].includes(action)
       const input=writing ? form : {
         design_version:designNeeded ? design?.id || null : null,
         ...(action.startsWith('changes_') && {reason:reason.trim()}),
         ...(action==='assign' && {designer,previous_designer:record.designer||null}),
+        ...(action==='approve_copy'&&!record.designer&&{route_to:designer,require_route:true}),
       }
       const key=JSON.stringify([action,input,record.version])
       if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
-      await work(project,action,{p_kind:kind,p_source:id,p_previous:record.version,p_request:attempt.current.id,p_input:input})
-      if(action==='approve_copy'&&route&&designer&&!record.designer){
-        approvedHere=true
-        feedback.clear()
-        await work(project,'assign',{p_kind:kind,p_source:id,p_previous:record.version,p_request:crypto.randomUUID(),
-          p_input:{design_version:input.design_version,designer,previous_designer:null}})
-        return onSaved('approve_route')
-      }
+      const outcome=await work(project,action,{p_kind:kind,p_source:id,p_previous:record.version,p_request:attempt.current.id,p_input:input})
+      if(outcome?.routed){feedback.clear();return onSaved('approve_route')}
       if(writing)draft.clear()
       if(action.startsWith('changes_')||action==='review'||action==='approve_copy')feedback.clear()
       onSaved(action)
     }catch(e){
-      setError(approvedHere?'Copy approved. Reopen to verify the assignment before retrying. '+e.message:e.message)
+      setError(e.message)
     }finally{lock.current=false;setBusy(false)}
   }
   const status=busy?'Saving…':draft.locked?'':draft.conflict?'Version conflict':dirty?draft.stored?'Local draft saved':'Unsaved changes':record.version?'Saved':'Ready to write'
   const showDesign=design&&designNeeded
   const display=record.editable?form:saved
   const count=display.copy?.trim().split(/\s+/).filter(Boolean).length||0
-  const canApprove=needsApproval||!designNeeded||reviewable
-  const approveTitle=needsApproval&&route&&designer?'Approve and assign design':needsApproval?'Approve copy for design':designNeeded?'Approve copy and design':'Approve copy'
+  const canApprove=needsApproval?Boolean(designer):!designNeeded||reviewable
+  const approveTitle=needsApproval&&!record.designer&&designer?'Approve and assign design':needsApproval?'Approve copy for design':designNeeded?'Approve copy and design':'Approve copy'
   return <section className="be workspace-card">
     {!embedded&&<header><h3>{record.title}</h3><small>{version} · {record.approved?'Approved':record.change_target?'Changes requested':record.ready?
       needsApproval?'Awaiting copy approval':designNeeded&&!record.designer?'Waiting for designer assignment':
@@ -305,15 +299,13 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
           {designNeeded&&(!record.website_access||!record.task)&&<details open={!record.designer}>
             <summary>{record.designer?'Reassign designer':'Assign designer'}</summary>
             <div className="be-row">
-              <label>Assigned designer<select value={designer} onChange={e=>{setDesigner(e.target.value);setRoute(false)}}>
+              <label>Assigned designer<select value={designer} onChange={e=>{setDesigner(e.target.value)}}>
                 <option value="">Select a designer</option>
                 {record.designers?.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
               </select></label>
-              <button className={button} disabled={!designer||designer===record.designer} onClick={()=>act('assign')}>Assign design</button>
+              {(!needsApproval||record.designer)&&<button className={button} disabled={!designer||designer===record.designer} onClick={()=>act('assign')}>Assign design</button>}
             </div>
-            {needsApproval&&!record.designer&&designer&&<label>
-              <input type="checkbox" checked={route} onChange={e=>setRoute(e.target.checked)}/> Assign this designer when I approve the copy
-            </label>}
+            {needsApproval&&!record.designer&&<p>Approval sends this copy and brief to the selected designer.</p>}
             {!record.designers?.length&&<p>Add a designer to this project to route the brief.</p>}
           </details>}
           {request&&<div className="be-fields">
@@ -339,7 +331,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
     </fieldset>:record.editable&&<fieldset disabled={busy||feedback.locked||draft.otherSession||feedback.otherSession||!editable||!form.copy?.trim()} className="be-row be-footer">
       <button className={button} onClick={()=>act('save')}>Save draft</button>
       {review&&!dirty?<button type="button" className={primary} onClick={()=>open('Preview')}>Review saved version</button>:
-        <button className={primary} onClick={()=>act('submit')}>{form.needs_design?(kind==='page'?'Submit copy for approval':'Request design'):'Send for review'}</button>}
+        <button className={primary} onClick={()=>act('submit')}>{form.needs_design?'Submit copy for approval':'Send for review'}</button>}
     </fieldset>}
   </section>
 }

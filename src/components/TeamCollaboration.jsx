@@ -81,6 +81,7 @@ function Answer({question,kind,tools,current}) {
         </select>
         <button type="button" className={button} onClick={propose}>Preview in editor</button>
       </>}
+      {mode==='design'&&current&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),text:question.answer,target:'media'})}>Preview in Workshop</button>}
       <button type="button" className="ac-link" onClick={copy}>Copy answer</button>
     </div>
     {error&&<p role="status">{error}</p>}
