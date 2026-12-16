@@ -9,7 +9,7 @@ export function FrameLinks({desktop, mobile}) {
   </span>
 }
 
-function SourcePanel({projectId, kind, sourceId}) {
+function SourcePanel({projectId, kind, sourceId, teamCalendar}) {
   const [state,setState]=useState(null)
   const [designer,setDesigner]=useState('')
   const [editing,setEditing]=useState(false)
@@ -54,7 +54,7 @@ function SourcePanel({projectId, kind, sourceId}) {
   const version=state?.version
   return <section aria-label="Design assignment" className="space-y-2 my-2">
     {state?.task&&<p><strong>Assigned design</strong> · {state.assignee_name||'Designer'} · {version?'Version '+version.number+' · '+version.status.replaceAll('_',' '):'Awaiting first draft'}</p>}
-    {state?.can_assign&&!state.task&&<button type="button" className="workspace-button" aria-expanded={editing} onClick={()=>setEditing(!editing)}>Assign design</button>}
+    {!teamCalendar&&state?.can_assign&&!state.task&&<button type="button" className="workspace-button" aria-expanded={editing} onClick={()=>setEditing(!editing)}>Assign design</button>}
     {editing&&<div className="flex flex-wrap items-end gap-2">{state.designers.length?<><label>Designer
       <select className="block" value={designer} onChange={e=>setDesigner(e.target.value)}><option value="">Select designer</option>
       {state.designers.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
@@ -69,6 +69,11 @@ function SourcePanel({projectId, kind, sourceId}) {
   </section>
 }
 export default function DesignSourceAssignment(props){
-  return <><SourcePanel key={[props.projectId,props.kind,props.sourceId].join('/')} {...props}/>
-    {['page','project_task','engagement_work_item','guideline_general'].includes(props.kind)&&<SourceRoleBrief key={props.kind+props.sourceId} project={props.projectId} kind={props.kind} id={props.sourceId}/>}</>
+  const [revision, refresh] = useState(0)
+  function briefSaved(){
+    refresh(value => value + 1)
+    props.onBriefSaved?.()
+  }
+  return <><SourcePanel key={[props.projectId,props.kind,props.sourceId,revision].join('/')} {...props}/>
+    {['page','project_task','engagement_work_item','guideline_general'].includes(props.kind)&&<SourceRoleBrief key={props.kind+props.sourceId} project={props.projectId} kind={props.kind} id={props.sourceId} onSaved={briefSaved}/>}</>
 }

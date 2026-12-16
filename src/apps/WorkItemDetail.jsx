@@ -1,3 +1,5 @@
+import {calendarProgress,readBriefStages} from '../data/calendarProgress.js'
+import {supabase} from '../lib/supabase.js'
 import MarketingActivityCard from '../components/MarketingActivityCard.jsx'
 import MarketingCreativeWorkLinks from '../components/MarketingCreativeWorkLinks.jsx'
 import WorkCardAssets from '../components/WorkCardAssets.jsx'
@@ -17,7 +19,7 @@ const isAborted = (error, signal) => Boolean(signal?.aborted || error?.name === 
 
 export default function WorkItemDetail() {
   const { recordKind, recordId } = useParams()
-  const { activeOrganizationId, selectionRequired, loading: organizationLoading, handleOrganizationAccessError, scopeRevision, requestSignal } = useOrganization()
+  const { activeOrganizationId, activeMembership, selectionRequired, loading: organizationLoading, handleOrganizationAccessError, scopeRevision, requestSignal } = useOrganization()
   const currentScope = useRef(null)
   currentScope.current = { organizationId: activeOrganizationId, revision: scopeRevision }
   const [detail, setDetail] = useState(null)
@@ -57,6 +59,20 @@ export default function WorkItemDetail() {
   }, [activeOrganizationId, loadDetail, organizationLoading, scopeRevision, selectionRequired])
 
   const state = workRecordState(detail)
+  const [briefRevision, refreshBrief] = useState(0)
+  const [progress, setProgress] = useState(null)
+  const projectId = detail?.record?.project_id
+  const isCalendar = state === 'ready' && detail?.record?.department_id === 'marketing' &&
+    activeMembership?.role === 'system_owner' && activeMembership?.organization?.slug === 'anka-sphere'
+  const stageKey = isCalendar ? JSON.stringify([activeOrganizationId, scopeRevision, projectId, recordKind, recordId, briefRevision]) : null
+  useEffect(() => {
+    if (!stageKey || !projectId) return
+    const controller = new AbortController()
+    readBriefStages(supabase,projectId,controller.signal).then(stages => {
+      if (!controller.signal.aborted) setProgress({key:stageKey, stage:stages[recordKind+':'+recordId]})
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [stageKey,projectId,recordKind,recordId])
   const workshopPath = useMemo(() => state === 'ready' ? workshopPathForRecord(detail) : '', [detail, state])
 
   if (organizationLoading) return <StatePage title="Loading work item" message="Checking organization access…" busy />
@@ -83,16 +99,16 @@ export default function WorkItemDetail() {
     <main className="workspace-container workspace-page space-y-5">
       {state==='ready'&&<WorkCardChatLink key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} signal={requestSignal}/>}
       {state==='ready'&&workChatPreviewEnabled({hostname:globalThis.location?.hostname,search:globalThis.location?.search,projectId:record.project_id,cardId:record.id})&&<WorkChatPreview key={[activeOrganizationId,scopeRevision,detail.kind,record.id].join(':')} detail={detail} organizationId={activeOrganizationId}/>}
-      {state==='ready'&&record.department_id==='marketing'&&<MarketingActivityCard organizationId={activeOrganizationId} projectId={record.project_id} recordKind={detail.kind} recordId={record.id} signal={requestSignal}/>}
+      {state==='ready'&&record.department_id==='marketing'&&<MarketingActivityCard onBriefSaved={()=>refreshBrief(value=>value+1)} organizationId={activeOrganizationId} projectId={record.project_id} recordKind={detail.kind} recordId={record.id} signal={requestSignal}/>}
       {state==='ready'&&record.department_id==='marketing'&&<MarketingCreativeWorkLinks organizationId={activeOrganizationId} projectId={record.project_id} recordKind={detail.kind} recordId={record.id}/>}
       {state==='ready'&&record.project_id&&/^(content calendar|social media calendar|email marketing)$/i.test(record.title)&&<Link className="workspace-button" to={'/sphere/workspace/projects/'+record.project_id+'?tab=marketing-work&pipelineService=marketing&marketingView=calendar&calendarChannel='+(record.title.toLowerCase().startsWith('social')?'social':record.title.toLowerCase().startsWith('email')?'email':'content')}>Open calendar</Link>}
-      {state==='ready'&&<WorkCardAssets project={{id:record.project_id,organization_id:activeOrganizationId}} cardKey={detail.kind+':'+record.id}/>}
+      {state==='ready'&&<WorkCardAssets briefRevision={briefRevision} project={{id:record.project_id,organization_id:activeOrganizationId}} cardKey={detail.kind+':'+record.id}/>}
       {state === 'stale' && <Notice tone="amber" title="Stale record" message={`This ${typeLabel} is archived or removed. Its available history remains visible, but action links are disabled.`} />}
       {error && <Notice tone="red" title="Some detail could not refresh" message={error} />}
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]">
         <Panel title="Description" subtitle="Stored on this exact canonical record."><p className="whitespace-pre-wrap text-sm leading-7 text-[var(--anka-ink)]">{record.description || 'No description provided.'}</p>{record.acceptance_criteria && <div className="mt-5 border-t border-[var(--anka-line)] pt-4"><p className="text-xs font-semibold uppercase tracking-wider text-[var(--anka-muted)]">Acceptance criteria</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--anka-ink)]">{record.acceptance_criteria}</p></div>}</Panel>
-        <Panel title="Work facts" subtitle="Identity remains specific to its source system."><dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm"><Fact label="Record type" value={typeLabel} /><Fact label="Status" value={labelize(record.status)} /><Fact label="Owner" value={detail.owner?.profile?.full_name || (record.assigned_to || record.assignee_id ? 'Active member · profile unavailable' : 'Unassigned')} /><Fact label="Priority" value={labelize(record.priority)} /><Fact label="Start" value={dateLabel(record.start_date)} /><Fact label="Due" value={dateLabel(record.due_date)} /><Fact label="Department" value={labelize(record.department_id)} /><Fact label="Updated" value={dateLabel(record.updated_at)} /></dl></Panel>
+        <Panel title="Work facts" subtitle="Identity remains specific to its source system."><dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm"><Fact label="Record type" value={typeLabel} /><Fact label="Status" value={labelize(calendarProgress(record.status,progress?.key===stageKey ? progress.stage : null))} /><Fact label="Owner" value={detail.owner?.profile?.full_name || (record.assigned_to || record.assignee_id ? 'Active member · profile unavailable' : 'Unassigned')} /><Fact label="Priority" value={labelize(record.priority)} /><Fact label="Start" value={dateLabel(record.start_date)} /><Fact label="Due" value={dateLabel(record.due_date)} /><Fact label="Department" value={labelize(record.department_id)} /><Fact label="Updated" value={dateLabel(record.updated_at)} /></dl></Panel>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">

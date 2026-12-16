@@ -62,7 +62,7 @@ sql.push(read(migrations+'20261218091500_sphere_direct_assignments.sql'))
 suiteNames.push('direct')
 sql.push('create role anka_sales_only; create table sales_private.invitations(organization_id uuid, user_id uuid unique,access_level text);',
   read(migrations+'20261218103000_sphere_owner_and_dual_manager.sql'))
-suiteNames.push('owner-manager')
+suiteNames.push('owner-manager','calendar-handoff')
 export const baseSql=sql.slice()
 suiteNames.push('owner-wordpress','wordpress-dependencies','signed-draft','owner-page-copy')
 suiteNames.push('external-figma','owner-work-copy')
@@ -70,7 +70,7 @@ export function suiteSql(name) {
   if(!suiteNames.includes(name))throw Error('Unknown suite')
   const sql=[]
   sql.push('savepoint suite;')
-  if(name==='owner-manager'||name==='external-figma'||['planning','recurrence','owner-wordpress','signed-draft','owner-page-copy','owner-work-copy'].includes(name)) sql.push(
+  if(name==='calendar-handoff'||name==='owner-manager'||name==='external-figma'||['planning','recurrence','owner-wordpress','signed-draft','owner-page-copy','owner-work-copy'].includes(name)) sql.push(
     routine(authority,'n1c_actor','private'),
     routine(authority,'n1c_require_scope','private'),
     routine(authority,'n1c_can_assign','private'),

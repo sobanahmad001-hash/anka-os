@@ -1,6 +1,7 @@
 import { fetchProjectEngagementSnapshot } from './projectEngagementWorkspaceRepository'
 import { buildProjectEngagementWorkspace } from './projectEngagementWorkspaceModel'
 
+import { readBriefStages } from './calendarProgress.js'
 import { supabase } from '../lib/supabase'
 
 async function readJourney(projectId, organizationId, signal) {
@@ -18,10 +19,14 @@ async function readJourney(projectId, organizationId, signal) {
 
 export const projectEngagementWorkspace = {
   async get(projectId, organizationId, options = {}) {
-    const [snapshot, deliveryJourney] = await Promise.all([
+    const [snapshot, deliveryJourney, briefStages] = await Promise.all([
       fetchProjectEngagementSnapshot(projectId, organizationId, { signal: options.signal }),
       options.includeJourney ? readJourney(projectId, organizationId, options.signal) : null,
+      options.includeJourney ? readBriefStages(supabase, projectId, options.signal) : null,
     ])
+    if (deliveryJourney?.calendar) {
+      deliveryJourney.calendar = deliveryJourney.calendar.map(row => ({...row, stage: briefStages[row.key]}))
+    }
     return { ...buildProjectEngagementWorkspace(snapshot, options), deliveryJourney }
   },
 }
