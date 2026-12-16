@@ -52,3 +52,15 @@
 .designer-workshop .dw-attach { display: inline-flex; align-items: center; gap: .5rem; }
 .designer-workshop .dw-consent { display: flex; align-items: flex-start; gap: .55rem; font-weight: 400; }
 .designer-workshop .dw-consent input { margin-top: .25rem; accent-color: var(--anka-violet); flex: none; }
+
+.designer-workshop .dw-plan{display:grid;gap:.8rem;min-width:0;margin:1rem 0;padding:1rem;border:1px solid var(--anka-line);border-radius:1rem}
+.dw-plan legend{font-weight:650;padding:0 .4rem}
+.dw-plan .dw-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:.45rem}
+.dw-plan .dw-sections button{text-align:left;min-width:0;display:grid;align-content:start;gap:.35rem}
+.dw-plan .dw-sections small{font-size:.76rem;font-weight:500}
+.dw-plan label input{display:block;width:100%;margin:.4rem 0}
+.dw-plan details summary{cursor:pointer}
+.dw-plan .dw-row input{flex:1 1 180px;min-width:0}
+.designer-workshop h4{margin:1rem 0 .5rem;font-weight:650}
+.designer-workshop article button{margin:.35rem 0;display:block}
+.designer-workshop .dw-plan p{margin:0}

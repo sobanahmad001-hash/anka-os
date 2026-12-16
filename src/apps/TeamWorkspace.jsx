@@ -95,9 +95,9 @@ function WorkPlan({row,onSaved}) {
   </details>
 }
 
-function Workshop({project,actor,proposal,consume}) {
+function Workshop({project,actor,proposal,consume,assignment}) {
   return <>
-    <ProjectDesignerWorkshop project={project} actorId={actor} proposal={proposal} consume={consume}/>
+    <ProjectDesignerWorkshop assignment={assignment} project={project} actorId={actor} proposal={proposal} consume={consume}/>
   </>
 }
 
@@ -127,6 +127,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
     context?.stale?'Figma has changed. Review before using new design material.':'',
     page&&[page.title,page.path,page.brief,'Search plan '+page.mode,...page.targets.map(t=>t.query+' · '+t.intent+' · '+t.locale)].join('\n')
   ].filter(Boolean).join('\n')
+  const [visualBrief,setVisualBrief]=useState(null)
   const [suggestion,setSuggestion]=useState(null)
   const editor=useRef(null)
   const registerEditor=useCallback(fn=>{
@@ -143,7 +144,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
       preview?.querySelector('button')?.focus({preventScroll:true})
     })
   }
-  const tools={reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+  const tools={visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
     readEditor:()=>editor.current?.(),suggest,row,mode,overview}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
@@ -212,10 +213,10 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
        row.inventory?<><p className="tw-note">Assign this item to start production.</p>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
          {kind==='page'&&<SphereDeliveryEvidence projectId={project.project_id} kind={kind} sourceId={sourceId} onChanged={refresh}/>}</>:<div key={'editor:'+reload}>
         {design?<><section className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
-          <AssignedDesignCard matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
+          <AssignedDesignCard onBrief={setVisualBrief} matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
         <details open={desk||suggestion?.target==='media'||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
-          <Workshop project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
+          <Workshop key={[actor,projectId,card.kind,card.id].join('/')} assignment={{card,brief:visualBrief,page,brand:context?.stale?null:brand,stale:context?.stale,changed:initial!==snapshot}} project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
         </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
         {mode==='manager'&&card.email_activity&&!design&&<EmailHandoff key={[card.id,card.revision,card.execution_state].join('/')} row={row} refresh={refresh}/>}
         {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
