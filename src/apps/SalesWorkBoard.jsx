@@ -1,6 +1,7 @@
 import SalesProspects from './SalesProspects.jsx'
 import {CheckedDial} from './SalesEmbeddedDialer.jsx'
 import {warmQueue} from '../data/salesPrecallQueue.js'
+import {ContactMailbox} from './SalesMailbox.jsx'
 import CallBrief from './SalesCallBrief.jsx'
 import {useState,useRef,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
@@ -29,7 +30,9 @@ function BookingFields({m,board,row,bind}){
  <small>Saving requests closer acceptance. No invitation is sent.</small>
  </>
 }
-function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
+function Editor({row,actor,board,manager,run,busy,cache,revision,count,onChange}){
+ const [mail,setMail]=useState('closed')
+ const canEmail=!manager&&actor===row.owner_id
  const [draft,setDraft]=useState(cache.draft||{})
  function bind(name,fallback=''){
   return {name,value:draft[name]??fallback,onChange:e=>{
@@ -55,7 +58,14 @@ function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
  }
  return <div className="sw-editor">
  <div className="cb-layout">
- <CallBrief key={row.id} {...{row,revision,count,actor}} dial={row.details?.phone&&!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id} compact/>}/>
+ <CallBrief key={row.id} {...{row,revision,count,actor}}
+  dial={<span className="cb-contact-buttons">
+   {row.details?.phone&&!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id} compact/>}
+   {canEmail&&<button type="button" className="cb-email" aria-expanded={mail==='open'} aria-controls="contact-mail" onClick={()=>setMail(mail==='open'?'hidden':'open')}>Email</button>}
+  </span>}
+  email={canEmail&&<div id="contact-mail" hidden={mail!=='open'}>
+   {mail!=='closed'&&<ContactMailbox key={actor+row.id+JSON.stringify([row.details?.email,row.details?.verified_email,row.details?.public_email])} contact={row} actor={actor} onActivity={onChange}/>}
+  </div>}/>
  <div className="cb-actions">
  <h3>What happened?</h3>
  {row.email_stop&&<small>Email restricted</small>}
@@ -191,7 +201,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  const rows=queueItems(board.rows,now,actor,manager),row=rows.find(r=>r.id===contact?.id)
  const notices=<>{error&&<p role="alert">{error} {retryButton}</p>}{saved&&<p role="status">{saved}</p>}</>
  const ready=eligibleCalls(rows,now,actor)
- if(contact)return <div className="sw sw-call">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy:busy||advancing,run,cache,revision}} count={ready.filter(r=>r.id!==row.id).length}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
+ if(contact)return <div className="sw sw-call">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy:busy||advancing,run,cache,revision,onChange}} count={ready.filter(r=>r.id!==row.id).length}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
  if(manager&&board.review_access&&reviewing)return <section className="sw so-pool"><div><button onClick={()=>showPool(false)}>← Back to overview</button></div>
   <SalesProspects key={org} org={org} ownerMode onChange={onChange}/></section>
  const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))

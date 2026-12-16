@@ -24,7 +24,7 @@ function Past({item}){
  {item.recap.actions?.map((s,i)=><p key={i}>Suggested follow-up · {s}</p>)}</details>}
  </div>
 }
-export default function CallBrief({row,dial,revision,count,actor}){
+export default function CallBrief({row,dial,email,revision,count,actor}){
  const [scan,setScan]=useState(),[deep,setDeep]=useState(null)
  const [now,setNow]=useState(Date.now),[data,setData]=useState(null),[failed,fail]=useState(false),[refresh,reload]=useState(0)
  useEffect(()=>{
@@ -85,6 +85,7 @@ export default function CallBrief({row,dial,revision,count,actor}){
  <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
  <h2>{b.firm}</h2>
  <div className="cb-phone"><b>{c.main||'No phone on file'}</b>{dial}</div>
+ {email}
  <div className="cb-people">
  <span>{d.main_phone?'Company phone':'Listed phone'} · {c.address?<><Source url={c.url}>{c.label}</Source> · <b>{c.address}</b> · {c.checked==='valid'?'Verified':c.checked||'Unverified'}</>:c.invalid?'Email failed verification':'Email unavailable'}</span>
  {row.email_stop&&<span>Email restricted</span>}

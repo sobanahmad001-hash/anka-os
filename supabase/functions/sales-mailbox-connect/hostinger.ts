@@ -1,6 +1,6 @@
-// This module authenticates only. It never submits or retrieves a message.
+// Shared TLS sessions for verification and individual agent mail.
 type Socket = Pick<Deno.TlsConn, 'read' | 'write' | 'close'>
-type Dial = (options: Deno.ConnectTlsOptions) => Promise<Socket>
+export type Dial = (options: Deno.ConnectTlsOptions) => Promise<Socket>
 
 // Allowlist response categories only. Provider text may contain account data.
 const notices = {
@@ -23,22 +23,35 @@ function close(socket?: Socket) {
   try { socket?.close() } catch { /* Connection closed during timeout. */ }
 }
 
-class Lines {
+export class Lines {
   private pending = ''
-  private readonly decoder = new TextDecoder()
   private readonly bytes = new Uint8Array(2048)
   private totalRead = 0
 
   constructor(private readonly socket: Socket) {}
 
+  private async more(){
+    const n = await this.socket.read(this.bytes)
+    if (!n) throw new Error('Disconnected')
+    this.totalRead += n
+    if (this.totalRead > 2300000) throw new Error('Response too large')
+    // IMAP literals are byte-counted, so do not decode across a MIME boundary.
+    this.pending += String.fromCharCode(...this.bytes.subarray(0,n))
+  }
+
+  async literal(size:number) {
+    if(!Number.isSafeInteger(size)||size<0||size>196608)throw Error('Message part too large')
+    while(this.pending.length<size)await this.more()
+    const raw=Uint8Array.from(this.pending.slice(0,size),v=>v.charCodeAt(0))
+    this.pending=this.pending.slice(size)
+    return raw
+  }
+
   async read(): Promise<string> {
     let end = this.pending.indexOf('\r\n')
     while (end < 0) {
-      const n = await this.socket.read(this.bytes)
-      if (n === null) throw new Error('Disconnected')
-      this.totalRead += n
-      if (this.totalRead > 32768) throw new Error('Response too large')
-      this.pending += this.decoder.decode(this.bytes.subarray(0,n), {stream:true})
+      if(this.pending.length>65536)throw new Error('Line too large')
+      await this.more()
       end = this.pending.indexOf('\r\n')
     }
     const line = this.pending.slice(0,end)
@@ -69,7 +82,7 @@ class Lines {
   }
 }
 
-async function withTLS(hostname:string,port:number,connection:Dial,check:(io:Lines)=>Promise<void>) {
+export async function withTLS(hostname:string,port:number,connection:Dial,check:(io:Lines)=>Promise<void>) {
   let expired=false
   let socket:Socket|undefined
   let timer:ReturnType<typeof setTimeout>|undefined
@@ -94,11 +107,11 @@ function encoded(value:string) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(value)))
 }
 
-function quoted(value:string) {
+export function quoted(value:string) {
   return '"'+value.replace(/["\\]/g, '\\$&')+'"'
 }
 
-async function imapOK(io:Lines,tag:string) {
+export async function imapOK(io:Lines,tag:string) {
   for(let i=0;i<48;i++){
     const line=await io.read()
     if(line.startsWith('* '))continue
@@ -109,24 +122,28 @@ async function imapOK(io:Lines,tag:string) {
   throw new Error('Too many response lines')
 }
 
+export async function authenticate(io:Lines,address:string,password:string,mark:(s:Stage)=>void=()=>{}){
+  mark('smtp_greeting')
+  await io.smtp('220')
+  await io.write('EHLO ankasphere.com')
+  const capabilities=await io.smtp('250')
+  const auth=capabilities.filter(c=>/^AUTH[ =]/i.test(c)).flatMap(c=>c.slice(5).toUpperCase().split(/\s+/))
+  mark('smtp_login')
+  if(auth.includes('PLAIN')){
+    await io.write('AUTH PLAIN '+encoded('\0'+address+'\0'+password))
+  } else if (auth.includes('LOGIN')) {
+    await io.write('AUTH LOGIN')
+    await io.smtp('334');await io.write(encoded(address))
+    await io.smtp('334');await io.write(encoded(password))
+  } else throw new Error('Mailbox authentication unavailable')
+  await io.smtp('235')
+}
+
 export async function verifyHostinger(address:string,password:string,dial:Dial=options=>Deno.connectTls(options)) {
   let stage:Stage='smtp_connect'
   try {
     await withTLS('smtp.hostinger.com',465,dial,async io=>{
-      stage='smtp_greeting'
-      await io.smtp('220')
-      await io.write('EHLO ankasphere.com')
-      const capabilities=await io.smtp('250')
-      const auth=capabilities.filter(c=>/^AUTH[ =]/i.test(c)).flatMap(c=>c.slice(5).toUpperCase().split(/\s+/))
-      stage='smtp_login'
-      if(auth.includes('PLAIN')){
-        await io.write('AUTH PLAIN '+encoded('\0'+address+'\0'+password))
-      } else if (auth.includes('LOGIN')) {
-        await io.write('AUTH LOGIN')
-        await io.smtp('334');await io.write(encoded(address))
-        await io.smtp('334');await io.write(encoded(password))
-      } else throw new Error('Mailbox authentication unavailable')
-      await io.smtp('235')
+      await authenticate(io,address,password,value=>{stage=value})
     })
     stage='imap_connect'
     await withTLS('imap.hostinger.com',993,dial,async io=>{

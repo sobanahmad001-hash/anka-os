@@ -1,4 +1,5 @@
 import {verifyHostinger} from './hostinger.ts'
+import {submit,inbox} from './delivery.ts'
 import {createHandler} from './index.ts'
 
 function assert(value:unknown,reason='Assertion failed'):asserts value {
@@ -144,4 +145,70 @@ Deno.test('only the failing step is disclosed and a failed mailbox check is neve
     assert(res.status===422&&!stored&&body.error.includes(message),message)
     assert(!body.error.includes(address)&&!body.error.includes(password)&&!body.error.includes('sensitive diagnostic'))
   }
+})
+
+const peer='lead@example.org',contact='00000000-0000-4000-8000-000000000002'
+const request='00000000-0000-4000-8000-000000000003'
+const envelope={sender:address,recipient:peer,password,version:'fixture',subject:'Hello 世界',message_id:'<test@ankasphere.com>',
+  connected_at:'2026-12-01T00:00:00Z',last_uid:0,reply_to:'<original@example.org>'}
+function socket(script:string){
+  const input=new TextEncoder().encode(script)
+  let offset=0
+  const writes:string[]=[]
+  return {writes,dial:async()=>({
+    async read(buf:Uint8Array){
+      const chunk=input.slice(offset,offset+17)
+      if(!chunk.length)return null
+      buf.set(chunk);offset+=chunk.length;return chunk.length
+    },
+    async write(buf:Uint8Array){writes.push(new TextDecoder().decode(buf));return buf.length},
+    close(){}
+  })}
+}
+Deno.test('one SMTP envelope, threaded reply, encoded body and ambiguous final response',async()=>{
+  const script='220 Ready\r\n250 AUTH PLAIN\r\n235 Accepted\r\n250 OK\r\n250 OK\r\n354 Continue\r\n'
+  const fixture=socket(script+'250 queued\r\n')
+  const result=await submit(envelope,'one\r\n.\r\ntwo',fixture.dial)
+  assert(result.state==='accepted')
+  assert(fixture.writes.filter(l=>l.startsWith('RCPT TO:')).join('')==='RCPT TO:<'+peer+'>\r\n')
+  const data=fixture.writes.at(-1)||''
+  assert(data.includes('In-Reply-To: <original@example.org>')&&data.includes(btoa('one\r\n.\r\ntwo')))
+  assert((await submit(envelope,'mail',socket(script).dial)).state==='unknown')
+  assert((await submit(envelope,'mail',socket(script+'550 fail\r\n').dial)).state==='rejected')
+})
+Deno.test('read-only sync filters unrelated mail and preserves message IDs, text and checkpoint',async()=>{
+  const source='From: '+peer+'\r\nTo: '+address+'\r\nMessage-ID: <reply@example.org>\r\nIn-Reply-To: '+envelope.message_id+
+    '\r\nSubject: Test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello café\r\nM0 OK spoof\r\n'
+  const fetch=(n:number,body:string)=>'* 1 FETCH (UID '+(n+1)+' INTERNALDATE "16-Dec-2026 10:00:00 +0000" BODY[]<0> {'+
+    new TextEncoder().encode(body).length+'}\r\n'+body+')\r\nM'+n+' OK done\r\n'
+  const fixture=socket('* OK ready\r\nA1 OK authenticated\r\n* OK [UIDVALIDITY 50] valid\r\nA2 OK opened\r\n* SEARCH 1 2 3\r\nA3 OK done\r\n'+
+    fetch(0,source)+fetch(1,source.replace(peer,'other@example.org'))+fetch(2,source.replace(address,'someone@example.org')))
+  const page=await inbox(envelope,fixture.dial)
+  assert(page.messages.length===1&&page.messages[0].references.includes(envelope.message_id))
+  assert(page.messages[0].body.includes('café')&&page.last_uid===3&&page.validity===50)
+  assert(fixture.writes.some(line=>line.includes('EXAMINE INBOX'))&&fixture.writes.some(line=>line.includes('BODY.PEEK')))
+})
+Deno.test('agent sends only to the current saved recipient, once, and credentials never leave the handler',async()=>{
+  let sent=0,finished='',duplicate=false
+  const handle=createHandler(()=>({
+    user:async()=>identity,verify:async()=>{},sync:inbox,
+    call:async(_actor,op,payload)=>{
+      if(op==='status')return {address,connected:true}
+      if(op==='reserve')return duplicate?{state:finished,duplicate:true}:envelope
+      if(op==='finish'){finished=String(payload.state);return {state:finished}}
+      throw Error('Unexpected op')
+    },
+    send:async()=>{sent++;return {state:'accepted'}}
+  }))
+  const body={contact,request,expected:peer,subject:'Hi',body:'Message'}
+  const status=await (await handle(post('status'))).json()
+  assert(status.delivery&&status.can_sync)
+  assert((await handle(post('send',{...body,to:'other@example.org'}))).status===400)
+  assert((await handle(post('send',{...body,subject:'Hi\r\nBcc: other@example.org'}))).status===400)
+  assert((await handle(post('send',{...body,expected:'other@example.org'}))).status===409)
+  assert(sent===0)
+  const first=await handle(post('send',body))
+  assert(first.ok&&JSON.stringify(await first.json())==='{"state":"accepted"}')
+  duplicate=true
+  assert((await handle(post('send',body))).ok&&Number(sent)===1)
 })
