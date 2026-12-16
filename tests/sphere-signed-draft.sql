@@ -57,12 +57,16 @@ begin
  insert into private.work_content_versions(id,project_id,document_id,version,title,body,previous_id,author)
  select gen_random_uuid(),p,document_id,version+1,title,E'Homepage\ntext\nMonday.',copy,actor from private.work_content_versions where id=copy returning id into copy;
  update private.project_work_briefs set version_id=copy,approved_version=copy,copy_approved_version=copy where project_id=p and source_id=c;
- insert into private.team_review_events(request_id,project_id,source_kind,source_id,copy_version,actor,action)
-   values(gen_random_uuid(),p,'page',c,copy,actor,'review');
+ insert into private.team_review_events(request_id,project_id,source_kind,source_id,copy_version,actor,action,created_at)
+   values(gen_random_uuid(),p,'page',c,copy,actor,'review',now()-interval '1 second');
  if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'false' then raise exception 'Existing unsubmitted design ignored';end if;
  -- Exercise the distinct case of an external page with no internal design assignment.
  delete from private.design_assignment_sources where project_id=p and source_kind='page' and source_id=c returning task_id into assigned_task;
  if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'false' then raise exception 'Self-reviewed copy accepted';end if;
+ -- An ordinary historical event cannot silently become an owner decision.
+ -- Record a new exact-version action through the real Work API.
+ perform public.project_role_work(p,'approve_copy','page',c,gen_random_uuid(),copy);
+ if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'true' then raise exception 'Explicit owner copy decision ignored';end if;
  insert into private.team_review_events(request_id,project_id,source_kind,source_id,copy_version,actor,action,created_at)
    values(gen_random_uuid(),p,'page',c,copy,md5('mm_manager')::uuid,'review',clock_timestamp());
  detail:=public.sphere_reviewed_draft(p,c);
