@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
+import {extras} from '../data/salesGrowth.js'
 import {prepareBrief} from '../data/salesPrecall.js'
 import {prepareSite,webCheck} from '../data/salesPrecallQueue.js'
 import {prospectClock} from '../data/salesCallBrief.js'
@@ -48,7 +49,11 @@ export default function CallBrief({row,dial,revision,count,actor}){
  useEffect(()=>{
   let live=true,timer,attempts=0
   async function readSite(){
-   const result=await prepareSite(actor,row)
+   let result=await prepareSite(actor,row)
+   if(!result?.report?.pages?.length&&!row.blocker&&!row.declined){
+    const previous=await webCheck({action:'matched',method:'search',contact:row.id}).catch(()=>null)
+    if(previous?.report?.discovered)result=previous
+   }
    if(!live)return
    setScan(result)
    if(result?.outcome==='pending'&&attempts++<5)timer=setTimeout(readSite,10000)
@@ -56,7 +61,7 @@ export default function CallBrief({row,dial,revision,count,actor}){
   readSite()
   function updated(e){
    if(e.detail.contact!==row.id)return
-   if(e.detail.site)setScan(e.detail.site)
+   if(e.detail.site){live=false;clearTimeout(timer);setScan(e.detail.site)}
    if(e.detail.deep)setDeep(e.detail.deep)
   }
   window.addEventListener('sales-research-result',updated)
@@ -111,9 +116,15 @@ export default function CallBrief({row,dial,revision,count,actor}){
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
  <h3>Opening line</h3><blockquote>“{b.opener}”</blockquote>
  <div className="cb-ask"><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-ask-anka',{detail:row.id}))}>Ask Anka ↗</button>
+ {!row.blocker&&!row.declined&&<button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-website-request',{detail:row.id}))}>{d.website||d.company_website||b.site?'Check website':'Find website'}</button>}
  <small>{scan?.started?'Checked '+stamp(scan.started):b.site?'Website research':'No website on file'}</small></div>
  <details><summary>Full audit &amp; talking points</summary>
  {b.checks.slice(1).map(x=><p key={x.kind}><b>{x.title}</b><br/><Source url={x.url}>{x.proof}</Source> · {x.date}</p>)}
+ {b.plan&&<div className="cb-marketing"><h3>HVAC · Growth &amp; Marketing</h3>
+ {b.plan.map(x=><div key={x.name}><b>{x.name}</b>
+ {x.source?<p><Source url={x.source.url}>{x.source.proof}</Source> · {x.source.date}</p>:<small> · Ask on the call</small>}
+ <p>{x.ask}</p><small>{x.scope}</small></div>)}
+ <p>{extras}</p><small>Client approval before publication. No guaranteed rankings or call volume.</small></div>}
  <h3>If they’re busy</h3><p>{b.busy}</p>
  {b.follow&&<h3>Next question</h3>}
  {b.follow&&<p>{b.follow}</p>}

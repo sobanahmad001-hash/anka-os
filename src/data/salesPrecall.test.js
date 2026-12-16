@@ -1,3 +1,5 @@
+import {researchIntent} from './salesSearchIntent.js'
+import {identifySite,candidatesFor} from '../../supabase/functions/sales-web-audit/discovery.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {observe,findings,citedAnswer} from '../../supabase/functions/sales-web-audit/observations.js'
@@ -44,4 +46,44 @@ test('reject model URLs outside the actual web tool result and unsupported answe
  assert.equal(citedAnswer(response,[]),null)
  assert.deepEqual(citedAnswer(response,[url]).sources,[url])
  assert.equal(citedAnswer({},[url]),null)
+})
+
+test('explicit website questions bypass the generic call-brief answer',()=>{
+ for(const q of ['Find website','Can you check their website?','do they have a website','audit their site','search their website']){
+  assert.equal(researchIntent(q,row).kind,'site')
+  assert.equal(researchIntent(q,{details:{company_name:'Fixture'}}).kind,'find')
+ }
+ assert.equal(researchIntent('search the web for a pitch',row).kind,'web')
+ assert.equal(researchIntent('what should I pitch',row,'web').kind,'web')
+ assert.equal(researchIntent('Check https://air.example.org/about?foo=1 please',row).origin,'https://air.example.org/')
+ assert.equal(researchIntent('Check my notes',row).kind,'local')
+ assert.equal(researchIntent('Show proof',row).kind,'local')
+})
+test('only one corroborated business website can supply contact evidence',()=>{
+ const business={company:'Fixture Air',phone:'5125550190'}
+ const match={url,text:'Fixture Air · 512-555-0190'}
+ assert.equal(identifySite(business,[match]),url)
+ assert.equal(identifySite(business,[{url,text:'Fixture Air · 512-555-0181'}]),null)
+ assert.equal(identifySite({company:'Fixture Air'},[match]),null)
+ assert.equal(identifySite(business,[match,{...match,url:'https://second.example.org/'}]),null)
+ assert.deepEqual(candidatesFor(['https://www.facebook.com/fixture','https://www.yelp.com/biz/test',url,url+'about']),[url])
+})
+test('HVAC coaching uses package services, preserves callbacks and distinguishes extras',()=>{
+ const hvac={...row,details:{...row.details,industry:'HVAC'}}
+ const b=prepareBrief(hvac,null,scan)
+ assert.match(b.service,/Growth & Marketing.*Website/)
+ assert.match(b.opener,/one more digit/)
+ assert.equal(b.plan.length,5)
+ const reply=replyFor('Our services',b,hvac)
+ assert.equal(reply.search,false)
+ assert.match(reply.answer,/Optional only.*Google Ads/)
+ assert.match(reply.answer,/Never guarantee/)
+ assert.doesNotMatch(prepareBrief(hvac).service,/dispatch|automation/i)
+ assert.match(prepareBrief({...hvac,task:{category:'promise'}},null,scan).opener,/calling back/)
+ assert.equal(prepareBrief({...row,details:{industry:'Real estate'}}).plan,undefined)
+})
+test('a profile link is only proof of a link, never a posting frequency or ranking',()=>{
+ const found=observe('<a href="https://www.facebook.com/sample">Facebook</a><a href="https://www.google.com/maps/place/sample">Maps</a><form>Request service</form>',url).found
+ assert.deepEqual(found.map(x=>x.kind).sort(),['form','maps','social'])
+ assert.equal(observe('<a href="https://www.facebook.com/sharer/">Share</a>',url).found.length,0)
 })
