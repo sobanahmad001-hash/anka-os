@@ -44,7 +44,8 @@ jobs:
         run: node qa/anka-lab/trial/guard.mjs
       - name: Install only pinned test dependencies and rehearse without credentials
         run: |
-          docker pull node:24-bookworm-slim
+          node_image=$(sh tools/ci-pull.sh node:24-bookworm-slim)
+          docker tag "$node_image" node:24-bookworm-slim
           docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
             --mount type=bind,src="$PWD/qa/anka-lab",dst=/lab --workdir /lab \
             node:24-bookworm-slim npm ci --ignore-scripts --no-audit --no-fund

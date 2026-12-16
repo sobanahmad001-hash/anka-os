@@ -2,13 +2,14 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {verifiedFrameBytes} from '../data/creativeAssembly.js'
 import {attachReference, confirmedRequest, localReelSource, originalReader, prepareReference, projectMediaClient} from '../data/projectDesignerMedia.js'
+import {groupJobs,labelMedia,matchesPlacement,mediaIndex,planVisuals,visualPrompt} from '../data/workshopVisuals.js'
 import ReelAssembly from './ReelAssembly.jsx'
 import './projectDesignerWorkshop.css'
 
 const formats = {'16:9':'Landscape · 16:9', '9:16':'Vertical · 9:16', '1:1':'Square · 1:1'}
 const money = value => new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:6}).format(value / 1e6)
 
-export default function ProjectDesignerWorkshop({project, actorId, proposal, consume}) {
+export default function ProjectDesignerWorkshop({project, actorId, proposal, consume, assignment}) {
   const [session, setSession] = useState(null)
   const [failed, setFailed] = useState(false)
   const projectId = project.project_id
@@ -26,10 +27,10 @@ export default function ProjectDesignerWorkshop({project, actorId, proposal, con
   }, [projectId, actorId])
   if (failed) return <p role="alert">Could not check Workshop access. Use Refresh to try again.</p>
   if (!session) return <p>Media tools require an active project and Workshop access.</p>
-  return <Workshop session={session} project={project} actorId={actorId} proposal={proposal} consume={consume}/>
+  return <Workshop assignment={assignment} session={session} project={project} actorId={actorId} proposal={proposal} consume={consume}/>
 }
 
-function Workshop({session, project, actorId, proposal, consume}) {
+function Workshop({session, project, actorId, proposal, consume, assignment}) {
   const {signal, invoke} = session
   const [state, setState] = useState(session.data)
   const [kind, setKind] = useState('image')
@@ -46,15 +47,70 @@ function Workshop({session, project, actorId, proposal, consume}) {
   const urls = useRef(new Set())
   const lock = useRef(false)
   const access = useMemo(() => originalReader(invoke), [invoke])
+  const [index,setIndex]=useState(null)
+  const [indexError,setIndexError]=useState('')
+  const [folder,setFolder]=useState('all')
+  const [search,setSearch]=useState('')
+  const [selected,setSelected]=useState('')
+  const [extra,setExtra]=useState('')
+  const [custom,setCustom]=useState([])
+  const [proposed,setProposed]=useState(null)
+  const [direction,setDirection]=useState('')
+  const [promptSource,setPromptSource]=useState(null)
+  const card=assignment?.card
+  const sourceStamp=JSON.stringify([card?.id,assignment?.brand?.version,assignment?.brief?.version,assignment?.stale,assignment?.page?.brief])
+  const plan=proposed?.stamp===sourceStamp?proposed.rows:assignment?planVisuals(assignment):[]
+  const entries=[...plan,...custom.filter(x=>!plan.some(y=>y.section===x.section))]
+  const section=entries.find(x=>x.section===selected)||entries[0]
+  const stalePrompt=!!promptSource&&(promptSource.stamp!==sourceStamp||promptSource.section!==section?.section)
+  const indexRequest=useRef(0)
+  async function refreshIndex(){
+    const n=++indexRequest.current
+    try{
+      const next=await mediaIndex(supabase,project.project_id)
+      if(!signal.aborted&&n===indexRequest.current){setIndex(next);setIndexError('')}
+    }catch(e){
+      if(!signal.aborted&&n===indexRequest.current){setIndex(null);setIndexError(e.message)}
+    }
+  }
+  useEffect(()=>{refreshIndex();return ()=>{indexRequest.current++}},[project.project_id,signal])
+  function resetSelection(name){
+    setSelected(name);setQuote(null);setConsent(false)
+    if(prompt.trim())setPromptSource({stamp:'outdated'})
+  }
+  function draftVisual(entry,medium,ratio){
+    if(prompt.trim()&&!window.confirm('Replace your current prompt with this section prompt?'))return
+    choose(medium)
+    setSelected(entry.section);setAspect(ratio)
+    setPrompt(visualPrompt({...assignment,entry,kind:medium,aspect:ratio,direction}))
+    setPromptSource({stamp:sourceStamp,section:entry.section})
+    setNotice('Review the scene and any brand guidance before generating.')
+  }
+  async function styleReference(job,output){
+    if(reference&&!window.confirm('Replace the current reference image?'))return
+    const {outputs}=await access.read(job)
+    const source=outputs.find(o=>o.id===output.id)
+    const bytes=await verifiedFrameBytes(source,fetch,signal)
+    signal.throwIfAborted()
+    await selectReference([new File([bytes],'Workshop reference.'+(source.mime_type==='image/png'?'png':'jpg'),{type:source.mime_type})])
+    if(kind==='reel')choose('image')
+    setNotice('Reference added. Review it and confirm sharing before generating.')
+  }
+  async function place(job){
+    await labelMedia(supabase,project.project_id,card,section.section,{job:job.id})
+    await refreshIndex()
+    setNotice('Filed under '+section.section+'.')
+  }
   const canCreate = state.can_generate && state.available_kinds?.includes(kind)
   const direct = state.direct_generation === true
-  const canPrice = canCreate && prompt.trim() && (!reference || consent)
+  const canPrice = canCreate && !stalePrompt && !assignment?.changed && prompt.trim() && (!reference || consent)
   const jobs = state.jobs.map(job => ({
     ...job,
     outputs: (job.outputs || []).map((output, index) => ({
       ...output, label: (job.prompt || job.kind).slice(0,48) + ' · ' + (index+1),
     })),
   }))
+  const groups=groupJobs(jobs,index?.placements||{},card,folder,search)
   useEffect(() => {
     const activeUrls = urls.current
     return () => activeUrls.forEach(url => URL.revokeObjectURL(url))
@@ -84,7 +140,7 @@ function Workshop({session, project, actorId, proposal, consume}) {
   async function reload() {
     setQuote(null)
     const data = await invoke('list')
-    if (data.enabled === true && !signal.aborted) setState(data)
+    if (data.enabled === true && !signal.aborted) {setState(data);await refreshIndex()}
   }
   function removeReference() {
     setQuote(null)
@@ -120,6 +176,7 @@ function Workshop({session, project, actorId, proposal, consume}) {
       setQuote(null)
       throw Error('This request exceeds the approved rate. No generation was submitted.')
     }
+    if(card&&section)await labelMedia(supabase,project.project_id,card,section.section,{operation:request.operation_id})
     const job = await invoke('generate', request)
     if (!job.id) throw Error('Check the latest project status before retrying.')
     removeReference()
@@ -149,6 +206,7 @@ function Workshop({session, project, actorId, proposal, consume}) {
   }
   function choose(next, startAspect = '9:16') {
     if (next === 'reel' && !editorAspect) setEditorAspect(startAspect)
+    if(promptSource&&kind!==next)setPromptSource({stamp:'outdated'})
     setKind(next)
     setConsent(false)
     setQuote(null)
@@ -167,12 +225,58 @@ function Workshop({session, project, actorId, proposal, consume}) {
         {{image:'Image', video:'Video', reel:'Reel'}[item]}
       </button>)}
     </div>
-    {proposal?.target==='media'&&<section className="tw-suggestion">
+    {assignment&&section&&<fieldset className="dw-plan" disabled={busy}>
+      <legend>Visual plan</legend>
+      <div className="dw-row">
+        <strong>{assignment.page?.title||card.title}</strong>
+        <span className="dw-muted">{assignment.brand?'Brand v'+assignment.brand.version:assignment.stale?'Brand needs review':'No current brand guide'}</span>
+      </div>
+      <p className="dw-muted">{assignment.changed?'Reopen this assignment to use the latest brief.':proposed?.stamp===sourceStamp?'From Ask Anka · review each scene before use.':
+        'Suggested from the available brief. Choose Plan visuals in Ask Anka for a tailored shot list.'}</p>
+      {proposal?.visualPlan&&<div className="tw-suggestion">
+        <p>{proposal.visualPlan.map(v=>v.section).join(' · ')}</p>
+        <button type="button" disabled={assignment.changed} onClick={()=>{
+          setProposed({rows:proposal.visualPlan,stamp:sourceStamp});resetSelection(proposal.visualPlan[0].section);consume()
+        }}>Use these {proposal.visualPlan.length} sections</button>
+        <button type="button" onClick={consume}>Dismiss</button>
+      </div>}
+      <div className="dw-sections">{entries.map((entry,i)=>{
+        const count=jobs.filter(j=>matchesPlacement(index?.placements[j.id],card)&&index.placements[j.id].section===entry.section&&j.status==='ready').length
+        return <button type="button" key={entry.section} aria-pressed={section===entry} onClick={()=>{if(section!==entry)resetSelection(entry.section)}}>
+          <small>{String(i+1).padStart(2,'0')} · {entry.kind}{count?' · '+count+' ready':''}</small>
+          <span>{entry.section}</span></button>
+      })}</div>
+      <details><summary>Add a section</summary>
+        <div className="dw-row"><input maxLength={90} aria-label="Section name" value={extra} placeholder="Section name" onChange={e=>setExtra(e.target.value)}/>
+        <button type="button" disabled={!extra.trim()||entries.length>=24} onClick={()=>{
+          const name=extra.trim()
+          if(!entries.some(x=>x.section===name))setCustom([...custom,{section:name,body:name,kind:'image'}])
+          setExtra('');resetSelection(name)
+        }}>Add section</button></div>
+      </details>
+      {section.body&&<p>{section.body}</p>}
+      <label>Shared direction for this series
+        <input maxLength={260} value={direction} placeholder="Lighting, palette, location and recurring subjects"
+          onChange={e=>{setDirection(e.target.value);if(promptSource)setPromptSource({stamp:'outdated'});setQuote(null)}}/>
+      </label>
+      <div className="dw-row">
+        <button type="button" disabled={assignment.changed} className="dw-primary" onClick={()=>draftVisual(section,section.kind,section.aspect||(assignment.page?'16:9':section.kind==='video'?'9:16':'1:1'))}>Draft suggested prompt</button>
+        <button type="button" disabled={assignment.changed} onClick={()=>draftVisual(section,'image','16:9')}>Wide photo</button>
+        <button type="button" disabled={assignment.changed} onClick={()=>draftVisual(section,'image','9:16')}>Portrait photo</button>
+        <button type="button" disabled={assignment.changed} onClick={()=>draftVisual(section,'video',assignment.page?'16:9':'9:16')}>5-second video</button>
+      </div>
+      <small>Drafting here uses no media allowance. Review the prompt and remove private details before sharing it with the generation provider.</small>
+    </fieldset>}
+    {indexError&&<p role="alert">{indexError}</p>}
+    {stalePrompt&&<div role="alert">The section, format or brief changed. Draft a fresh prompt or review the current one.
+      <button type="button" disabled={busy||assignment?.changed} onClick={()=>{setPromptSource({stamp:sourceStamp,section:section?.section});setConsent(false);setQuote(null)}}>Keep for this section</button>
+    </div>}
+    {proposal?.target==='media'&&!proposal.visualPlan&&<section className="tw-suggestion">
       <p className="whitespace-pre-wrap">{proposal.text}</p>
       <button type="button" className="workspace-button" disabled={busy||proposal.text.length>2000} onClick={()=>{
         if(prompt&&!window.confirm('Replace the current prompt?'))return
         if(kind==='reel')choose('image')
-        setConsent(false);setQuote(null);setPrompt(proposal.text);consume()
+        setConsent(false);setQuote(null);setPromptSource(null);setPrompt(proposal.text);consume()
       }}>Use as prompt</button>
       <button type="button" className="workspace-button" onClick={consume}>Dismiss</button>
       {proposal.text.length>2000&&<p>Ask for a prompt under 2,000 characters.</p>}
@@ -221,7 +325,7 @@ function Workshop({session, project, actorId, proposal, consume}) {
           </label>}
         </div>
         <div className="dw-row">
-          <label>Format <select value={aspect} onChange={e => {setAspect(e.target.value); setQuote(null)}}>
+          <label>Format <select value={aspect} onChange={e => {setAspect(e.target.value); if(promptSource)setPromptSource({stamp:'outdated'}); setQuote(null)}}>
             {Object.entries(formats).filter(([ratio]) => kind === 'image' || ratio !== '1:1')
               .map(([ratio, label]) => <option key={ratio} value={ratio}>{label}</option>)}
           </select></label>
@@ -258,13 +362,29 @@ function Workshop({session, project, actorId, proposal, consume}) {
         onSave={saveReel} recoveryKey={'designer:' + actorId + ':' + project.project_id}/>}
     </div>
     {jobs.length > 0 && <section aria-label="Project media">
-      <h3>Project media</h3>
+      <h3>Project media · {jobs.length}</h3>
+      <div className="dw-row">
+        <select aria-label="Media collection" value={folder} onChange={e=>setFolder(e.target.value)}>
+          <option value="all">All project media</option>
+          {card&&<option value="current">This assignment</option>}
+          <option value="loose">Unfiled</option>
+        </select>
+        <input aria-label="Search project media" value={search} placeholder="Page, section or prompt" onChange={e=>setSearch(e.target.value)}/>
+      </div>
+      {!groups.length&&<p>No matching media.</p>}
+      {groups.map(group=><section key={group.key}>
+      <h4>{group.label?group.label.title+' / '+group.label.section:'Unfiled'}</h4>
       <div className="dw-grid">
-        {jobs.map(job => <article key={job.id}>
+        {group.jobs.map(job => <article key={job.id}>
+          {card&&section&&index&&(!matchesPlacement(group.label,card)||group.label.section!==section.section)&&
+            <button type="button" disabled={busy||assignment.changed} onClick={()=>run(()=>place(job))}>File under {card.title} / {section.section}</button>}
           <strong>{job.kind === 'video' ? 'Video' : 'Image'} · {job.aspect}</strong>
           <p>{job.prompt}</p>
           {job.status === 'ready' ? job.outputs.map(output =>
-            <Original key={output.id} job={job} output={output} access={access} signal={signal}/>) :
+            <div key={output.id}>
+              <Original job={job} output={output} access={access} signal={signal}/>
+              {job.kind==='image'&&output.byte_length<=5*1024*1024&&<button type="button" disabled={busy} onClick={()=>run(()=>styleReference(job,output))}>Use as visual reference</button>}
+            </div>) :
             <div className="dw-row"><span>{job.status.replaceAll('_',' ')}</span>
               {!['failed','rejected','cancelled'].includes(job.status) &&
                 <button type="button" disabled={busy} onClick={() => run(async () => {
@@ -274,6 +394,7 @@ function Workshop({session, project, actorId, proposal, consume}) {
             </div>}
         </article>)}
       </div>
+      </section>)}
     </section>}
   </section>
 }

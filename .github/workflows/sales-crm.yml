@@ -30,18 +30,14 @@ jobs:
       - run: node --test src/data/sales*.test.js
   manual-core:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: fixture
-          POSTGRES_PASSWORD: fixture
-          POSTGRES_DB: fixture
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Start isolated PostgreSQL
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_DB: fixture
+          POSTGRES_PASSWORD: fixture
+        run: sh tools/ci-postgres.sh postgres:17
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -55,3 +51,6 @@ jobs:
           PGUSER: fixture
           PGPASSWORD: fixture
           PGDATABASE: fixture
+      - name: Remove test database
+        if: always()
+        run: docker rm -f anka-fixture

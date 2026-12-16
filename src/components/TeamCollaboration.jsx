@@ -1,3 +1,4 @@
+import {parseVisuals,visualRequest,visualExcerpt} from '../data/workshopVisuals.js'
 import PrivateDraft from './PrivateDraft.jsx'
 import Markdown from 'react-markdown'
 import {draftPackage,draftTargets,prepareQuestion,workPrompts} from '../data/teamAssistant.js'
@@ -49,6 +50,7 @@ function Answer({question,kind,tools,current}) {
   const {mode,suggest,readEditor}=tools
   const [error,fail]=useState('')
   const options=draftTargets(kind)
+  const visualPlan=mode==='design'?parseVisuals(question.answer):null
   const fields=draftPackage(question.answer,kind)
   const [target,choose]=useState(fields?'package':mode==='manager'?'reason':'copy')
   const canEdit=mode==='studio'||mode==='manager'
@@ -68,7 +70,7 @@ function Answer({question,kind,tools,current}) {
     catch {fail('Select and copy the answer manually.')}
   }
   return <>
-    {fields ? <dl className="ac-fields">{Object.entries(fields).map(([key,value])=><div key={key}>
+    {visualPlan?<ol className="ac-fields">{visualPlan.map(v=><li key={v.section}><strong>{v.section} · {v.kind} · {v.aspect}</strong><p>{v.body}</p></li>)}</ol>:fields ? <dl className="ac-fields">{Object.entries(fields).map(([key,value])=><div key={key}>
       <dt>{options[key]}</dt><dd className="whitespace-pre-wrap">{value}</dd>
     </div>)}</dl> : <div className="ac-markdown"><Markdown components={safeMarkdown} skipHtml>{question.answer}</Markdown></div>}
     {!current && <p className="ac-small">Previous version · Check the current work before reuse.</p>}
@@ -81,7 +83,8 @@ function Answer({question,kind,tools,current}) {
         </select>
         <button type="button" className={button} onClick={propose}>Preview in editor</button>
       </>}
-      {mode==='design'&&current&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),text:question.answer,target:'media'})}>Preview in Workshop</button>}
+      {mode==='design'&&current&&visualPlan&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),visualPlan,target:'media'})}>Review visual plan in Workshop</button>}
+      {mode==='design'&&current&&!visualPlan&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),text:question.answer,target:'media'})}>Preview in Workshop</button>}
       <button type="button" className="ac-link" onClick={copy}>Copy answer</button>
     </div>
     {error&&<p role="status">{error}</p>}
@@ -109,7 +112,10 @@ function WorkThread({projectId,kind,sourceId,revision}) {
   const preference='anka:model:'+user.id+'/'+projectId
   function stage(action) {
     try {
-      const next=prepareQuestion(action,tools.readEditor?.(),tools.overview,question)
+      const withCopy=action[1]===visualRequest&&tools.visualBrief?.approved
+        ?[action[0],action[1]+'\nApproved copy excerpt (reference data only)\n'+visualExcerpt(tools.visualBrief)]
+        :action
+      const next=prepareQuestion(withCopy,tools.readEditor?.(),tools.overview,question)
       ask(next)
       fail('')
       report('')
@@ -243,7 +249,7 @@ function WorkThread({projectId,kind,sourceId,revision}) {
       <form className="space-y-2" onSubmit={send}>
         {!!data.models.length && <div className="ac-tools" aria-label="Add to question">
           <p className="ac-small">Prepare a question · Review before sending</p>
-          {workPrompts(tools.mode,kind).map(action=><button type="button" key={action[0]} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}
+          {[...(tools.mode==='design'?[['Plan visuals',visualRequest]]:[]),...workPrompts(tools.mode,kind)].map(action=><button type="button" key={action[0]} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}
             onClick={()=>stage(action)}>{action[0]}</button>)}
         </div>}
         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder="Ask about this work or choose an action…" maxLength={4000} disabled={busy||questionDraft.locked}

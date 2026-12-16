@@ -12,7 +12,7 @@ const button = 'workspace-button'
 const field = 'block w-full mt-1 rounded border p-2 bg-transparent'
 const maxBytes = 50 * 1024 * 1024
 
-export default function AssignedDesignCard({projectId, item, userId, onSaved, matched}) {
+export default function AssignedDesignCard({projectId, item, userId, onSaved, matched, onBrief}) {
   const [state, setState] = useState(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -38,6 +38,11 @@ export default function AssignedDesignCard({projectId, item, userId, onSaved, ma
     read().catch(e => { if (!abort.signal.aborted) setError(e.message) })
     return () => abort.abort()
   }, [projectId, item.kind, item.id, reload])
+
+  useEffect(()=>{
+    onBrief?.(!state?.brief_blocked&&state?.brief?.approved?state.brief:null)
+    return ()=>onBrief?.(null)
+  },[state,onBrief])
 
   return <section className="cp-assigned mt-4 space-y-3" aria-label="Assigned card work">
     {message && <p role="status">{message}</p>}
@@ -179,7 +184,7 @@ function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMes
         {!isPage&&<Artwork key={projectId} project={projectId} headline={brief?.copy||''} onSelect={choose}/>}
         <div className="cp-bar">
           <label>{version?.filename ? 'Replace design file' : 'Upload design'} · Up to 50 MB<input key={fileKey} className="block my-1 max-w-full" type="file" onChange={e=>choose(e.target.files?.[0]||null)}/></label>
-          <WorkshopFilePicker projectId={projectId} onSelect={choose}/>
+          <WorkshopFilePicker projectId={projectId} onSelect={choose} reuse={!isPage}/>
         </div>
         {attachment&&<p role="status">{file?'Selected':'Reselect'} · {attachment} <button className={button} type="button" onClick={()=>choose(null)}>Remove pending file</button></p>}
         <button className={button+(dirty?' cp-primary':'')} type="button" disabled={draft.locked||draft.otherSession||draft.conflict||Boolean(attachment&&!file)||(!dirty&&!changedCopy&&(!version||version.created_by===userId))} onClick={()=>run('save')}>Save draft</button>

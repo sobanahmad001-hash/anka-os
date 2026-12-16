@@ -16,9 +16,15 @@ cleanup() {
 }
 [ ! -e "$package" ]
 trap cleanup EXIT
+db_image=mariadb@sha256:a8992b5e5404d11e03c54a31d0c1bdea3fd116d283aa6d1a627551f29045309b
+wp_image=wordpress@sha256:9b46af6a41fd0dcb2e5cf85033a6350d05010356847ede1cfcac5cf94292eb26
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  db_image=$(sh tools/ci-pull.sh "$db_image")
+  wp_image=$(sh tools/ci-pull.sh "$wp_image")
+fi
 docker network create --internal "$network" >/dev/null
-docker run -d --name "$db" --network "$network" --tmpfs /var/lib/mysql -e MARIADB_ROOT_PASSWORD=disposable-local-only -e MARIADB_DATABASE=wordpress mariadb@sha256:a8992b5e5404d11e03c54a31d0c1bdea3fd116d283aa6d1a627551f29045309b >/dev/null
-docker run -d --name "$wp" --network "$network" -v "$PWD:/candidate:ro" -e WORDPRESS_DB_HOST="$db" -e WORDPRESS_DB_USER=root -e WORDPRESS_DB_PASSWORD=disposable-local-only -e WORDPRESS_DB_NAME=wordpress -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','production'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true); define('FS_METHOD','direct');" wordpress@sha256:9b46af6a41fd0dcb2e5cf85033a6350d05010356847ede1cfcac5cf94292eb26 >/dev/null
+docker run -d --name "$db" --network "$network" --tmpfs /var/lib/mysql -e MARIADB_ROOT_PASSWORD=disposable-local-only -e MARIADB_DATABASE=wordpress "$db_image" >/dev/null
+docker run -d --name "$wp" --network "$network" -v "$PWD:/candidate:ro" -e WORDPRESS_DB_HOST="$db" -e WORDPRESS_DB_USER=root -e WORDPRESS_DB_PASSWORD=disposable-local-only -e WORDPRESS_DB_NAME=wordpress -e WORDPRESS_CONFIG_EXTRA="define('WP_ENVIRONMENT_TYPE','production'); define('DISABLE_WP_CRON',true); define('WP_HTTP_BLOCK_EXTERNAL',true); define('FS_METHOD','direct');" "$wp_image" >/dev/null
 i=0
 until docker exec "$db" mariadb -h127.0.0.1 -uroot -pdisposable-local-only -e 'SELECT 1' wordpress >/dev/null 2>&1 && docker exec "$wp" test -s /var/www/html/wp-config.php; do
  i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1

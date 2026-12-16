@@ -110,7 +110,7 @@ function Editor({source,project,manage,onSelect,headline,refresh}){
   {png&&<>
    {!manage&&headline.length>180&&<p>Choose a headline from the approved copy. The full text exceeds 180 characters.</p>}
    <label>{manage?'Preview headline':'Headline'}<textarea rows={3} value={text} maxLength={180} onChange={e=>change(write,e.target.value)}/></label>
-   {!manage&&<><p>Optional background for transparent templates</p><WorkshopFilePicker projectId={project} onSelect={f=>{
+   {!manage&&<><p>Optional background for transparent templates</p><WorkshopFilePicker reuse photosOnly projectId={project} onSelect={f=>{
     if(!['image/png','image/jpeg'].includes(f.type)){fail('Choose a still image.');return}
     change(setPhoto,f)
    }}/>{photo&&<button type="button" className={button} onClick={()=>change(setPhoto,null)}>Remove photo</button>}</>}
