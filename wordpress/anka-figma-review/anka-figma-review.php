@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Anka Figma Review
  * Description: Responsive draft rendering and six-width publication checks for the Anka WordPress connector.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Requires PHP: 8.0
  */
 namespace Anka\FigmaReview;
@@ -48,7 +48,7 @@ function compose($node,$map){
  return anka_figma_render($a,$body);
 }
 function profile_matches($id){
- return $id&&$id===(int)(profile()['draft']??0)&&candidate($id)&&current_user_can('edit_post',$id);
+ return $id&&$id===(int)(profile()['draft']??0)&&candidate($id)&&!str_contains((string)get_post_field('post_content',$id,'raw'),'"margin":"0 auto"')&&current_user_can('edit_post',$id);
 }
 add_filter('render_block_core/group',static function($html,$block){
  if(!in_array('anka-figma-page',explode(' ',$block['attrs']['className']??''),true))return $html;

@@ -36,7 +36,7 @@ function CopyReview({project,page,build,linked}) {
   if(!result)return <p role="status">Loading the linked approved wording…</p>
   return <section className="space-y-3 p-2" aria-label="Figma wording comparison">
     <p>Linked approved copy: {result.title} · v{result.version} · {linked.version_id}</p>
-    <p>Checks each line of this saved version in reading order, ignoring spacing.</p>
+    <p>Matches approved lines in reading order, including menu labels. Review differences in order, capitalization and mobile navigation separately.</p>
     {['desktop','mobile'].map(mode=><div key={mode}>
       <strong>{mode==='desktop'?'Desktop':'Mobile'}</strong> · {result.count-result[mode].missing.length} of {result.count} passages found
       {result[mode].missing.length>0&&<details><summary>Review missing or reordered wording</summary>
