@@ -5,7 +5,7 @@ const INPUT = 'mt-1 w-full rounded-xl border border-white/10 bg-[#111622] px-3 p
 const blank = (initialType) => ({ name: '', description: '', engagementType: initialType,
   clientId: '', brandId: '', managerId: '', startDate: '', dueDate: '', scope: '', exclusions: '', reviewed: false })
 
-export default function ProjectDraftSetupPanel({ organizationId, scopeRevision, requestSignal, initialType = 'internal', onCreated, onCancel, onAccessError }) {
+export default function ProjectDraftSetupPanel({ organizationId, scopeRevision, requestSignal, initialType = 'internal', ownerSetup=false, onCreated, onCancel, onAccessError }) {
   const [form, setForm] = useState(() => blank(initialType))
   const [options, setOptions] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -24,7 +24,11 @@ export default function ProjectDraftSetupPanel({ organizationId, scopeRevision, 
     setLoading(true)
     requestId.current = null
     projectDraftRepository.options(organizationId, { signal: requestSignal }).then((data) => {
-      if (current === generation.current && !requestSignal?.aborted) setOptions(data)
+      if (current === generation.current && !requestSignal?.aborted) {
+        setOptions(data)
+        const owners=data.members.filter(member=>member.role==='system_owner')
+        if (ownerSetup && owners.length===1) setForm(old=>({...old,managerId:owners[0].id}))
+      }
     }).catch((cause) => {
       if (current === generation.current && cause?.name !== 'AbortError') {
         onAccessError?.(cause, { membershipMismatch: cause.status === 403 })
@@ -34,7 +38,7 @@ export default function ProjectDraftSetupPanel({ organizationId, scopeRevision, 
       if (current === generation.current) setLoading(false)
     })
     return () => { generation.current += 1 }
-  }, [initialType, onAccessError, organizationId, requestSignal, scopeRevision])
+  }, [initialType, ownerSetup, onAccessError, organizationId, requestSignal, scopeRevision])
 
   const client = useMemo(() => options?.clients.find(row => row.id === form.clientId), [options, form.clientId])
   const change = (patch) => {
@@ -89,7 +93,7 @@ export default function ProjectDraftSetupPanel({ organizationId, scopeRevision, 
           </select></Field>
         </>}
         <Field title="Initial project manager"><select className={INPUT} value={form.managerId} onChange={event => change({ managerId: event.target.value })}>
-          <option value="">Assign later; keep as draft</option>{options.members.map(row => <option key={row.id} value={row.id}>{row.name} · {row.role.replaceAll('_', ' ')}</option>)}
+          <option value="">Assign later and keep as draft</option>{options.members.map(row => <option key={row.id} value={row.id}>{row.name} · {row.role.replaceAll('_', ' ')}</option>)}
         </select></Field>
         <div className="grid grid-cols-2 gap-3"><Field title="Start date"><input className={INPUT} type="date" value={form.startDate} onChange={event => change({ startDate: event.target.value })} /></Field><Field title="Due date"><input className={INPUT} type="date" min={form.startDate || undefined} value={form.dueDate} onChange={event => change({ dueDate: event.target.value })} /></Field></div>
       </div>

@@ -8,7 +8,7 @@ const empty = { name: '', description: '', engagementType: 'internal', clientId:
 
 export default function ProjectRequestPanel({ organizationId, membership, scopeRevision, requestSignal, onAccessError }) {
   const navigate = useNavigate()
-  const managerSetup = membership?.organization?.slug === 'anka-sphere'
+  const managerSetup = membership?.organization?.slug === 'anka-sphere' && membership?.role !== 'system_owner'
   const admin = canShowAuthorityAdministration(membership)
   const [snapshot, setSnapshot] = useState(null)
   const [form, setForm] = useState(empty)

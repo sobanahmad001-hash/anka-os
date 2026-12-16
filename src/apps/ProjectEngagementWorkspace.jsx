@@ -1,3 +1,4 @@
+import SphereJourney from '../components/SphereJourney.jsx'
 import { legacyWorkEnabled, projectWorkTab } from '../config/sphereWork.js'
 import ProjectOverview from '../components/ProjectOverview.jsx'
 import {MarketingManagerAccess} from '../components/MarketingManagerProjects.jsx'
@@ -96,6 +97,13 @@ export default function ProjectEngagementWorkspace() {
     next.set('tab', id)
     for(const key of ['channel','designBranch','guideView','brandView','websiteView','websiteSetup','pipelineCard'])next.delete(key)
     if(id==='website-work'){for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key);next.set('websiteView','structure');next.set('pipelineService','website')}
+    if(id==='marketing-work' && resourceGroupId==='calendar'){
+      next.set('pipelineService','marketing')
+      next.set('marketingView','calendar')
+      next.set('calendarChannel','all')
+      next.set('workView','pipeline')
+      for(const key of ['page','cardKind','cardId'])next.delete(key)
+    }
     if(id==='branding-work')next.set('designBranch',resourceGroupId==='marketing'?'marketing':'guidelines')
     if(id==='resources'&&resourceGroupId)next.set('resourceGroupId',resourceGroupId)
     else if(id!=='resources')next.delete('resourceGroupId')
@@ -103,7 +111,8 @@ export default function ProjectEngagementWorkspace() {
     return true
   }
   const { activeOrganizationId, activeMembership, selectionRequired, loading: organizationLoading, scopeRevision, requestSignal, handleOrganizationAccessError } = useOrganization()
-  const managerSetup = activeMembership?.organization?.slug === 'anka-sphere'
+  const includeJourney = activeMembership?.organization?.slug === 'anka-sphere' && activeMembership?.role === 'system_owner'
+  const managerSetup = activeMembership?.organization?.slug === 'anka-sphere' && activeMembership?.role !== 'system_owner'
   const [execution]=useExecutionNavigation(user?.id, activeMembership)
   const [briefOwner,setBriefOwner]=useState(null)
   const navigationOwner=[activeOrganizationId,projectId,scopeRevision].join(':')
@@ -161,7 +170,7 @@ export default function ProjectEngagementWorkspace() {
     setError('')
     setFailureKind('')
     try {
-      const result = await projectEngagementWorkspace.get(projectId, activeOrganizationId, { signal: requestSignal })
+      const result = await projectEngagementWorkspace.get(projectId, activeOrganizationId, { signal: requestSignal, includeJourney })
       if (isCurrent()) {
         setWorkspace(result)
         setLoadedAt(new Date())
@@ -175,7 +184,7 @@ export default function ProjectEngagementWorkspace() {
     } finally {
       if (isCurrent()) setLoading(false)
     }
-  }, [activeOrganizationId, handleOrganizationAccessError, organizationLoading, requestSignal, scopeRevision, selectionRequired, projectId])
+  }, [activeOrganizationId, handleOrganizationAccessError, organizationLoading, requestSignal, scopeRevision, selectionRequired, projectId, includeJourney])
 
   useEffect(() => {
     // A read-generation refresh must not unmount service proposals for this project.
@@ -241,7 +250,7 @@ export default function ProjectEngagementWorkspace() {
       <h2 className="font-semibold">Project setup</h2>
       <button type="button" className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('services')}>Services & scope</button>
       <h3>Manager and team access</h3>
-      {managerSetup&&<p>The owner grants Marketing Manager access and assigns this project. The assigned manager activates drafts in their team workspace. Project roles control which work contributors can see.</p>}
+      {activeMembership?.organization?.slug==='anka-sphere'&&<p>The owner can manage and activate projects directly or assign a manager. Project roles control which work contributors can see.</p>}
       {activeMembership?.role==='system_owner'&&<MarketingManagerAccess project={project} key={navigationOwner} organizationId={activeOrganizationId}/>}
       {!managerSetup && !project.archived_at && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
       <ProjectWorkMembers key={navigationOwner+'-roles'} project={project.id}/>
@@ -251,6 +260,7 @@ export default function ProjectEngagementWorkspace() {
           {tab==='branding-work'&&branch==='marketing'&&<ProjectCreativeLibrary recordsOnly workspace={workspace} actorId={user.id} signal={requestSignal}/>}
           {tab === 'overview' && <><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}
+          {includeJourney && ['dashboard','journey'].includes(tab) && <SphereJourney workspace={workspace} onOpen={selectTab}/>}
           {tab === 'journey' && <Journey execution={execution} workspace={workspace} navigate={navigate} />}
           {tab==='overview'&&<details className="workspace-card p-4" open={legacyWebsite==='connectors'||searchParams.get('settingsView')==='connectors'||undefined}><summary>Project connections</summary><WebsiteConnectors key={navigationOwner} workspace={workspace} organizationId={activeOrganizationId} actorId={user?.id} membership={activeMembership} signal={requestSignal} initiallyOpenWordPress={searchParams.get('websiteSetup')==='wordpress'||searchParams.get('connector')==='wordpress'} onLockChange={reportNavigationBusy}/></details>}
           {tab==='website-work'&&websiteSection==='inventory'&&<WebsiteManagement initialId={focus.page} key={navigationOwner+':'+(focus.page||'')} project={workspace.project} workspace={workspace}/>}
@@ -273,7 +283,7 @@ export default function ProjectEngagementWorkspace() {
           <Metric title="Journey" value={`${summary.completedJourneyStages}/${summary.totalJourneyStages}`} note="Completed stages" />
           <Metric title="Milestones" value={summary.openMilestones} note="Open checkpoints" />
           <Metric title="Review queue" value={summary.reviewQueue} note="Versions in review/revision" />
-          <Metric title="Progress" value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
+          <Metric title={includeJourney ? "Manual estimate" : "Progress"} value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
           </>}
           {legacyWorkEnabled && tab === 'work' && execution && <><details className="mt-5"><summary>All project work</summary><fieldset disabled={isNavigationBusy}><WorkViews onOpenPlan={()=>selectTab('services')} onChanged={load} onBusy={reportNavigationBusy} signal={requestSignal} workspace={workspace} navigate={navigate} searchParams={searchParams} setSearchParams={setSearchParams}/></fieldset></details></>}

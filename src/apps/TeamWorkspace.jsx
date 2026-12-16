@@ -354,7 +354,7 @@ function Workspace({projects,mode,actor,refresh}) {
   </div>
 }
 
-export default function TeamWorkspace(){
+export default function TeamWorkspace({switcher}={}){
   const {user,signOut}=useAuth()
   const [result,refresh]=usePortfolio()
   const [choice,choose]=useState(()=>linkedWork().mode||'')
@@ -372,6 +372,7 @@ export default function TeamWorkspace(){
       {modes.length===1?<span>{roles[mode]}</span>:modes.length>1&&<select className={button} aria-label="Workspace role" value={mode} onChange={e=>{choose(e.target.value);updateLink(e.target.value,openLabel[e.target.value],'')}}>
         {modes.map(m=><option key={m} value={m}>{roles[m]}</option>)}
       </select>}
+      {switcher}
       <button className={button} onClick={refresh}>Refresh</button>
       <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
     </header>
