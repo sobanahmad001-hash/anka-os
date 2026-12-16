@@ -21,4 +21,4 @@ for(const name of ['anka-pairing','anka-staging','anka-publication','anka-drafts
 }
 for(const name of ['anka-drafts/anka-drafts.php','anka-drafts/paired-draft.php','anka-publication/anka-publication.php','anka-pairing/anka-pairing.php','anka-staging/anka-staging.php'])if(!files['anka-connector/'+name])throw Error('Required connector entry missing: '+name)
 files['anka-connector/anka-pairing/trusted-client.php']=new TextEncoder().encode("<?php\n// Installation public verification key; not a secret.\nreturn '"+key+"';\n")
-await mkdir(dirname(out),{recursive:true});await writeFile(out,zipSync(files));console.log('Built '+out+' ('+Object.keys(files).length+' files). Public trust key embedded; no private key.')
+await mkdir(dirname(out),{recursive:true});await writeFile(out,zipSync(Object.fromEntries(Object.entries(files).sort(([a],[b])=>a<b?-1:a>b?1:0)),{mtime:new Date(2000,0,1)}));console.log('Built '+out+' ('+Object.keys(files).length+' files). Public trust key embedded; no private key.')

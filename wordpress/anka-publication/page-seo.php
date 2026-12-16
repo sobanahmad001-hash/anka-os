@@ -30,13 +30,26 @@ function anka_page_seo_trail($id) {
     return $trail;
 }
 
+// A front-page presentation can be rolled back while keeping the original
+// Elementor page. Keep its saved SEO with that exact presentation as well.
+function anka_page_seo_option_key($id, $writing=false) {
+    $base = 'anka_page_seo_'.$id;
+    $overlay = function_exists('anka_overlay_option') ? get_option(anka_overlay_option($id), null) : null;
+    if (!is_array($overlay)) { return $base; }
+    if (!anka_publication_uuid($overlay['request_id'] ?? '') || anka_overlay_public_body($id) === null) {
+        if ($writing) { throw new Exception('Review the active front-page presentation.'); }
+        return $base;
+    }
+    return $base.'_'.$overlay['request_id'];
+}
+
 function anka_page_seo_inspect($post_id) {
     $post = anka_publication_post($post_id);
     $provider = anka_page_seo_provider();
     if ($post['post_type'] !== 'page' || $post['post_status'] !== 'publish' || !$provider) {
         throw new Exception('A published page and supported SEO provider are required.');
     }
-    $stored = anka_publication_option_read('anka_page_seo_'.$post_id);
+    $stored = anka_publication_option_read(anka_page_seo_option_key($post_id));
     $fields = $stored['fields'] ?? anka_page_seo_empty_fields();
     $trail = anka_page_seo_trail($post_id);
     return array('protocol'=>'anka-page-seo-v1', 'post_id'=>$post_id, 'site_id'=>ANKA_PUBLICATION_SITE_ID,
@@ -47,7 +60,8 @@ function anka_page_seo_inspect($post_id) {
 }
 
 function anka_page_seo_apply($post_id, $body) {
-    $prior = anka_publication_option_read('anka_page_seo_'.$post_id);
+    $option_key = anka_page_seo_option_key($post_id,true);
+    $prior = anka_publication_option_read($option_key);
     $before = anka_page_seo_inspect($post_id);
     if (!is_array($body) || ($body['site_id'] ?? null) !== $before['site_id'] || ($body['path'] ?? null) !== $before['path'] ||
         !anka_publication_uuid($body['version_id'] ?? null) || !anka_publication_uuid($body['page_id'] ?? null) ||
@@ -70,15 +84,15 @@ function anka_page_seo_apply($post_id, $body) {
     }
     $next = array('site_id'=>$body['site_id'], 'page_id'=>$body['page_id'], 'version_id'=>$body['version_id'], 'version'=>$body['version'], 'fields'=>$fields);
     if ($before['version_id'] === $body['version_id'] && $prior == $next) { return $before; }
-    $managed = get_post_meta($post_id,'_anka_publication_page_id',true);
+    $managed = anka_publication_post($post_id)['managed_page_id'] ?? '';
     if (($before['page_id'] && $before['page_id'] !== $body['page_id']) ||
         ($body['managed_page_id'] ?? '') !== $managed ||
         $before['fingerprint'] !== ($body['expected'] ?? null) || $body['version'] <= $before['version']) {
         throw new Exception('The page changed since review.');
     }
     // Update the rendering overrides and their receipt together. Retries compare the same saved version.
-    $ok = $prior === null ? add_option('anka_page_seo_'.$post_id,$next,'',false)
-        : anka_publication_option_cas('anka_page_seo_'.$post_id,$prior,$next);
+    $ok = $prior === null ? add_option($option_key,$next,'',false)
+        : anka_publication_option_cas($option_key,$prior,$next);
     if (!$ok) { throw new Exception('Another SEO change was saved. Reopen the page.'); }
     clean_post_cache($post_id);
     return anka_page_seo_inspect($post_id);
@@ -153,7 +167,9 @@ function anka_page_seo_structured($id, $f, $provider) {
 add_action('wp', static function() {
     if (!is_singular('page') || is_preview() || is_feed()) { return; }
     $id = get_queried_object_id();
-    $saved = get_option('anka_page_seo_'.$id);
+    $key = anka_page_seo_option_key($id);
+    $saved = get_option($key);
+    if (!$saved && $key !== 'anka_page_seo_'.$id) { $saved = get_option('anka_page_seo_'.$id); }
     $provider = anka_page_seo_provider();
     if (!$provider || !is_array($saved) || !defined('ANKA_PUBLICATION_SITE_ID') || $saved['site_id'] !== ANKA_PUBLICATION_SITE_ID) { return; }
     $f = $saved['fields'];
