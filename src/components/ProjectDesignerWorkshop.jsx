@@ -8,7 +8,7 @@ import './projectDesignerWorkshop.css'
 const formats = {'16:9':'Landscape · 16:9', '9:16':'Vertical · 9:16', '1:1':'Square · 1:1'}
 const money = value => new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:6}).format(value / 1e6)
 
-export default function ProjectDesignerWorkshop({project, actorId}) {
+export default function ProjectDesignerWorkshop({project, actorId, proposal, consume}) {
   const [session, setSession] = useState(null)
   const [failed, setFailed] = useState(false)
   const projectId = project.project_id
@@ -25,11 +25,11 @@ export default function ProjectDesignerWorkshop({project, actorId}) {
     return () => controller.abort()
   }, [projectId, actorId])
   if (failed) return <p role="alert">Could not check Workshop access. Use Refresh to try again.</p>
-  if (!session) return null
-  return <Workshop session={session} project={project} actorId={actorId}/>
+  if (!session) return <p>Media tools require an active project and Workshop access.</p>
+  return <Workshop session={session} project={project} actorId={actorId} proposal={proposal} consume={consume}/>
 }
 
-function Workshop({session, project, actorId}) {
+function Workshop({session, project, actorId, proposal, consume}) {
   const {signal, invoke} = session
   const [state, setState] = useState(session.data)
   const [kind, setKind] = useState('image')
@@ -167,11 +167,22 @@ function Workshop({session, project, actorId}) {
         {{image:'Image', video:'Video', reel:'Reel'}[item]}
       </button>)}
     </div>
+    {proposal?.target==='media'&&<section className="tw-suggestion">
+      <p className="whitespace-pre-wrap">{proposal.text}</p>
+      <button type="button" className="workspace-button" disabled={busy||proposal.text.length>2000} onClick={()=>{
+        if(prompt&&!window.confirm('Replace the current prompt?'))return
+        if(kind==='reel')choose('image')
+        setConsent(false);setQuote(null);setPrompt(proposal.text);consume()
+      }}>Use as prompt</button>
+      <button type="button" className="workspace-button" onClick={consume}>Dismiss</button>
+      {proposal.text.length>2000&&<p>Ask for a prompt under 2,000 characters.</p>}
+      <p>Check the prompt and any attached reference before generating.</p>
+    </section>}
     {kind !== 'reel' && <>
       <p className="dw-muted">{direct
-        ? 'Create images and 5-second videos within the shared project budget. '
+        ? 'Images and 5-second videos share one designer allowance across eligible projects. Monthly allowances reset on the first at midnight New York time. '
         : 'Pilot limit of one image and one 5-second video. '}
-        {money(state.remaining_microusd)} remaining across both.</p>
+        {money(state.remaining_microusd)} available for generation. Refresh for the latest balance.</p>
       <fieldset disabled={busy}>
         <label>{kind === 'image' ? 'Describe your image' : 'Describe your 5-second video'}
           <textarea rows={3} value={prompt} maxLength={2000}
