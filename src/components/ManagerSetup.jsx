@@ -1,3 +1,4 @@
+import SphereProduction from './SphereProduction.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {initialPlan,planInput,projectDraft,setupWriter,nextPeriod} from '../data/managerSetup.js'
 import ProjectIdentity from './ProjectIdentity.jsx'
@@ -246,6 +247,7 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
         {draft.items.map((item,i)=><button key={item.kind+item.id} type="button" className={i?'ms-link':primary} onClick={()=>visit(item)}>Open {item.title} →</button>)}
       </div>:loadError?<p role="alert">{loadError} <button type="button" className="ms-link" onClick={()=>refresh(n=>n+1)}>Retry loading</button></p>:
       !current?<p role="status">Loading services and contributors…</p>:<>
+        {draft.stage==='scope'&&<SphereProduction key={project.id} id={project.id} team openWork={visit} refresh={()=>{refresh(n=>n+1);onCreated?.(project.id)}}/>}
         <PreviousPlans plans={current.source.plans} open={visit}/>
         {draft.stage==='scope'?<ServicePlanner project={project} plan={draft.plan} source={current.source} roster={current.roster} staff={staff}
           saveStaff={saveStaff} change={plan=>edit({...draft,plan})} review={()=>edit({...draft,stage:'review'})}/>:

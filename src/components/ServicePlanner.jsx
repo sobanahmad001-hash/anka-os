@@ -1,3 +1,4 @@
+import {createTemplates} from '../data/sphereProduction.js'
 import {useState} from 'react'
 import {addStarter,checkPlan,nextPeriod,preparePeriod,removeItem,starters} from '../data/managerSetup.js'
 
@@ -107,6 +108,8 @@ export function PlanPreview({plan,source}) {
 }
 
 export default function ServicePlanner({project,plan,source,staff,roster,saveStaff,change,review}) {
+  const [service,choose]=useState('website'),[paths,editPaths]=useState(''),[writer,assign]=useState('')
+  const suggested=createTemplates(plan,source,service,paths,plan.period_start||project.start_date||new Date().toISOString().slice(0,10),writer)
   const [issue,warn]=useState('')
   const edit=update=>{change({...plan,...update});warn('')}
   const field=name=>({value:plan[name]||'',onChange:e=>edit({[name]:e.target.value})})
@@ -133,6 +136,19 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
           <label>After this period<select {...field('renewal')}><option value="manual">Review next period</option><option value="pause">Pause</option></select></label>
         </>}
       </div>
+      <details className="ms-panel">
+        <summary>Generate a production plan from services</summary>
+        <p>Existing URLs stay in Project Work. Add new deliverables here, then review owners and dates before applying.</p>
+        <div className="ms-fields">
+         <label>Service template<select value={service} onChange={e=>choose(e.target.value)}>{Object.entries(starters).map(([id,x])=><option key={id} value={id}>{x.label}</option>)}</select></label>
+         <label>Proposed writer<select value={writer} onChange={e=>assign(e.target.value)}><option value="">Assign after review</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        </div>
+        {service==='website'&&<label>New pages · one path and optional title per line<textarea rows={5} value={paths} onChange={e=>editPaths(e.target.value)} placeholder={'/ | Homepage\\n/services | Services\\n/contact | Contact'}/></label>}
+        <p>{suggested.length} new items · {suggested.slice(0,4).map(i=>i.title).join(' · ')}</p>
+        {suggested.length+plan.items.length>50&&<p>Split the plan into groups of at most 50.</p>}
+        <button type="button" className="workspace-button" disabled={!suggested.length||suggested.length+plan.items.length>50||source.services?.find(x=>x.id===service)?.available===false}
+          onClick={()=>{edit({items:[...plan.items,...suggested]});editPaths('')}}>Add proposed work to review</button>
+      </details>
       <div className="ms-services">{Object.entries(starters).map(([id,item])=>
         <button type="button" key={id} disabled={plan.items.length>=50||source.services?.find(s=>s.id===id)?.available===false} onClick={()=>{change(addStarter(plan,id,project));warn('')}}>
           <strong>+ {item.label}</strong><span>{source.services?.find(s=>s.id===id)?.available===false?'Setup required':source.services?.find(s=>s.id===id)?.scope_name||item.title||'Custom assignment'}</span>

@@ -25,7 +25,7 @@ export function workPrompts(mode,kind) {
   const writing=[
     ['Draft full package','Prepare a publishable first draft based on the brief. Return only a JSON object with these string fields: '+Object.keys(draftTargets(kind)).join(', ')+'. Use comma-separated keywords if requested. Omit unsupported fields. Do not invent facts or claims.'],
     ['Improve selection','Rewrite only the selected passage for clarity. Return the replacement text alone.','selection'],
-    ['Design brief','Write an actionable visual brief with deliverables, format, composition, brand constraints and acceptance checks. Return just the brief.','draft'],
+    ['Design brief','Write a Figma-ready design brief. Use approved guidance and identify missing decisions. Include audience, conversion goal, exact approved wording, section hierarchy, image or video shot list, mobile stacking and cropping, CTA destinations, reusable components, responsive spacing, accessibility and acceptance checks. Include desktop and mobile frame names. Do not invent proof, copy approvals or links. Return just the brief.','draft'],
     ['Write CTA','Return just one specific call to action matching the audience and offer.','draft'],
     ...(kind==='page' ? [['SEO fields','Suggest metadata for the audience and search intent. Return only JSON with string fields seo_title, seo_description and keywords (comma-separated).','draft']] : []),
     ['Adapt for email','Adapt this material into an email with a subject, preview text, concise body and single call to action.','draft'],

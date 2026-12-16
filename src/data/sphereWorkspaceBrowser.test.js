@@ -11,6 +11,7 @@ import { build } from 'vite'
 // records are available to the browser. Never use the developer's profile.
 const chrome = ['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(path=>existsSync(path))
 const fixture = `
+export const supabase={rpc:async()=>{throw Error('unexpected request')}}
 export const useAuth=()=>({user:{id:'fixture'}})
 export const useExecutionNavigation=()=>[true]
 const org={activeMembership:{organizationId:'org',role:'system_owner'},activeOrganizationId:'org',scopeRevision:1,handleOrganizationAccessError:()=>{}}
@@ -98,7 +99,7 @@ test('Sphere Work, Calendar and recovery at desktop and mobile widths', {skip:!c
     name:'sphere-browser-fixture',enforce:'pre',
     resolveId(id){
       if(id===input)return input
-      if(/\/(?:executionNavigation|AuthContext|OrganizationContext|delivery|deliveryRepository|ProjectAssignment|DepartmentCards|WorkCardAssets|WorkspaceDialog|sharedProjectWork|ProjectPipelinePilot|ProjectIdentity|ServicePlanner)(?:\.jsx?)?$/.test(id))return mock
+      if(/\/(?:supabase|ProjectSharedAiAction|executionNavigation|AuthContext|OrganizationContext|delivery|deliveryRepository|ProjectAssignment|DepartmentCards|WorkCardAssets|WorkspaceDialog|sharedProjectWork|ProjectPipelinePilot|ProjectIdentity|ServicePlanner)(?:\.jsx?)?$/.test(id))return mock
     },
     load(id){if(id===input)return entry;if(id===mock)return fixture},
   }]})
