@@ -106,6 +106,12 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
+  useEffect(()=>{
+    if(!desk)return
+    const update=e=>{if(e.detail===row.project.project_id)recheck(v=>v+1)}
+    window.addEventListener('sphere-delivery-updated',update)
+    return ()=>window.removeEventListener('sphere-delivery-updated',update)
+  },[desk,row.project.project_id])
   const projectId=row.project.project_id
   useEffect(()=>{
     if(row.direct||row.legacy||!desk)return
@@ -262,6 +268,20 @@ function Queue({rows,select,view,filtered,reset,empty,grouped}) {
   )}</div>
 }
 
+function WorkChatDelivery({project,actor,rows,select}){
+  const [show,setShow]=useState(false)
+  function open(id){
+    const item=rows.find(r=>r.kind==='page'&&r.sourceId===id&&r.project.project_id===project.project_id)
+    if(item){select(item.key);setShow(false)}
+  }
+  return <section className="my-3">
+    <button type="button" className={button} aria-expanded={show} onClick={()=>setShow(!show)}>
+      {show?'Back to conversation':'Website delivery & connections'} · {project.project_name}
+    </button>
+    {show&&<DeliveryDesk id={project.project_id} name={project.project_name} actor={actor} open={open}/>}
+  </section>
+}
+
 function Workspace({projects,mode,actor,refresh}) {
   const [link]=useState(linkedWork)
   const [returnProject]=useState(()=>{
@@ -349,6 +369,7 @@ function Workspace({projects,mode,actor,refresh}) {
          </select>
         </div>
         <p className="workspace-description">Private assistant and project tools · Select work to switch the conversation and editor together.</p>
+        {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
         <div className="tw-chat-list">
          <section aria-label="Pending assignments">
           <input aria-label="Find an assignment" placeholder="Find an assignment" type="search" value={query} onChange={e=>search(e.target.value)}/>

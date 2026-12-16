@@ -23,6 +23,7 @@ function Brand({source,brand,save}){
  }
  return <details className="sd-section">
   <summary>Brand guidelines · {changed?'Source changed, review required':brand?'Approved v'+brand.version:'Awaiting approval'}</summary>
+  {current&&<p className="whitespace-pre-wrap"><strong>Approved guidance · v{brand.version}</strong><br/>{brand.guide}</p>}
   <p>Detected fonts · {catalog.fonts.join(', ')||'None detected'}</p>
   <div className="sd-line">{catalog.colors.map(c=><span key={c}><i style={{backgroundColor:c}}/>{c}</span>)}</div>
   <details><summary>Text from brand frames</summary>{catalog.notes.map((n,i)=><p key={i}>{n}</p>)}</details>
@@ -55,6 +56,7 @@ function Page({page,match,source,save,project,open,owner}){
   <p>{page.path} · {page.targets.map(t=>t.query).join(', ')||page.mode} · Last SEO audit {stamp(page.audit)}</p>
   {release&&<p>Last publication attempt · {release} · {stamp(page.release.at)}</p>}
   {missing.length>0&&<p>Check before handoff · {missing.join(' · ')}</p>}
+  {page.brief&&<p className="whitespace-pre-wrap">{page.brief}</p>}
   {page.mode==='undecided'&&page.revision>0&&<form onSubmit={submit}>
     <label>Search plan<select name="mode"><option value="targets">Target organic searches</option><option value="none">No organic target</option></select></label>
     <div className="sd-line"><input placeholder="Primary keyword" aria-label="Primary keyword" name="query"/><input placeholder="Search intent" aria-label="Search intent" name="intent"/><input placeholder="Locale, e.g. en-GB" aria-label="Locale" name="locale"/></div>
@@ -93,7 +95,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    if(result.error||result.data?.project!==id)throw Error(result.error?.message||'The project changed. Refresh the workspace.')
    if(active.current){
     set(result.data)
-    if(action!=='read'){report(action==='scan'?'Figma scan complete. No designs were approved.':'Saved to this project.');refresh?.()}
+    if(action!=='read'){window.dispatchEvent(new CustomEvent('sphere-delivery-updated',{detail:id}));report(action==='scan'?'Figma scan complete. No designs were approved.':'Saved to this project.');refresh?.()}
    }
   }catch(e){if(active.current){fail(e.message);if(action==='read')set(null)}}
   finally{pending.current=false;if(active.current)spin(false)}
