@@ -1,5 +1,6 @@
 import Deal,{Inbox,Inquiries} from './SalesDelivery.jsx'
-import WorkBoard,{CheckedDial} from './SalesWorkBoard.jsx'
+import WorkBoard from './SalesWorkBoard.jsx'
+import SalesPhone,{CheckedDial} from './SalesEmbeddedDialer.jsx'
 import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
@@ -129,8 +130,8 @@ export default function SalesWorkspace() {
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
   if(researchSelection)return <SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>
-  return <section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-    {dialLead&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Dial starts the call in a compact CallHippo window.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
+  return <SalesPhone key={user.id+org+access}><section className="sales-workspace mx-auto max-w-5xl space-y-5 p-4 md:p-8">
+    {dialLead&&['admin','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call opens the phone here. Open dialer checks your session without calling.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
     <h1 className="text-3xl font-semibold">Sales</h1>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
@@ -145,7 +146,6 @@ export default function SalesWorkspace() {
     {dashboard?<SalesDashboard org={org} catalog={catalog} onOpen={r=>{setDashboard(false);setKind(r.kind);setRecord(r)}}/>:tasks?<SalesTasks org={org} access={access} userId={user.id} onOpen={r=>{setTasks(false);setKind(r.kind);setRecord(r)}}/>:record?<><form onSubmit={save} className="space-y-4">
       <h2 className="text-xl">{record.id?record.name:'New '+kind}</h2>
       {editable&&record.id&&!record.archived&&['contact','company'].includes(record.kind)&&<button type="button" className={button} onClick={()=>setResearchSelection([record])}>Sales Research</button>}
-      {record.id&&record.kind==='contact'&&editable&&!record.archived&&<button type="button" disabled={!dialNumber(record)} onClick={()=>setDialLead(record)}>Call</button>}
       {record.id&&<a href={'/sphere/sales?record='+encodeURIComponent(record.id)}>Permanent record link</a>}
       <fieldset disabled={!editable||busy} className="grid gap-3 sm:grid-cols-2">
         <label>Name<input autoFocus={!record.id} required maxLength={300} className={input} value={record.name} onChange={e=>setRecord({...record,name:e.target.value})}/></label>
@@ -178,5 +178,5 @@ export default function SalesWorkspace() {
       {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button>{kind==='contact'&&!r.archived&&(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<button className={button} disabled={!dialNumber(r)} aria-label={'Call '+r.name} onClick={()=>setDialLead(r)}>Call</button>}</td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
     </>}</>}
-  </section>
+  </section></SalesPhone>
 }

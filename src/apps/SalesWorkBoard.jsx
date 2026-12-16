@@ -1,3 +1,4 @@
+import {CheckedDial} from './SalesEmbeddedDialer.jsx'
 import CallBrief from './SalesCallBrief.jsx'
 import {useState,useRef,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
@@ -10,21 +11,6 @@ function Time({value,zone}){
  let there=''
  try{if(zone)there=display(value,zone)+' '+zone}catch{there='Check prospect time zone'}
  return <small>{display(value)} local {there&&' / '+there}</small>
-}
-export function CheckedDial({id,compact=false}){
- const [error,setError]=useState(''),[busy,setBusy]=useState(false)
- async function dial(){
-  setBusy(true);setError('')
-  const w=window.open('about:blank','_blank','popup,width=440,height=680')
-  try{
-   if(!w)throw Error('Allow pop-ups to open CallHippo.')
-   w.opener=null
-   const {data,error}=await supabase.rpc('sales_checked_phone',{target:id})
-   if(error||!data)throw error||Error('Check number')
-   w.location.replace('https://dialer.callhippo.com/dial?to='+encodeURIComponent(data))
-  }catch(e){w?.close();setError(e.message)}finally{setBusy(false)}
- }
- return <><button type="button" disabled={busy} onClick={dial}>{compact?<><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>{busy?'Checking…':'Call'}</>:'Open CallHippo'}</button>{error&&<p role="alert">{error}</p>}</>
 }
 function BookingFields({m,board,row}){
  return <>
