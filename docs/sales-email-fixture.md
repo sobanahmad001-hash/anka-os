@@ -4,7 +4,7 @@ This change is for build and test. Production delivery, credentials, migrations 
 
 ## Agent mail
 
-For connection acceptance, the Vercel endpoint can run without the Supabase service credential. When its status response explicitly reports missing setup, My email uses the `sales-mailbox-connect` Edge Function for status, connection and private message history. The Edge Function validates the signed-in user and active Sales rep role, verifies both Hostinger TLS connections for an @ankasphere.com mailbox and stores the credential through the existing Vault-backed RPC. Sending and inbox synchronization are inactive in this mode. Other provider errors do not switch transports or replay submitted credentials.
+Individual agent email uses sales-mailbox-connect for connection, status, history, sending and on-demand reply checks. It validates the signed-in Sales rep, uses the existing Vault-backed sales_mail_transport RPC and sends plain text through Hostinger TLS to one server-selected recipient. The composer confirms that address before dispatch. The server never automatically resubmits an uncertain delivery. Check replies reads matching messages received since connection in batches of ten, without marking them read. Message previews use the first 192 KiB of each raw message. Attachments are not imported. A unique recipient address is required for sync. The agent must explicitly click Send email or Send reply.
 
 Deploy `supabase/functions/sales-mailbox-connect/index.ts` and its sibling `hostinger.ts` together. The function uses the project's automatically injected Supabase URL and keys and has no package imports. The separate SMTP/IMAP transport and Reach worker can be activated after owner acceptance. The owner's manager login can review campaigns. Mailbox acceptance uses a Sales agent login under My Day.
 
@@ -12,7 +12,7 @@ My Day → My email connects one Hostinger work mailbox per Sales agent. The con
 
 A send UUID reserves one immutable submission before SMTP. A lost acknowledgement can be checked using the same UUID. Ambiguous submissions stay held for review. Sync uses read-only IMAP, UIDVALIDITY, UID checkpoints, sender and recipient checks, and Message-ID deduplication. Reconnecting verifies both IMAP and SMTP before updating the credential. Inbox sync is contact-scoped. Attachments remain in the provider mailbox.
 
-The Vercel Python function uses the standard library. Backend-only settings are SALES_MAIL_SUPABASE_URL, SALES_MAIL_SERVICE_KEY, SALES_MAIL_DOMAINS, SALES_MAIL_CONNECT and SALES_MAIL_DELIVERY. Keep flags unset during build/test. Only enable an approved environment after verifying account ownership, the sender's permissions and an internal test mailbox. Hostinger endpoints use SMTP over TLS on 465 and IMAP over TLS on 993. [Hostinger account configuration](https://www.hostinger.com/support/1575756-how-to-get-email-account-configuration-details-for-hostinger-email/)
+The separate legacy Vercel Python fixture is not used by the agent UI. It uses the standard library. Backend-only settings are SALES_MAIL_SUPABASE_URL, SALES_MAIL_SERVICE_KEY, SALES_MAIL_DOMAINS, SALES_MAIL_CONNECT and SALES_MAIL_DELIVERY. Keep flags unset during build/test. Only enable an approved environment after verifying account ownership, the sender's permissions and an internal test mailbox. Hostinger endpoints use SMTP over TLS on 465 and IMAP over TLS on 993. [Hostinger account configuration](https://www.hostinger.com/support/1575756-how-to-get-email-account-configuration-details-for-hostinger-email/)
 
 ## Reach campaigns
 

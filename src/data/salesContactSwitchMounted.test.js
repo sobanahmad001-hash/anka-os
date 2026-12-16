@@ -133,11 +133,13 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const submit = () => props(editor()).onSubmit({ currentTarget: editor(), preventDefault() {} })
 
   const click = title=>act(async()=>props(find(node=>node.tagName==='BUTTON' && node.textContent===title)).onClick())
+  assert.ok(mailCalls.every(c=>c.action==='status'))
+  const beforeEmail=mailCalls.length
   await click('Email')
   assert.match(env.container.textContent,/alpha@example.org/)
   assert.match(env.container.textContent,/Send email/)
-  assert.deepEqual(mailCalls.map(c=>c.action),['status','list'])
-  assert.equal(mailCalls[1].contact,'Alpha')
+  assert.deepEqual(mailCalls.slice(beforeEmail).map(c=>c.action),['status','list'])
+  assert.equal(mailCalls[beforeEmail+1].contact,'Alpha')
   await click('Email')
   assert.match(env.container.textContent,/Team search/)
   assert.equal(webCalls.length,0)
@@ -150,6 +152,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await click('Check reviews')
   assert.match(env.container.textContent,/Alpha web result/)
   await selectContact('Bravo')
+  assert.doesNotMatch(env.container.textContent,/alpha@example.org/)
   assert.doesNotMatch(env.container.textContent,/Alpha web result/)
   await selectContact('Alpha')
   assert.match(env.container.textContent,/Alpha web result/)
