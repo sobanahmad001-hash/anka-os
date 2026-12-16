@@ -1,4 +1,6 @@
 import Deal,{Inbox,Inquiries} from './SalesDelivery.jsx'
+import SalesCallAssistant from './SalesCallAssistant.jsx'
+import './salesAgentDesk.css'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesPhone,{CheckedDial} from './SalesEmbeddedDialer.jsx'
 import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
@@ -180,5 +182,7 @@ export default function SalesWorkspace() {
       {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button>{kind==='contact'&&!r.archived&&(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<button className={button} disabled={!dialNumber(r)} aria-label={'Call '+r.name} onClick={()=>setDialLead(r)}>Call</button>}</td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
     </>}</>}
+    {access==='admin'&&record?.id&&record.kind==='contact'&&!record.archived&&
+     <SalesCallAssistant actorId={user.id} key={user.id+org} contact={record} ready contacts={[]} onNoteSaved={()=>refresh(n=>n+1)}/>}
   </section>}</SalesPhone>
 }

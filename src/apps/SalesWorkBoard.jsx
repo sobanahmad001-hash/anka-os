@@ -1,5 +1,6 @@
 import SalesProspects from './SalesProspects.jsx'
 import {CheckedDial} from './SalesEmbeddedDialer.jsx'
+import {warmQueue} from '../data/salesPrecallQueue.js'
 import CallBrief from './SalesCallBrief.jsx'
 import {useState,useRef,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
@@ -54,7 +55,7 @@ function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
  }
  return <div className="sw-editor">
  <div className="cb-layout">
- <CallBrief key={row.id} {...{row,revision,count}} dial={row.details?.phone&&!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id} compact/>}/>
+ <CallBrief key={row.id} {...{row,revision,count,actor}} dial={row.details?.phone&&!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id} compact/>}/>
  <div className="cb-actions">
  <h3>What happened?</h3>
  {row.email_stop&&<small>Email restricted</small>}
@@ -123,6 +124,10 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  useEffect(()=>{if(contact&&drafts)drafts.set(contact.id,cache)},[drafts,contact,cache])
  const [board,setBoard]=useState(),[error,setError]=useState(cache.error||''),[saved,setSaved]=useState(''),[busy,setBusy]=useState(false)
  const [q,search]=useState(''),[filter,select]=useState(tasksOnly?'Open tasks':'All'),[limit,more]=useState(25),[now,tick]=useState(Date.now())
+ const active=contact?.id
+ useEffect(()=>{
+  if(board&&!manager&&!tasksOnly)return warmQueue(board,actor,active,now)
+ },[board,manager,tasksOnly,actor,active,now])
  const advanceFrom=useRef(null)
  const [advancing,setAdvancing]=useState(false)
  const pending=useRef(cache.pending||null)

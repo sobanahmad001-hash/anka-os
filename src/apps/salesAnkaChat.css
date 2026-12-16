@@ -1,0 +1,20 @@
+.sales-assistant-panel.anka-chat{width:min(420px,calc(100vw - 20px));height:min(640px,89dvh);font-size:14px;line-height:1.5}
+.anka-chat .ac-contact,.anka-chat header,.sw-call .cb-ask{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.anka-chat .ac-contact{padding:10px 14px;background:color-mix(in srgb,#6b46c1 9%,transparent);overflow-wrap:anywhere}
+.anka-chat .sales-assistant-body{flex:1;min-height:70px;overflow-wrap:anywhere}
+.anka-chat .ac-me{background:#55318a;color:white;margin:14px 0 4px auto;padding:8px 13px;border-radius:15px 15px 3px 15px;width:fit-content;max-width:90%}
+.anka-chat .sales-assistant-answer{margin:0;line-height:1.6}
+.anka-chat .sales-assistant-body a{display:inline-block;text-decoration:underline;text-underline-offset:3px;margin-right:9px;font-size:12px}
+.anka-chat footer{overflow:auto;flex-shrink:1;max-height:54%}
+.anka-chat footer .ac-prompts{display:flex;flex-wrap:wrap;gap:5px}
+.anka-chat .ac-prompts button,.sw-call .cb-ask button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:20px;padding:5px 10px;text-decoration:none;font-weight:550;font-size:12px}
+.anka-chat button:hover,.sw-call .cb-ask button:hover{opacity:.8}
+.anka-chat footer form{margin:10px 0 5px}
+.anka-chat form button{background:#55318a;color:white;padding:8px 13px;border-radius:9px;text-decoration:none}
+.anka-chat small,.cb-ask small{font-size:12px;opacity:.82}
+.anka-chat footer details{margin-top:6px;font-size:13px}
+.anka-chat summary{cursor:pointer}
+.anka-chat textarea{width:100%;margin-top:6px}
+.sw-call .cb-ask{margin:12px 0}
+.sw-call .cb-guide{overflow-wrap:anywhere}
+@media(max-width:540px){.anka-chat form input{font-size:16px}.anka-chat header,.anka-chat footer{padding:9px 11px}}
