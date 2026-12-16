@@ -1,3 +1,4 @@
+import SphereDeliveryEvidence from './SphereDeliveryEvidence.jsx'
 import {PageKeywords,PageAudit} from './PageAudit.jsx'
 import WebsitePageContent from './WebsitePageContent.jsx'
 import {pageAreas,pageWorkspacePath} from '../data/websitePageWorkspace.js'
@@ -86,7 +87,10 @@ function ScopedPageSeo({project,pageId,provided,refresh,initialArea}){
     <dl>{[['title','Title'],['description','Meta description'],['h1','H1']].map(([key,label])=><div key={key}><dt><strong>{label}</strong></dt><dd>{meta?.[key]??'Not observed'}{meta?.[key]===''?'Missing in retained observation':''}</dd></div>)}</dl>
 
    </section></div>}
-   {area==='wordpress'&&<section><h4>WordPress preview, publication and live verification</h4><p>Open the exact saved design to inspect the current receiver capability, approval and draft/publication receipts. Draft-only receivers cannot publish. A draft receipt does not verify a live page.</p><a href={pageWorkspacePath(project.id,page.id,'design')}>Open this page’s exact design and WordPress controls</a><p>Observed live page: {source?.observedAt||'Not observed'}</p>{page.url&&<a href={page.url} target="_blank" rel="noreferrer">Open intended live URL</a>}</section>}
+   {area==='wordpress'&&<section>
+    <h4>WordPress preview, publication and live verification</h4><p>Open the exact saved design to inspect the current receiver capability, approval and draft/publication receipts. Draft-only receivers cannot publish. A draft receipt does not verify a live page.</p><a href={pageWorkspacePath(project.id,page.id,'design')}>Open this page’s exact design and WordPress controls</a><p>Observed live page: {source?.observedAt||'Not observed'}</p>{page.url&&<a href={page.url} target="_blank" rel="noreferrer">Open intended live URL</a>}
+    <SphereDeliveryEvidence key={project.id+':'+page.id} projectId={project.id} kind="page" sourceId={page.id}/>
+   </section>}
    {visited.articles&&<div hidden={area!=='articles'}><WebsitePageArticleLinks project={project} page={page}/></div>}
    <details><summary>Related articles</summary><WebsitePageArticleLinks project={project} page={page}/></details><section><h4>Next action</h4><p>{recordedNextAction(page.brief)||'Review missing or stale evidence and record the next action on this page.'}</p></section>
 

@@ -175,6 +175,9 @@ function session(scope,args,local,replace,notify){
 
 export function useWorkingDraft(key,initial,version,enabled=true) {
   const {user}=useAuth()
+  // Only the restricted team session uses cross-device private drafts.
+  // The regular project editor keeps its working buffer in the current tab.
+  const hasTeamBackup=enabled&&user.app_metadata?.workspace_scope==='design'
   const scope=prefix+user.id+':'+key
   const [state,render]=useState(()=>({scope,entry:recover(scope)}))
   const current=useRef(state)
@@ -200,7 +203,7 @@ export function useWorkingDraft(key,initial,version,enabled=true) {
     render(current.current)
   },[scope])
   useEffect(()=>{
-    const args=enabled&&cloudScope(user.id,key)
+    const args=hasTeamBackup&&cloudScope(user.id,key)
     notify(null)
     if(!args)return
     const local=()=>current.current.scope===scope?current.current.entry:null
@@ -217,7 +220,7 @@ export function useWorkingDraft(key,initial,version,enabled=true) {
       controller.stop()
       server.current=null
     }
-  },[user.id,key,enabled,scope,replace])
+  },[user.id,key,hasTeamBackup,scope,replace])
   const commit=useCallback(entry=>{
     if(current.current.scope!==scope)return
     replace(entry&&server.current?{...entry,pending:true,token:entry.token??current.current.entry?.token??null}:entry)
@@ -234,10 +237,10 @@ export function useWorkingDraft(key,initial,version,enabled=true) {
   const keep=useCallback(()=>{
     if(current.current.entry)commit({...current.current.entry,volatile:false,stamp})
   },[commit,stamp])
-  const currentStatus=enabled&&recovery?.scope===scope?recovery:null
+  const currentStatus=hasTeamBackup&&recovery?.scope===scope?recovery:null
   // A locally cached backup cannot be displayed while access to the source
   // is still being checked. The editor's own read is also role-scoped.
-  const waiting=Boolean(enabled&&cloudScope(user.id,key)&&!currentStatus?.checked&&!currentStatus?.message)
+  const waiting=Boolean(hasTeamBackup&&cloudScope(user.id,key)&&!currentStatus?.checked&&!currentStatus?.message)
   const locked=waiting||Boolean(currentStatus?.denied)
   const entry=enabled&&!locked&&state.scope===scope?state.entry:null
   const remote=waiting?{message:'Checking private drafts…'}:currentStatus?.message?currentStatus:null

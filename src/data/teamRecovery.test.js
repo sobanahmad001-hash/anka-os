@@ -97,7 +97,7 @@ test('recover private work across sessions, preserve concurrent drafts and deny 
     remote={body:input.p_body,stamp:input.p_stamp,token:String(calls.length)}
     return {data:remote}
   }}
-  const deps={react:React,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:actor}})}}
+  const deps={react:React,'../lib/supabase':{supabase},'../context/AuthContext':{useAuth:()=>({user:{id:actor,app_metadata:{workspace_scope:'design'}}})}}
   new Function('require','module','exports',code)(id=>deps[id],mod,mod.exports)
   const root=createRoot(env.container)
   t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
