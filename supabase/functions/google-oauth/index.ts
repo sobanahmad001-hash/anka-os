@@ -1,3 +1,4 @@
+import { calendar, loginResult } from './calendar.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import {
@@ -575,13 +576,39 @@ async function oauthCallback(request: Request) {
   }
 }
 
+function calendarDb(url:string,identity?:Record<string,string>){
+ const db=adminClient(url)
+ return async(operation:string,params:Record<string,unknown>={})=>{
+  const {data,error}=await db.rpc('sales_calendar_bridge',{operation,payload:{...params,...identity}})
+  if(error)throw new Error(error.code==='P0001'?error.message:'Calendar request changed or unavailable. Check settings and refresh.')
+  return data
+ }
+}
+async function schedule(request:Request,b:Record<string,unknown>){
+ const c=oauthConfiguration()
+ const client=createClient(c.supabaseUrl,namedKey('SUPABASE_PUBLISHABLE_KEYS','SUPABASE_ANON_KEY'),{global:{headers:{Authorization:request.headers.get('Authorization')!}}})
+ const {data:{user}}=await client.auth.getUser()
+ if(!user||b.org!==ORGANIZATION_ID)return json({error:'Sign in to Sales.'},403)
+ const role=await client.rpc('sales_role',{org:ORGANIZATION_ID})
+ if(role.error||!['admin','manager','rep'].includes(role.data))return json({error:'Sales access required.'},403)
+ try{
+  const data=await calendar(b,c,calendarDb(c.supabaseUrl,{org:ORGANIZATION_ID,actor:user.id}))
+  return json({result:data})
+ }catch(e){return json({error:e instanceof Error?e.message:'Calendar unavailable.'})}
+}
+
 export async function handleRequest(request: Request) {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (request.method === 'GET' && new URL(request.url).searchParams.get('state')?.startsWith('sales.')){
+    const c=oauthConfiguration()
+    return loginResult(new URL(request.url),c,calendarDb(c.supabaseUrl))
+  }
   if (request.method === 'GET') return oauthCallback(request)
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
   if (!request.headers.get('Authorization')) return json({ error: 'Authentication required' }, 401)
   try {
     const body = await request.json() as Record<string, unknown>
+    if (body.action === 'sales_calendar') return await schedule(request,body)
     if (body.action === 'start') return startAuthorization(request, body)
     if (body.action === 'configure_reporting') return configureReporting(request, body)
     if (body.action === 'disconnect') return disconnectAuthorization(request, body)

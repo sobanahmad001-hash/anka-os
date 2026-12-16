@@ -1,0 +1,14 @@
+.sc-work,.sc-stack,.sc-box,.sc-slots,.sc-pair{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.sc-work{gap:16px}.sc-head,.sc-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.sc-head{justify-content:space-between}
+.sc-work h2{font-size:1.45rem;letter-spacing:-.04em}.sc-work h3{font-size:1.05rem;font-weight:650;margin:0}.sc-head small,.sc-hero>small{font-weight:700;text-transform:uppercase;font-size:.7rem;letter-spacing:.11em}
+.sc-day,.sc-plan,.sc-days,.sc-times{display:grid;gap:12px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}
+.sc-times{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.sc-days{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid #84929e55;border-radius:13px;overflow:hidden;align-items:stretch}
+.sc-days>div{display:flex;flex-direction:column;padding:10px;gap:10px;min-height:235px;border-right:1px solid #84929e44}.sc-days h3{font-size:.87rem}
+.sc-box,.sc-hero{border:1px solid #829c935e;padding:16px;border-radius:14px;align-content:start}
+.sc-hero{background:linear-gradient(110deg,#31bb881c,#89bc5410);display:grid;gap:10px;align-self:stretch;align-content:center;justify-items:start}.sc-hero h3{font-size:1.4rem}
+.sw .sc-hero button,.sw .sc-head button,.sw .sc-box form button{background:#0b6356;color:white;border-color:#0b6356}
+.sw .sc-days button,.sw .sc-times button,.sw .sc-list{text-align:left;background:#2ca78019;border:0;border-left:3px solid #329976;display:grid;gap:4px}
+.sw .sc-days .sc-task{background:#7491ee1f;border-color:#6487ee}.sw .sc-days .sc-pending{background:#d9a24123;border-color:#dba344}.sc-box a{font-weight:650;text-decoration:underline}
+.sw .sc-work button:hover{box-shadow:0 0 0 2px #419f8d66}.sc-box :is(select,input:not([type=checkbox])){display:block;width:100%;margin-top:5px}.sc-pair{gap:2px;font-size:.88rem}.sc-box ol{list-style:decimal;padding-left:20px}.sc-box>.sc-box{padding:0;border:0}.sc-box summary{cursor:pointer}.sw .sc-work form{display:grid;gap:10px;grid-template-columns:1fr}.sw .sc-work input[type=checkbox]{width:auto}
+@media(max-width:1080px){.sc-plan{grid-template-columns:minmax(0,1fr)}}@media(max-width:680px){.sc-day,.sc-days{grid-template-columns:minmax(0,1fr)}.sc-days>div{min-height:0;border-bottom:1px solid #84929e55}.sc-box,.sc-hero{padding:12px}.sc-work{gap:10px}}
