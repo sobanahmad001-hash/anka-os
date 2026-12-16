@@ -56,7 +56,7 @@ async function readPageNextStep(project, pageId, signal) {
   const copy = await read('website_page_content_state',{...args,p_version:null})
   if (!copy.approved?.length) return ['content','Review page copy']
   // This page-scoped RPC orders records by creation time, then id, newest first.
-  const records = await read('read_website_figma_builds',args)
+  const records = await read('website_figma_history',args)
   const versions = records.filter(row=>row.evidence?.page_id===pageId)
   const current = versions.find(row=>row.evidence.action==='website_figma_build')
   if (!current) return ['design','Choose Figma frames for this page']
