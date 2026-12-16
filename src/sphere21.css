@@ -1,0 +1,123 @@
+/* Sphere V2.1. Keep the shared components and the user's theme setting. */
+:is(.anka-shell[data-sphere="v21"], .team-workspace) {
+  --anka-canvas:#f4f7f4;
+  --anka-surface:#fff;
+  --anka-surface-raised:#ecf2ee;
+  --anka-ink:#162f2d;
+  --anka-muted:#506965;
+  --anka-line:#d6e3dc;
+  --anka-violet:#106f62;
+  --anka-violet-soft:#e1efea;
+  --anka-on-violet:#fff;
+  --anka-focus:#08796c;
+  --anka-info:#0c635a;
+  --anka-info-soft:#e1efea;
+  --anka-shadow:0 2px 8px #16302e05;
+  font-family:Inter,system-ui,sans-serif;
+  background:var(--anka-canvas);
+  color:var(--anka-ink);
+}
+:root[data-theme="dark"] :is(.anka-shell[data-sphere="v21"], .team-workspace) {
+  --anka-canvas:#101d1c;
+  --anka-surface:#192a28;
+  --anka-surface-raised:#203633;
+  --anka-ink:#eef7f3;
+  --anka-muted:#b3cbc5;
+  --anka-line:#39504a;
+  --anka-violet:#82dfc9;
+  --anka-violet-soft:#21443e;
+  --anka-focus:#82dfc9;
+  --anka-info:#82dfc9;
+  --anka-info-soft:#21443e;
+  --anka-on-violet:#102522;
+}
+.anka-shell[data-sphere] .shell-sidebar, .team-workspace .tw-nav {
+  --anka-surface:#162c2b;
+  --anka-line:#304b47;
+  --anka-muted:#bed2cd;
+  --anka-ink:#f6fcfa;
+  --anka-violet:#fff;
+  --anka-focus:#98e7d1;
+  --anka-info:#effff8;
+  --anka-violet-soft:#2c4a46;
+  --anka-info-soft:#28524c;
+  background:var(--anka-surface);
+  color:var(--anka-ink);
+}
+.anka-shell[data-sphere] .shell-sidebar:not(.shell-sidebar-compact) {width:216px}
+.anka-shell[data-sphere] .shell-sidebar a {color:var(--anka-muted);border-radius:10px}
+.anka-shell[data-sphere] .shell-sidebar a:is([aria-current],:hover) {color:var(--anka-ink);background:var(--anka-violet-soft)}
+.anka-shell[data-sphere] .shell-header {min-height:64px;padding-block:9px}
+.anka-shell[data-sphere] .shell-brand-fill {color:#fff;background:#106f62}
+[data-sphere] .workspace-eyebrow {color:var(--anka-violet);font-weight:650;letter-spacing:.08em}
+[data-sphere] .workspace-title {font-size:clamp(1.5rem,3vw,1.95rem);letter-spacing:-.028em;line-height:1.2}
+:is([data-sphere],.team-workspace) .workspace-card {border-radius:14px;border-color:var(--anka-line);box-shadow:none}
+:is([data-sphere],.team-workspace) .workspace-button-primary,.s21-action {
+  background:var(--anka-violet);color:var(--anka-on-violet);border:1px solid var(--anka-violet);
+}
+.s21-action {border-radius:9px;text-align:center;font-size:.86rem;font-weight:600;padding:.64rem .85rem}
+.s21-action:hover {text-decoration:underline}
+[data-sphere] .project-primary-tabs,[data-sphere] nav[aria-label="My work views"],.s21-tabs,.s21-actions,.s21-filters {
+  display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border:0;
+}
+[data-sphere] :is(.project-primary-tabs,nav[aria-label="My work views"],.s21-tabs)>button,
+[data-sphere] .pipeline-tree-destinations>div>button {
+  padding:.64rem 1rem;border-radius:10px;border:1px solid transparent;background:var(--anka-surface-raised);font-size:.9rem;font-weight:550;color:var(--anka-muted);
+}
+[data-sphere] :is(.project-primary-tabs,nav[aria-label="My work views"],.s21-tabs,.pipeline-tree-destinations>div)>button:is(:hover,[aria-selected=true],[aria-pressed=true],[aria-current=page]) {
+  background:var(--anka-violet-soft);color:var(--anka-violet);
+}
+[data-sphere] .pipeline-pilot-top {display:none}
+[data-sphere] .pipeline-pilot-content {padding:0}
+[data-sphere] .pipeline-pilot-content>header>h2 {font-size:clamp(1.35rem,2vw,1.8rem);overflow-wrap:anywhere}
+[data-sphere] .pipeline-pilot-crumb {font-size:.77rem;color:var(--anka-violet)}
+[data-sphere] .pipeline-pilot-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+[data-sphere] .pipeline-pilot-layout>nav[aria-label="Project work tree"] {padding:12px;background:var(--anka-surface);border-bottom:1px solid var(--anka-line)}
+@media(min-width:641px){
+  [data-sphere] .pipeline-tree-destinations {display:flex;gap:.5rem;flex-wrap:wrap}
+  [data-sphere] .pipeline-tree-destinations>div {display:contents}
+  [data-sphere] .pipeline-tree-destinations>div>.pipeline-tree-children {
+    order:1;display:flex;gap:8px;flex-wrap:wrap;align-items:start;flex-basis:100%;padding:0;margin:0;border:0;
+  }
+  [data-sphere] .pipeline-tree-destinations>div>.pipeline-tree-children>div {min-width:0;max-width:100%}
+  [data-sphere] .pipeline-tree-destinations .pipeline-tree-service {width:auto}
+  [data-sphere] .pipeline-tree-children .pipeline-tree-children {display:flex;flex-wrap:wrap;align-items:start}
+  [data-sphere] .pipeline-tree-children .brand-tree-links {display:flex;flex-wrap:wrap;max-width:100%}
+}
+.s21-strip {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;background:var(--anka-violet-soft);border-radius:12px;overflow-wrap:anywhere}
+.s21-strip :is(h2,h3),[data-sphere] .pipeline-pilot .s21-strip h2 {font-size:1.12rem;font-weight:650;letter-spacing:-.015em}
+.s21-strip p,.s21-row small,.s21-row p {font-size:.85rem;color:var(--anka-muted);line-height:1.55}
+.s21-strip :is(div,label) {min-width:0;max-width:100%}
+.s21-strip label {display:grid;gap:.25rem;font-size:.75rem;font-weight:600}
+.s21-filters {align-items:end}
+.s21-strip :is(select,input) {max-width:100%;min-width:0;min-height:40px;color:var(--anka-ink);background:var(--anka-surface);font-size:.86rem;border:1px solid var(--anka-line);border-radius:9px;padding:.45rem .65rem}
+.s21-entry,.s21-table {background:var(--anka-surface);border:1px solid var(--anka-line);border-radius:14px;overflow-wrap:anywhere}
+.s21-entry {padding:1rem;container-type:inline-size;margin-block:.5rem}
+.s21-table .s21-entry {margin:0;border-radius:0;border:none}
+.s21-table li+li,.s21-table article+article {border-top:1px solid var(--anka-line)}
+.s21-table li:last-child {border-radius:0 0 14px 14px}
+.s21-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 7rem;align-items:center;gap:1rem;font-size:.92rem}
+.s21-row small {display:block;margin-top:.2rem}
+.s21-schedule .s21-row {grid-template-columns:minmax(0,1fr) minmax(0,14rem) 10rem;padding:1rem}
+.s21-head,.s21-table>h3 {border-radius:14px 14px 0 0;background:var(--anka-surface-raised);color:var(--anka-muted);text-transform:uppercase;font-size:.72rem;letter-spacing:.055em;padding:1rem;font-weight:650}
+.s21-tag {padding:.35rem .68rem;background:var(--anka-violet-soft);color:var(--anka-violet);border-radius:9px;text-align:center;font-size:.8rem;font-weight:600;text-transform:capitalize}
+.s21-tag[data-attention=true] {background:var(--anka-warning-soft);color:var(--anka-warning)}
+.s21-actions {gap:1rem;margin-top:.7rem}
+.s21-actions>*,.s21-entry>details>summary,.s21-specialists>summary {color:var(--anka-violet);font-weight:550;font-size:.85rem;cursor:pointer;padding-block:.25rem}
+.s21-actions>*:hover,.s21-entry>details>summary:hover {text-decoration:underline}
+@container (max-width: 640px) {
+  .s21-entry>.s21-row {grid-template-columns:minmax(0,1fr);gap:.65rem}
+  .s21-tag {justify-self:start}
+}
+@media(max-width:1000px) {
+  .s21-head {display:none}
+  .s21-table li:first-child {border-top-left-radius:14px;border-top-right-radius:14px}
+}
+@media(max-width:700px) {
+  .s21-strip,.s21-filters {align-items:stretch;flex-direction:column}
+  .s21-schedule .s21-row {grid-template-columns:minmax(0,1fr);gap:.6rem}
+  .s21-actions {gap:.65rem}
+  [data-sphere] .project-primary-tabs>button,[data-sphere] nav[aria-label="My work views"]>button {padding:.64rem .78rem;min-height:44px}
+  [data-sphere] .pipeline-pilot-layout>nav .pipeline-tree-destinations>div>button {margin:.2rem 0;width:100%}
+  .team-workspace .tw-nav {padding:.75rem}
+}

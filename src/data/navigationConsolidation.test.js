@@ -44,7 +44,9 @@ test('specialist URLs highlight exactly their parent Workshop', () => {
   ]) {
     assert.deepEqual(activeLabels(pathname), [label], pathname)
   }
-  assert.deepEqual(activeLabels('/sphere/workspace'), ['Home'])
+  assert.deepEqual(activeLabels('/sphere/workspace'), ['Today'])
+  assert.deepEqual(activeLabels('/sphere/work-calendar'), ['Calendar'])
+  assert.deepEqual(activeLabels('/sphere/reviews'), ['Reviews'])
   assert.equal(getEnvironmentFromPath('/assistant'), 'sphere')
   assert.deepEqual(activeLabels('/sphere/portfolio'), ['Projects'])
   assert.deepEqual(activeLabels('/sphere/workspace/projects/project-1'), ['Projects'])

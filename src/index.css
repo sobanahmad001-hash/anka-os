@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./sphere21.css";
 
 :root {
   color-scheme: light;

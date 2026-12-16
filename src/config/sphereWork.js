@@ -30,3 +30,31 @@ export function assignmentSource(workspace, key) {
     && (kind === 'project_task' || (row.engagement_id && row.engagement_id === workspace.engagement?.id)))
   return source && Number(source.row_version) > 0 ? {kind, source} : null
 }
+
+// Each schedule entry points back to the original queue or assignment.
+// Dates are calendar days from the same organization-scoped snapshot as My Work.
+export function scheduleRows(workspace, today) {
+  const rows = [
+    ...assignmentRows(workspace.tasks, workspace.workItems),
+    ...(workspace.requests || []).map(item => ({kind:'handoffs', item})),
+    ...(workspace.deliverables || []).map(item => ({kind:'deliverables', item})),
+  ]
+  const closed = new Set(['done','cancelled','completed','declined','withdrawn','archived','delivered_published'])
+  return rows.filter(({item}) => !closed.has(item.status)).map(({kind,item}) => {
+    const day = (kind === 'handoffs' ? item.required_by : item.due_date)?.slice(0,10) || ''
+    const reason = ['blocked','changes_requested','revision_requested','needs_revision','rejected','on_hold'].includes(item.status)
+      ? item.status.replaceAll('_',' ') : day && day < today ? 'overdue' : ''
+    return {kind, item, day, reason}
+  }).sort((a,b) => (a.day || '9999').localeCompare(b.day || '9999'))
+}
+
+export function workOwner(row) {
+  if (row.key.startsWith('page:')) return 'inventory'
+  return row.ownerId || row.owner || 'unassigned'
+}
+
+export function workshopTarget(projectId, key) {
+  const [cardKind,cardId,...rest] = key.split(':')
+  if (!projectId || rest.length || !cardId || !['project_task','engagement_work_item','page'].includes(cardKind)) return ''
+  return '/sphere/workspace/projects/'+encodeURIComponent(projectId)+'?'+new URLSearchParams({tab:'project-chat',cardKind,cardId})
+}
