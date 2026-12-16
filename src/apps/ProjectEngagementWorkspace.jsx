@@ -103,6 +103,7 @@ export default function ProjectEngagementWorkspace() {
     return true
   }
   const { activeOrganizationId, activeMembership, selectionRequired, loading: organizationLoading, scopeRevision, requestSignal, handleOrganizationAccessError } = useOrganization()
+  const managerSetup = activeMembership?.organization?.slug === 'anka-sphere'
   const [execution]=useExecutionNavigation(user?.id, activeMembership)
   const [briefOwner,setBriefOwner]=useState(null)
   const navigationOwner=[activeOrganizationId,projectId,scopeRevision].join(':')
@@ -240,9 +241,9 @@ export default function ProjectEngagementWorkspace() {
       <h2 className="font-semibold">Project setup</h2>
       <button type="button" className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('services')}>Services & scope</button>
       <h3>Manager and team access</h3>
-      <p>Grant manager access first, then assign the project. Project roles control which work each contributor can see.</p>
+      {managerSetup&&<p>The owner grants Marketing Manager access and assigns this project. The assigned manager activates drafts in their team workspace. Project roles control which work contributors can see.</p>}
       {activeMembership?.role==='system_owner'&&<MarketingManagerAccess project={project} key={navigationOwner} organizationId={activeOrganizationId}/>}
-      {!project.archived_at && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
+      {!managerSetup && !project.archived_at && <ProjectManagerAssignment project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAssigned={load} onAccessError={handleOrganizationAccessError} />}
       <ProjectWorkMembers key={navigationOwner+'-roles'} project={project.id}/>
       {settings}
     </section>}
@@ -265,7 +266,8 @@ export default function ProjectEngagementWorkspace() {
             for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key)
             next.set('tab','website-work');next.set('pipelineService','website');next.set('websiteView','pages')
             setSearchParams(next);return true
-          }}/>        {tab === 'dashboard' && <details className="project-advanced"><summary>Recorded project statistics</summary><section aria-label="Workspace summary" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          }}/>
+          {tab === 'dashboard' && <details className="project-advanced"><summary>Recorded project statistics</summary><section aria-label="Workspace summary" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <Metric title="Open assignments" value={summary.openProjectTasks + summary.openEngagementWorkItems} note="Project assignments" />
           <Metric title="Active engagement services" value={workspace.activeServices.length} note={workspace.deliveryShape.label} />
           <Metric title="Journey" value={`${summary.completedJourneyStages}/${summary.totalJourneyStages}`} note="Completed stages" />
@@ -273,7 +275,7 @@ export default function ProjectEngagementWorkspace() {
           <Metric title="Review queue" value={summary.reviewQueue} note="Versions in review/revision" />
           <Metric title="Progress" value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
-</>}
+          </>}
           {legacyWorkEnabled && tab === 'work' && execution && <><details className="mt-5"><summary>All project work</summary><fieldset disabled={isNavigationBusy}><WorkViews onOpenPlan={()=>selectTab('services')} onChanged={load} onBusy={reportNavigationBusy} signal={requestSignal} workspace={workspace} navigate={navigate} searchParams={searchParams} setSearchParams={setSearchParams}/></fieldset></details></>}
           {tab === 'discussion' && <div className="studio-chat-layout">
             <div className="studio-conversation">
@@ -319,7 +321,9 @@ export default function ProjectEngagementWorkspace() {
             <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight text-[var(--anka-ink)] sm:text-3xl">{project.name}</h1>
             <p className={`mt-2 text-sm text-[var(--anka-muted)] ${tab === 'discussion' ? 'sr-only' : ''}`}>{[identity.clientName, identity.brandName].filter(Boolean).join(' · ') || (identity.workType === 'Internal Work' ? 'Internal project; no client identity is required.' : 'No client or brand identity is attached.')}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">{tab==='discussion'&&<_AssistantFloat inHeader disabled={isNavigationBusy}/>}<button type="button" onClick={load} disabled={loading||isNavigationBusy} className="workspace-button hover:bg-[var(--anka-surface-raised)] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button><Status value={project.status} /><ProjectDraftActivation project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onActivated={load} onAccessError={handleOrganizationAccessError} /></div>
+          <div className="flex flex-wrap items-center gap-2">{tab==='discussion'&&<_AssistantFloat inHeader disabled={isNavigationBusy}/>}<button type="button" onClick={load} disabled={loading||isNavigationBusy} className="workspace-button hover:bg-[var(--anka-surface-raised)] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button><Status value={project.status} />{managerSetup
+            ? project.status==='planning'&&!project.archived_at&&tab!=='overview'&&<button type="button" className="workspace-button" onClick={()=>selectTab('overview')} disabled={isNavigationBusy}>Manager setup</button>
+            : <ProjectDraftActivation project={project} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onActivated={load} onAccessError={handleOrganizationAccessError} />}</div>
         </header>
 
 

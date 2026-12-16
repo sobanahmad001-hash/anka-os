@@ -23,7 +23,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   const previous = { document: globalThis.document, window: globalThis.window, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT }
   Object.assign(globalThis, { document: env.document, window: env.window, IS_REACT_ACT_ENVIRONMENT: true })
   let organization = { activeOrganizationId: 'org-a', scopeRevision: 1, requestSignal: new AbortController().signal,
-    activeMembership: { role: 'system_owner' }, handleOrganizationAccessError: () => false }
+    activeMembership: { role: 'system_owner', organization: {slug:'anka-sphere'} }, handleOrganizationAccessError: () => false }
   let projectId = 'project-a', params = new URLSearchParams(), defer = false, resolveLate
   let withEngagement=false,stageProps,chatProps,showWorkPanel=false
   const repository = { get: async (id, org) => defer ? new Promise(resolve => { resolveLate = resolve }) : {...workspace(org,id),...(withEngagement?{engagement:{id:'eng-a'}}:{})} }
@@ -81,7 +81,8 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   params = new URLSearchParams('tab=overview')
   await render()
   assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Project setup'))
-  assert.doesNotMatch(env.container.textContent,/Recorded project statistics|on this browser/)
+  assert.match(env.container.textContent,/assigned manager activates drafts/)
+  assert.doesNotMatch(env.container.textContent,/Recorded project statistics|on this browser|ProjectDraftActivation|ProjectManagerAssignment/)
   params = new URLSearchParams('tab=dashboard')
   await render()
   assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))

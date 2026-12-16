@@ -8,6 +8,7 @@ const empty = { name: '', description: '', engagementType: 'internal', clientId:
 
 export default function ProjectRequestPanel({ organizationId, membership, scopeRevision, requestSignal, onAccessError }) {
   const navigate = useNavigate()
+  const managerSetup = membership?.organization?.slug === 'anka-sphere'
   const admin = canShowAuthorityAdministration(membership)
   const [snapshot, setSnapshot] = useState(null)
   const [form, setForm] = useState(empty)
@@ -59,7 +60,7 @@ export default function ProjectRequestPanel({ organizationId, membership, scopeR
       await refresh(current)
       if (current === generation.current) {
         setShowForm(false); setForm(empty); submitId.current = null
-        setNotice('Project request submitted. An organization owner or admin can create the official draft.')
+        setNotice(managerSetup?'Project request submitted for review.':'Project request submitted. An organization owner or admin can create the official draft.')
       }
     } catch (cause) {
       if (current === generation.current) {
@@ -92,7 +93,7 @@ export default function ProjectRequestPanel({ organizationId, membership, scopeR
   }
   const client = snapshot?.clients.find(row => row.id === form.clientId)
   return <section aria-label="Project requests" className="mt-6 rounded-2xl border border-[var(--anka-line)] bg-[var(--anka-surface)] p-5 text-[var(--anka-ink)]">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Project requests</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">A request does not create a project or appoint a manager. Only an owner or admin can convert it to an official draft.</p></div>{!admin && <button type="button" onClick={() => setShowForm(value => !value)} className="rounded-lg border border-[var(--anka-violet)] px-3 py-2 text-sm text-[var(--anka-violet)]">{showForm ? 'Close request form' : 'Request a project'}</button>}</div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Project requests</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">A request does not create a project or appoint a manager. {managerSetup?'A dedicated Marketing Manager creates projects from the team workspace.':'Only an owner or admin can convert it to an official draft.'}</p></div>{!admin && <button type="button" onClick={() => setShowForm(value => !value)} className="rounded-lg border border-[var(--anka-violet)] px-3 py-2 text-sm text-[var(--anka-violet)]">{showForm ? 'Close request form' : 'Request a project'}</button>}</div>
     {loading && <p className="mt-4 text-sm text-[var(--anka-muted)]">Loading project requests…</p>}
     {error && <p role="alert" className="mt-4 rounded-lg border border-[var(--anka-danger)] bg-[var(--anka-danger-soft)] p-3 text-sm text-[var(--anka-danger)]">{error}</p>}
     {notice && <p role="status" className="mt-4 text-sm text-[var(--anka-success)]">{notice}</p>}
@@ -105,6 +106,6 @@ export default function ProjectRequestPanel({ organizationId, membership, scopeR
       <label className="text-xs text-[var(--anka-muted)] md:col-span-2">Brief<textarea className={INPUT} rows={3} value={form.description} onChange={event => change({ description: event.target.value })} /></label>
       <div className="md:col-span-2"><button type="submit" disabled={saving || !form.name.trim()} className="rounded-lg bg-[var(--anka-violet)] px-4 py-2 text-sm font-semibold text-[var(--anka-on-violet)] disabled:opacity-40">{saving ? 'Submitting…' : 'Submit project request'}</button></div>
     </form>}
-    {snapshot && <div className="mt-5 space-y-3 border-t border-[var(--anka-line)] pt-4">{snapshot.requests.length ? snapshot.requests.map(request => <div key={request.request_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--anka-line)] p-3"><div><p className="text-sm font-medium">{request.payload.name}</p><p className="mt-1 text-xs text-[var(--anka-muted)]">{request.payload.engagement_type.replaceAll('_', ' ')} · {request.status}{admin ? ` · Requested by ${request.requester_id}` : ''}</p></div>{request.status === 'converted' && request.converted_project_id ? <button type="button" onClick={() => navigate(`/sphere/workspace/projects/${request.converted_project_id}`)} className="rounded-lg border border-[var(--anka-line)] px-3 py-1.5 text-xs">Open draft</button> : admin && <button type="button" disabled={Boolean(converting)} onClick={() => convert(request)} className="rounded-lg border border-[var(--anka-violet)] px-3 py-1.5 text-xs text-[var(--anka-violet)] disabled:opacity-40">{converting === request.request_id ? 'Creating draft…' : 'Create official draft'}</button>}</div>) : <p className="text-sm text-[var(--anka-muted)]">No project requests in this organization.</p>}</div>}
+    {snapshot && <div className="mt-5 space-y-3 border-t border-[var(--anka-line)] pt-4">{snapshot.requests.length ? snapshot.requests.map(request => <div key={request.request_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--anka-line)] p-3"><div><p className="text-sm font-medium">{request.payload.name}</p><p className="mt-1 text-xs text-[var(--anka-muted)]">{request.payload.engagement_type.replaceAll('_', ' ')} · {request.status}{admin ? ` · Requested by ${request.requester_id}` : ''}</p></div>{request.status === 'converted' && request.converted_project_id ? <button type="button" onClick={() => navigate(`/sphere/workspace/projects/${request.converted_project_id}`)} className="rounded-lg border border-[var(--anka-line)] px-3 py-1.5 text-xs">Open draft</button> : admin && !managerSetup && <button type="button" disabled={Boolean(converting)} onClick={() => convert(request)} className="rounded-lg border border-[var(--anka-violet)] px-3 py-1.5 text-xs text-[var(--anka-violet)] disabled:opacity-40">{converting === request.request_id ? 'Creating draft…' : 'Create official draft'}</button>}</div>) : <p className="text-sm text-[var(--anka-muted)]">No project requests in this organization.</p>}</div>}
   </section>
 }
