@@ -18,18 +18,38 @@
   color:var(--anka-ink);
 }
 :root[data-theme="dark"] :is(.anka-shell[data-sphere="v21"], .team-workspace) {
-  --anka-canvas:#101d1c;
-  --anka-surface:#192a28;
-  --anka-surface-raised:#203633;
-  --anka-ink:#eef7f3;
-  --anka-muted:#b3cbc5;
-  --anka-line:#39504a;
-  --anka-violet:#82dfc9;
-  --anka-violet-soft:#21443e;
-  --anka-focus:#82dfc9;
-  --anka-info:#82dfc9;
-  --anka-info-soft:#21443e;
-  --anka-on-violet:#102522;
+  /* Match the neutral Sales work surface. Keep teal for navigation and actions. */
+  --anka-canvas:#222222;
+  --anka-surface:#181818;
+  --anka-surface-raised:#2b2b2b;
+  --anka-ink:#f4f4f4;
+  --anka-muted:#bcbcbc;
+  --anka-line:#464646;
+  --anka-violet:#91d5ca;
+  --anka-violet-soft:#1b2725;
+  --anka-focus:#91d5ca;
+  --anka-info:#b6dad5;
+  --anka-info-soft:#292e2d;
+  --anka-on-violet:#151515;
+  --anka-shadow:0 2px 8px #0001;
+}
+:root[data-theme="dark"] :is(.anka-shell[data-sphere="v21"],.team-workspace)
+  :is(.workspace-button-primary,.ms-main,.s21-action,.pipeline-pilot-primary) {
+  background:#106f62;
+  color:#fff;
+  border-color:#238373;
+}
+:root[data-theme="dark"] :is(.anka-shell[data-sphere="v21"],.team-workspace)
+  :is(.workspace-button-primary,.ms-main,.s21-action,.pipeline-pilot-primary):hover:not(:disabled) {
+  background:#0d6055;
+}
+:root[data-theme="dark"] :is(.anka-shell[data-sphere="v21"] .shell-sidebar,.team-workspace .tw-nav) {
+  --anka-surface:#182c2e;
+  --anka-violet-soft:#2c4a46;
+}
+:root[data-theme="dark"] [data-sphere="v21"] .s21-strip {
+  background:var(--anka-surface);
+  border:1px solid var(--anka-line);
 }
 .anka-shell[data-sphere] .shell-sidebar, .team-workspace .tw-nav {
   --anka-surface:#162c2b;

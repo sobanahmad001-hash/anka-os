@@ -301,6 +301,11 @@ function Workspace({projects,mode,actor,refresh}) {
   function changeProject(id){choose(id);navigate(view)}
   function enterProject(id){choose(id);navigate(openLabel[mode])}
   function add(id){refresh();select([mode,project.project_id,'project_task',id].join('/'))}
+  const directoryView=manager&&view==='Projects'
+  const projectPicker=<select className={button} aria-label="Project" value={scope} onChange={e=>changeProject(e.target.value)}>
+            <option value="">{manager?'All assigned projects':'All my projects'}</option>
+            {assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
+          </select>
   return <div className="tw-body">
     <nav aria-label="Workspace" className="tw-nav">
       {nav.map(v=><button key={v} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
@@ -310,16 +315,15 @@ function Workspace({projects,mode,actor,refresh}) {
       {row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{titles[view]||view}</h1>
-          <select className={button} aria-label="Project" value={scope} onChange={e=>changeProject(e.target.value)}>
-            <option value="">All my projects</option>
-            {assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-          </select>
+          {!directoryView&&projectPicker}
         </div>
         {key&&<p role="status">This assignment is no longer available here. <button className={button} onClick={()=>select('')}>Return to queue</button></p>}
         <TeamHandoffs rows={rows} mode={mode} select={select}/>
         {scope&&!project&&<p role="status">Project unavailable. <button className={button} onClick={()=>changeProject('')}>Show all my projects</button></p>}
-        {manager&&view==='Projects'&&<Inbox key={actor} refresh={refresh}/>}
-        {manager&&view==='Projects'&&<MarketingManagerProjects onOpenWork={openWork} onCreated={()=>{refresh();choose('')}}/>}
+
+        {directoryView&&<MarketingManagerProjects onOpenWork={openWork} onCreated={()=>{refresh();choose('')}}/>}
+        {directoryView&&<Inbox key={actor} refresh={refresh}/>}
+        {directoryView&&<div className="tw-line mt-5"><h2>Assigned workspaces</h2>{projectPicker}</div>}
         {special&&<div className="tw-projects">{scoped.map(p=>
           <section key={p.project_id} className="workspace-card p-4">
             <h2>{p.project_name}</h2>

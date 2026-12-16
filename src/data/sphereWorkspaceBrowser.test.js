@@ -16,6 +16,7 @@ export const useExecutionNavigation=()=>[true]
 const org={activeMembership:{organizationId:'org',role:'system_owner'},activeOrganizationId:'org',scopeRevision:1,handleOrganizationAccessError:()=>{}}
 export const useOrganization=()=>org
 export const TASK_TRANSITIONS={}
+export const PlanPreview=()=>null
 const rows=[
   {title:'Review the homepage',status:'in_review',group:'Website',key:'engagement_work_item:1',owner:'Alex',ownerId:'A'},
   {title:'Monthly campaign',status:'blocked',group:'Marketing',key:'project_task:1',owner:'Noor',ownerId:'B'},
@@ -36,6 +37,12 @@ import './components/osDeliveryPresentation.css'
 import Sidebar from './components/Sidebar.jsx'
 import SharedProjectWork from './components/SharedProjectWork.jsx'
 import MyWork from './apps/MyWork.jsx'
+import ManagerSetup from './components/ManagerSetup.jsx'
+import './apps/teamWorkspace.css'
+const managed={id:'a',name:'Assigned',status:'active',manager_bound:true,type:'internal'}
+const initial={projects:[managed],readiness:{account:true,grant:true,bound_projects:1,eligible_staff:[]},setup:{revision:0,draft:{}},
+  project_directory:[managed,{id:'b',name:'Other project',type:'retainer',status:'planning',manager_bound:true},
+  {id:'c',name:'Past project',archived:true,type:'project',status:'complete'}]}
 const workspace={project:{id:'P',name:'Test project',organization_id:'org'},services:[],teamMembers:[]}
 function Work(){
   const [params,set]=useSearchParams()
@@ -44,6 +51,7 @@ function Work(){
 createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/sphere/workspace/projects/P?tab=work&workView=list&month=2026-12']}>
   <div className="anka-shell flex" data-sphere="v21"><Sidebar/><main className="anka-workspace min-w-0 flex-1 overflow-auto">
     <div className="workspace-page"><Work/></div><MyWork initialTab="calendar" title="Calendar"/>
+    <section className="team-workspace"><ManagerSetup initial={initial} command={()=>{throw Error('unexpected write')}}/></section>
   </main></div>
 </MemoryRouter>)
 const wait=()=>new Promise(resolve=>setTimeout(resolve,50))
@@ -51,8 +59,21 @@ async function check(){
   const count=q=>document.querySelectorAll(q).length
   for(let i=0;i<60&&(!count('.s21-entry')||!count('.s21-schedule article'));i++) await wait()
   if(count('.s21-entry')!==3||count('.s21-schedule article')!==2)throw Error('missing work or calendar records')
-  for(const node of document.querySelectorAll('main,.workspace-page,.s21-entry,.s21-row,.s21-strip,.s21-filters')){
+  for(const node of document.querySelectorAll('main,.workspace-page,.s21-entry,.s21-row,.s21-strip,.s21-filters,.ms-setup,.ms-project')){
     if(node.scrollWidth>node.clientWidth+1)throw Error('overflow '+node.className+' '+node.scrollWidth+'/'+node.clientWidth)
+  }
+  const directory=document.querySelector('.ms-directory-tools select')
+  if(count('.ms-project')!==3||count('.ms-project button')!==1||!document.querySelector('.ms-project button').textContent.includes('Plan work'))throw Error('assigned controls')
+  const background=q=>getComputedStyle(document.querySelector(q)).backgroundColor
+  if(document.documentElement.dataset.theme==='dark'){
+    for(const q of ['.team-workspace','.anka-shell'])if(background(q)!=='rgb(34, 34, 34)')throw Error('dark canvas '+q)
+    if(background('.ms-setup')!=='rgb(24, 24, 24)'||background('.ms-main')!=='rgb(16, 111, 98)')throw Error('Sales dark surfaces')
+  }else if(background('.team-workspace')!=='rgb(244, 247, 244)')throw Error('light palette')
+  for(const [value,name,buttons] of [['readonly','Other project',0],['assigned','Assigned',1],['archived','Past project',0]]){
+    directory.value=value
+    directory.dispatchEvent(new Event('change',{bubbles:true}))
+    await wait()
+    if(count('.ms-project')!==1||!document.querySelector('.ms-project h3').textContent.includes(name)||count('.ms-project button')!==buttons)throw Error('directory scope '+value)
   }
   const select=document.querySelector('.s21-filters select')
   select.value='Website'
@@ -77,7 +98,7 @@ test('Sphere Work, Calendar and recovery at desktop and mobile widths', {skip:!c
     name:'sphere-browser-fixture',enforce:'pre',
     resolveId(id){
       if(id===input)return input
-      if(/\/(?:executionNavigation|AuthContext|OrganizationContext|delivery|deliveryRepository|ProjectAssignment|DepartmentCards|WorkCardAssets|WorkspaceDialog|sharedProjectWork|ProjectPipelinePilot)(?:\.jsx?)?$/.test(id))return mock
+      if(/\/(?:executionNavigation|AuthContext|OrganizationContext|delivery|deliveryRepository|ProjectAssignment|DepartmentCards|WorkCardAssets|WorkspaceDialog|sharedProjectWork|ProjectPipelinePilot|ProjectIdentity|ServicePlanner)(?:\.jsx?)?$/.test(id))return mock
     },
     load(id){if(id===input)return entry;if(id===mock)return fixture},
   }]})

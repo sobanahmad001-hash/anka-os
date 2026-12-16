@@ -11,11 +11,11 @@ const stages={identity:'Project and client',scope:'Plan work',review:'Review pla
 function Readiness({data}) {
   const r=data.readiness
   return <details className="ms-panel">
-    <summary>Account readiness · Projects {r.bound_projects} · Eligible contributors {r.eligible_staff.length}</summary>
+    <summary>Account readiness · Assigned projects {r.bound_projects} · Eligible contributors {r.eligible_staff.length}</summary>
     <p>{r.account?'Restricted sign-in verified':'Sign in again with the restricted contributor account'} · {r.grant?'Active manager grant':'Ask the owner to grant manager access'}</p>
     {!r.bound_projects&&<p>Create a new project or ask the owner to bind your account to an existing project.</p>}
     {!!r.needs_admin&&<p>{r.needs_admin} contributor accounts need administrator setup. Ask the administrator to provision their restricted login.</p>}
-    <p>Only assigned projects appear here. Ask each contributor to sign in again and check their own queue after a role change.</p>
+    <p>You can view all projects in this organization. Planning and team controls require a project assignment. Ask each contributor to sign in again and check their own queue after a role change.</p>
   </details>
 }
 
@@ -43,6 +43,19 @@ function PreviousPlans({plans,open}) {
 
 export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
   const [data,setData]=useState(initial)
+  const [search,setSearch]=useState('')
+  const [access,setAccess]=useState('all')
+  // Only the original, server-authorized project list can drive setup actions.
+  const manageable=new Map(data.projects.filter(p=>p.manager_bound).map(p=>[p.id,p]))
+  const directory=data.project_directory ?? data.projects
+  const query=search.trim().toLowerCase()
+  const visible=directory.filter(p=>{
+    const assigned=!p.archived&&manageable.has(p.id)
+    if(access==='assigned'&&!assigned)return false
+    if(access==='readonly'&&(assigned||p.archived))return false
+    if(access==='archived'&&!p.archived)return false
+    return !query||[p.name,p.client_name,p.status,p.type].some(value=>value?.toLowerCase().includes(query))
+  })
   const [draft,setDraft]=useState(initial.setup?.draft||{})
   const [open,setOpen]=useState(false)
   const [pending,setPending]=useState(false)
@@ -165,7 +178,7 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
     <fieldset className="ms-stack" disabled={pending}>
       <header className="ms-row">
         <div><small>{open?stages[draft.stage]:'Manager workspace'}</small>
-          <h2>{open&&project?project.name:open?'New project':'Project setup'}</h2>
+          <h2>{open&&project?project.name:open?'New project':data.project_directory?'Project directory':'Assigned projects'}</h2>
         </div>
         <div className="ms-row">
           {open?<><small role="status">{stored}</small>
@@ -180,14 +193,40 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
           <div><strong>{project?.name||draft.project?.name||'New project'}</strong><p>{stages[draft.stage]}</p></div>
           <button type="button" className="workspace-button" onClick={()=>{setError('');setOpen(true)}}>{draft.stage==='complete'?'View receipt':'Resume setup'}</button>
         </div>}
-        {data.projects.map(p=><div key={p.id} className="ms-row ms-project">
-          <div><h3>{p.name}</h3><p>{p.status} · {p.type} · {p.manager_bound?'Manager assigned':'Binding missing'}</p>
-            <p>Writers · {p.writers} &nbsp; Designers · {p.designers} &nbsp; Marketers · {p.marketers}</p></div>
-          <button type="button" className="workspace-button" disabled={!p.manager_bound||!['planning','active'].includes(p.status)} onClick={()=>{
-            if(draft.projectId===p.id&&editing){setError('');setOpen(true)}
-            else begin({stage:'scope',projectId:p.id,plan:initialPlan(p)})
-          }}>{draft.projectId===p.id&&editing?'Resume plan':p.status==='planning'?'Plan and activate':'Plan work'}</button>
-        </div>)}
+        <div className="ms-row ms-directory-tools">
+          <label>Search projects<input type="search" placeholder="Project, client or status" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+          <label>Show<select value={access} onChange={event=>setAccess(event.target.value)}>
+            <option value="all">{data.project_directory?'All projects':'Available projects'} ({directory.length})</option>
+            <option value="assigned">Assigned to me</option>
+            <option value="readonly">View only</option>
+            <option value="archived">Archived</option>
+          </select></label>
+        </div>
+        <p role="status">{visible.length} of {directory.length} projects shown · {manageable.size} assigned to you</p>
+        {!visible.length&&<p>{directory.length?'No projects match this search and filter.':'No projects yet.'}</p>}
+        {visible.map(summary=>{
+          const p=!summary.archived&&manageable.get(summary.id)
+          return <article key={summary.id} className="ms-row ms-project">
+            <div>
+              <h3>{summary.name}</h3>
+              <p>{[summary.client_name,summary.type==='internal'?'Internal':summary.type==='retainer'?'Retainer':'Client project',
+                summary.archived?'Archived':summary.status?.replaceAll('_',' '),summary.due_date&&'Due '+summary.due_date].filter(Boolean).join(' · ')}</p>
+              {p&&<p>Writers · {p.writers} &nbsp; Designers · {p.designers} &nbsp; Marketers · {p.marketers}</p>}
+              <details>
+                <summary>Project overview</summary>
+                <p>Start · {summary.start_date||'No date'} &nbsp; Priority · {summary.priority||'Not set'} &nbsp; Health · {summary.health?.replaceAll('_',' ')||'Not recorded'}</p>
+                {!p&&<p>{summary.archived?'This project is archived.':'Ask the owner to assign you before planning or changing work.'}</p>}
+              </details>
+            </div>
+            <div className="ms-row">
+              <span className="ms-access" data-managed={Boolean(p)}>{p?'Assigned to you':'View only'}</span>
+              {p&&<button type="button" className="workspace-button" disabled={!['planning','active'].includes(p.status)} onClick={()=>{
+                if(draft.projectId===p.id&&editing){setError('');setOpen(true)}
+                else begin({stage:'scope',projectId:p.id,plan:initialPlan(p)})
+              }}>{draft.projectId===p.id&&editing?'Resume plan':p.status==='planning'?'Plan and activate':'Plan work'}</button>}
+            </div>
+          </article>
+        })}
       </>:!permitted?<p role="alert">Project access unavailable. Reopen Projects and check your assignment.</p>:
       draft.attempt?<div className="ms-stack ms-note">
         <h3>Confirmation needed · {draft.attempt.action.replaceAll('_',' ')}</h3>
