@@ -35,6 +35,7 @@ create table sales_private.receipt_review(org uuid, sid text, actor uuid, eviden
 create table sales_private.sales_commands(actor uuid, request uuid, contact uuid, payload jsonb, saved timestamp with time zone);
 create table sales_private.sales_meetings(id uuid default gen_random_uuid(), org uuid, contact uuid, booked_by uuid, closer uuid, starts timestamp with time zone, ends timestamp with time zone, zone text, link text, invite text, problem text, answer text, next_step text, state text, revision integer default 1, deal uuid, accepted_at timestamp with time zone, result text);
 create table sales_private.sales_stops(contact uuid, org uuid, channel text, keys text[], actor uuid, stopped timestamp with time zone);
+alter table sales_private.intel_batch add primary key(id);
 alter table sales_private.sales_commands add unique(actor,request);
 create function public.has_organization_role(uuid,text[]) returns boolean language sql as $$select exists(select from public.organization_memberships where organization_id=$1 and user_id=auth.uid() and role=any($2) and status='active')$$;
 CREATE OR REPLACE FUNCTION public.sales_invited_role(org uuid)

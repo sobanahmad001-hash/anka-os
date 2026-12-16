@@ -42,3 +42,39 @@ export function meetingLabel(m){
   m.invite==='confirmed'&&m.link?'Prospect confirmed':'Closer accepted · awaiting confirmation'
 }
 
+
+// All-time metrics, restricted to the active contacts returned by sales_work_board.
+export function teamSummary(board,now=Date.now()){
+ const rows=queueItems(board.rows||[],now,null,true)
+ const meetings=rows.flatMap(r=>r.meetings||[])
+ const calls=board.activity_totals||[],deals=board.deals||[]
+ function performance(agent){
+  const logs=calls.filter(a=>!agent||a.id===agent)
+  const booked=meetings.filter(m=>(!agent||m.booked_by===agent)&&m.accepted_at&&m.state!=='cancelled')
+  const owned=deals.filter(d=>!agent||d.owner===agent)
+  const won=owned.filter(d=>d.state==='won').length
+  const decided=won+owned.filter(d=>d.state==='lost').length
+  const inventory=rows.filter(r=>agent?r.owner_id===agent:!!r.owner_id)
+  return {
+   assigned:inventory.length,
+   due:inventory.reduce((n,r)=>n+r.tasks.filter(t=>Date.parse(t.due_at)<=now&&(!agent||t.assignee===agent)).length,0),
+   ready:inventory.filter(r=>r.tasks.every(t=>t.assignee===r.owner_id)&&eligibleCalls([r],now,r.owner_id).length).length,
+   calls:logs.reduce((n,a)=>n+a.dialed,0),connected:logs.reduce((n,a)=>n+a.connected,0),
+   interested:agent?logs.reduce((n,a)=>n+a.interested,0):(board.funnel||[]).reduce((n,f)=>n+f.interested,0),
+   booked:booked.length,held:booked.filter(m=>m.state==='held').length,
+   pending:meetings.filter(m=>m.state==='pending'&&(!agent||m.booked_by===agent)).length,
+   won,decided,winRate:decided?Math.round(won*100/decided)+'%':'—'
+  }
+ }
+ const money=new Map()
+ let incomplete=0
+ for(const d of deals){
+  if(!['open','won'].includes(d.state))continue
+  const currency=String(d.currency||'').trim().toUpperCase()
+  if(!/^[A-Z]{3}$/.test(currency)||!/^\d+(?:\.\d{1,2})?$/.test(String(d.amount))||!Number.isSafeInteger(Math.round(Number(d.amount)*100))){incomplete++;continue}
+  const group=money.get(currency)||{currency,open:0,won:0}
+  group[d.state]+=Math.round(Number(d.amount)*100)
+  money.set(currency,group)
+ }
+ return {total:performance(),agents:(board.agents||[]).map(a=>({...a,...performance(a.id)})),money:[...money.values()],incomplete}
+}
