@@ -77,7 +77,7 @@ function EvidenceActions({state:s,run,busy}) {
     </>}
     {!page&&!s.manual&&<p>Attach an approved, retained creative before manual delivery.</p>}
     {!page&&s.manual&&!s.connected&&<p>Confirm the project service, release date and destination before manual release.</p>}
-    {!s.granted&&<p>A manager with publishing rights for this destination must authorize and verify release.</p>}
+    {!s.granted&&<p>{page?'An organization owner or a manager with access to this WordPress site must authorize and verify release.':'A manager with publishing rights for this destination must authorize and verify release.'}</p>}
     {s.granted&&(stage==='release'||(stage==='manual'&&s.connected))&&(
       !audit.authorize?<button type="button" className={btn} onClick={()=>{
         if(window.confirm('Authorize this exact package for '+s.destination+'? This records a decision only.'))
