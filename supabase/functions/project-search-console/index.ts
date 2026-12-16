@@ -13,9 +13,8 @@ function safeGoogleError(error:unknown){
  return 'Google authorization or reporting is unavailable. Check the project connection and try again.'
 }
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers})
-Deno.serve(async req=>{
- const oauthDenied = rejectOAuthClients(() => new Response(null))(req);
- if (oauthDenied instanceof Response && oauthDenied.status === 403) return oauthDenied;
+async function handle(req:Request){
+
  if(req.method==='OPTIONS')return new Response(null,{headers})
  if(req.method!=='POST')return reply({error:'POST required'},405)
  const auth=req.headers.get('Authorization')
@@ -68,4 +67,9 @@ Deno.serve(async req=>{
   if(saved.error)return reply({error:'Batch was not confirmed. Check the property binding and resume.'},409)
   return reply({phase:saved.data})
  }catch(e){return reply({error:safeGoogleError(e)},503)}
-})
+}
+Deno.serve(rejectOAuthClients(handle,async req=>{
+ const b=await req.clone().json().catch(()=>null)
+ if(!b||!['check','bind',undefined].includes(b.action))return reply({error:'Use project connections.'},403)
+ return handle(req)
+}))
