@@ -1,0 +1,45 @@
+.anka-figma-page{width:100%;max-width:none;margin:0 auto;overflow-wrap:break-word}
+.anka-figma-page :is(.anka-figma-desktop,.anka-figma-mobile){margin:0!important;max-width:none}
+.anka-figma-page [data-figma-node] figure,.anka-figma-page [data-figma-node] figure img{display:block;width:100%;max-width:100%;height:auto;margin:0}
+.anka-figma-page [data-figma-paint] figure,.anka-figma-page [data-figma-paint] figure img{width:100%;height:100%;object-fit:cover}
+.anka-figma-page :is(h1,h2,h3,p){padding:0;letter-spacing:normal;text-transform:none}
+.anka-figma-page a{text-decoration:none;color:inherit}
+.anka-figma-page a:hover{text-decoration:underline}
+.anka-figma-page a:focus-visible,.anka-figma-page button:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}
+.anka-figma-page nav[popover]{background:#0b0f17;color:white;padding:24px;border:1px solid #64748b;border-radius:16px;max-width:90vw}
+.anka-figma-page nav[popover] p{margin:0;padding:7px;color:inherit}
+.anka-figma-page nav[popover] a{display:block;min-height:32px}
+.anka-figma-page nav[popover] button{margin-top:14px;padding:10px 20px;border:0;border-radius:22px;cursor:pointer}
+.anka-figma-page nav[popover]::backdrop{background:#0b0f1780}
+.anka-figma-page [style*="font-family:Valley Sans"]{font-family:"Valley Sans","Plus Jakarta Sans",Arial,sans-serif!important}
+.anka-figma-page [style*="font-family:Plus Jakarta Sans"]{font-family:"Plus Jakarta Sans",Arial,sans-serif!important}
+.anka-figma-page [style*="backdrop-filter"] :is(p,h2){text-wrap:balance}
+@media(min-width:768px) and (max-width:1239px){
+ .anka-figma-desktop h1{font-size:clamp(40px,5vw,64px)!important;line-height:1.06!important}
+ .anka-figma-desktop h2{font-size:clamp(28px,3.55vw,46px)!important;line-height:1.12!important}
+ .anka-figma-desktop [data-figma-node][style*="flex-direction:row"]{column-gap:min(1.4vw,18px)}
+ .anka-figma-desktop [data-figma-node][style*="font-size:22px"]{font-size:18px!important;line-height:1.45!important}
+ .anka-figma-desktop [data-figma-node][style*="font-size:19px"]{font-size:17px!important;line-height:1.5!important}
+ .anka-figma-desktop [data-figma-node][style*="font-size:25px"]{font-size:20px!important;line-height:1.2!important}
+ .anka-figma-desktop>[data-figma-node]>[style*="flex-direction:row"]:first-child{padding:0 2%!important;gap:8px!important}
+ .anka-figma-desktop>[data-figma-node]>:first-child [style*="font-size:14px"]{font-size:12px!important}
+ .anka-figma-desktop>[data-figma-node]>:first-child [style*="gap:20px"]{gap:10px!important}
+ .anka-figma-desktop>[data-figma-node]>:first-child [style*="font-size:23px"]{font-size:18px!important}
+ .anka-figma-desktop>[data-figma-node]>:last-child [style*="flex-direction:row"]{gap:12px!important}
+ .anka-figma-desktop>[data-figma-node]>:last-child [style*="font-size:28px"]{font-size:18px!important}
+}
+@media(max-width:767px){
+ .anka-figma-mobile>[data-figma-node]{max-width:390px}
+ .anka-figma-mobile h1{line-height:1.64!important;font-size:clamp(30px,9.23vw,36px)!important;text-wrap:balance}
+ .anka-figma-mobile h2{line-height:1.14!important}
+ .anka-figma-mobile [style*="backdrop-filter"]{max-width:88%!important}
+}
+
+.anka-figma-page [style*="position:absolute"][style*="border-radius"]:has(>p>a){max-width:100%!important}
+.anka-figma-mobile [aria-haspopup][popovertarget]{font-size:0!important;position:relative;white-space:nowrap}
+.anka-figma-mobile [aria-haspopup][popovertarget]::before{display:block;content:"";width:24px;height:2px;margin:auto;background:currentColor;box-shadow:0 7px,0 -7px}
+@media(min-width:1240px){
+ .anka-figma-desktop h1[style*="font-size:70px"]{line-height:1.12!important}
+}
+.anka-figma-page [style*="height:48px"] p:has(>a){max-width:100%!important}
+.anka-figma-page [style*="border-radius:24px"] p>a{display:flex;align-items:center;justify-content:center;min-height:44px}

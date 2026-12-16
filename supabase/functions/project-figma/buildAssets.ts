@@ -56,7 +56,7 @@ async function readPng(href:string, budget:number, fetcher:typeof fetch, embed=t
 }
 
 /** Retain individual, version-pinned image layers. The aggregate counts every embedded placement. */
-export async function retainBuildAssets(builds:any[], token:string, fetcher=fetch) {
+export async function retainBuildAssets(builds:any[], token:string, fetcher=fetch, writeOriginal?:(build:any,proof:{checksum:string},bytes:Uint8Array)=>Promise<any>) {
   const assets=builds.flatMap(build=>build.assets)
   const decorative=assets.filter(asset=>asset.render_role==='artwork'||asset.render_role==='paint'&&!asset.image_ref)
   if(assets.length-decorative.length>maxPlacements || decorative.length>24){
@@ -96,7 +96,7 @@ export async function retainBuildAssets(builds:any[], token:string, fetcher=fetc
     }
   }
   let pending = [...slots.keys()], remainingBytes = maxRetainedBytes
-  for (const scale of [1,0.5,0.25,0.125]) {
+  for (const scale of (writeOriginal?[1]:[1,0.5,0.25,0.125])) {
     if (!pending.length) break
     const images=await exportUrls(pending,scale)
     const occurrences = pending.reduce((n,id)=>n+slots.get(id)!.length,0)
@@ -104,14 +104,20 @@ export async function retainBuildAssets(builds:any[], token:string, fetcher=fetc
     const retry:string[] = []
     for (let i=0; i<pending.length; i+=4) {
       const group = pending.slice(i,i+4)
-      const results = await Promise.all(group.map(id=>typeof images?.[id]==='string'?readPng(images[id],share,fetcher):null))
+      const results = await Promise.all(group.map(id=>typeof images?.[id]==='string'?readPng(images[id],writeOriginal?10485760:share,fetcher):null))
       for (const [j,snapshot] of results.entries()) {
         const id = group[j]
         if (snapshot===retrySmaller) { retry.push(id); continue }
         if (!snapshot) continue
         for (const {build,asset} of slots.get(id)!) {
-          Object.assign(asset,snapshot)
-          remainingBytes -= snapshot.byte_length
+          if(writeOriginal && snapshot.byte_length>share && 'bytes_base64' in snapshot){
+            const {bytes_base64,...proof}=snapshot
+            const bytes=Uint8Array.from(atob(bytes_base64),c=>c.charCodeAt(0))
+            Object.assign(asset,proof,{workshop:await writeOriginal(build,proof,bytes)})
+          }else{
+            Object.assign(asset,snapshot)
+            remainingBytes -= snapshot.byte_length
+          }
           build.issues = build.issues.filter((issue:any)=>!(issue.code==='asset-pending' && issue.node_id===id && issue.breakpoint===asset.breakpoint))
           if (scale<1) {
             asset.export_scale=scale
@@ -125,7 +131,7 @@ export async function retainBuildAssets(builds:any[], token:string, fetcher=fetc
   }
   for (const id of pending) for (const {build,asset} of slots.get(id)!) {
     const issue=build.issues.find((i:any)=>i.code==='asset-pending'&&i.node_id===id&&i.breakpoint===asset.breakpoint)
-    if (issue) issue.message='This image exceeds the retained size budget at every supported export scale. Select a smaller Workshop image to execute this version.'
+    if (issue) issue.message=writeOriginal?'A full-size image exceeds 10 MiB. Optimize the original, then rebuild.':'This image exceeds the retained size budget at every supported export scale. Select a smaller Workshop image to execute this version.'
   }
   for (const build of builds) build.executable=!build.issues.some((issue:any)=>issue.severity==='blocked')
 }

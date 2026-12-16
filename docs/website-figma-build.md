@@ -47,3 +47,13 @@ In project Settings, download the **Anka WordPress Connector**. Install and acti
 
 For release operators, set the same random 64-character lowercase hex `ANKA_PAIRED_DRAFT_RELAY_KEY` in the broker and the JWT-protected `website-private-draft` Edge deployment. Configure this key once per Anka installation. Store WordPress credentials only in the project connector. The broker uses its authenticated owner session and the internal relay for this route.
 
+
+## Full-size export and WordPress review
+
+Apply the figma_original_exports migration before deploying project-figma. Deploy website-publication as well. Keep the existing broker and signed connector. The function retains small PNGs inline and saves larger 1× exports privately, keyed by project, page and digest. The original-media transport uses a reserved UUIDv8 identifier. The broker still checks the entire SHA-256 before import. Retrying review or save reuses identical exports. Preview also retains private originals. These exports currently have no automated garbage collection.
+
+Install the wordpress/anka-figma-review directory as a separate WordPress plugin on each participating site. Do not commit client photos, font files or profile.json. The extension works without a profile for newly compiled pages. The active site must supply the licensed fonts. New measured stacks reflow into editable rows and columns. Art-directed scenes with ambiguous overlaps keep their source positions. Review these manually. The app preview remains indicative. The saved WordPress draft is the acceptance surface.
+
+Open Tools → Anka Figma review as a page editor and select the exact saved draft. Check all six widths. The browser verifies visible headings, clipping, text collisions, image resolution and loaded font families. This is a browser review attestation by the signed-in editor, not independent visual certification. Compare the rendered page to the approved desktop and mobile frames. Existing manager approval and publication permissions still apply. A successful review expires in 24 hours or after changes to the draft or reviewer code. The companion checks new Figma publications only. It does not authorize publication. Rollback and receipt recovery remain available. Deactivating this plugin removes its rendering and additional local gate.
+
+For recovery of a legacy downsampled draft only, a private site installation may bundle a layout plan and WebP crops from the approved release. That preview is always held for a fresh build. It does not rewrite the historical signed source. The profile may include section heights and image counts for reference checks at design sizes. Legacy thumbnail builds must be recreated using the full-size exporter.

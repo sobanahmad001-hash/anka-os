@@ -1,3 +1,4 @@
+import {responsiveSections} from './figmaFlow.js'
 // Shared by the authenticated importer and the preview. No model-generated copy.
 import {figmaDisclosure,interactionList} from './figmaDisclosure.js'
 import {figmaLayoutGeometry} from './figmaLayoutGeometry.js'
@@ -155,6 +156,12 @@ export function compileFigmaFrames({fileKey,version,desktop,mobile,components,pa
   return out
  }
  const frames={desktop:convert(desktop,'desktop'),mobile:convert(mobile,'mobile')}
+ for(const [mode,node] of [['desktop',desktop],['mobile',mobile]]){
+  if(responsiveSections(frames[mode],node.absoluteBoundingBox?.width)){
+   issues.push({severity:'warning',code:'responsive-sections',node_id:node.id,node_name:node.name,breakpoint:mode,
+    message:'Sections now flow with their copy. Check heading levels, wrapping and spacing in the six-width WordPress review.'})
+  }
+ }
  return {schema:FIGMA_BUILD_SCHEMA,renderer:FIGMA_BUILD_RENDERER,source:{file_key:fileKey,file_version:version,desktop_id:desktop.id,mobile_id:mobile.id,desktop_width:number(desktop.absoluteBoundingBox?.width,1200),mobile_width:number(mobile.absoluteBoundingBox?.width,390)},frames,assets,issues,executable:!issues.some(i=>i.severity==='blocked')}
 }
 
@@ -182,5 +189,5 @@ export function figmaNodeMarkup(n,assets=[]){
 }
 export function figmaPreviewDocument(build,mode){
  if(!['desktop','mobile'].includes(mode))throw Error('Known breakpoint required.')
- return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p{overflow-wrap:anywhere}[data-figma-node]:has(>[data-figma-paint]){isolation:isolate}[data-figma-paint]{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}[data-figma-paint] img,[data-figma-paint] figure{display:block;width:100%;height:100%;max-width:none;margin:0}[data-figma-faq]>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:inherit;cursor:pointer;list-style:none}[data-figma-faq]>summary::-webkit-details-marker{display:none}[data-faq-marker]{flex:0 0 24px;text-align:center;font-size:26px;line-height:1}[data-faq-marker]::after{content:\'+\'}[data-figma-faq][open]>summary [data-faq-marker]::after{content:\'−\'}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
+ return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; media-src data:; style-src &#39;unsafe-inline&#39;"><style>body{margin:0;font-family:Arial,sans-serif}*{box-sizing:border-box}a{color:inherit}p,h1,h2,h3,h4,h5,h6{margin:0;overflow-wrap:anywhere}img{display:block;max-width:100%}[data-figma-node]:has(>[data-figma-paint]){isolation:isolate}[data-figma-paint]{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit}[data-figma-paint] img,[data-figma-paint] figure{display:block;width:100%;height:100%;max-width:none;margin:0}[data-figma-faq]>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:inherit;cursor:pointer;list-style:none}[data-figma-faq]>summary::-webkit-details-marker{display:none}[data-faq-marker]{flex:0 0 24px;text-align:center;font-size:26px;line-height:1}[data-faq-marker]::after{content:\'+\'}[data-figma-faq][open]>summary [data-faq-marker]::after{content:\'−\'}</style></head><body>'+figmaNodeMarkup(build.frames[mode],build.assets)+'</body></html>'
 }

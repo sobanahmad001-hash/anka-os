@@ -115,7 +115,7 @@ function SavedBuild({project,page,row,approval,onChanged}){
  <Preview project={project} build={row.evidence.build} onReady={setSourceReady}/>
  <FigmaPageCopyReview project={project} page={page} build={row.evidence.build}/>
  {approval&&<ExternalFigmaDesign key={row.id} project={project} page={page} row={row}/>}
- {row.evidence.build.assets.some(a=>a.workshop)&&<details><summary>Workshop media used on this page</summary><ul>{row.evidence.build.assets.filter(a=>a.workshop).map(a=><li key={a.id}>{a.breakpoint} · {a.workshop.name}{a.workshop.version_number?' · v'+a.workshop.version_number:''}{a.media_role?' · '+a.media_role:''}</li>)}</ul></details>}
+ {row.evidence.build.assets.some(a=>a.workshop)&&<details><summary>Original media used on this page</summary><ul>{row.evidence.build.assets.filter(a=>a.workshop).map(a=><li key={a.id}>{a.breakpoint} · {a.workshop.name}{a.workshop.version_number?' · v'+a.workshop.version_number:''}{a.media_role?' · '+a.media_role:''}</li>)}</ul></details>}
  {target&&<p>Draft destination: {target.base_url} · {page.path} · Site {target.site_id}. This updates this page’s explicitly bound WordPress draft.</p>}
  {targetError&&(user?.id===project.owner_id?<WebsitePrivateDraftSetup project={project} page={page} version={row.id} onBound={destination=>{setMessage('Private WordPress draft #'+destination.post_id+' is ready.');recheckDestination(n=>n+1)}}/>:<p role="status">Ask the project owner to connect this page’s draft.</p>)}
  {user?.id===project.owner_id&&row.evidence.build.executable&&!ownApproval&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I reviewed desktop, mobile, wording, destinations and conversion limitations for this saved version.</label><button disabled={!reviewed||!sourceReady||busy||!target} onClick={()=>run(approve)}>Approve this version for WordPress draft</button></>}
@@ -125,6 +125,7 @@ function SavedBuild({project,page,row,approval,onChanged}){
  <div role="group" aria-label="WordPress preview size">{['desktop','mobile'].map(size=><button key={size} aria-pressed={previewMode===size} onClick={()=>setPreviewMode(size)}>{size==='desktop'?'Desktop':'Mobile'}</button>)}</div>
  <WordPressFrame html={wpPreview.html} width={previewMode==='desktop'?1200:390}/></section>}
  {ownApproval&&<details open={publicationOpen} onToggle={e=>setPublicationOpen(e.currentTarget.open)}><summary>Publish reviewed design</summary>
+    <p>After saving your WordPress draft, open Tools → Anka Figma review in WordPress. Run all six widths on the saved draft and resolve failures before release. Recheck after edits. Sites need the Anka Figma Review extension for these checks.</p>
  {publicationOpen&&<WebsiteDesignPublication project={project} page={page} row={row} approval={approval} actorId={user.id} figma/>}</details>}
  {state.receipt&&<p>Draft {state.receipt.wordpress.post_id} · Revision {state.receipt.wordpress.revision_id} · Work receipt {state.receipt.work.version_id}</p>}
  <button aria-expanded={history} onClick={()=>setHistory(value=>!value)}>Draft revision receipts on this page’s Work card</button>
