@@ -38,3 +38,10 @@
   .ms-setup .ms-row>label:not(.ms-check) {flex-basis:100%;}
   .ms-setup :is(select,textarea,input:not([type=checkbox])) {font-size:1rem;}
 }
+.ms-setup .ms-directory-tools {align-items:end}
+.ms-setup .ms-directory-tools>label:not(.ms-check) {flex:1 1 11rem}
+.ms-setup .ms-directory-tools>label:first-child {flex-grow:2}
+.ms-setup .ms-project>div {max-width:100%}
+.ms-setup .ms-project summary {margin-top:.35rem;font-size:.82rem;color:var(--anka-violet)}
+.ms-access {border-radius:.55rem;padding:.35rem .65rem;background:var(--anka-surface-raised);color:var(--anka-muted);font-size:.8rem;font-weight:600}
+.ms-access[data-managed=true] {background:var(--anka-violet-soft);color:var(--anka-violet)}
