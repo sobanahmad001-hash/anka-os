@@ -18,3 +18,8 @@
 .sw-call .cb-ask{margin:12px 0}
 .sw-call .cb-guide{overflow-wrap:anywhere}
 @media(max-width:540px){.anka-chat form input{font-size:16px}.anka-chat header,.anka-chat footer{padding:9px 11px}}
+
+.anka-chat .ac-prompts .ac-web{background:#55318a;color:white;border-color:#55318a}
+.cb-marketing>div{margin:.65rem 0;padding:.65rem 0;border-top:1px solid var(--cb-line)}
+.cb-marketing>div p{margin:.3rem 0}
+.cb-marketing small{line-height:1.45}

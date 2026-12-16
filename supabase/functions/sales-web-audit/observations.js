@@ -18,6 +18,8 @@ export function observe(html,url){
     add('digit',phone+' → '+href)
    else if(target!==digits(phone))add('different',phone+' → '+href)
   }
+  if(/^https?:\/\/(?:www\.|m\.)?(?:facebook|instagram)\.com\/[a-z\d._-]+\/?(?:[?#].*)?$/i.test(href)&&!/(share|sharer|intent|dialog|login|reel)\b/i.test(href))add('social',/instagram/i.test(href)?'Instagram profile link':'Facebook profile link')
+  if(/^https?:\/\/(?:maps\.google\.com|(?:www\.)?google\.com\/maps|maps\.app\.goo\.gl|g\.page)\//i.test(href))add('maps','Google Maps link')
   if(/^(?:schedule|book|request)(?: (?:a |an )?(?:now|online|appointment|service|visit|consultation|estimate)){0,2}$/i.test(label)&&href){
    try{
     const dest=new URL(href,url)
@@ -26,6 +28,8 @@ export function observe(html,url){
   }
  }
  const text=cleaned.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ const form=text.match(/\b(?:request (?:a |an )?(?:service|quote|estimate)|get (?:a |an )?(?:free )?estimate)\b/i)
+ if(form&&/<form\b/i.test(cleaned))add('form',form[0]+' · form on page')
  const reviews=text.match(/\b(?:read (?:our |customer )?reviews|customer (?:raves|reviews|testimonials)|what our customers say|google reviews)\b/i)
  if(reviews)add('reviews',reviews[0])
  const local=text.match(/\b(?:cities we serve|service areas|areas we serve|communities we serve|neighborhood guides)\b/i)
@@ -42,7 +46,7 @@ export function findings(pages,matched){
    if(!seen.has(item.kind))seen.set(item.kind,{...source,...item})
   }
  }
- return ['digit','different','booking','reviews','local'].flatMap(k=>seen.get(k)||[])
+ return ['digit','different','booking','form','reviews','local','maps','social'].flatMap(k=>seen.get(k)||[])
 }
 
 // Only display citations actually returned by the search tool. Treat as leads for review.

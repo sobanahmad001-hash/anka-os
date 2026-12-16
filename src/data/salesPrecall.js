@@ -1,7 +1,11 @@
+import {growthReply,marketingBrief} from './salesGrowth.js'
 import {callBrief} from './salesCallBrief.js'
 import {contactReply} from './salesCallAssistant.js'
 
 const plays={
+ form:['Estimate request and form on the same page','Website & design','I noticed your estimate request. Can you tell which pages bring in the most service requests?','Do you track calls and form submissions together?'],
+ social:['Website links to a social profile','Organic Facebook & Instagram','I saw your social profile linked on the website. Which recent jobs do homeowners ask you about most?','Do you share completed work with the homeowner’s approval?'],
+ maps:['Website links to Google Maps','Google Business Profile','I saw a Google Maps link on the site. How do you track calls from your listing?','Which service areas would you prioritize?'],
  digit:['Phone link is one digit short','Website call conversion','The phone number on your site has one more digit than the call link. Could I show you where they differ?','Can I send the two numbers side by side?'],
  different:['Phone link differs from the displayed number','Website call conversion','I noticed two different numbers on your website’s call button. Is that intentional for call tracking?','Which line should website callers reach?'],
  booking:['Booking link leads to Contact','Booking and follow-up','I followed the booking link to your contact page. How do customers know when their appointment is confirmed?','What happens to a request that comes in after hours?'],
@@ -9,29 +13,32 @@ const plays={
  local:['Site mentions local coverage','Local search','I noticed your service coverage on the site. Which area would you most like to grow in?','Do customers find examples from their neighborhood?']
 }
 export function prepareBrief(row,audit,scan,deep){
+ if(!scan?.report?.pages?.length&&deep?.report?.discovered)scan=deep
  const report=scan?.report||{}
  const verified=report.checks?.filter(c=>plays[c.kind]&&report.pages?.some(p=>p.url===c.url))||[]
  const current=row.intel?.report||{}
  const owner=report.owner||deep?.report?.owner
  const conflicting=owner&&current.owner&&owner.name?.toLowerCase()!==current.owner.name?.toLowerCase()
  const pitch=current.pitch?.ai&&!report.pitch?.ai?current.pitch:report.pitch||current.pitch
- const merged={...current,owner:owner||current.owner,conflict:current.conflict||conflicting||report.reason?.startsWith('Conflicting'),pitch}
+ const merged={...current,site:report.discovered||current.site,owner:owner||current.owner,conflict:current.conflict||conflicting||report.reason?.startsWith('Conflicting'),pitch}
  const base=callBrief({...row,intel:{report:merged}},audit)
  const busy='No problem. When would be a better time for a quick call?'
  const checks=verified.map(c=>({...c,title:plays[c.kind][0]}))
  const result={...base,busy,checks,scan,deep}
  const first=checks[0]
- if(!first)return result
+ if(!first)return marketingBrief(result,row)
  const [angle,service,question,follow]=plays[first.kind]
  const callback=row.task?.category==='promise'
- return {...result,angle,service,quote:first.proof,url:first.url,date:first.date,label:'Website observation',
+ return marketingBrief({...result,angle,service,quote:first.proof,url:first.url,date:first.date,label:'Website observation',
   opener:callback?base.opener:question,follow:callback?question:follow,
-  busy:first.kind==='digit'?'Of course. Could I email you the two numbers so you can check them later?':busy}
+  busy:first.kind==='digit'?'Of course. Could I email you the two numbers so you can check them later?':busy},row)
 }
 
 export function replyFor(q,b,row,activities,tasks,notes){
  const say=(answer,search=false,sources=[])=>({answer,search,sources})
  if(/^(hi|hello|hey|thanks|thank you)[!. ]*$/i.test(q))return say('Ask me for a call opener, proof or a public web search.')
+ const offer=growthReply(q,b)
+ if(offer)return offer
  if(/last (time|call|conversation)|discuss|history|activity|previous call/i.test(q))
   return say(contactReply('activity',row,activities,tasks,notes))
  if(/callback|follow.?up|tasks?/i.test(q))return say(contactReply('tasks',row,activities,tasks,notes))
@@ -48,7 +55,7 @@ export function replyFor(q,b,row,activities,tasks,notes){
   const msg=b.conflict?'Owner evidence conflicts. Confirm the right person first.':b.listed?b.listed+(b.ownerURL?' · public evidence, confirm their role':' · unverified'):b.decision?'Listed decision-maker · '+b.decision:'Ownership is unconfirmed. Ask who handles new customer inquiries.'
   return say([msg,b.channels.ownerEmail,b.channels.ownerPhone].filter(Boolean).join('\n'),!b.ownerURL,b.ownerURL?[b.ownerURL]:[])
  }
- if(/compet|review|google|rank|seo|deeper|research more|web search|look up|search (for|the)|compare/i.test(q)){
+ if(/compet|facebook|instagram|social media|business profile|local listings|directories|review|google|rank|seo|deeper|research more|web search|look up|search (for|the)|compare/i.test(q)){
   const saved=b.deep?.report
   if(saved?.answer&&saved.question===q&&Date.parse(b.deep.started)>Date.now()-604800000)return say(saved.answer.text+'\nSaved web research · verify before quoting.',false,saved.answer.sources)
   return say(/review/i.test(q)?'A website mention doesn’t establish Google ratings or customer sentiment. I can look for public review evidence.':'I can look for public sources for '+b.firm+' and flag what still needs checking.',true)

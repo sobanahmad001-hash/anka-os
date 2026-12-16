@@ -7,6 +7,8 @@ import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
 import * as phone from './salesEmbeddedDialer.js'
 import * as briefs from './salesCallBrief.js'
+import * as intent from './salesSearchIntent.js'
+import * as growth from './salesGrowth.js'
 import * as research from './salesPrecall.js'
 import * as work from './salesWork.js'
 
@@ -76,16 +78,24 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
 
   const empty = () => null
   const placeholders = { __esModule: true, default: empty, MyMailbox: empty, ContactMailbox: empty, AcquisitionTeam: empty, AcquisitionDay: empty }
+  const webCalls=[]
   const modules = {
     react: React,
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
     '../data/salesWork.js': work,
     '../data/salesPrecall.js': research,
+    '../data/salesSearchIntent.js': intent,
+    '../data/salesGrowth.js': growth,
     '../data/salesPrecallQueue.js': {
       warmQueue:()=>undefined,
       prepareSite:async()=>null,
-      webCheck:async body=>body.action==='balance'?{available:10000000}:body.action==='recent'?{outcome:'new'}:{report:{answer:{text:body.contact+' web result',sources:['https://example.org/']}}},
+      webCheck:async body=>{
+        if(body.action==='balance')return {available:10000000}
+        if(body.action!=='run')return {outcome:'new'}
+        webCalls.push(body)
+        return {outcome:'complete',report:{answer:{text:body.contact+' web result',sources:['https://example.org/']}}}
+      },
     },
     '../data/salesAudit.js': { industryFor: () => '' },
     '../data/salesCallAssistant.js': {},
@@ -117,6 +127,13 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
 
   const click = title=>act(async()=>props(find(node=>node.tagName==='BUTTON' && node.textContent===title)).onClick())
   assert.match(env.container.textContent,/Team search/)
+  assert.equal(webCalls.length,0)
+  await click('Find website')
+  assert.equal(webCalls[0].method,'search')
+  assert.match(webCalls[0].question,/official business website/)
+  await click('Search web ↗')
+  assert.equal(webCalls[1].contact,'Alpha')
+  assert.equal(webCalls[1].method,'search')
   await click('Check reviews')
   assert.match(env.container.textContent,/Alpha web result/)
   await selectContact('Bravo')
