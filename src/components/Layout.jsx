@@ -1,3 +1,4 @@
+import { useOrganization } from '../context/OrganizationContext.jsx'
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Header from './Header'
@@ -10,8 +11,9 @@ import './workspaceShell.css'
 import './osDeliveryPresentation.css'
 
 export default function Layout() {
+  const { activeMembership } = useOrganization()
   const { user } = useAuth()
-  const [showExecution] = useExecutionNavigation(user?.id)
+  const [showExecution] = useExecutionNavigation(user?.id, activeMembership)
   const { pathname } = useLocation()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   return (

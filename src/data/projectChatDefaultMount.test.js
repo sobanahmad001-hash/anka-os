@@ -23,7 +23,7 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   const previous = { document: globalThis.document, window: globalThis.window, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT }
   Object.assign(globalThis, { document: env.document, window: env.window, IS_REACT_ACT_ENVIRONMENT: true })
   let organization = { activeOrganizationId: 'org-a', scopeRevision: 1, requestSignal: new AbortController().signal,
-    activeMembership: { role: 'system_owner' }, handleOrganizationAccessError: () => false }
+    activeMembership: { role: 'system_owner', organization: {slug:'anka-sphere'} }, handleOrganizationAccessError: () => false }
   let projectId = 'project-a', params = new URLSearchParams(), defer = false, resolveLate
   let withEngagement=false,stageProps,chatProps,showWorkPanel=false
   const repository = { get: async (id, org) => defer ? new Promise(resolve => { resolveLate = resolve }) : {...workspace(org,id),...(withEngagement?{engagement:{id:'eng-a'}}:{})} }
@@ -38,6 +38,8 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     if (name.includes('workshopNavigation')) return navigation
     if (name === 'react-router-dom') return { Link: props => React.createElement('a', { href: props.to }, props.children),
       useParams: () => ({ projectId }), useNavigate: () => () => {}, useSearchParams: () => [params, next => { params = next }] }
+    if(name.includes('MarketingManagerProjects'))return {MarketingManagerAccess:()=>null}
+    if(name.includes('ProjectRoleWork'))return {ProjectWorkMembers:()=>null}
     if(name.includes('SharedProjectWork.jsx'))return {__esModule:true,default:props=>React.createElement('div',{'data-test-section':props.section},'SharedProjectWork.jsx',showWorkPanel&&props.children)}
     if(name.includes('ProjectCreativeLibrary.jsx'))return {__esModule:true,default:({recordsOnly})=>React.createElement('span',null,recordsOnly?'Saved creative records':'Creative studio')}
     if(name.includes('ProjectStagePlanPanel.jsx'))return {__esModule:true,default:props=>{stageProps=props;return null}}
@@ -73,9 +75,17 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
     params = new URLSearchParams({ tab }); await render()
     const treeSections = {'project-tasks':'work','engagement-work':'work',planning:'work',overview:'overview',work:'work','website-work':'project-chat','marketing-work':'marketing-work',resources:'resources',services:'services',outputs:'outputs',unknown:'overview','':'overview'}
     assert.equal(selected(), tab in treeSections ? 'tree-' + treeSections[tab] : `project-tab-${primary}`, tab)
-    if(tab==='overview') assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
+
   }
   showWorkPanel=true
+  params = new URLSearchParams('tab=overview')
+  await render()
+  assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Project setup'))
+  assert.match(env.container.textContent,/assigned manager activates drafts/)
+  assert.doesNotMatch(env.container.textContent,/Recorded project statistics|on this browser|ProjectDraftActivation|ProjectManagerAssignment/)
+  params = new URLSearchParams('tab=dashboard')
+  await render()
+  assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))
   params = new URLSearchParams('tab=project-chat&channel=branding&designBranch=marketing&creativeSource=composition:saved&creativeService=design-service')
   await render()
   assert.match(env.container.textContent,/Saved creative records/)

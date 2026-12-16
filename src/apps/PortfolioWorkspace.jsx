@@ -1,3 +1,4 @@
+import {MarketingManagerAccess} from '../components/MarketingManagerProjects.jsx'
 import { useCallback, useEffect, useRef, useMemo, useState } from 'react'
 import { useOrganization } from '../context/OrganizationContext.jsx'
 import { useNavigate } from 'react-router-dom'
@@ -15,6 +16,7 @@ export default function PortfolioWorkspace({ initialOwnerKind = 'all' }) {
   const navigate = useNavigate()
 
   const { activeOrganizationId, activeMembership, selectionRequired, loading: organizationLoading, scopeRevision, requestSignal, handleOrganizationAccessError } = useOrganization()
+  const managerSetup = activeMembership?.organization?.slug === 'anka-sphere'
   const currentRequest = useRef(null)
   currentRequest.current = { organizationId: activeOrganizationId, revision: scopeRevision, recordId: null }
   const requestGeneration = useRef(0)
@@ -84,10 +86,15 @@ export default function PortfolioWorkspace({ initialOwnerKind = 'all' }) {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Projects</h1>
             <p className="workspace-description">Manage client and internal projects. Open a project to review assignments and deadlines.</p>
           </div>
-          <div className="flex flex-wrap gap-2">{canShowAuthorityAdministration(activeMembership) && <button type="button" onClick={() => setShowSetup(true)} disabled={showSetup} className="rounded-xl workspace-button workspace-button-primary px-4 py-2 text-sm font-semibold disabled:opacity-50">New draft project</button>}<button type="button" onClick={load} disabled={loading} className="workspace-button font-medium text-[var(--anka-ink)] hover:bg-[var(--anka-surface-raised)] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button></div>
+          <div className="flex flex-wrap gap-2">{canShowAuthorityAdministration(activeMembership) && <button type="button" onClick={() => setShowSetup(value=>!value)} aria-expanded={showSetup} disabled={showSetup&&!managerSetup} className="rounded-xl workspace-button workspace-button-primary px-4 py-2 text-sm font-semibold disabled:opacity-50">{managerSetup?'Project setup':'New draft project'}</button>}<button type="button" onClick={load} disabled={loading} className="workspace-button font-medium text-[var(--anka-ink)] hover:bg-[var(--anka-surface-raised)] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button></div>
         </div>
 
-        {showSetup && canShowAuthorityAdministration(activeMembership) && <ProjectDraftSetupPanel organizationId={activeOrganizationId} scopeRevision={scopeRevision} requestSignal={requestSignal} initialType="project" onCreated={(result) => navigate(`/sphere/workspace/projects/${result.project_id}?tab=services`)} onCancel={() => setShowSetup(false)} onAccessError={handleOrganizationAccessError} />}
+        {showSetup && managerSetup && canShowAuthorityAdministration(activeMembership) && <section className="workspace-card mt-4 p-4 space-y-3" aria-label="Sphere project setup">
+          <h2 className="font-semibold">New projects</h2>
+          <p>A dedicated Marketing Manager creates and activates projects from Projects in their team workspace. For an existing draft, assign the manager in the project’s Settings.</p>
+          {activeMembership.role==='system_owner'?<MarketingManagerAccess key={activeOrganizationId} organizationId={activeOrganizationId}/>:<p>The organization owner grants manager access.</p>}
+        </section>}
+        {showSetup && !managerSetup && canShowAuthorityAdministration(activeMembership) && <ProjectDraftSetupPanel organizationId={activeOrganizationId} scopeRevision={scopeRevision} requestSignal={requestSignal} initialType="project" onCreated={(result) => navigate(`/sphere/workspace/projects/${result.project_id}?tab=services`)} onCancel={() => setShowSetup(false)} onAccessError={handleOrganizationAccessError} />}
 
         {!organizationLoading && !selectionRequired && activeOrganizationId && <details className="mt-4 workspace-card p-4"><summary className="cursor-pointer text-sm font-medium">Project requests</summary><ProjectRequestPanel organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onAccessError={handleOrganizationAccessError} /></details>}
 

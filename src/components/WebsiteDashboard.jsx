@@ -118,7 +118,7 @@ export default function WebsiteDashboard({project,pages,view,onManageInventory})
  const matches=new Set(selected.map(p=>p.id))
  const groups=categoryGroups(pages,state.plan||{})
  const technical=view==='technical'
- const wording={pages:'Open a page to review its copy.','design-queue':'Open the page designer to attach Figma or design in Anka.',wordpress:'Publication receipts and dated live observations appear separately.'}
+ const wording={pages:'Open a page to review its copy.','design-queue':'Open a page to connect its Figma frame or review saved designs.',wordpress:'Publication receipts and dated live observations appear separately.'}
  return <section className="website-inventory-view space-y-4" aria-label={titles[view]}>
  <h2>{titles[view]}</h2><p>{pages.length} pages · {groups.length} groups</p>{wording[view]&&<p>{wording[view]}</p>}
  {view==='pages'&&<button onClick={onManageInventory}>Manage inventory</button>}

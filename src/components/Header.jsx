@@ -21,7 +21,7 @@ export default function Header({ sidebarCollapsed = false, onToggleSidebar }) {
   const notificationToggleRef = useRef(null)
   const { notifications, unread, markRead, markAllRead } = useNotifications()
 
-  const [showExecution]=useExecutionNavigation(user?.id)
+  const [showExecution]=useExecutionNavigation(user?.id, activeMembership)
   const activeEnv = environmentNav.find(e => e.key === getEnvironmentFromPath(location.pathname))
   const mobileItems = visibleEnvironmentItems(activeEnv, {
     activeMembership,

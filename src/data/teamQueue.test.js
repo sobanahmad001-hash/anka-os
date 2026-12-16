@@ -1,3 +1,4 @@
+import {useExecutionNavigation} from '../config/executionNavigation.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {workspaces,projectsFor,buildQueue,visibleQueue} from './teamQueue.js'
@@ -107,4 +108,24 @@ test('removed writer and incomplete grants route to people able to act',()=>{
   const [content]=buildQueue([{...project,lanes:['content'],cards:[calendar]}],'studio','writer')
   assert.equal(content.actionable,false)
   assert.equal(rows([{...page,ready:false}])[0].nextAction,'Assign a writer')
+})
+
+test('direct assignments stay personal, scoped and separate from publishing and approval',()=>{
+ const direct={kind:'project_task',id:'d',title:'Audit',lane:'marketing',assignee:'me',status:'ready',due:'2026-12-15'}
+ const p={...project,lanes:['marketing'],direct:[direct,{...direct,id:'u',assignee:'other'},{...direct,id:'o',lane:'content'}]}
+ const queue=buildQueue([p],'studio','me','2026-12-16')
+ assert.equal(queue.length,1)
+ assert.equal(visibleQueue(queue,'My Day')[0].direct,true)
+ assert.equal(queue[0].late,true)
+ assert.equal(visibleQueue(queue,'Review').length,0)
+ assert.equal(visibleQueue(queue,'Calendar').length,1)
+ assert.equal(buildQueue([{...p,cards:[{...calendar,id:'d'}]}],'studio','me').length,1)
+ assert.equal(buildQueue([p],'design','me').length,0)
+})
+
+test('execution navigation uses active management access regardless of browser preferences',()=>{
+ assert.equal(useExecutionNavigation('actor',{role:'system_owner',status:'active'})[0],true)
+ assert.equal(useExecutionNavigation('actor',{role:'operations_admin',status:'revoked'})[0],false)
+ assert.equal(useExecutionNavigation('actor',{role:'contributor',status:'active'})[0],false)
+ assert.equal(useExecutionNavigation('actor',null)[0],false)
 })

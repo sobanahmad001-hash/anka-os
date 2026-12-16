@@ -123,7 +123,9 @@ test('N3 keeps specialist, PM, and release evidence on one exact project version
 test('P3 repository reads canonical setup context and remains read-only', () => {
   const repository = readFileSync(new URL('./projectEngagementWorkspaceRepository.js', import.meta.url), 'utf8')
   for (const table of ['projects', 'engagements', 'engagement_assets', 'engagement_pipeline_origins', 'pipeline_template_versions', 'pipeline_templates', 'tasks', 'work_items', 'engagement_stage_instances', 'deliverables', 'activity_events']) assert.match(repository, new RegExp(`from\\('${table}'\\)`))
-  assert.doesNotMatch(repository, /\.(insert|update|upsert|delete|rpc|functions)\s*\(/)
+  // The only permitted RPCs here read the existing asset pin and attachment list.
+  const reads = repository.replace(/\.rpc\('(?:work_primary_asset|list_work_card_assets)',/g, '')
+  assert.doesNotMatch(reads, /\.(insert|update|upsert|delete|rpc|functions)\s*\(/)
   assert.doesNotMatch(repository, /recurring_plan|quick_task|sandbox/i)
 })
 

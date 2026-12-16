@@ -9,7 +9,7 @@ export default function Sidebar({ collapsed = false, compact = false }) {
   const { user, profile } = useAuth()
   const { activeMembership } = useOrganization()
   const location = useLocation()
-  const [showExecution]=useExecutionNavigation(user?.id)
+  const [showExecution]=useExecutionNavigation(user?.id, activeMembership)
   const activeEnvKey = getEnvironmentFromPath(location.pathname)
   const activeEnv = environmentNav.find((environment) => environment.key === activeEnvKey)
     || environmentNav.find((environment) => environment.key === 'sphere')
