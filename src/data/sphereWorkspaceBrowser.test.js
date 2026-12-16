@@ -1,0 +1,93 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { execFileSync } from 'node:child_process'
+import { build } from 'vite'
+
+// Compile the application styles and actual Work views. Only synthetic, local
+// records are available to the browser. Never use the developer's profile.
+const chrome = ['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(path=>existsSync(path))
+const fixture = `
+export const useAuth=()=>({user:{id:'fixture'}})
+export const useExecutionNavigation=()=>[true]
+const org={activeMembership:{organizationId:'org',role:'system_owner'},activeOrganizationId:'org',scopeRevision:1,handleOrganizationAccessError:()=>{}}
+export const useOrganization=()=>org
+export const TASK_TRANSITIONS={}
+const rows=[
+  {title:'Review the homepage',status:'in_review',group:'Website',key:'engagement_work_item:1',owner:'Alex',ownerId:'A'},
+  {title:'Monthly campaign',status:'blocked',group:'Marketing',key:'project_task:1',owner:'Noor',ownerId:'B'},
+  {title:'Services page',group:'Website',key:'page:2',status:'draft',nextAction:'Verify the form connection'}
+]
+export const readSharedWork=async()=>rows.map(row=>({...row,href:'/record'}))
+export const delivery={getMyWork:async()=>({tasks:rows.slice(0,2).map((r,i)=>({...r,due_date:'2026-12-17',id:'task'+i,projects:{name:i?'Campaign':'Site'}})),requests:[],deliverables:[],workItems:[],reviewVersions:[],releaseVersions:[]})}
+export default ()=>null
+`
+const entry = `
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import {MemoryRouter,useSearchParams} from 'react-router-dom'
+import './index.css'
+import './components/workspaceShell.css'
+import './components/projectPipelinePilot.css'
+import './components/osDeliveryPresentation.css'
+import Sidebar from './components/Sidebar.jsx'
+import SharedProjectWork from './components/SharedProjectWork.jsx'
+import MyWork from './apps/MyWork.jsx'
+const workspace={project:{id:'P',name:'Test project',organization_id:'org'},services:[],teamMembers:[]}
+function Work(){
+  const [params,set]=useSearchParams()
+  return <SharedProjectWork workspace={workspace} searchParams={params} setSearchParams={set} onOpenService={()=>{}}/>
+}
+createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={['/sphere/workspace/projects/P?tab=work&workView=list&month=2026-12']}>
+  <div className="anka-shell flex" data-sphere="v21"><Sidebar/><main className="anka-workspace min-w-0 flex-1 overflow-auto">
+    <div className="workspace-page"><Work/></div><MyWork initialTab="calendar" title="Calendar"/>
+  </main></div>
+</MemoryRouter>)
+const wait=()=>new Promise(resolve=>setTimeout(resolve,50))
+async function check(){
+  const count=q=>document.querySelectorAll(q).length
+  for(let i=0;i<60&&(!count('.s21-entry')||!count('.s21-schedule article'));i++) await wait()
+  if(count('.s21-entry')!==3||count('.s21-schedule article')!==2)throw Error('missing work or calendar records')
+  for(const node of document.querySelectorAll('main,.workspace-page,.s21-entry,.s21-row,.s21-strip,.s21-filters')){
+    if(node.scrollWidth>node.clientWidth+1)throw Error('overflow '+node.className+' '+node.scrollWidth+'/'+node.clientWidth)
+  }
+  const select=document.querySelector('.s21-filters select')
+  select.value='Website'
+  select.dispatchEvent(new Event('change',{bubbles:true}))
+  await wait()
+  if(count('.s21-entry')!==2)throw Error('service filter')
+  if(!document.querySelector('a[href*="cardKind=engagement_work_item&cardId=1"]'))throw Error('Workshop target')
+  Array.from(document.querySelectorAll('[aria-label="My work views"] button')).find(b=>b.textContent==="Needs attention").click()
+  await wait()
+  if(!count('[aria-label="Recovery"] article'))throw Error('recovery')
+  document.body.dataset.result='passed'
+}
+check().catch(e=>document.body.dataset.result=e.message)
+`
+
+test('Sphere Work, Calendar and recovery at desktop and mobile widths', {skip:!chrome && 'Chrome unavailable'},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'sphere-display-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const input=resolve('src/sphere-browser-fixture.jsx')
+  const mock=resolve('src/sphere-data-fixture.js')
+  const result=await build({logLevel:'error',build:{cssCodeSplit:false,write:false,rollupOptions:{input,output:{format:'iife',inlineDynamicImports:true}}},plugins:[{
+    name:'sphere-browser-fixture',enforce:'pre',
+    resolveId(id){
+      if(id===input)return input
+      if(/\/(?:executionNavigation|AuthContext|OrganizationContext|delivery|deliveryRepository|ProjectAssignment|DepartmentCards|WorkCardAssets|WorkspaceDialog|sharedProjectWork|ProjectPipelinePilot)(?:\.jsx?)?$/.test(id))return mock
+    },
+    load(id){if(id===input)return entry;if(id===mock)return fixture},
+  }]})
+  const js=result.output.find(x=>x.type==='chunk').code
+  const css=result.output.filter(x=>x.fileName.endsWith('.css')).map(x=>x.source).join('\n')
+  assert.match(css,/\.s21-entry/)
+  const file=join(dir,'test.html')
+  for(const width of [1366,390,320,768]){
+    writeFileSync(file,'<!doctype html><html data-theme="'+(width===390?'dark':'light')+'"><meta charset="utf-8"><style>'+css+'</style><body><div id="root"></div><script>'+js+'</script></body></html>')
+    const html=execFileSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--user-data-dir='+dir+'/profile','--window-size='+width+',860','--virtual-time-budget=5000','--dump-dom',pathToFileURL(file).href],{encoding:'utf8',maxBuffer:4000000,timeout:30000,stdio:['ignore','pipe','pipe']})
+    assert.equal(html.match(/<body data-result="([^"]+)"/)?.[1],'passed','Sphere browser at '+width+'px '+html.match(/<body[^>]*>/)?.[0])
+  }
+})
