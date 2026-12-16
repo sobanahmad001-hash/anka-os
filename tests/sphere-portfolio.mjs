@@ -50,8 +50,9 @@ sql.push(read(migrations+'20261218090300_sphere_preparation_readiness.sql'))
 sql.push('alter table public.organization_memberships add column if not exists updated_at timestamptz default now(); alter table auth.users add column if not exists deleted_at timestamptz, add column if not exists banned_until timestamptz;',
   read(migrations+'20261218090400_owner_wordpress_release_eligibility.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const suiteNames=['onboarding','planning','execution','recovery','publishers','portfolio-evidence','recurrence','sites','channels','prepare','results','website-checks','portfolio','accept','links','holds','media','ten']
+sql.push(read(migrations+'20261218090500_work_wordpress_release_dependencies.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 export const baseSql=sql.slice()
-suiteNames.push('owner-wordpress')
+suiteNames.push('owner-wordpress','wordpress-dependencies')
 export function suiteSql(name) {
   if(!suiteNames.includes(name))throw Error('Unknown suite')
   const sql=[]
