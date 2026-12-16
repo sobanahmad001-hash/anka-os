@@ -1,0 +1,105 @@
+.anka-shell .ow{
+ color-scheme:light;--anka-ink:#172c29;--anka-muted:#546964;--anka-violet:#086856;--anka-on-violet:white;--anka-line:#dbe6e0;--anka-surface:#fff;--anka-surface-raised:#f0f6f2;--anka-canvas:#f7f9f7;--anka-violet-soft:#e3f0ea;--anka-info:#075f58;--anka-info-soft:#e4f2ed;--anka-warning:#82440c;--anka-warning-soft:#fff3df;--anka-danger:#a43523;--anka-danger-soft:#fcece9;--anka-success:#176343;--anka-success-soft:#def5eb;
+ --green:var(--anka-violet);--rule:1px solid var(--anka-line);--quiet:var(--anka-muted);
+ height:100%;min-height:0;display:grid;grid-template-columns:clamp(212px,18vw,274px) minmax(0,1fr);background:white;color:var(--anka-ink);
+ font:15px/1.52 system-ui,sans-serif;overflow-wrap:anywhere
+}
+.ow :is(button,summary){cursor:pointer}
+.ow :focus-visible{outline:2px solid #079e87;outline-offset:2px}
+.ow button:disabled{opacity:.55;cursor:default}
+.ow small,.ow .ow-link{font-size:13px;color:var(--quiet)}
+.ow .ow-link,.ow main a{color:var(--green);font-weight:600}
+.ow main a:hover,.ow .ow-link:hover{text-decoration:underline}
+.ow>aside,.ow-scroll,.ow-home{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ow>aside{display:flex;flex-direction:column;background:var(--anka-canvas);border-right:var(--rule);padding:14px;gap:4px}
+.ow>aside>button,.ow>aside>a{display:flex;align-items:center;gap:11px;padding:10px 12px;min-height:42px;border-radius:10px;text-align:left;font-size:14px;flex:none}
+.ow aside>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ow aside svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ow aside .ow-logo{font-size:19px;color:var(--quiet);gap:7px;margin-bottom:12px}
+.ow .ow-logo b{color:var(--anka-ink);font-size:22px;letter-spacing:-.6px}
+.ow .ow-logo svg{color:var(--green);width:25px;height:25px;stroke-width:3.4}
+.ow aside .ow-new{background:white;border:var(--rule);font-weight:650;margin-bottom:15px}
+.ow>aside>small{padding:19px 10px 5px;letter-spacing:.11em;text-transform:uppercase;font-weight:650;font-size:10.5px;border-top:var(--rule);margin-top:15px}
+.ow aside i{font:600 11px system-ui;background:#e1ebe7;color:var(--green);border-radius:6px;padding:5px}
+.ow aside footer{border-top:var(--rule);padding:18px 10px 4px;display:grid;justify-items:start;margin-top:auto}
+.ow>aside>a:hover,.ow>aside>button:hover,.ow>main>header nav button:hover,.ow .ow-row:hover,.ow-pills>*:hover{background:#edf4f1}
+.ow>main>header nav [aria-pressed=true],.ow>aside [aria-pressed=true],.ow .ow-tabs [aria-pressed=true]{background:var(--anka-violet-soft);color:var(--green);font-weight:650}
+.ow>main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.ow>main>header,.ow-between,.ow-row,.ow-highlight,.ow-ask,.ow-stat{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.ow>main>header{padding:15px 2.6%;border-bottom:var(--rule);flex-wrap:wrap}
+.ow>main>header nav,.ow-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ow>main>header nav>*{padding:9px 14px;font-size:14px;border-radius:10px}
+.ow>main>header nav span{color:var(--quiet);font-size:12px}
+.ow .ow-home{width:min(100%,888px);margin:auto;padding:28px 38px 42px}
+.ow .ow-sun,.ow-brand span{color:var(--green);font-size:45px;line-height:1.1;text-align:center}
+.ow .ow-home h1,.ow .ow-chat h2,.ow .ow-panel>h2{font:normal clamp(26px,2.1vw,34px)/1.22 Georgia,serif;letter-spacing:-.02em;margin:20px 0}
+.ow .ow-home h1{text-align:center;font-size:clamp(32px,3.4vw,53px);margin:12px 0}
+.ow .ow-home>p{text-align:center;color:var(--quiet)}
+.ow .ow-highlight{background:#eff7f2;border-radius:20px;padding:26px;margin:32px auto 24px}
+.ow .ow-highlight h3{font-size:21px;font-weight:650;margin:9px 0 4px}
+.ow .ow-highlight small,.ow .ow-panel>.ow-between small,.ow-focus small{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--green);font-weight:700}
+.ow .ow-highlight p,.ow-panel>p,.ow .ow-draft>p{color:var(--quiet);font-size:14px}
+.ow .ow-action{padding:11px 18px;background:var(--green);color:white;font-size:14px;font-weight:600;border-radius:10px;flex:none}
+.ow .ow-action:hover{background:#075245}
+.ow .ow-row{width:100%;padding:16px 6px;text-align:left;border-bottom:var(--rule)}
+.ow .ow-row span:first-child,.ow-focus{display:grid;gap:4px}
+.ow .ow-row span:last-child{flex:none;color:var(--green)}
+.ow .ow-row em{display:inline-block;border-radius:18px;background:#e7f3ee;font:600 12px system-ui;padding:6px 10px;margin-right:8px}
+.ow .ow-row em[data-warn=true]{color:#8c491a;background:#fff1de}
+.ow .ow-ask,.ow .ow-compose{border:1px solid #bcd3c9;box-shadow:0 4px 10px #19493b09;border-radius:18px;padding:16px;background:white}
+.ow .ow-ask{width:100%;color:var(--quiet);text-align:left;padding:22px;margin-top:34px}
+.ow .ow-ask b{background:var(--green);color:white;border-radius:50%;display:grid;place-items:center;min-width:36px;height:36px;font-size:19px}
+.ow .ow-desk{display:grid;grid-template-columns:minmax(330px,41%) minmax(0,1fr);min-height:0;flex:1}
+.ow .ow-chat{border-right:var(--rule);display:flex;flex-direction:column;min-height:0;min-width:0}
+.ow .ow-chat .ow-scroll,.ow .ow-panel{padding:clamp(19px,2.35vw,44px);min-width:0;min-height:0}
+.ow .ow-chat .ow-scroll{flex:1}
+.ow .ow-brand{display:flex;align-items:center;gap:9px}
+.ow .ow-brand span{font-size:26px}
+.ow .ow-compose{margin:0 5% 5%;max-height:62%;overflow:auto;flex-shrink:0}
+.ow .ow-compose textarea{width:100%;background:white;padding:4px;font-size:16px;border:0;resize:vertical;min-height:48px}
+.ow .ow-compose select{border:0;background:white;color:var(--quiet);font-size:12px;max-width:54%}
+.ow .ow-compose .ow-action{padding:9px 12px}
+.ow .ow-reference pre{white-space:pre-wrap;max-height:140px;overflow:auto;background:var(--anka-canvas);padding:9px;font-size:12px}
+.ow .ow-reference,.ow .ow-note,.ow .ow-draft,.ow .ow-focus,.ow .ow-prompt,.ow .ow-answer{margin:20px 0;padding:17px;border-radius:14px;font-size:14px;white-space:pre-wrap;background:#f0f6f3}
+.ow .ow-draft{background:#fafcfb;border:var(--rule)}
+.ow .ow-draft textarea,.ow .ow-panel>input,.ow .ow-native :is(input:not([type=checkbox]),select,textarea){width:100%;background:white;border:1px solid #cddbd6;padding:12px;border-radius:10px;font-size:16px}
+.ow .ow-reference{margin-top:0}
+.ow .ow-focus{width:100%;text-align:left}
+.ow .ow-prompt{margin-left:10%;background:#edf2ef}
+.ow .ow-answer{background:white;padding:0;font-size:15px}
+.ow .ow-pills{margin:15px 0;gap:9px}
+.ow .ow-pills>*{border:var(--rule);background:white;border-radius:10px;font-size:13px;font-weight:600;padding:9px 12px}
+.ow .ow-panel h3,.ow-home>h3{font-size:16px;font-weight:650;margin:22px 0 6px}
+.ow .ow-panel p,.ow .ow-chat article p{margin:9px 0 14px;white-space:pre-line}
+.ow .ow-panel>details,.ow-native details{padding:15px 0;border-top:var(--rule)}
+.ow .ow-panel summary{font-weight:600;margin:5px 0}
+.ow .ow-native button{padding:10px 14px;border:var(--rule);color:var(--green);border-radius:10px}
+.ow .ow-stat{display:grid;grid-template-columns:2fr 1fr 3fr;margin:20px 0}
+.ow .ow-stat progress{width:100%;accent-color:var(--green)}
+.ow .ow-warning,.ow [role=alert]{font-size:13px;padding:9px 15px;background:#fff2e4;color:#783711;max-height:120px;overflow:auto}
+.ow .ow-mobile,.ow .ow-mask{display:none}
+@media(max-width:1090px){
+ .anka-shell .ow{grid-template-columns:minmax(0,1fr)}
+ .ow>aside{display:none}
+ .ow>aside[data-open=true]{display:flex;position:fixed;inset:0 auto 0 0;z-index:50;width:min(85vw,275px)}
+ .ow .ow-mask{display:block;position:fixed;inset:0;z-index:49;background:#142b2880}
+ .ow header .ow-mobile{display:block;font-size:20px;padding:0 5px}
+}
+@media(max-width:800px){
+ .ow>main>header{padding:10px 14px;gap:10px}
+ .ow>main>header .ow-between,.ow>main>header nav{width:100%;gap:4px}
+ .ow>main>header nav>*{font-size:13px;padding:9px 10px}
+ .ow .ow-home{padding:26px 17px}
+ .ow .ow-highlight{align-items:start;flex-direction:column;padding:18px;margin:24px 0}
+ .ow .ow-row{align-items:start;flex-direction:column;gap:7px}
+ .ow .ow-tabs{display:flex;justify-content:center;gap:18px;border-bottom:var(--rule);padding:6px}
+ .ow .ow-tabs button{padding:7px 14px;border-radius:10px;font-size:14px}
+ .ow .ow-desk{display:flex;flex-direction:column}
+ .ow .ow-chat,.ow .ow-panel{flex:1}
+ .ow .ow-desk[data-chat=false] .ow-chat,.ow .ow-desk[data-chat=true] .ow-panel{display:none}
+ .ow .ow-compose{margin:0 12px 12px;padding:10px}
+ .ow .ow-panel{padding:15px}
+ .ow .ow-ask{padding:14px}
+}
+@media(max-width:380px){.ow>main>header nav span{display:none}.ow .ow-draft{padding:12px}.ow .ow-panel{padding:12px}.ow .ow-between{gap:6px}}
+.ow .ow-sun svg{display:block;width:44px;margin:auto;stroke:currentColor;stroke-width:3.5;stroke-linecap:round}.ow .ow-highlight h3 button{text-align:left}.ow .ow-highlight h3 button:hover{text-decoration:underline}
