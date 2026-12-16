@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {queueState} from '../data/teamNavigation.js'
 import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
 import {attention,managerWork,batchRows,batchStamp,queueSummary,runBatch,welcome} from '../data/teamWorkshop.js'
 import {draftPackage} from '../data/teamAssistant.js'
@@ -105,10 +106,14 @@ function Conversations({id,mode,open,revision}){
  </details>
 }
 
-export default function TeamWorkshop({mode,rows,project,assigned,choose,open,navigate,refresh,media,initial}){
+export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,open,navigate,refresh,media,initial}){
  const [panel,set]=useState(initial||''),[topic,chat]=useState(()=>['workshop','research'].includes(initial)?{kind:initial+'_'+mode,id:crypto.randomUUID()}:null),[revision,update]=useState(0)
  const id=project?.project_id
- const [personal,switchView]=useState(()=>initial==='draft')
+ const [personal,changeView]=useState(()=>initial==='draft'||(mode==='manager'&&queueState(actor,mode,'managerView').personal===true))
+ function switchView(personal){
+  changeView(personal)
+  queueState(actor,mode,'managerView',{personal})
+ }
  const mine=mode==='manager'&&personal
  const [title]=welcome[mine?'studio':mode]
  const role=welcome[mode][1]
