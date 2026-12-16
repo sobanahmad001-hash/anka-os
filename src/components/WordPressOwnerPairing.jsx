@@ -4,17 +4,18 @@ import {createWordPressPair,finishWordPressPair} from '../data/wordpressPairing.
 import {websitePublication} from '../data/websitePublicationClient.js'
 import {websiteStaging} from '../data/websiteStagingClient.js'
 
-export default function WordPressOwnerPairing({scope,projectName,mode,signal,disabled,onBusy,onSaved}) {
+export default function WordPressOwnerPairing({scope,projectName,mode,signal,disabled,onBusy,onSaved,currentSite}) {
  const [pending,setPending]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('')
  const active=useRef(true),flight=useRef(false)
  const [saved,setSaved]=useState(null),[revision,setRevision]=useState(0)
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
  useEffect(()=>{
+  if(scope.managerPair){setSaved(currentSite?[{id:scope.projectId,base_url:currentSite.url}]:[]);return}
   let current=true
   const repository=mode==='production'?websitePublication:websiteStaging
   repository.workspace(scope,{signal}).then(result=>{if(current&&!signal?.aborted)setSaved(result.targets.filter(t=>t.current!==false))}).catch(()=>{if(current&&!signal?.aborted)setSaved(false)})
   return()=>{current=false}
- },[scope.organizationId,scope.projectId,scope.engagementId,scope.actorId,mode,signal,revision]) // eslint-disable-line react-hooks/exhaustive-deps
+ },[scope.organizationId,scope.projectId,scope.engagementId,scope.actorId,mode,signal,revision,currentSite?.url,scope.managerPair]) // eslint-disable-line react-hooks/exhaustive-deps
  async function start(event){
   event.preventDefault();if(flight.current||disabled||signal?.aborted)return
   const origin=event.currentTarget.elements.site.value;flight.current=true;setError('');setNotice('')

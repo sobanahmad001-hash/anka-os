@@ -130,7 +130,7 @@ export default function BrandDeliverableCards({workspace,actorId,onRefresh,initi
  {download?.id===selectedSource.version.id&&<a href={download.url}>Open source file</a>}</p>}
  <button className="workspace-button" onClick={()=>run(save)}>Save card</button>
 
- {card?.work_item_id&&<WorkCardAssets project={project} cardKey={'engagement_work_item:'+card.work_item_id}/>}
+ {card?.work_item_id&&<WorkCardAssets category="brand" project={project} cardKey={'engagement_work_item:'+card.work_item_id}/>}
  {['mood_board','logo_suite'].includes(card?.brand_kind)&&card.work_item_id&&<MoodboardImageWorkspace key={project.id+':'+card.work_item_id+':'+actorId} project={project} engagement={engagement} card={card} actorId={actorId} cards={workspace.engagementWorkItems}/>}
  {card&&item&&<><h3>Versions and feedback</h3>{item.versions.map(v=><div key={v.id}><Link to={'?tab=reviews#deliverable-version-'+v.id}>v{v.version_number} · {v.review_status.replaceAll('_',' ')}</Link><p>{v.change_summary}</p>{v.approvals.map(a=><p key={a.id}>{a.decision} · {a.rationale}</p>)}<BrandVersionReview organizationId={project.organization_id} version={v} members={members} run={run} refresh={onRefresh}/></div>)}<Link to="/sphere/my-work?tab=review">Open governed review queue</Link>
  <label>Figma source<input type="url" value={source} onChange={e=>setSource(e.target.value)}/></label><label>Or attach file<input type="file" ref={uploadInput} onChange={e=>setFile(e.target.files[0]||null)}/></label>

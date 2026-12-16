@@ -59,6 +59,7 @@ test('Website connectors use the current project and only the supported organiza
   const received={}
   const capture=kind=>props=>{received[kind]=props;return React.createElement('div',null,props.children)}
   const connector=component('WebsiteConnectors.jsx',{
+    './DeliveryDesk.jsx':()=>null,
     './ProjectWordPressSetup.jsx':{__esModule:true,default:capture('wp')},
     './SearchConsole.jsx':{SearchConsoleSettings:capture('gsc')},
     './ProjectFigma.jsx':{__esModule:true,default:capture('figma')},

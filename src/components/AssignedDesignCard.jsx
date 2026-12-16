@@ -11,7 +11,7 @@ const button = 'workspace-button'
 const field = 'block w-full mt-1 rounded border p-2 bg-transparent'
 const maxBytes = 50 * 1024 * 1024
 
-export default function AssignedDesignCard({projectId, item, userId, onSaved}) {
+export default function AssignedDesignCard({projectId, item, userId, onSaved, matched}) {
   const [state, setState] = useState(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -43,11 +43,11 @@ export default function AssignedDesignCard({projectId, item, userId, onSaved}) {
     {error && <p role="alert">{error} <button type="button" className={button} onClick={()=>setReload(n=>n+1)}>Reload saved work</button></p>}
     {!state&&!error&&<p role="status">Loading saved work…</p>}
     {state&&<DesignEditor resetMessage={()=>setMessage('')} key={[projectId,item.kind,item.id,userId,state.version?.id].join('/')}
-      {...{projectId,item,userId,state,saved}} reload={()=>setReload(n=>n+1)}/>}
+      {...{projectId,item,userId,state,saved,matched}} reload={()=>setReload(n=>n+1)}/>}
   </section>
 }
 
-function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
+function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMessage}){
   const {version}=state
   const isPage=state.source_kind==='page'
   const initial={note:version?.note||'',figma:version?.figma||'',desktop:state.desktop||'',mobile:state.mobile||'',attachment:''}
@@ -164,7 +164,7 @@ function DesignEditor({state,projectId,item,userId,saved,reload,resetMessage}){
       </details>}
       <fieldset disabled={busy||draft.locked} className="space-y-3">
         <label className="block">Work notes<textarea className={field} rows={3} maxLength={4000} value={note} placeholder="What changed in this version?" onChange={e=>update({note:e.target.value})}/></label>
-        {isPage?<>{state.reference&&<div className="cp-bar">
+        {isPage?<>{matched&&<button type="button" className={button} onClick={()=>update(matched)}>Use matched desktop and mobile frames</button>}{state.reference&&<div className="cp-bar">
           {['desktop','mobile'].map(key=>{
             const frame=figmaSource(state.reference[key])
             return frame&&<a className="underline" key={key} href={frame.original} target="_blank" rel="noreferrer">Saved {key} frame</a>

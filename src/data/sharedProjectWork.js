@@ -37,14 +37,18 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
       if(!data.items.length || offset>=data.total)return rows
     }
   }
-  const [work,tasks,brand,social,seo,delivery,website]=await Promise.all([
+  const [work,tasks,brand,social,seo,delivery,website,progress]=await Promise.all([
     engagement?pages(()=>base('work_items',includePipelineEvidence?'id,title,department_id,status,assignee_id,due_date,row_version,pipeline_evidence_phase_key':'id,title,department_id,status,assignee_id,due_date').eq('engagement_id',engagement.id).is('deleted_at',null)):[],
     pages(()=>base('tasks','id,title,status,assigned_to,due_date,department_id').is('archived_at',null)),
     pages(()=>base('brand_deliverable_cards','work_item_id,deliverable_id,engagement_service_id,stage,brand_kind'),'work_item_id'),
     pages(()=>scoped('social_work_cards','id,work_item_id,engagement_service_id,stage,original_month,planned_date,scheduled_date,published_date')),
     pages(()=>scoped('seo_work_cards','id,work_item_id,service_id,state,month_start')),
     pages(()=>scoped('marketing_delivery_cards','id,work_item_id,service_id,period_id,stage,planned_date,scheduled_on,delivered_on')),
-    inventory()
+    inventory(),
+    (async()=>{
+      const result=await supabase.rpc('sphere_page_progress',{p_project:project.id}).abortSignal(signal)
+      return result.error?{}:result.data||{}
+    })()
   ])
   const overlays=new Map()
   function attach(c,group,serviceId,params,status,day){
@@ -59,9 +63,11 @@ export async function readSharedWork(workspace, signal, {includePageAssets=true,
   const websiteWork=new Set(website.flatMap(p=>(p.work||[]).map(w=>w.kind+':'+w.id)))
   function canonical(item,kind){
     const key=kind+':'+item.id
+    const linked=progress[key]
+    const responsible=linked?.owner||item.assignee_id||item.assigned_to
     const overlay=kind==='engagement_work_item'?overlays.get(item.id):null
     return {...(overlay?.brandKind?{brandKind:overlay.brandKind,deliverableId:overlay.deliverableId}:{}),key,title:item.title,rowVersion:item.row_version,evidencePhase:item.pipeline_evidence_phase_key,group:overlay?.group||(websiteWork.has(key)?'Website':groups[item.department_id]||item.department_id||'Project'),
-      status:overlay?.status||calendarProgress(item.status,calendar.get(key)?.stage),workStatus:item.status,dueDate:item.due_date,day:overlay?.day||item.due_date,ownerId:item.assignee_id||item.assigned_to,owner:owners.get(item.assignee_id||item.assigned_to),
+      status:linked?.status||overlay?.status||calendarProgress(item.status,calendar.get(key)?.stage),workStatus:linked?.status||item.status,dueDate:item.due_date,day:overlay?.day||item.due_date,ownerId:responsible,owner:owners.get(responsible),
       href:overlay?.href||'/sphere/workspace/items/'+kind+'/'+item.id}
   }
   const pageRows=new Map(website.map(p=>[p.id,{key:'page:'+p.id,title:includePipelineEvidence?displayPageTitle(p.title):p.title,group:'Website',status:p.state||'Page',

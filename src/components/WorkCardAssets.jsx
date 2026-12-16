@@ -35,7 +35,7 @@ function SavedPreview({asset,project}){
  return image?<img className="block w-full max-h-40 rounded-lg object-contain bg-neutral-200 p-2" alt={asset.label} src={preview} onError={()=>setPreview(null)}/>:<p className="w-full whitespace-pre-wrap line-clamp-3 text-sm">{preview}</p>
 }
 
-export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=false,onVersion,briefRevision=0}){
+export default function WorkCardAssets({project,cardKey,category,onAttached,initialOpen=false,onVersion,briefRevision=0}){
  const [busy,setBusy]=useState(false)
  const [open,setOpen]=useState(initialOpen||Boolean(cardKey)),[mode,setMode]=useState(cardKey?'attached':'choose')
  const holder=useRef(null)
@@ -144,7 +144,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
  }
  return <fieldset disabled={busy} className="workspace-card min-w-0 w-full max-w-full space-y-3 p-3 [&_input]:max-w-full [&_button]:whitespace-normal">
  {cardKey&&mode!=='attached'&&<button type="button" className="workspace-button" disabled={pendingSave} onClick={()=>setMode('attached')}>Back to saved work</button>}
- {cardKey&&mode==='link'&&<ProjectFigma project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
+ {cardKey&&mode==='link'&&<ProjectFigma category={category} project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
  {cardKey&&mode==='link'&&<ProjectDrive project={project} cardKey={cardKey} onAttached={()=>{setMode('attached');refresh(n=>n+1)}}/>}
  {pendingSave&&<section role="status"><p>The original save request is retained. Retry without changing its text.</p><button type="button" onClick={()=>act(saveDraft)}>Retry same save</button></section>}
  {mode==='write'&&<section><label>Title (optional) <input placeholder="Use first line" disabled={pendingSave} value={draft.title} maxLength={240} onChange={e=>changeDraft({title:e.target.value})}/></label>

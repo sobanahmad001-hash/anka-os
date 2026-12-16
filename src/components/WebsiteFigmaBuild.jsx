@@ -1,3 +1,4 @@
+import {frameKind,matchPages} from '../../supabase/functions/_shared/sphereDesignIndex.js'
 import WordPressFrame from './WebsiteWordPressFrame.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
@@ -160,25 +161,37 @@ export default function WebsiteFigmaBuild({project,pages,requestedCopy}){
  const markReady=useCallback((id,value)=>setReady(old=>old[id]===value?old:{...old,[id]:value}),[])
  const [selectedPage,setSelectedPage]=useState(pages[0]?.id||'')
  const [settings,setSettings]=useState(null),[file,setFile]=useState(null),[rows,setRows]=useState([]),[mappings,setMappings]=useState([]),[preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[review,setReview]=useState(false)
+ const indexed=useRef(false)
+ const [index,setIndex]=useState(null)
  const singlePageId=pages.length===1?pages[0].id:null
  const readSaved=useCallback(async()=>{
   const scope={p_org:project.organization_id,p_project:project.id}
-  const [connection,history]=await Promise.all([
+  const [connection,history,delivery]=await Promise.all([
    supabase.rpc('work_figma_settings',scope),
    supabase.rpc('website_figma_history',singlePageId?{...scope,p_page:singlePageId}:scope),
+   supabase.rpc('sphere_delivery',{p_project:project.id}),
   ])
   if(connection.error||history.error)throw connection.error||history.error
-  return {settings:connection.data,rows:history.data||[]}
+  return {settings:connection.data,rows:history.data||[],index:delivery.data?.source}
  },[project.organization_id,project.id,singlePageId])
  const load=useCallback(async(isCurrent=()=>true)=>{
   const saved=await readSaved()
-  if(isCurrent()){setSettings(saved.settings);setRows(saved.rows)}
+  if(isCurrent()){setSettings(saved.settings);setRows(saved.rows);setIndex(saved.index)}
  },[readSaved])
  useEffect(()=>{
   let active=true
   load(()=>active).catch(e=>{if(active)setMessage(e.message)})
   return ()=>{active=false}
  },[load])
+ useEffect(()=>{
+  if(indexed.current||file||!index||index.file_key!==settings?.file?.file_key||index.revision!==settings.revision)return
+  indexed.current=true
+  const frames=index.catalog.frames.filter(f=>f.kind==='website')
+  const auto=matchPages(pages,frames,index.pins).filter(m=>!m.issues.length&&(!index.pins[m.id]||index.pins[m.id].version===index.file_version))
+  setFile({fileKey:index.file_key,version:index.file_version,frames})
+  setMappings(auto.map(m=>({id:crypto.randomUUID(),page_id:m.id,desktop:m.desktop,mobile:m.mobile,previous:rows.find(r=>r.evidence.action==='website_figma_build'&&r.evidence.page_id===m.id)?.id||null,workshop_media:{}})))
+  setMessage(auto.length+' of '+pages.length+' pages matched. Confirm remaining variants and review approved copy before conversion.')
+ },[pages,settings,index,rows,file])
  async function run(fn){if(busy)return;setBusy(true);setMessage('');try{await fn()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
  async function invoke(action,extra={}){
   const {data,error}=await supabase.functions.invoke('project-figma',{body:{org:project.organization_id,project:project.id,revision:settings.revision,action,...extra}})
@@ -213,22 +226,34 @@ export default function WebsiteFigmaBuild({project,pages,requestedCopy}){
   }))
   setPreview(null);setReview(false)
  }
+ function batches(selection){
+  const ids=selection.flatMap(m=>[m.desktop,m.mobile]).filter(Boolean)
+  if(new Set(ids).size!==ids.length)throw Error('Each frame must be used once. Check overlapping page assignments.')
+  return Array.from({length:Math.ceil(selection.length/12)},(_,i)=>selection.slice(i*12,i*12+12))
+ }
  const waitingForCopy=mappings.some(m=>(m.desktop||m.mobile)&&m.content_version_id===undefined)
- async function previewBatch(){if(waitingForCopy)throw Error('Wait for copy verification on each mapped page.');setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);validateFrameMappings(chosen,pages,file.frames);const result=await invoke('preview-build',{version:file.version,mappings:chosen});setMappings(old=>old.map(m=>{const s=result.sources.find(s=>s.id===m.id);return s?{...m,content_checksum:s.build.source.content?.checksum??null}:m}));setPreview(result)}
- async function saveBatch(){if(!review||!preview||!preview.sources.every(s=>ready[s.id]))throw Error('Review the mapping and converted previews first.');const result=await invoke('save-build',{version:preview.version,mappings:mappings.filter(m=>m.desktop||m.mobile)});await load();setPreview(null);setMappings([]);setMedia(null);setReview(false);setMessage(result.saved.length+' page source versions saved. Review each exact version for draft execution.')}
+ async function previewBatch(){if(waitingForCopy)throw Error('Wait for copy verification on each mapped page.');setPreview(null);setReview(false);const chosen=mappings.filter(m=>m.desktop||m.mobile);const result={version:file.version,sources:[]};for(const group of batches(chosen)){validateFrameMappings(group,pages,file.frames);const preview=await invoke('preview-build',{version:file.version,mappings:group});if(preview.version!==file.version)throw Error('Figma changed during preview.');result.sources.push(...preview.sources)}setMappings(old=>old.map(m=>{const s=result.sources.find(s=>s.id===m.id);return s?{...m,content_checksum:s.build.source.content?.checksum??null}:m}));setPreview(result)}
+ async function saveBatch(){if(!review||!preview||!preview.sources.every(s=>ready[s.id]))throw Error('Review the mapping and converted previews first.');const result={saved:[]};for(const group of batches(mappings.filter(m=>m.desktop||m.mobile))){try{const receipt=await invoke('save-build',{version:preview.version,mappings:group});result.saved.push(...receipt.saved)}catch(e){await load();throw Error(result.saved.length+' versions confirmed. Retry the same reviewed batch to recover saved requests. '+e.message)}}await load();setPreview(null);setMappings([]);setMedia(null);setReview(false);setMessage(result.saved.length+' page source versions saved. Review each exact version for draft execution.')}
  return <section aria-label="Build from Figma" style={{minWidth:0,maxWidth:'100%'}}>
  <h3>Build from Figma</h3>
  {!settings&&!message&&<p>Loading project connection…</p>}
  {settings&&!settings.file&&<p>Choose the Figma file for this project to see its desktop and mobile designs. <a href={'/sphere/workspace/projects/'+project.id+'?tab=overview&settingsView=connectors&connector=figma'}>Open project connections</a></p>}
  {settings?.file&&<><p>Project file · {settings.file.name||settings.file.file_key}</p><button disabled={busy} onClick={()=>run(async()=>{
    const next=await invoke('frames')
+   next.frames=next.frames.filter(f=>frameKind(f)==='website')
+   if(!file){
+    const auto=matchPages(pages,next.frames,index?.pins).filter(m=>!m.issues.length&&(!index?.pins?.[m.id]||index.pins[m.id].version===next.version))
+    setMappings(auto.map(m=>({id:crypto.randomUUID(),page_id:m.id,desktop:m.desktop,mobile:m.mobile,previous:latest({id:m.id})?.id||null,workshop_media:{}})))
+    setMessage(auto.length+' pages matched. Review remaining pages.')
+   }
    if(file&&next.version!==file.version){
-    const frameIds=new Set(next.frames.map(frame=>frame.id))
-    setMappings(old=>old.map(m=>({...m,id:crypto.randomUUID(),desktop:frameIds.has(m.desktop)?m.desktop:'',mobile:frameIds.has(m.mobile)?m.mobile:'',workshop_media:{}})))
+    setMappings([])
+    setMessage('Figma changed. Refresh the index in Website delivery and review new sources before saving.')
    }
    setFile(next);setMedia(null);setPreview(null);setReview(false)
   })}>{file?'Refresh source frames':'Choose frames from bound file'}</button></>}
  {file&&<>
+   {settings.file&&index&&<p>Indexed designs · Check the approved copy and SEO plan for each page.</p>}
    <p>Source version {file.version}. Leave both fields empty to skip a page in this batch.</p>
    <div style={{display:'grid',gap:12}}>{pages.map(page=>{
      const mapping=mappings.find(item=>item.page_id===page.id)||{}

@@ -1,3 +1,4 @@
+import DeliveryDesk from './DeliveryDesk.jsx'
 import {useState} from 'react'
 import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {Link} from 'react-router-dom'
@@ -28,7 +29,7 @@ function GuidelineSection({section,rows,project,records}) {
         <Link to={row.href}>{row.title}</Link> <small>Work status · {row.workStatus||row.status||'Unrecorded'}</small>
         {view!=='logo-suite'&&<BrandWorksheet project={project} cardKey={row.key} kind={view==='mood-board'?'mood':view} positioning={records.get(row.key)?.description}/>}
         {row.key.startsWith('engagement_work_item:')&&<PipelineBrandPreviews project={project} workItemId={row.key.split(':')[1]}/>}
-        <WorkCardAssets project={project} cardKey={row.key}/>
+        <WorkCardAssets category="brand" project={project} cardKey={row.key}/>
         {row.deliverableId&&<Link to={'?tab=branding-work&deliverable='+encodeURIComponent(row.deliverableId)}>Versions and approval history</Link>}
         {!row.deliverableId&&<p>No deliverable is linked to this work card for version review.</p>}
       </article>)}
@@ -39,6 +40,7 @@ function GuidelineSection({section,rows,project,records}) {
 export default function BrandGuidelines({rows,project,records}){
   return <section className="workspace-card space-y-3 p-4" aria-label="Saved brand guidelines">
     <h3>Saved brand guidelines</h3>
+    <DeliveryDesk key={project.id} id={project.id} name={project.name} owner brandOnly/>
     <DesignSourceAssignment projectId={project.id} kind="guideline_general" sourceId={project.id}/>
     {sections.map(section=><GuidelineSection key={project.id+section[0]} section={section} rows={rows} project={project} records={records}/>)}
     <Link to="?tab=branding-work&workView=pipeline&pipelineService=branding&brandView=visual_identity_guide">Open visual identity guide and review</Link>
