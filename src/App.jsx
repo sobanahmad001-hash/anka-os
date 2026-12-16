@@ -1,3 +1,4 @@
+import ManagerWorkspaceSwitch from './components/ManagerWorkspaceSwitch.jsx'
 import Inquiry from './apps/SalesInquiry.jsx'
 import {bridgePath} from './data/automaticBoardReturn.js'
 import LivingProjectReference from './apps/LivingProjectReference.jsx'
@@ -60,11 +61,11 @@ function ProtectedRoute({ children }) {
   
   if (user?.app_metadata?.workspace_scope === 'design') {
     if (pathname !== '/sphere/design') return <Navigate to="/sphere/design" replace />
-    return <TeamWorkspace key={user.id} />
+    return <TeamWorkspace key={user.id} switcher={<ManagerWorkspaceSwitch user={user}/>}/>
   }
   if (user?.app_metadata?.workspace_scope === 'sales') {
     if (pathname !== '/sphere/sales') return <Navigate to="/sphere/sales" replace />
-    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
+    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><ManagerWorkspaceSwitch user={user}/><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
   }
 
   const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath

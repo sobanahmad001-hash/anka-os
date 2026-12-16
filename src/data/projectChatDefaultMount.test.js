@@ -81,8 +81,14 @@ test('project defaults to Work, preserves explicit tabs and rejects late cross-s
   params = new URLSearchParams('tab=overview')
   await render()
   assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Project setup'))
-  assert.match(env.container.textContent,/assigned manager activates drafts/)
-  assert.doesNotMatch(env.container.textContent,/Recorded project statistics|on this browser|ProjectDraftActivation|ProjectManagerAssignment/)
+  assert.match(env.container.textContent,/owner can manage and activate projects directly/)
+  assert.match(env.container.textContent,/ProjectDraftActivation/)
+  assert.match(env.container.textContent,/ProjectManagerAssignment/)
+  assert.doesNotMatch(env.container.textContent,/Recorded project statistics|on this browser/)
+  organization.activeMembership.role='operations_admin'
+  await render()
+  assert.doesNotMatch(env.container.textContent,/ProjectDraftActivation|ProjectManagerAssignment/)
+  organization.activeMembership.role='system_owner'
   params = new URLSearchParams('tab=dashboard')
   await render()
   assert.ok(nodes(env.container).some(n=>propsOf(n)?.['aria-label']==='Workspace summary'))

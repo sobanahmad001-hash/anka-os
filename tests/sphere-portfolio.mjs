@@ -60,6 +60,9 @@ sql.push(read(migrations+'20261218091100_owner_work_copy_review.sql').replace(/^
 sql.push(read(migrations+'20261218091300_read_only_external_figma_reference.sql').replace(/^begin;\s*$/im,'').replace(/commit;\s*$/i,''))
 sql.push(read(migrations+'20261218091500_sphere_direct_assignments.sql'))
 suiteNames.push('direct')
+sql.push('create role anka_sales_only; create table sales_private.invitations(organization_id uuid, user_id uuid unique,access_level text);',
+  read(migrations+'20261218103000_sphere_owner_and_dual_manager.sql'))
+suiteNames.push('owner-manager')
 export const baseSql=sql.slice()
 suiteNames.push('owner-wordpress','wordpress-dependencies','signed-draft','owner-page-copy')
 suiteNames.push('external-figma','owner-work-copy')
@@ -67,7 +70,7 @@ export function suiteSql(name) {
   if(!suiteNames.includes(name))throw Error('Unknown suite')
   const sql=[]
   sql.push('savepoint suite;')
-  if(name==='external-figma'||['planning','recurrence','owner-wordpress','signed-draft','owner-page-copy','owner-work-copy'].includes(name)) sql.push(
+  if(name==='owner-manager'||name==='external-figma'||['planning','recurrence','owner-wordpress','signed-draft','owner-page-copy','owner-work-copy'].includes(name)) sql.push(
     routine(authority,'n1c_actor','private'),
     routine(authority,'n1c_require_scope','private'),
     routine(authority,'n1c_can_assign','private'),
@@ -75,6 +78,11 @@ export function suiteSql(name) {
     routine('20261102193312_reviewed_pipeline_work_batches.sql','n1c_guard_assignment','private'),
     read('team-release-assignment.sql'),
   )
+  if(name==='owner-manager')sql.push(
+    routine('20260919142833_n1b_authority_administration.sql','n1b_require_admin','private'),
+    routine('20260920012256_n2_governed_draft_projects.sql','create_draft_project'),
+    routine('20260920012256_n2_governed_draft_projects.sql','n2_project_write_guard','private'),
+    'create trigger n2_govern_project_write before insert or update on public.projects for each row execute function private.n2_project_write_guard();')
   sql.push(read('sphere-'+name+'.sql'),'rollback to suite; release savepoint suite;')
   return sql
 }
