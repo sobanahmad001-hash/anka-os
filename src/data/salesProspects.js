@@ -60,3 +60,16 @@ export function hunterEstimate(rows){
  const verify=available.filter(r=>r.person.public_email).length
  return {find,verify,skipped:rows.length-find-verify,credits:find+verify/2}
 }
+
+export function reviewMatch(row,channels,filters){
+ const d=row.person
+ if(filters.sector&&d.industry!==filters.sector)return false
+ if(filters.city&&d.city!==filters.city)return false
+ switch(filters.email){
+  case 'verified':return channels.checked==='valid'
+  case 'missing':return !channels.address
+  case 'unchecked':return !!channels.address&&channels.checked!=='valid'
+  case 'invalid':return channels.invalid
+  default:return true
+ }
+}

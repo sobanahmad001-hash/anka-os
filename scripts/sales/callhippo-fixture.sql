@@ -189,3 +189,4 @@ select public.fixture_assert(public.sales_callhippo_attempt_status('10000000-000
 reset role;
 select public.fixture_assert(not has_function_privilege('anon','public.sales_callhippo_attempt_status(uuid,uuid)','execute'),'Anonymous attempt status');
 rollback;
+\ir operations-fixture.sql

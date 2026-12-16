@@ -135,9 +135,9 @@ function SalesDesk({org}){
  if(!['rep','manager'].includes(role))return <section className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></section>
  const manager=role==='manager'
  const items=[
-  ['today',manager?'Dashboard':'My Day'],['contacts',manager?'Contacts':'My contacts'],
+  ['today',manager?'Overview':'My Day'],['contacts',manager?'Contacts':'My contacts'],
   ['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],
-  ...(manager?[['recordings','Recordings'],['deals','Deals'],['team','Team'],['assign','Import & assign'],['emailCampaigns','Email campaigns']]:[])
+  ...(manager?[['recordings','Recordings'],['deals','Deals'],['team','Team'],['assign','Lead operations'],['emailCampaigns','Email campaigns']]:[])
  ]
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Calling desk':items.find(([key])=>key===current)?.[1]
@@ -146,20 +146,21 @@ function SalesDesk({org}){
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Sales manager':'Sales agent'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
- {manager&&['today','activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
+ {manager&&['activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='emailCampaigns'&&<SalesEmailCampaigns org={org}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<><section className="sales-desk-card scd"><h2>Import named contacts</h2><p>Upload people directly into Contacts, then assign them to an agent. Use the private lead pool below for businesses that still need research or approval.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/></>}
+ {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><DealList org={org} revision={revision} select={selectDeal}/>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
- {manager&&view==='today'&&<Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/>}
- {(view==='today'||taskList)&&<WorkBoard entry={entry} key={view} org={org} actor={user.id} manager={manager} revision={revision} tasksOnly={taskList} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
+ {manager&&view==='today'&&<details className="sales-desk-card"><summary>Inbound inquiries</summary><Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/></details>}
+ {(view==='today'||taskList)&&<WorkBoard onLeads={()=>navigate('assign')} entry={entry} key={view} org={org} actor={user.id} manager={manager} revision={revision} tasksOnly={taskList} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
+ {manager&&view==='today'&&<details className="sales-desk-card"><summary>Activity detail</summary><SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/></details>}
  {role==='rep'&&view==='today'&&<details className="sales-desk-card"><summary>Lead supply and mailbox</summary>
  {role==='rep'&&view==='today'&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  {role==='rep'&&view==='today'&&<MyMailbox key={'mailbox:'+user.id} openContacts={()=>navigate('contacts')}/>}
 </details>}
  {role==='rep'&&view==='activity'&&<section className="sales-desk-card"><h2>Today on my contacts</h2>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{manager&&a.sales_call_recordings?.media_url&&<audio controls preload="none" style={{maxWidth:'100%'}} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</section>}
- {(view==='contacts'||manager&&view==='today')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':view==='today'?'Contacts':'Contact directory'}</h2>
+ {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':view==='today'?'Contacts':'Contact directory'}</h2>
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
