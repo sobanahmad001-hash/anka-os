@@ -94,7 +94,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  {outcome==='Do not call'&&<p role="alert">Saving stops future calls. Record the request below.</p>}
  {outcome==='Wrong number'&&<small>This number will be excluded from the calling queue.</small>}
  <label>{op==='reschedule'?'Reason':outcome==='Do not call'?'Do not call evidence':'Result or notes'}<textarea {...bind("note")} required={op!=='log'||!outcome||outcome==='Do not call'}/></label>
- {meeting&&<BookingFields row={row} board={board} bind={bind} org={org} update={update}/>} 
+ {meeting&&<BookingFields row={row} board={board} bind={bind} org={org} update={update}/>}
  {!closed&&!meeting&&<><details className="cb-follow" open={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||!!draft.due||!!draft.next} onInvalidCapture={e=>e.currentTarget.open=true}><summary>Schedule follow-up {['Interested','Nurture','Callback requested'].includes(outcome)?'· required':''}</summary>{(op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||draft.due||draft.next)?null:<small>To schedule a follow-up, add a due time.</small>}
  {op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date" disabled={!!draft.provider&&isCall}/>{suggestion&&!draft.provider&&<button type="button" onClick={()=>bind("next").onChange({target:{value:suggestion}})}>Use suggestion · {suggestion}</button>}</label>}
  <label>Due · your time<input {...bind("due")} type="datetime-local" required={(!!draft.next&&!(isCall&&draft.provider))||op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
@@ -134,7 +134,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  </div>
 }
 export default function WorkBoard({drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,entry,onLeads,calendarOnly=false,onCalendar}){
- const [calendar,viewCalendar]=useState(()=>calendarOnly||(!contact&&!tasksOnly&&new URLSearchParams(location.search).has('calendar')))
+ const [calendar,viewCalendar]=useState(()=>calendarOnly||(!contact&&!tasksOnly&&new URLSearchParams(globalThis.location?.search).has('calendar')))
  const [reviewing,showPool]=useState(false)
  const local=useRef({})
  const cache=drafts?.get(contact?.id)||local.current

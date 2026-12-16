@@ -17,7 +17,7 @@ function useStatus(org){
 }
 function Connection({org,status,set}){
  const [message,show]=useState(''),[busy,wait]=useState(false)
- const reason=new URLSearchParams(location.search).get('calendar')
+ const reason=new URLSearchParams(globalThis.location?.search).get('calendar')
  async function command(op,params){
   wait(true);show('')
   try{

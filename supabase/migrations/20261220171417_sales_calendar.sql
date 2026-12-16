@@ -144,4 +144,3 @@ begin
 end $$;
 revoke all on function public.sales_calendar_bridge(text,jsonb) from public,anon,authenticated,anka_sales_only;
 grant execute on function public.sales_calendar_bridge(text,jsonb) to service_role;
-

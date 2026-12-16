@@ -113,10 +113,17 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   modules['../data/salesEmbeddedDialer.js'] = phone
   modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
   modules['./SalesMailbox.jsx'] = loadComponent('../apps/SalesMailbox.jsx', resolve)
+  modules['../data/salesWork'] = work
+  modules['../data/salesCalendar.js'] = loadComponent('./salesCalendar.js', resolve)
+  modules['./SalesCalendar.jsx'] = loadComponent('../apps/SalesCalendar.jsx', resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
   const find = predicate => descendants(env.container).find(predicate)
+  assert.match(env.container.textContent, /My day/)
+  assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
+  const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open calling desk'))
+  await act(async () => props(start).onClick())
   assert.match(env.container.textContent, /Alpha previous call/)
   assert.doesNotMatch(env.container.textContent, /Bravo previous call/)
   const button = find(node => node.tagName === 'BUTTON' && node.textContent === 'Ask Anka')
