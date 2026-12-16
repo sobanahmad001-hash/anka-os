@@ -22,3 +22,11 @@ test('whole words and punctuation survive a copy comparison', () => {
   assert.deepEqual(result.desktop.missing, ['Cat', 'Café'])
   assert.deepEqual(result.mobile.missing, [])
 })
+
+test('disclosure names participate and a repeated footer label cannot consume the page',()=>{
+  const frame={children:[{kind:'disclosure',summary:'Services'},{text:'About'},{text:'Headline'},{text:'Story'},{text:'Services'}]}
+  const result=compareFigmaPageCopy('Services\nHeadline\nAbout\nStory\nServices',{desktop:frame,mobile:frame})
+  assert.equal(result.desktop.missing.length,1)
+  assert.equal(result.mobile.missing.length,1)
+  assert.equal(result.mobile.wording,'Services About Headline Story Services')
+})
