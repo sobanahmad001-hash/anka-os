@@ -1,3 +1,6 @@
+import DraftReview from './DraftReview.jsx'
+import SiteLibrary from './SiteLibrary.jsx'
+import {nextStep} from '../data/draftReview.js'
 import Artwork from './Artwork.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
@@ -48,14 +51,32 @@ function Page({page,match,source,save,project,open,owner}){
  const [query,search]=useState('')
  const missing=[page.mode==='undecided'?'Search intent':null,!page.brief?'Brief':null,!page.seo?'SEO metadata':null,!page.audit?'Audit':null].filter(Boolean)
  const release=page.release?.outcome
+ const d=page.delivery
+ const links=source&&Object.entries(pair).map(([mode,id])=>id&&<a key={mode} target="_blank" rel="noreferrer" href={link(source.file_key,id,source.file_version)}>Review {mode} ↗</a>)
+ const [library,display]=useState(false)
+ const [unassigned,missingItem]=useState(false)
+ const step=nextStep(page,stale,match?.issues)
  function submit(e){
   e.preventDefault()
   save('brief',{page:page.id,revision:page.revision,...Object.fromEntries(new FormData(e.currentTarget))})
  }
- return <details className="sd-section">
-  <summary>{page.title} · {release==='unresolved'?'Hold · check publication':release==='succeeded'?'Publication recorded':stale?'Review changed design':match?.issues.length?'Check frames':match?'Design matched':'Awaiting design'}</summary>
+ const ref=useRef(null)
+ useEffect(()=>{
+  if(window.location.hash==='#delivery-'+page.id&&ref.current){
+   ref.current.open=true
+   ref.current.scrollIntoView({block:'start'})
+  }
+ },[page.id])
+ return <details className="sd-section" ref={ref} id={'delivery-'+page.id}>
+  <summary>{page.title} · {step}</summary>
+  {d&&<div className="sd-progress" aria-label="Current page progress">{[
+    ['Brief',!!page.brief&&page.mode!=='undecided'],['Work approved',d.approved],['Draft linked',d.current],
+    ['SEO',d.seoMatches],['Design QA',d.qa&&d.accepted],['Release authorized',d.authorized],['Live verified',step==='Verified live']
+   ].map(([label,ready])=><span key={label} data-ready={!!ready}>{ready?'✓ ':'○ '}{label}</span>)}</div>}
+  {d?.built&&<p>Latest conversion · {stamp(d.built)}{release==='succeeded'&&Date.parse(d.built)>Date.parse(page.release.at)?' · The earlier publication covers a previous version.':''}</p>}
+  {d?.site&&<p>Shared layout · {d.site.family} · {d.site.current?'Current':'Rebind before review'}</p>}
   <p>{page.path} · {page.targets.map(t=>t.query).join(', ')||page.mode} · Last SEO audit {stamp(page.audit)}</p>
-  {release&&<p>Last publication attempt · {release} · {stamp(page.release.at)}</p>}
+  {release&&<p>Publication history · {release} · {stamp(page.release.at)}</p>}
   {missing.length>0&&<p>Check before handoff · {missing.join(' · ')}</p>}
   {page.brief&&<p className="whitespace-pre-wrap">{page.brief}</p>}
   {page.mode==='undecided'&&page.revision>0&&<form onSubmit={submit}>
@@ -74,9 +95,14 @@ function Page({page,match,source,save,project,open,owner}){
      </select></label>)}
     <button className={button} disabled={!pair.desktop||!pair.mobile||pair.desktop===pair.mobile} onClick={()=>save('pin',{page:page.id,...pair})}>Confirm frame pair</button>
    </details>
-   <div className="sd-line">{Object.entries(pair).map(([mode,id])=>id&&<a key={mode} target="_blank" rel="noreferrer" href={link(source.file_key,id,source.file_version)}>Review {mode} ↗</a>)}</div>
+   <div className="sd-line">{links}</div>
   </>}
-  {open&&<button className={button} onClick={()=>open(page.id)}>Open assignment & review</button>}
+  {d?.current&&<DraftReview key={d.source+'/'+d.package} page={page} project={project} onReport={()=>save('read',{})}
+   links={source&&!stale&&match&&!match.issues.length&&['desktop','mobile'].map(mode=>match[mode]&&<a key={mode} target="_blank" rel="noreferrer" href={link(source.file_key,match[mode],source.file_version)}>Compare matched {mode} ↗</a>)}/>}
+  <button type="button" className={button} aria-expanded={library} onClick={()=>display(!library)}>{library?'Close shared layouts':'Reuse site header, sections and footer'}</button>
+  {library&&<SiteLibrary project={{project_id:project}} initialPage={page.id} inline refresh={()=>save('read',{})}/>}
+  {open&&<button type="button" className={button} onClick={()=>missingItem(open(page.id)===false)}>Open assignment & review</button>}
+  {unassigned&&<p role="status">No matching assignment in this workspace. Check the page in Project Work and refresh.</p>}
   {owner&&<div className="sd-line">{['keywords','content','design','onpage','technical','wordpress'].map(area=><a key={area} href={pageWorkspacePath(project,page.id,area)}>{area}</a>)}</div>}
  </details>
 }
@@ -118,7 +144,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    <div className="sd-counts">
     <div><strong>{source?matches.filter(m=>!m.issues.length&&(!source.pins[m.id]||source.pins[m.id].version===source.file_version)).length+' / '+matches.length:'—'}</strong>Frame pairs</div>
     <div><strong>{data.pages.filter(p=>p.mode==='undecided').length}</strong>Need search plan</div>
-    <div><strong>{data.pages.filter(p=>p.release?.outcome==='unresolved').length}</strong>Release holds</div>
+    <div><strong>{data.pages.filter(p=>p.release?.outcome==='unresolved'||p.delivery?.hold||p.delivery?.stage==='reconcile').length}</strong>Release holds</div>
    </div>
    {!owner&&<details className="sd-section" open={new URLSearchParams(window.location.search).has('connector')||undefined}><summary>Connect website accounts</summary>
      <ProjectFigma project={project} scoped initiallyOpen={new URLSearchParams(window.location.search).get('connector')==='figma'}/>
@@ -127,7 +153,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
      {data.engagement?<WordPressOwnerPairing scope={{organizationId:data.org,projectId:id,engagementId:data.engagement,actorId:actor,managerPair:true}} projectName={name} mode="production" onBusy={lock} onSaved={()=>run()} currentSite={data.live}/>:<p>Start an engagement to pair WordPress.</p>}
    </details>}
    <p>WordPress · {data.live?data.live.url+' · '+data.live.status:'No live target'}</p>
-   <p>Search Console · {data.site||'No property'} · {data.import?data.import.rows+' pages through '+data.import.through:'No completed import'}</p>
+   <p>Search Console · {data.site||'No property'} · {data.import?data.import.rows+(data.import.rows===1?' page through ':' pages through ')+data.import.through:'No completed import'}</p>
    {data.binding&&<div className="sd-line"><span>{data.sync?.enabled?'Daily · '+data.sync.state:'Daily import paused'}</span>
     <button className={button} onClick={()=>run('tracking',{binding:data.binding,revision:data.revision,enabled:!data.sync?.enabled})}>{data.sync?.enabled?'Pause daily import':'Start daily import'}</button></div>}
    <div className="sd-line"><span>Figma · {data.file?'Last scan '+stamp(source?.checked):'No file'}</span>
@@ -136,7 +162,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    {source&&<Artwork key={id} project={id} manage revision={data.brand?.version}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}
-   {data.pages.map((page,i)=><Page key={[page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
+   {data.pages.map((page,i)=><Page key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
    <p>Review desktop and mobile layouts, links, forms, canonical URL, indexing and schema in the draft before authorizing release.</p>
   </fieldset>}
  </section>

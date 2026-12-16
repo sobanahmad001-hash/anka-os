@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {zipSync,strToU8} from 'fflate'
 import {supabase} from '../lib/supabase.js'
-import {families,themeDefaults,layoutDefaults,impact,sitePreview,mediaVersions} from '../data/siteLibrary.js'
+import {layoutCandidates,layoutBatch,families,themeDefaults,layoutDefaults,impact,sitePreview,mediaVersions} from '../data/siteLibrary.js'
 import plugin from '../../wordpress/anka-site-library/anka-site-library.php?raw'
 
 const btn='workspace-button'
@@ -23,6 +23,12 @@ function Pattern({family,page,data,scope,run}){
   const current=versions[0]
   const isTheme=family==='theme'
   const [settings,set]=useState(current?.settings||(isTheme?themeDefaults:layoutDefaults))
+  const sections=settings.sections?.split(',')||[]
+  function changeSections(next){
+    const updated={...settings,sections:next.join(',')}
+    if(!next.length)delete updated.sections
+    set(updated)
+  }
   const affected=impact(data.pages,page.target,family)
   const base={...scope,family,previous:current?.id??null,affected:affected.map(p=>p.id),confirmed:true}
   const text=(key,title,limit,type='text')=><label>{title}<input className={field} type={type} maxLength={limit} value={settings[key]||''} onChange={e=>set({...settings,[key]:e.target.value})}/></label>
@@ -40,8 +46,17 @@ function Pattern({family,page,data,scope,run}){
       {isTheme?<>{text('brand','Header',90)}{text('footer','Footer',240)}{text('accent','Accent',7,'color')}{text('nav','CTA path on this site',160)}{pick('font','Typography',['sans','serif'])}</>:
         <>{pick('width','Reading width',['narrow','wide'])}{pick('style','Header',['plain','banner'])}{pick('align','Header alignment',['left','center'])}</>}
     </div>
+    {!isTheme&&<div className="space-y-2">
+      <strong>Reusable sections</strong>
+      <p>Each blank line starts the next section in the page’s own approved copy. Extra sections stay plain.</p>
+      {sections.map((style,i)=><div className="flex gap-2 items-end" key={i}>
+        <Choice title={'Section '+(i+1)} options={['plain','inset','accent']} value={style} change={v=>changeSections(sections.map((s,j)=>j===i?v:s))}/>
+        <button type="button" className={btn} onClick={()=>changeSections(sections.filter((_,j)=>j!==i))}>Remove section {i+1}</button>
+      </div>)}
+      <button type="button" className={btn} disabled={sections.length>=12} onClick={()=>changeSections([...sections,'plain'])}>Add section style</button>
+    </div>}
     <iframe title="Sample layout" sandbox="" className="border rounded-lg w-full h-56"
-      srcDoc={sitePreview({theme,layout:isTheme?layoutDefaults:settings,title:page.title,body:'Sample text for spacing and typography.',cta:'Open link',destination:page.destination})}/>
+      srcDoc={sitePreview({theme,layout:isTheme?layoutDefaults:settings,title:page.title,body:Array.from({length:Math.max(2,sections.length)},(_,i)=>'Sample section '+(i+1)+' · Page content').join('\n\n'),cta:'Open link',destination:page.destination})}/>
     <p><strong>Change impact · {affected.length} pages</strong></p>
     {affected.length>0&&<ul className="max-h-40 overflow-auto">{affected.map(a=><li key={a.id}>{a.title} · {a.path}</li>)}</ul>}
     {!page.source?.approval&&<p>Choose a page with a recorded staging approval to create a new pattern.</p>}
@@ -52,7 +67,26 @@ function Pattern({family,page,data,scope,run}){
     </details>}
   </div>
 }
-function Binding({page,scope,data,run}){
+function Reuse({pages,theme,layout,bindBatch}){
+  const [ids,select]=useState([])
+  const eligible=layoutCandidates(pages,theme,layout)
+  if(!eligible.length)return null
+  return <details>
+    <summary>Reuse this pattern across pages · {eligible.length} eligible</summary>
+    <p>Choose up to 30 approved pages on this site. Each keeps its own copy and previously bound image. Pages using another family require individual review.</p>
+    <button type="button" className={btn} onClick={()=>select(ids.length?[]:eligible.slice(0,30).map(p=>p.id))}>{ids.length?'Clear selection':'Select first '+Math.min(30,eligible.length)}</button>
+    <div className="max-h-60 overflow-auto my-2">{eligible.map(p=><label key={p.id} className="block">
+      <input type="checkbox" checked={ids.includes(p.id)} disabled={ids.length>=30&&!ids.includes(p.id)}
+        onChange={e=>select(e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/> {p.title} · {p.path} {p.bound?'· Replace binding v'+p.bound.revision:'· New binding'}
+    </label>)}</div>
+    <button type="button" className={btn} disabled={!ids.length} onClick={()=>{
+      const selected=eligible.filter(p=>ids.includes(p.id))
+      if(window.confirm('Apply '+layout.family+' v'+layout.revision+' and theme v'+theme.revision+' to '+ids.length+' pages? Each requires fresh QA. No WordPress edits.\n'+selected.map(p=>p.path).join('\n')))
+        bindBatch(layoutBatch(pages,ids,theme,layout))
+    }}>Apply to {ids.length} selected pages</button>
+  </details>
+}
+function Binding({page,scope,data,run,bindBatch}){
   const [family,choose]=useState(page.bound?.family||'service')
   const [options,edit]=useState(page.bound?.options||{})
   const [original,pick]=useState(page.bound?.original||'')
@@ -79,6 +113,7 @@ function Binding({page,scope,data,run}){
       {page.bound?.theme===theme?.id&&page.bound?.layout===layout?.id?'Reuse layout with current copy':'Bind current copy and layout'}
     </button>
     <small className="block">Saving a binding requires fresh page QA. Other pages keep their versions.</small>
+    {layout&&theme&&<Reuse key={layout.id+theme.id} {...{layout,theme,bindBatch}} pages={data.pages}/>}
   </div>
 }
 function Outputs({pack}){
@@ -105,9 +140,9 @@ function Outputs({pack}){
     {error&&<p role="alert">{error}</p>}
   </div>
 }
-function Library({project,refresh}){
+function Library({project,refresh,initialPage=''}){
   const [data,set]=useState(null)
-  const [id,select]=useState('')
+  const [id,select]=useState(initialPage)
   const [mode,tab]=useState('Use layout')
   const [family,choose]=useState('theme')
   const [pack,preview]=useState(null)
@@ -146,7 +181,28 @@ function Library({project,refresh}){
       }
     }catch(e){fail(e.message)}finally{spin(false);lock.current=false}
   }
-  const page=data?.pages.find(p=>p.id===id)||data?.pages.find(p=>p.approved&&p.target&&!p.blocked)||data?.pages[0]
+  async function bindBatch(items){
+    if(lock.current)return
+    lock.current=true
+    spin(true);fail('');preview(null)
+    let done=0
+    try{
+      for(const item of items){
+        report('Applying pattern · '+(done+1)+' of '+items.length)
+        const {error}=await supabase.rpc('sphere_site_library',{p_project:projectId,p_action:'bind',p_input:{...item,request:crypto.randomUUID()}})
+        if(error)throw error
+        done++
+      }
+      report(done+' pages linked. Each needs fresh draft review.')
+    }catch(e){
+      report(done+' of '+items.length+' confirmed. Review the refreshed list before retrying.')
+      fail('Stopped at '+data.pages.find(p=>p.id===items[done].page).path+' · '+e.message)
+    }finally{
+      spin(false);lock.current=false;reload(n=>n+1)
+      if(done)refresh?.()
+    }
+  }
+  const page=data?.pages.find(p=>p.id===id)||(!initialPage&&(data?.pages.find(p=>p.approved&&p.target&&!p.blocked)||data?.pages[0]))
   const scope=page&&{target:page.target,page:page.id,package:page.package}
   return <fieldset className="space-y-3 my-3" disabled={busy}>
     <p>Only private drafts are prepared here. Use the delivery checks for release decisions.</p>
@@ -156,14 +212,14 @@ function Library({project,refresh}){
     {!data&&!error&&<p role="status">Opening inventory…</p>}
     {data&&!page&&<p>Add a website page through project planning first.</p>}
     {page&&<>
-      <label className="block">Website inventory
+      {initialPage?<strong>{page.title} · {page.path}</strong>:<label className="block">Website inventory
         <select className={field} value={page.id} onChange={e=>{select(e.target.value);preview(null);fail('');report('')}}>
           {data.pages.map(p=><option value={p.id} key={p.id}>{p.title} · {p.path}{p.bound&&!p.bound.current?' · Update required':''}</option>)}
         </select>
-      </label>
+      </label>}
       <p>{page.destination||'No verified destination'} · {page.state}</p>
       {page.bound&&<p>{page.bound.family} · Binding v{page.bound.revision} · {page.bound.current?'Current':'Rebind after a source change'}</p>}
-      {!page.target?<p>Connect and verify this page’s WordPress destination first.</p>:page.blocked||page.state==='reconcile'?<p>Resolve the hold, pending delivery or client decision first.</p>:!page.approved?<p>Approve copy and any required design for this page first.</p>:<>
+      {!page.target?<p>Connect and verify this page’s WordPress destination first.</p>:page.blocked||['reconcile','verification'].includes(page.state)?<p>Resolve the hold, pending delivery or client decision first.</p>:!page.approved?<p>Approve copy and any required design for this page first.</p>:<>
         <div className="flex gap-2">
           {['Use layout','Patterns'].map(t=><button type="button" key={t} className={btn} aria-pressed={mode===t} onClick={()=>{tab(t);preview(null)}}>{t}</button>)}
         </div>
@@ -171,20 +227,21 @@ function Library({project,refresh}){
           <Choice title="Pattern type" value={family} options={families} change={choose}/>
           <Pattern {...{page,data,family,scope,run}} key={page.id+family}/>
         </>:<>
-          <Binding {...{page,data,scope,run}} key={page.id}/>
+          <Binding {...{page,data,scope,run,bindBatch}} key={page.id}/>
           {page.bound?.current&&<button className={btn} type="button" onClick={()=>run('package',{...scope,binding:page.bound.id})}>Preview and export bound draft</button>}
           {pack&&<Outputs pack={pack}/>}
         </>}
       </>}
     </>}
     <details><summary>WordPress draft importer</summary>
-      <p>An administrator installs this ZIP once, then imports a current JSON package under Tools → Anka Site Library on the exact verified site. Only untouched importer drafts can be updated. Article authors and taxonomy IDs must already exist. Verify SEO fields separately.</p>
+      <p>An administrator installs or updates this importer to v1.1 for reusable sections, then imports a current JSON package under Tools → Anka Site Library on the exact verified site. Only untouched importer drafts can be updated. Article authors and taxonomy IDs must already exist. Verify SEO fields separately.</p>
       <button type="button" className={btn} onClick={()=>save('anka-site-library.zip',zipSync({'anka-site-library/anka-site-library.php':strToU8(plugin)}))}>Download importer ZIP</button>
     </details>
   </fieldset>
 }
-export default function SiteLibrary({project,refresh}){
+export default function SiteLibrary({project,refresh,inline=false,initialPage}){
   const [open,show]=useState(false)
+  if(inline)return <Library key={project.project_id+initialPage} {...{project,refresh,initialPage}}/>
   return <details className={panel} onToggle={e=>show(e.currentTarget.open)}>
     <summary>Site library · Layouts and WordPress drafts</summary>
     {open&&<Library key={project.project_id} {...{project,refresh}}/>}

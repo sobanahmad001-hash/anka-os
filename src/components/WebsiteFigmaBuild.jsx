@@ -125,7 +125,8 @@ function SavedBuild({project,page,row,approval,onChanged}){
  <div role="group" aria-label="WordPress preview size">{['desktop','mobile'].map(size=><button key={size} aria-pressed={previewMode===size} onClick={()=>setPreviewMode(size)}>{size==='desktop'?'Desktop':'Mobile'}</button>)}</div>
  <WordPressFrame html={wpPreview.html} width={previewMode==='desktop'?1200:390}/></section>}
  {ownApproval&&<details open={publicationOpen} onToggle={e=>setPublicationOpen(e.currentTarget.open)}><summary>Publish reviewed design</summary>
-    <p>After saving your WordPress draft, open Tools → Anka Figma review in WordPress. Run all six widths on the saved draft and resolve failures before release. Recheck after edits. Sites need the Anka Figma Review extension for these checks.</p>
+    <p>Open Website delivery to check all six widths on the saved draft. Confirm the installed theme in WordPress before release. Recheck after edits.</p>
+ <a className="workspace-button" href={'/sphere/workspace/projects/'+project.id+'?tab=overview&settingsView=connectors#delivery-'+page.id}>Open draft checks</a>
  {publicationOpen&&<WebsiteDesignPublication project={project} page={page} row={row} approval={approval} actorId={user.id} figma/>}</details>}
  {state.receipt&&<p>Draft {state.receipt.wordpress.post_id} · Revision {state.receipt.wordpress.revision_id} · Work receipt {state.receipt.work.version_id}</p>}
  <button aria-expanded={history} onClick={()=>setHistory(value=>!value)}>Draft revision receipts on this page’s Work card</button>

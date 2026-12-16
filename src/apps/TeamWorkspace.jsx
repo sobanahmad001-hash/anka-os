@@ -272,7 +272,8 @@ function WorkChatDelivery({project,actor,rows,select}){
   const [show,setShow]=useState(false)
   function open(id){
     const item=rows.find(r=>r.kind==='page'&&r.sourceId===id&&r.project.project_id===project.project_id)
-    if(item){select(item.key);setShow(false)}
+    if(!item||item.legacy||item.direct)return false
+    select(item.key);setShow(false)
   }
   return <section className="my-3">
     <button type="button" className={button} aria-expanded={show} onClick={()=>setShow(!show)}>
@@ -413,7 +414,11 @@ function Workspace({projects,mode,actor,refresh}) {
               </>}
           </section>)}</div>}
         {manager&&operations&&project&&<DeliveryDesk key={scope} id={scope} name={project.project_name} actor={actor}
-          open={id=>{const item=rows.find(r=>r.kind==='page'&&r.sourceId===id);if(item){show('Work chat');pick(item.key);search('');updateLink(mode,'Work chat',item.key)}}}/>}
+          open={id=>{
+            const item=rows.find(r=>r.kind==='page'&&r.sourceId===id&&r.project.project_id===scope&&!r.legacy&&!r.direct)
+            if(!item)return false
+            show('Work chat');pick(item.key);search('');narrow('');updateLink(mode,'Work chat',item.key)
+          }}/>}
         {manager&&(operations||view==='Results')&&<Operations key={scope+view} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
         {!special&&!operations&&<>
           {manager&&view===openLabel[mode]&&<div className="tw-line">
