@@ -19,6 +19,7 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
  const modules={react:React,'./PageAudit.jsx':{PageAudit:()=>null,PageKeywords:({targets})=>React.createElement('p',null,targets.map(t=>t.query).join(', '))},'./WebsitePageContent.jsx':stub,'../data/websitePageWorkspace.js':pageWorkspace,'./WebsitePageArticleLinks.jsx':stub,'./KeywordAssessment.jsx':stub,'./WebsiteSchemaReview.jsx':stub,'./WorkCardAssets.jsx':stub,'../data/workItemExperience.js':{workRecordPath:()=>''},'./WebsitePageDesign.jsx':{__esModule:true,default:()=>null},'./WebsitePageResearch.jsx':{__esModule:true,default:()=>null},'../lib/supabase.js':{supabase:{rpc:()=>new Promise(r=>{resolve=r})}},'./WebsitePageHealth.jsx':{usePageHealth:()=>({rows:health})},'./SearchConsole.jsx':{SearchConsolePage:()=>null},'./GoogleIndexInspection.jsx':{__esModule:true,default:()=>null},'../data/websitePageHealth.js':{summarizePageHealth},'../data/projectWorkPipeline.js':{recordedNextAction}}
  modules['../data/brandGuidelineContext.js']=brandGuidelineContext
  modules['./PageSeoPublication.jsx']=stub
+ modules['./SphereDeliveryEvidence.jsx']={__esModule:true,default:({projectId,kind,sourceId})=>React.createElement('p',null,'Delivery evidence for '+[projectId,kind,sourceId].join('/'))}
  const module={exports:{}},code=transformSync(readFileSync(new URL('../components/PageSeoDetails.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
  new Function('require','module','exports','React',code)(key=>modules[key],module,module.exports,React)
  const root=createRoot(env.container),render=(project,provided)=>root.render(React.createElement(module.exports.default,{project:{id:project,organization_id:'org'},pageId:'page',page:provided}))
@@ -35,7 +36,10 @@ test('page SEO shows scoped evidence, keeps missing and obsolete indexation unkn
   assert.equal(brandLink.pathname,'/sphere/workspace/projects/second')
   assert.equal(brandLink.searchParams.get('designBranch'),'website-guidelines')
   assert.equal(brandLink.searchParams.get('fromPage'),page.id)
+  await choose('WordPress & live verification')
+  assert.equal(env.container.textContent.split('Delivery evidence for second/page/page').length-1,1)
   await choose('Keywords')
+  assert.doesNotMatch(env.container.textContent,/Delivery evidence for/)
   assert.match(env.container.textContent,/Planned term/)
   await choose('Technical SEO')
   assert.match(env.container.textContent,/Manual index status unknown/)
