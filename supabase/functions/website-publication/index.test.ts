@@ -1,5 +1,5 @@
 import {assertEquals} from 'jsr:@std/assert@1.0.14'
-import {handler} from './index.ts'
+import {handler,signedSeoAction} from './index.ts'
 import {websiteNativeFixture} from '../../../tools/website-native-fixture.js'
 import {buildWebsiteBlockSource} from '../_shared/websiteBlockBuild.js'
 import {createStoredZip} from '../wordpress-export/theme.ts'
@@ -252,6 +252,14 @@ Deno.test('destination grant revoked after reservation prevents the WordPress wr
   assertEquals(denied,true)
   assertEquals(result.data.status,'uncertain')
   assertEquals(f.state.published,false)
+})
+
+Deno.test('signed private-draft evidence enables only post-publication SEO operations on the observed public page',()=>{
+  const s={state:'verification',evidence:{qa:{method:'signed_wordpress_draft'}},signed_seo_post:{post_id:77,managed_page_id:id(50),sha256:'b'.repeat(64)}}
+  for(const action of ['seo-review','seo-verify','seo-publish'])assertEquals(signedSeoAction(s,action),true)
+  for(const action of ['inventory','review','publish','recover'])assertEquals(signedSeoAction(s,action),false)
+  for(const state of ['hold','client','release','reconcile'])assertEquals(signedSeoAction({...s,state},'seo-publish'),false)
+  assertEquals(signedSeoAction({...s,signed_seo_post:null},'seo-verify'),false)
 })
 
 Deno.test('restricted site requests cannot use general operations or change target', async()=>{
