@@ -5,6 +5,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
+import * as briefs from './salesCallBrief.js'
 import * as work from './salesWork.js'
 
 const props = node => node[Object.keys(node).find(key => key.startsWith('__reactProps$'))] || {}
@@ -19,13 +20,14 @@ function loadComponent(file, resolve) {
 }
 
 test('switching the Assistant contact isolates wrap-up drafts, delayed failures and retry IDs', async t => {
-  const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {} }))
+  const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100'} }))
   const calls = []
   let finishFirstSave
   const client = {
     async rpc(name, args) {
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
+      if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
       if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
@@ -73,10 +75,14 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   }
   const resolve = name => modules[name] || placeholders
   modules['./SalesCallAssistant.jsx'] = loadComponent('../apps/SalesCallAssistant.jsx', resolve)
+  modules['../data/salesCallBrief.js'] = briefs
+  modules['./SalesCallBrief.jsx'] = loadComponent('../apps/SalesCallBrief.jsx', resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
   const find = predicate => descendants(env.container).find(predicate)
+  assert.match(env.container.textContent, /Alpha previous call/)
+  assert.doesNotMatch(env.container.textContent, /Bravo previous call/)
   const button = find(node => node.tagName === 'BUTTON' && node.textContent === 'Sales Assistant')
   await act(async () => props(button).onClick())
   const selectContact = id => {
@@ -120,4 +126,15 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   assert.notEqual(calls[0].request_id, calls[1].request_id)
   assert.equal(value('note'), '')
   assert.match(env.container.textContent, /Activity and follow-up saved/)
+  const quick = find(node => node.tagName === 'BUTTON' && node.textContent === 'No answer')
+  await act(async () => props(quick).onClick())
+  assert.equal(value('outcome'), 'No answer')
+  await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
+  assert.equal(calls[3].target, 'Alpha')
+  assert.equal(calls[3].p.outcome, 'No answer')
+  assert.match(env.container.textContent, /Bravo previous call/)
+  assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
+  assert.equal(value('outcome'), '')
+  assert.equal(value('note'), '')
 })
+

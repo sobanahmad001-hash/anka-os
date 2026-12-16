@@ -29,7 +29,10 @@ export function callMetrics(row){
 }
 
 export function nextContact(rows,current,now,actor,manager){
- return queueItems(rows,now,actor,manager).find(r=>r.id!==current&&r.owner_id===actor&&
+ return eligibleCalls(queueItems(rows,now,actor,manager),now,actor).find(r=>r.id!==current)
+}
+export function eligibleCalls(rows,now,actor){
+ return rows.filter(r=>r.owner_id===actor&&String(r.details?.phone||'').trim()&&
   !r.blocker&&!r.declined&&!r.waiting.length&&r.priority<=3&&(!r.task||r.due<=now)&&
   !['appointment','declined','proposal'].includes(r.task?.category)&&
   !r.meetings?.some(m=>['pending','accepted'].includes(m.state)))
@@ -38,3 +41,4 @@ export function meetingLabel(m){
  return m.state==='pending'?'Awaiting closer':m.state!=='accepted'?m.state:
   m.invite==='confirmed'&&m.link?'Prospect confirmed':'Closer accepted · awaiting confirmation'
 }
+
