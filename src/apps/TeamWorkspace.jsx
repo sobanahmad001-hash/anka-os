@@ -1,3 +1,4 @@
+import SphereProduction from '../components/SphereProduction.jsx'
 import DeliveryDesk from '../components/DeliveryDesk.jsx'
 import {Inbox} from './SalesDelivery.jsx'
 import {Disposition,Operations} from '../components/PortfolioTools.jsx'
@@ -123,7 +124,9 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
   const page=context?.page,brand=context?.brand
   const frames=context?.frames&&Object.fromEntries(['desktop','mobile'].map(device=>[device,
     'https://www.figma.com/design/'+context.file+'?node-id='+context.frames[device].replace(':','-')+'&version-id='+encodeURIComponent(context.version)]))
-  const reference=[brand?'Approved brand v'+brand.version+' · '+brand.guide:'No approved Figma guide yet.',
+  const knowledge=context?.knowledge
+  const shared=knowledge&&[knowledge.summary,knowledge.direction,knowledge.identity,knowledge.search,knowledge.system].filter(Boolean).join('\n')
+  const reference=[shared,brand?'Approved brand v'+brand.version+' · '+brand.guide:'No approved Figma guide yet.',
     context?.stale?'Figma has changed. Review before using new design material.':'',
     page&&[page.title,page.path,page.brief,'Search plan '+page.mode,...page.targets.map(t=>t.query+' · '+t.intent+' · '+t.locale)].join('\n')
   ].filter(Boolean).join('\n')
@@ -413,6 +416,8 @@ function Workspace({projects,mode,actor,refresh}) {
                 {manager&&<button className={button} onClick={()=>{choose(p.project_id);navigate('Operations')}}>Project operations</button>}
               </>}
           </section>)}</div>}
+        {manager&&operations&&project&&<SphereProduction key={'production'+scope} id={scope} team refresh={refresh}
+          openWork={c=>openWork(scope,c)}/>}
         {manager&&operations&&project&&<DeliveryDesk key={scope} id={scope} name={project.project_name} actor={actor}
           open={id=>{
             const item=rows.find(r=>r.kind==='page'&&r.sourceId===id&&r.project.project_id===scope&&!r.legacy&&!r.direct)
