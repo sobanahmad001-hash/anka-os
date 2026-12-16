@@ -1,4 +1,5 @@
 """Execute immutable provider-imported Figma versions through the existing draft pipeline."""
+import asyncio
 import base64
 import hashlib
 import html
@@ -137,7 +138,8 @@ class FigmaWebsiteDrafts:
         if (len(retained)-decorative>24 or decorative>24 or any(type(a.get('byte_length')) is not int or not 0<a['byte_length']<=350000 for a in retained)
                 or sum(a['byte_length'] for a in retained)>1100000):
             raise ValueError('Retained Figma image budget exceeded')
-        images={};pending=[];originals={}
+        originals={}
+        media=[]
         for asset in build['assets']:
             workshop=asset.get('workshop')
             if workshop:
@@ -160,21 +162,46 @@ class FigmaWebsiteDrafts:
                     raise ValueError('Retained Figma asset size changed')
             if hashlib.sha256(raw).hexdigest()!=asset['checksum']:
                 raise ValueError('The selected image changed')
-            found=await self.pipeline.receiver('read_media',dict(scope=scope,checksum=asset['checksum']))
+            media.append((asset,raw))
+
+        # Only read requests overlap. Each call goes through the existing
+        # scoped relay. Results live for this one render of this exact draft.
+        destination={'scope':scope,'post_id':draft['post_id'],'site_id':draft['site_id'],'origin':draft['origin']}
+        def check_destination(result):
+            if any(result.get(key)!=value for key,value in destination.items()):
+                raise ValueError('Asset destination mismatch')
+            return result
+        checks={}
+        if not transfer:
+            checksums=list(dict.fromkeys(asset['checksum'] for asset,_ in media))
+            for offset in range(0,len(checksums),3):
+                group=checksums[offset:offset+3]
+                responses=await asyncio.gather(*(self.pipeline.receiver('read_media',dict(scope=scope,checksum=sha))
+                    for sha in group),return_exceptions=True)
+                for sha,result in zip(group,responses):
+                    if isinstance(result,BaseException):raise result
+                    checks[sha]=check_destination(result)
+
+        images={};pending=[]
+        for asset,raw in media:
+            sha=asset['checksum']
+            if sha not in checks:
+                checks[sha]=check_destination(await self.pipeline.receiver('read_media',dict(scope=scope,checksum=sha)))
+            found=checks[sha]
             item=next((i for i in found.get('items',[]) if i.get('checksum')==asset['checksum']),None)
             if item is None and transfer:
                 if draft['version']!=expected_version:raise ValueError('Draft changed before image transfer')
                 await self.pipeline.authorize(scope)
                 uploaded=await self.pipeline.receiver('import_media',dict(scope=scope,bytes_base64=base64.b64encode(raw).decode('ascii'),
                     checksum=asset['checksum'],byte_length=len(raw),mime_type=asset['mime_type']))
-                item=uploaded.get('item');found=uploaded
-            if any(found.get(k)!=v for k,v in {'scope':scope,'post_id':draft['post_id'],'site_id':draft['site_id'],'origin':draft['origin']}.items()):
-                raise ValueError('Asset destination mismatch')
+                found=check_destination(uploaded)
+                item=found.get('item')
             if item:
                 if item['checksum']!=asset['checksum'] or item['byte_length']!=len(raw) or not item['url'].startswith(draft['origin']+'/') or type(item['attachment_id']) is not int:
                     raise ValueError('Asset receipt mismatch')
                 if item.get('mime_type',asset['mime_type'])!=asset['mime_type']:raise ValueError('Asset receipt type mismatch')
                 images[asset['id']]=dict(item,mime_type=asset['mime_type'])
+                if transfer:checks[sha]=dict(found,items=[item])
             else:pending.append(asset['id'])
         blocks=None if pending else render_build(build,images)
         return dict(title=e.get('page_title') or build['frames']['desktop']['name'],blocks=blocks,draft=draft,pending_media=pending,published=False,

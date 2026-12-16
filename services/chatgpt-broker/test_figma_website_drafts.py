@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import base64
 import hashlib
@@ -163,6 +164,48 @@ class FigmaDrafts(unittest.IsolatedAsyncioTestCase):
         self.source['source']['project_id']=str(uuid4())
         with self.assertRaises(PermissionError):await self.adapter.prepare(self.f.scope)
         self.assertEqual(self.f.writes,0)
+
+    async def test_scoped_read_batches_keep_all_layers_and_recheck_every_distinct_file_each_time(self):
+        build=self.evidence['build']
+        blobs={}
+        for i in range(32):
+            raw=b'fixture-original-'+bytes([i%24])
+            sha=hashlib.sha256(raw).hexdigest()
+            asset=dict(id='51:'+str(i),checksum=sha,byte_length=len(raw),bytes_base64=base64.b64encode(raw).decode(),mime_type='image/png')
+            if i>=24:asset['render_role']='artwork'
+            build['assets'].append(asset)
+            mode='desktop' if i<16 else 'mobile'
+            build['frames'][mode]['children'].append(dict(id=asset['id'],asset_id=asset['id'],kind='image',alt=str(i),style={}))
+            blobs[sha]=raw
+        receiver=self.adapter.pipeline.receiver
+        counts=[];active=peak=0;wrong_scope=False;fail_read=False
+        async def scoped(action,command):
+            nonlocal active,peak
+            if action!='read_media':
+                self.assertEqual(action,'read')
+                return await receiver(action,command)
+            self.assertEqual(command['scope'],self.f.scope)
+            sha=command['checksum'];counts.append(sha)
+            active+=1;peak=max(active,peak)
+            try:
+                await asyncio.sleep(0)
+                if fail_read:raise PermissionError('Destination access revoked')
+                item=dict(attachment_id=1,checksum=sha,byte_length=len(blobs[sha]),url=self.f.origin+'/'+sha+'.png',mime_type='image/png')
+                return dict(scope=dict(self.f.scope,project_id=str(uuid4())) if wrong_scope else self.f.scope,
+                    post_id=self.f.page['post_id'],site_id=self.f.site,origin=self.f.origin,items=[item])
+            finally:active-=1
+        self.adapter.pipeline.receiver=scoped
+        result=await self.adapter.prepare(self.f.scope)
+        self.assertEqual((len(counts),len(set(counts)),peak,active),(24,24,3,0))
+        self.assertEqual(result['blocks'].count('<!-- wp:image'),32)
+        self.assertEqual((await self.adapter.prepare(self.f.scope))['blocks'],result['blocks'])
+        self.assertEqual(len(counts),48)
+        wrong_scope=True;counts.clear()
+        with self.assertRaisesRegex(ValueError,'destination mismatch'):await self.adapter.prepare(self.f.scope)
+        self.assertEqual((len(counts),active),(3,0))
+        wrong_scope=False;fail_read=True;counts.clear()
+        with self.assertRaisesRegex(PermissionError,'revoked'):await self.adapter.prepare(self.f.scope)
+        self.assertEqual((len(counts),active,self.f.writes),(3,0,0))
 
     async def test_large_page_with_sixteen_images_and_disclosure(self):
         build=self.evidence['build']
