@@ -10,3 +10,69 @@
 .sw label{display:grid;gap:.3rem}.sw [role=alert],.sw strong{color:#e87a52}.sw a{text-decoration:underline}
 .sw-editor section{border-top:1px solid #8896ac55;padding:1rem 0}.sw-editor p{margin:.6rem 0}
 @media(max-width:640px){.sw .sw-line{grid-template-columns:1fr;gap:.25rem}.sw{padding:.7rem}}
+/* Sales shell and queue. Keep both Anka colour modes and the phone host. */
+.sales-workspace.so-admin{display:block;--desk-line:var(--anka-line,#879b9b55);--desk-accent:var(--anka-ink,inherit)}
+.so-admin .sw,.so-admin .so-overview,.so-admin .sales-desk-card{min-width:0}
+.so-admin .prospect-fields :is(select,input){border:1px solid var(--desk-line);border-radius:8px;padding:.5rem}
+.sales-workspace:has(.sales-sidebar){--desk-accent:#147664}
+.sales-workspace :is(.sales-sidebar,.sales-drawer){background:#172c2d;color:#e9f2ee;border-color:#223a3a}
+.sales-workspace :is(.sales-sidebar,.sales-drawer) nav small{color:#acc5c0}
+.sales-workspace :is(.sales-sidebar,.sales-drawer) nav button{color:#d9e8e5}
+.sales-workspace :is(.sales-sidebar,.sales-drawer) nav button:is([aria-current=page],:hover){background:#2d4b48;color:#fff}
+.sales-workspace .sales-agent-desk{padding:20px clamp(12px,2vw,28px) 96px;max-width:1300px;gap:12px}
+.sales-workspace .sales-agent-desk:has(.cb-record){padding-top:6px}
+.sales-workspace .sales-desk-card>details summary,.sales-workspace .prospect-pool :is(summary,a),.sales-workspace .sales-link{color:inherit}
+.sales-workspace .sales-desk-card summary{cursor:pointer}
+.so-more,.so-selection,.so-table,.so-metrics>div,.so-finance>div{border:1px solid #879b9b4d;padding:14px 16px;border-radius:12px;min-width:0}
+.so-more>summary{font-weight:600;cursor:pointer;font-size:.91rem}
+.so-overview,.so-metrics,.so-finance{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.so-overview{margin-bottom:10px;border-bottom:1px solid #879b9b44;padding-bottom:6px}
+.so-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.so-head h2{font-size:clamp(20px,2.25vw,28px);letter-spacing:-.03em;font-weight:650;margin:0}
+.so-head small,.so-metrics>div>span{font-size:11px;letter-spacing:.06em;font-weight:650;text-transform:uppercase}
+.so-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr))}
+.so-metrics b{font-size:clamp(20px,2vw,28px);letter-spacing:-.025em;display:block;margin:4px 0;font-weight:600}
+.so-finance{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.so-finance p{font-size:14px;margin-top:4px}
+.so-finance>div:last-child,.so-selection,.prospect-pool .prospect-row:has(input:checked){background:color-mix(in srgb,#389f89 11%,transparent)}
+.so-table{overflow-x:auto;padding:0}
+.so-table table{width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse}
+.sales-workspace .so-table :is(td,th){padding:.68rem .57rem;text-align:right}
+.sales-workspace .so-table th:first-child{text-align:left}
+.so-table thead{background:#879b9b18}
+.so-table tbody tr{border-top:1px solid #879b9b44}
+.sw .so-primary,.prospect-pool .so-stages button[aria-pressed=true],.prospect-pool .so-selection button:enabled,.prospect-pool #sales-review-changes>button:first-of-type{border:1px solid #157561;background:#126958;color:#fff;border-radius:9px;padding:10px 14px;font-weight:600}
+.prospect-pool .so-metrics b{font-size:18px}
+.prospect-pool .so-status{font-size:13px;opacity:.85}
+.prospect-pool .prospect-row{padding:10px}
+.prospect-row>.prospect-evidence{border:0;padding:2px 0}
+.prospect-pool button:disabled{opacity:.42}
+.prospect-pool .prospect-row label{display:block;cursor:pointer}
+.prospect-pool .prospect-fields :is(input,select){padding:8px;border:1px solid #879b9b65;border-radius:7px;color:inherit;min-width:0;max-width:100%}
+.prospect-pool option{color:#182e2c;background:white}
+.prospect-pool .sales-desk-card{min-width:0}
+.prospect-pool :is(button,input,select):focus-visible,.so-primary:focus-visible{outline:3px solid #48a98e;outline-offset:2px}
+.sw-call .cb-actions .cb-form{gap:9px;margin-top:8px}
+.sw-call .cb-form details.so-options,.sw-call .cb-form details.cb-follow{padding:0;border:none}
+.sw-call .cb-form summary,.sw-call .cb-summary summary{font-size:13px;padding:5px 0;cursor:pointer}
+.sw-call .so-evidence{font-size:13px;border-left:2px solid #50a693;padding:3px 9px;margin-top:6px;opacity:.95}
+.sales-workspace .sw-call .cb-guide{padding:14px;margin:12px 0}
+.sales-workspace .sw-call .cb-guide blockquote{font-size:16px;line-height:1.35;margin:3px 0}
+.sales-workspace .sw-call .cb-summary h3{margin-top:8px}
+.sales-workspace .sw-call .cb-summary h2{font-size:25px;margin:6px 0}
+.sales-workspace .sw-call .cb-phone{margin:6px 0}
+.sales-workspace .sw-call :is(.cb-summary,.cb-actions){padding:16px;border-radius:13px}
+.sales-workspace .sw-call .cb-layout{gap:14px}
+.sales-workspace .sw-call .cb-people,.sales-workspace .sw-call .cb-where{font-size:13px;line-height:1.4;margin-top:4px}
+.sw-call .cb-form .cb-quick button:last-child{border-color:#c67759}
+.sw-call .cb-form .cb-quick button:last-child[aria-pressed=true]{background:#9e382d;color:white}
+@media(min-width:1200px){
+ .sales-workspace:has(+.ch-panel:not(.ch-mini)) .sales-scroll{padding-right:404px}
+ .sales-workspace:has(+.ch-panel:not(.ch-mini)) .sales-agent-desk{padding-inline:10px}
+}
+@media(max-width:660px){
+ .so-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .so-metrics>div{padding:12px}
+ .sales-workspace .sw-call .cb-layout{grid-template-columns:minmax(0,1fr)}
+ .sw-call .cb-form .cb-quick button{min-height:44px}
+}

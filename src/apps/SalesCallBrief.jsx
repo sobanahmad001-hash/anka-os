@@ -67,27 +67,27 @@ export default function CallBrief({row,dial,revision,count}){
  {row.blocker&&<p className="cb-block" role="status">Calling unavailable · {row.blocker}</p>}
  {row.waiting?.length>0&&<p className="cb-block">Waiting on a teammate’s task</p>}
  <div className="cb-where"><span>{clock.place||'Location unknown'}</span>
- <time title={clock.zone}>{clock.time||'Local time unknown'}</time>
- {clock.estimate&&<small>Estimated from phone area code</small>}</div>
- <div className="cb-web">{b.site?<Source url={b.site}>{new URL(b.site).hostname.replace(/^www\./,'')}</Source>:'Website unavailable'}
+ <time title={clock.zone}>{clock.time||'Local time unknown'}{clock.estimate?' (est.)':''}</time>
+ {b.site&&<Source url={b.site}>{new URL(b.site).hostname.replace(/^www\./,'')}</Source>}
  {d.category&&<span>{d.category}</span>}</div>
  {row.task&&<div className="cb-due"><b>{row.task.category==='promise'?'Promised callback':row.task.title}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
  <div className="cb-guide">
- <div className="cb-meta"><span>Opening line</span><span>{b.label}</span></div>
- <blockquote>“{b.opener}”</blockquote>
- <h3>Opportunity to explore</h3><p>{b.angle}</p>
+ <div className="cb-meta"><span>Opportunity to explore</span><span>{b.label}</span></div>
+ <p className="so-angle">{b.angle}</p>
+ {b.quote&&<div className="so-evidence"><Source url={b.url}>{b.quote}</Source> {b.date}</div>}
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
+ <h3>Opening line</h3><blockquote>“{b.opener}”</blockquote>
+ {(b.follow||report.signals?.length>0)&&<details><summary>Discovery question &amp; research</summary>
  {b.follow&&<p>{b.follow}</p>}
- {b.quote&&<details><summary>Source evidence {b.date}</summary><Source url={b.url}>{b.quote}</Source></details>}
- {report.signals?.length>0&&<details><summary>Business details · {report.signals.length} findings</summary>
- {report.signals.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}</details>}
- {row.intel&&row.intel.state!=='ready'&&<small>Research · {row.intel.state} {report.reason}</small>}
- {!row.intel&&row.preparation&&!['ready'].includes(row.preparation.state)&&<small>Website check · {row.preparation.state} {row.preparation.reason}</small>}
+ {report.signals?.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}</details>}
+ {row.intel&&row.intel.state!=='ready'&&<small title={report.reason}>Research · {row.intel.state}</small>}
+ {!row.intel&&row.preparation&&row.preparation.state!=='ready'&&<small title={row.preparation.reason}>Website · {row.preparation.state}</small>}
  </div>
  <div className="cb-history"><h3>Conversation &amp; follow-ups</h3>
- {typeof d.brief==='string'&&d.brief&&d.brief!==b.opener&&<p className="cb-notes">{d.brief}</p>}
- {d.notes&&<p className="cb-notes">{d.notes}</p>}
- {events.length?<Past item={events[0]}/>:<small>{ctx?'No previous activity recorded.':failed?'Recent history unavailable.':'Checking history…'}</small>}
+  {events.length?<Past item={events[0]}/>:<small>{ctx?'No previous activity recorded.':failed?'Recent history unavailable.':'Checking history…'}</small>}
+ {(d.brief||d.notes)&&<details><summary>Contact notes</summary>
+  {typeof d.brief==='string'&&d.brief&&d.brief!==b.opener&&<p className="cb-notes">{d.brief}</p>}
+  {d.notes&&<p className="cb-notes">{d.notes}</p>}</details>}
  {events.length>1&&<details><summary>Earlier activity ({events.length-1})</summary>{events.slice(1).map((h,i)=><Past key={h.id||i} item={h}/>)}</details>}
  {failed&&<button type="button" onClick={()=>reload(n=>n+1)}>Retry full history</button>}
  </div>

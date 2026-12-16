@@ -1,8 +1,9 @@
+import SalesProspects from './SalesProspects.jsx'
 import {CheckedDial} from './SalesEmbeddedDialer.jsx'
 import CallBrief from './SalesCallBrief.jsx'
 import {useState,useRef,useEffect} from 'react'
 import {supabase} from '../lib/supabase'
-import {queueItems,matches,nextContact,meetingLabel,localTime,receiptKey,eligibleCalls} from '../data/salesWork.js'
+import {queueItems,matches,nextContact,meetingLabel,localTime,receiptKey,eligibleCalls,teamSummary} from '../data/salesWork.js'
 import './salesWork.css'
 
 const display=(d,zone)=>d?new Date(d).toLocaleString(undefined,{timeZone:zone||undefined,dateStyle:'medium',timeStyle:'short'}):'Unscheduled'
@@ -12,17 +13,18 @@ function Time({value,zone}){
  try{if(zone)there=display(value,zone)+' '+zone}catch{there='Check prospect time zone'}
  return <small>{display(value)} local {there&&' / '+there}</small>
 }
-function BookingFields({m,board,row}){
+function BookingFields({m,board,row,bind}){
+ const field=(name,value='')=>bind?{...bind('meeting_'+name,value),name}:{name,defaultValue:value}
  return <>
- <label>Closer<select name="owner" defaultValue={m?.closer||''} required><option value="">Select closer</option>{board.closers?.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
- <label>Prospect time zone<input name="zone" required defaultValue={m?.zone||row.details.prospect_zone} placeholder="America/New_York"/></label>
- <label>Starts · your time<input required type="datetime-local" name="due" defaultValue={localTime(m?.starts)}/></label>
- <label>Ends · your time<input required type="datetime-local" name="end" defaultValue={localTime(m?.ends)}/></label>
- <label>Invitation<select name="invite" defaultValue="pending"><option value="pending">Pending</option><option value="sent">Sent externally</option><option value="confirmed">Manually confirmed</option></select></label>
- <label>Meeting link<input name="link" type="url" pattern="https://.+" defaultValue={m?.link}/></label>
- <label>Business problem<input name="problem" required defaultValue={m?.problem}/></label>
- <label>Prospect’s answer<input name="answer" required defaultValue={m?.answer}/></label>
- <label>Proposed next step<input name="step" required defaultValue={m?.next_step}/></label>
+ <label>Closer<select {...field('owner',m?.closer||'')} required><option value="">Select closer</option>{board.closers?.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
+ <label>Prospect time zone<input {...field('zone',m?.zone||row.details.prospect_zone||'')} required placeholder="America/New_York"/></label>
+ <label>Starts · your time<input required type="datetime-local" {...field('due',localTime(m?.starts))}/></label>
+ <label>Ends · your time<input required type="datetime-local" {...field('end',localTime(m?.ends))}/></label>
+ <label>Invitation<select {...field('invite','pending')}><option value="pending">Pending</option><option value="sent">Sent externally</option><option value="confirmed">Manually confirmed</option></select></label>
+ <label>Meeting link<input {...field('link',m?.link||'')} type="url" pattern="https://.+"/></label>
+ <label>Business problem<input {...field('problem',m?.problem||'')} required/></label>
+ <label>Prospect’s answer<input {...field('answer',m?.answer||'')} required/></label>
+ <label>Proposed next step<input {...field('step',m?.next_step||'')} required/></label>
  <small>Saving requests closer acceptance. No invitation is sent.</small>
  </>
 }
@@ -36,10 +38,11 @@ function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
  const [outcome,setOutcome]=useState(cache.outcome||''),[op,setOp]=useState(cache.op||'log')
  const [chosen,choose]=useState(cache.task??(row.due<=Date.now()&&row.task?.assignee===actor?row.task.id:''))
  function pickResult(value){cache.outcome=value;setOutcome(value)}
- const booked=op==='book', closed=outcome==='Not interested'
+ const meeting=op==='log'&&(draft.kind||'Call')==='Call'&&outcome==='Meeting requested'
+ const booked=op==='book', closed=['Not interested','Wrong number','Do not call'].includes(outcome)
  const task=row.tasks.find(t=>t.id===chosen)
  const isCall=op==='log'&&(draft.kind||'Call')==='Call'
- const suggestion={'Interested':'Arrange discovery and verify the decision maker','Callback requested':'Call back at the promised time','No answer':'Retry at a different local time','Left voicemail':'Check for a reply before calling','Nurture':'Revisit the agreed timing'}[outcome]
+ const suggestion={'Gatekeeper':'Ask for the best time to reach the decision maker','Interested':'Arrange discovery and verify the decision maker','Callback requested':'Call back at the promised time','No answer':'Retry at a different local time','Left voicemail':'Check for a reply before calling','Nurture':'Revisit the agreed timing'}[outcome]
  const people=[...board.agents||[],...board.closers||[]]
  const label=id=>people.find(a=>a.id===id)?.label||'Team member'
  const submit=(event,extra={})=>{
@@ -53,32 +56,36 @@ function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
  <div className="cb-layout">
  <CallBrief key={row.id} {...{row,revision,count}} dial={row.details?.phone&&!row.blocker&&!row.waiting.length&&<CheckedDial id={row.id} compact/>}/>
  <div className="cb-actions">
- <h3>Record outcome</h3>
- <small>{row.email_stop?'Email restricted':'Check contact preferences before outreach'}</small>
+ <h3>What happened?</h3>
+ {row.email_stop&&<small>Email restricted</small>}
  {row.waiting.map(t=><p key={t.id}>Waiting on {label(t.assignee)} · {t.title} · {display(t.due_at)}</p>)}
 
  {row.tasks.filter(t=>t.id!==row.task?.id).map(t=><div className="sw-line" key={t.id}><b>{t.title} · {t.category}</b><Time value={t.due_at} zone={row.details.prospect_zone}/><small>{label(t.assignee)}</small></div>)}
- <form className="cb-form" onSubmit={e=>submit(e,{op,task:task?.id||'',original:task?.due_at})}>
- <div className="cb-options"><label className="cb-field">Action<select value={op} onChange={e=>{cache.op=e.target.value;cache.outcome='';setOp(e.target.value);setOutcome('')}}>
+ <form className="cb-form" onSubmit={e=>submit(e,{op:meeting?'book':op,...(meeting?{call_result:outcome}:{}),task:task?.id||'',original:task?.due_at})}>
+ <details className="so-options" open={op!=='log'||(draft.kind&&draft.kind!=='Call')||draft.direction==='incoming'}><summary>{op==='log'?(draft.kind||'Call')+' · '+(draft.direction==='incoming'?'Inbound':draft.direction===''?'Other':'Outbound')+' · '+(task?.title||'Edit activity'):op==='book'?'Request a meeting':'Task details'}</summary>
+  <div className="cb-options"><label className="cb-field">Action<select value={op} onChange={e=>{cache.op=e.target.value;cache.outcome='';setOp(e.target.value);setOutcome('')}}>
  <option value="log">Log activity</option>{row.tasks.length>0&&<><option value="complete">Complete with result or next step</option><option value="reschedule">Reschedule</option></>}
  <option value="book">Book a meeting</option></select></label>
  {row.tasks.length>0&&<label className="cb-field">{op==='reschedule'?'Task to move':'Task to close'}<select required={['complete','reschedule'].includes(op)} value={task?.id||''} onChange={e=>{cache.task=e.target.value;choose(e.target.value)}}><option value="">Leave tasks open</option>{row.tasks.map(t=><option value={t.id} key={t.id}>{t.title} · {display(t.due_at)}</option>)}</select></label>}
  </div>
- {booked?<BookingFields row={row} board={board}/>:<>
- {op==='log'&&<><div className="cb-options"><label className="cb-field">Activity<select {...bind("kind","Call")}><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
- 
- {isCall&&<label className="cb-field">Call direction<select {...bind("direction","outgoing")}><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label>}</div>
- {isCall&&row.provider_calls?.length>0&&<label>Link existing call<select {...bind('provider')}><option value="">Separate manual call</option>{row.provider_calls.map(c=><option key={c.id} value={c.id}>{display(c.time)} · {c.summary}</option>)}</select></label>}</>}
- {isCall&&<div className="cb-quick" role="group" aria-label="Quick outcomes">{['No answer','Left voicemail','Callback requested','Interested','Not interested'].map(item=><button type="button" key={item} aria-pressed={outcome===item} onClick={()=>pickResult(item)}>{item}</button>)}</div>}
- {op!=='reschedule'&&<label>Outcome<select name="outcome" required={isCall} value={outcome} onChange={e=>pickResult(e.target.value)}><option value="">{isCall?'Select call result':'Choose if applicable'}</option>{['Connected','Busy','Wrong number','No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
- <label>{op==='reschedule'?'Reason':'Result or notes'}<textarea {...bind("note")} required={op!=='log'||!outcome}/></label>
- {!closed&&<><details className="cb-follow" open={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||!!draft.due||!!draft.next} onInvalidCapture={e=>e.currentTarget.open=true}><summary>Schedule follow-up {['Interested','Nurture','Callback requested'].includes(outcome)?'· required':''}</summary>{(op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||draft.due||draft.next)?null:<small>To schedule a follow-up, add a due time.</small>}
+ {op==='log'&&<div className="cb-options"><label className="cb-field">Activity<select {...bind('kind','Call')} onChange={e=>{pickResult('');bind('kind').onChange(e)}}><option>Note</option><option>Call</option><option>Meeting</option><option>Email</option></select></label>
+  {isCall&&<label className="cb-field">Call direction<select {...bind("direction","outgoing")}><option value="">Unknown / other</option><option value="outgoing">Outbound</option><option value="incoming">Inbound</option></select></label>}</div>}
+ </details>
+ {booked?<BookingFields row={row} board={board} bind={bind}/>:<>
+  {isCall&&row.provider_calls?.length>0&&<label>Link existing call<select {...bind('provider')}><option value="">Separate manual call</option>{row.provider_calls.map(c=><option key={c.id} value={c.id}>{display(c.time)} · {c.summary}</option>)}</select></label>}
+ {isCall&&<div className="cb-quick" role="group" aria-label="Quick outcomes">{['No answer','Left voicemail','Gatekeeper','Callback requested','Interested','Meeting requested','Nurture','Not interested','Wrong number','Do not call'].map(item=><button type="button" key={item} aria-pressed={outcome===item} onClick={()=>pickResult(item)}>{item}</button>)}</div>}
+ {op!=='reschedule'&&<label>Outcome<select name="outcome" required={isCall} value={outcome} onChange={e=>pickResult(e.target.value)}><option value="">{isCall?'Select call result':'Choose if applicable'}</option>{['Connected','Busy',...(isCall?['Wrong number','Gatekeeper','Meeting requested','Do not call']:[]),'No answer','Left voicemail','Interested','Not interested','Callback requested','Nurture'].map(x=><option key={x}>{x}</option>)}</select></label>}
+ {outcome==='Do not call'&&<p role="alert">Saving stops future calls. Record the request below.</p>}
+ {outcome==='Wrong number'&&<small>This number will be excluded from the calling queue.</small>}
+ <label>{op==='reschedule'?'Reason':outcome==='Do not call'?'Do not call evidence':'Result or notes'}<textarea {...bind("note")} required={op!=='log'||!outcome||outcome==='Do not call'}/></label>
+ {meeting&&<BookingFields row={row} board={board} bind={bind}/>} 
+ {!closed&&!meeting&&<><details className="cb-follow" open={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||!!draft.due||!!draft.next} onInvalidCapture={e=>e.currentTarget.open=true}><summary>Schedule follow-up {['Interested','Nurture','Callback requested'].includes(outcome)?'· required':''}</summary>{(op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||draft.due||draft.next)?null:<small>To schedule a follow-up, add a due time.</small>}
  {op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date" disabled={!!draft.provider&&isCall}/>{suggestion&&!draft.provider&&<button type="button" onClick={()=>bind("next").onChange({target:{value:suggestion}})}>Use suggestion · {suggestion}</button>}</label>}
  <label>Due · your time<input {...bind("due")} type="datetime-local" required={(!!draft.next&&!(isCall&&draft.provider))||op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
  {op!=='reschedule'&&<label>Prospect time zone<input {...bind("zone",row.details.prospect_zone||"")} placeholder="America/New_York"/></label>}</details></>}
  </>}
- <div className="cb-save"><button disabled={busy}>{booked?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':'Save activity'}</button>
- {op==='log'&&<button disabled={busy} className="cb-next" aria-label="Save &amp; Next" value="next">Save &amp; Next →</button>}</div>
+ <div className="cb-save"><button disabled={busy}>{booked||meeting?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':'Save activity'}</button>
+ {op==='log'&&<button disabled={busy} className="cb-next" aria-label={meeting?'Request & Next':'Save & Next'} value="next">{meeting?'Request & Next':'Save & Next'} →</button>}</div>
  </form>
  </div></div>
  <details><summary>Contact preferences {manager?'and ownership':''}</summary>
@@ -109,7 +116,8 @@ function Editor({row,actor,board,manager,run,busy,cache,revision,count}){
  </section>)}
  </div>
 }
-export default function WorkBoard({drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,entry}){
+export default function WorkBoard({drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,entry,onLeads}){
+ const [reviewing,showPool]=useState(false)
  const local=useRef({})
  const cache=drafts?.get(contact?.id)||local.current
  useEffect(()=>{if(contact&&drafts)drafts.set(contact.id,cache)},[drafts,contact,cache])
@@ -167,7 +175,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
    if(error)throw error
    try{window.sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
-   cache.pending=null;pending.current=null;setSaved(p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');advanceFrom.current=advance&&onOpen?target:null
+   cache.pending=null;pending.current=null;setSaved(p.op==='book'?'Meeting requested · awaiting closer acceptance.':p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');advanceFrom.current=advance&&onOpen?target:null
    setAdvancing(!!advanceFrom.current)
    onChange()
    return true
@@ -179,11 +187,14 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  const notices=<>{error&&<p role="alert">{error} {retryButton}</p>}{saved&&<p role="status">{saved}</p>}</>
  const ready=eligibleCalls(rows,now,actor)
  if(contact)return <div className="sw sw-call">{notices}{row?<Editor key={row.id} {...{row,board,manager,actor,busy:busy||advancing,run,cache,revision}} count={ready.filter(r=>r.id!==row.id).length}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>
+ if(manager&&board.review_access&&reviewing)return <section className="sw so-pool"><div><button onClick={()=>showPool(false)}>← Back to overview</button></div>
+  <SalesProspects key={org} org={org} ownerMode onChange={onChange}/></section>
  const names=new Map([...board.agents||[],...board.closers||[]].map(a=>[a.id,a.label]))
  const filters={'All':()=>true,'Open tasks':r=>r.tasks.length,'Overdue':r=>r.tasks.some(t=>Date.parse(t.due_at)<now),'Promises':r=>r.tasks.some(t=>t.category==='promise'),'Meetings':r=>r.meetings.length||r.tasks.some(t=>t.category==='appointment'),'Replies':r=>r.reply,'First touch':r=>!r.last_touch,'Waiting':r=>r.waiting.length,'No action':r=>r.last_touch&&!r.task&&!r.waiting.length,'Research':r=>!r.details.brief&&!r.details.company_source_url,'Review':r=>r.priority===6||r.tasks.some(t=>t.category==='declined')||manager&&!names.has(r.owner_id)}
  const visible=rows.filter(r=>filters[filter](r)&&matches(r,q))
  const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
  return <section className="sales-desk-card sw">{notices}
+ {manager&&!tasksOnly&&<TeamOverview board={board} now={now} onLeads={onLeads||(()=>showPool(true))}/>}
  <h2>{manager?'Team work queue':'My work queue'}</h2>
  {!manager&&!tasksOnly&&<div className="cb-start">{ready.length?<><span><b>{ready.length} ready to call</b><small>Next · {ready[0].details.company_name||ready[0].name}</small></span><button onClick={()=>onOpen(ready[0])}>Start calling →</button></>:<p>No eligible calls due right now. Upcoming follow-ups stay in your queue.</p>}</div>}
  {board.alerts?.length>0&&<details open><summary>Unread reminders · {board.alerts.length}</summary>
@@ -201,7 +212,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  <span>{r.due<now&&<strong>Overdue </strong>}{r.task&&<Time value={r.task.due_at} zone={r.details.prospect_zone}/>}</span></button>)}
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
- {board.intelligence&&<ResearchOverview board={board}/>}
+ {board.intelligence&&<details><summary>Research coverage and spending</summary><ResearchOverview board={board}/></details>}
  <details><summary>Conversion by source · unique contacts</summary>
  {board.funnel?.map(f=><p key={f.source}><b>{f.source} · {f.contacts}</b> — assigned {f.assigned} · prepared {f.prepared} · interested {f.interested} · attempted {f.attempted} · connected {f.connected} · accepted {f.accepted} · confirmed {f.confirmed} · held {f.held} · qualified {f.qualified} · won {f.won} · delivery accepted {f.delivery}</p>)}
  <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
@@ -231,7 +242,7 @@ function ResearchOverview({board}){
  const rows=board.rows||[]
  return <section className="sales-desk-card" aria-label="Research coverage">
  <h3>Lead research · {r.total-r.pending} of {r.total} checked</h3>
- <p><b>{board.stock?.review||0} awaiting manager approval</b> · {board.stock?.ready||0} approved · {board.stock?.hold||0} on hold. Review evidence in Import &amp; assign before releasing leads.</p>
+ <p><b>{board.stock?.review||0} awaiting manager approval</b> · {board.stock?.ready||0} approved · {board.stock?.hold||0} on hold. Review evidence in Lead operations.</p>
  <p>Funded batch · {r.matched} website matches · {r.ready} sourced briefs · {r.ai} AI suggestions · {r.verified} positive email checks</p>
  <p>{r.pending} pending · {r.review} need review · {r.missing} missing a source · {r.blocked} ineligible · {r.failed} failed</p>
  <details><summary>Budget and agent coverage</summary>
@@ -243,4 +254,31 @@ function ResearchOverview({board}){
  })}
  <p>CallHippo · {r.recordings} linked recordings · {r.recaps} saved summaries</p>
  </details></section>
+}
+
+function TeamOverview({board,now,onLeads}){
+ const {total:t,agents,money,incomplete}=teamSummary(board,now)
+ const format=n=>(n/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
+ const r=board.intelligence,stock=board.stock||{}
+ return <section className="so-overview" aria-label="Sales overview">
+ <div className="so-head"><div><small>Sales overview · all time</small><h2>Team performance</h2></div>
+ {board.review_access&&<button type="button" className="so-primary" onClick={onLeads}>Lead operations · {stock.review||0} to review →</button>}</div>
+ <div className="so-metrics">{[
+ ['Outbound calls',t.calls,t.connected+' provider-confirmed connections'],
+ ['Interested',t.interested,'Unique contacts'],
+ ['Meetings booked',t.booked,t.held+' held · '+t.pending+' pending acceptance'],
+ ['Win rate',t.winRate,t.won+' won / '+t.decided+' decided']
+ ].map(([label,value,detail])=><div key={label}><span>{label}</span><b>{value}</b><small>{detail}</small></div>)}</div>
+ <div className="so-finance">
+ <div><h3>Pipeline &amp; won revenue</h3>
+ {money.map(g=><p key={g.currency}><b>{g.currency}</b> · {format(g.open)} open · {format(g.won)} won</p>)}
+ {!money.length&&<small>No priced open or won deals</small>}
+ {!!incomplete&&<small>{incomplete} missing a valid amount or currency</small>}</div>
+ <div><h3>Lead inventory</h3><p>{t.ready} ready to call · {stock.ready||0} approved · {stock.hold||0} held</p>
+ {r&&<small>Batch AI ${(r.ai_micro/1e6).toFixed(2)} / ${r.ai_limit/1e6} · Hunter {r.hunter||0} / {r.hunter_limit} credits reserved</small>}</div></div>
+ <div className="so-table" role="region" tabIndex={0} aria-label="Agent performance"><table>
+ <thead><tr>{['Agent','Assigned','Ready','Due tasks','Calls','Connected','Interested','Booked','Held','Won'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+ <tbody>{agents.map(a=><tr key={a.id}><th>{a.label}</th>{['assigned','ready','due','calls','connected','interested','booked','held','won'].map(k=><td key={k}>{a[k]}</td>)}</tr>)}</tbody></table></div>
+ <details><summary>How these figures work</summary><small>Active contacts only. Outbound calls include manual logs. Connections require a completed CallHippo call with positive duration. Interested counts distinct contacts per caller. Bookings count accepted, uncancelled requests by booking agent. Wins use the deal owner and recorded deal value. Won value is not a payment receipt.</small></details>
+ </section>
 }

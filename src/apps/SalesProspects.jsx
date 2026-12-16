@@ -1,4 +1,5 @@
-import {callBrief} from '../data/salesCallBrief.js'
+import {teamSummary} from '../data/salesWork.js'
+import {callBrief,contactChannels} from '../data/salesCallBrief.js'
 import {SalesOwnerResearch} from './SalesOwnerResearch.jsx'
 import HunterSetup,{invoke} from './SalesHunter.jsx'
 import SalesApify from './SalesApify.jsx'
@@ -6,7 +7,7 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {parseSalesCsv} from '../data/salesCsv'
 import {workbookTabs} from '../data/salesWorkbook'
-import {parseProspects,prepareEvidence,splitPlan,hunterEstimate} from '../data/salesProspects.js'
+import {parseProspects,prepareEvidence,splitPlan,hunterEstimate,reviewMatch} from '../data/salesProspects.js'
 import './salesProspects.css'
 
 const labels={review:'Needs review',ready:'Approved',hold:'Manual review',duplicate:'Duplicate hold',assigned:'Assigned',blocked:'Suppressed'}
@@ -25,9 +26,9 @@ export function ProspectEvidence({person, evidence, intel}){
  </div>
 }
 
-export default function SalesProspects({org,onChange}){
+export default function SalesProspects({org,onChange,ownerMode=false}){
  const [batches,setBatches]=useState([]),[batch,setBatch]=useState(''),[agents,setAgents]=useState([])
- const [rows,setRows]=useState([]),[ids,setIds]=useState([]),[counts,setCounts]=useState({}),[state,setState]=useState('all')
+ const [rows,setRows]=useState([]),[ids,setIds]=useState([]),[counts,setCounts]=useState({}),[state,setState]=useState('review')
  const [page,setPage]=useState(0),[query,setQuery]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState('')
  const [busy,setBusy]=useState(false),[version,reload]=useState(0),[sheets,setSheets]=useState([]),[tab,setTab]=useState(0)
  const [mode,setMode]=useState('import'),[source,setSource]=useState('Apify'),[label,setLabel]=useState('')
@@ -39,7 +40,7 @@ export default function SalesProspects({org,onChange}){
    if(!current)return
    if(a.error||b.error){setError((a.error||b.error).message);return}
    setBatches(a.data);setAgents(b.data.filter(x=>x.status==='active'))
-   if(!batch&&a.data.length)setBatch(a.data[0].batch)
+   if(!batch&&a.data.length)setBatch((a.data.find(x=>x.waiting>0)||a.data[0]).batch)
   })
   return ()=>{current=false}
  },[org,batch,version])
@@ -53,10 +54,19 @@ export default function SalesProspects({org,onChange}){
   return ()=>{current=false}
  },[org,batch,version])
  const [coverage,setCoverage]=useState('')
- const filtered=rows.filter(r=>(!coverage||coverage===r.intel?.state||coverage==='ai'&&r.intel?.report?.pitch?.ai||coverage==='owner'&&!!(r.person.owner||r.intel?.report?.owner?.name)&&!r.intel?.report?.conflict)&&(state==='all'||r.state===state)&&JSON.stringify([r.person,r.intel?.report]).toLowerCase().includes(query.trim().toLowerCase()))
+ const [filters,filter]=useState({}),[work,setWork]=useState(null)
+ useEffect(()=>{
+  let live=true
+  supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
+   if(live)setWork(!error&&data?teamSummary(data):null)
+  })
+  return ()=>{live=false}
+ },[org,version])
+ const fields=[['sector','Industry','industry'],['city','Territory','city']]
+ const filtered=rows.filter(r=>reviewMatch(r,contactChannels(r.person,r.intel?.report),filters)&&(!coverage||coverage===r.intel?.state||coverage==='ai'&&r.intel?.report?.pitch?.ai||coverage==='owner'&&!!(r.person.owner||r.intel?.report?.owner?.name)&&!r.intel?.report?.conflict)&&(state==='all'||r.state===state)&&JSON.stringify([r.person,r.intel?.report]).toLowerCase().includes(query.trim().toLowerCase()))
  const waiting=filtered.filter(r=>r.state==='review').map(r=>callBrief({details:r.person,intel:r.intel}))
  const selected=rows.filter(r=>ids.includes(r.id))
- const eligible=filtered.filter(r=>!['duplicate','blocked'].includes(r.state)&&!r.archived)
+ const eligible=filtered.filter(r=>!r.restriction&&r.state!=='hold'&&!['duplicate','blocked'].includes(r.state)&&!r.archived)
  const estimate=hunterEstimate(selected)
  const who=id=>agents.find(a=>a.agent_id===id)?.agent_name||id
  function clear(){setPreview(null);setIds([]);setCounts({});setPage(0)}
@@ -91,17 +101,62 @@ export default function SalesProspects({org,onChange}){
    if(error)throw error
    const skipped=Object.entries(data.skipped).map(([reason,n])=>reason.replaceAll('_',' ')+': '+n).join(' · ')
    setNotice(data.changed+' updated. '+(skipped?'Skipped or held · '+skipped:''))
-   if(preview.action==='import'&&data.changed){setBatch(data.request);setState('all');setQuery('')}
+   if(preview.action==='import'&&data.changed){filter({});setCoverage('');setBatch(data.request);setState('all');setQuery('')}
    if(['import','enrich'].includes(preview.action))setSheets([])
+   if(preview.action==='approve')setState('ready')
    clear();reload(v=>v+1);onChange();return true
   }catch(e){setError(e.message||'Could not confirm. Retry the same preview to avoid duplicates.');return false}
   finally{setBusy(false)}
  }
  return <div className="prospect-pool">
- <SalesApify org={org} invoke={invoke} onImport={(items,label,requestId)=>submit({org,request_id:requestId,action:'import',items,label})}/>
+ <div className="so-head"><div><small>Private lead pool</small><h2>Review and assign</h2></div>
+ <button onClick={()=>{clear();reload(v=>v+1)}} disabled={busy}>Refresh inventory</button></div>
+ {work&&<div className="so-metrics">{work.agents.map(a=><div key={a.id}><b>{a.label}</b><small>{a.territory||'No territory'}</small>
+ <p>{a.assigned} assigned · {a.ready} ready to call · {a.due} tasks due</p></div>)}</div>}
+ <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
+ <div className="so-stages">{['review','ready','assigned','hold'].map(k=><button key={k} aria-pressed={state===k} onClick={()=>{clear();setState(k)}}>{labels[k]} · {rows.filter(r=>r.state===k).length}</button>)}</div>
+ <section className="sales-desk-card">
+ <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('review');setQuery('');setCoverage('');filter({});setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
+ <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>
+ <label>Research<select value={coverage} onChange={e=>{clear();setCoverage(e.target.value)}}><option value="">All</option>
+ {Object.entries({ready:'Sourced brief',ai:'AI suggestion',owner:'Owner evidence',missing:'Missing source',review:'Check evidence',blocked:'Ineligible',failed:'Failed'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
+ {fields.map(([key,title,attr])=><label key={key}>{title}<select value={filters[key]||''} onChange={e=>{clear();filter({...filters,[key]:e.target.value})}}><option value="">All</option>
+ {[...new Set(rows.map(r=>r.person[attr]).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}</select></label>)}
+ <label>Email status<select value={filters.email||''} onChange={e=>{clear();filter({...filters,email:e.target.value})}}><option value="">All</option><option value="verified">Verified</option><option value="unchecked">Unverified</option><option value="missing">Unavailable</option><option value="invalid">Failed verification</option></select></label>
+ <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
+ <p>{filtered.length} listings · {selected.length} selected</p>
+ {waiting.length>0&&<p><b>{waiting.length} awaiting review in these results</b> · {waiting.filter(b=>b.channels.main).length} phones · {waiting.filter(b=>b.channels.address).length} emails · {waiting.filter(b=>b.channels.checked==='valid').length} verified · {waiting.filter(b=>b.listed).length} owners · {waiting.filter(b=>b.channels.ownerPhone).length} direct lines · {waiting.filter(b=>b.channels.ownerEmail).length} owner emails</p>}
+ <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
+  {selected.length>0&&<section className="sales-desk-card so-selection"><h2>{selected.length} selected</h2>
+ {!ownerMode&&<button onClick={()=>review('research')}>Prepare briefs</button>}
+ <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state))}>Approve selected</button>
+ {!ownerMode&&<button disabled={selected.some(r=>r.owner)} onClick={()=>review('suppress')}>Suppress selected</button>}
+ {selected.every(r=>['assigned','ready'].includes(r.state))&&<><h3>Split by agent</h3>
+ {!agents.length&&<p>No active agents. Invite an agent in Team first.</p>}
+ <div className="prospect-fields">{agents.map(a=><label key={a.agent_id}>{a.agent_name} · {a.assigned} assigned<input type="number" min="0" max={selected.length} value={counts[a.agent_id]||''} onChange={e=>{setPreview(null);setCounts({...counts,[a.agent_id]:e.target.value})}}/></label>)}</div>
+ <button disabled={!selected.every(r=>r.state==='ready'&&!r.restriction)} onClick={()=>review('assign')}>Review assignment</button>
+ <button disabled={!selected.every(r=>r.state==='assigned')} onClick={()=>review('reassign')}>Review reassignment</button></>}
+ </section>}
+  {preview&&<section className="sales-desk-card" id="sales-review-changes" role="region" aria-label="Review changes"><h2>Confirm {preview.action} · {preview.items.length}</h2>
+ <p>{preview.action==='import'?'Rows will stay private until approved and assigned.':preview.action==='reassign'?'Open tasks assigned to the previous agent will move with the contact.':'Check this list before confirming.'}</p>
+ <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(selected.find(r=>r.id===x.id)?.person.company||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
+ <button disabled={busy} onClick={()=>submit(preview)}>Confirm {preview.action}</button> <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></section>}
+ 
+ {filtered.length===0&&<p>No leads in this view. Change the status or filters to see more.</p>}
+ {filtered.slice(page*20,page*20+20).map(r=><div className="prospect-row" key={r.id}>
+ <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
+ <span className="so-status">{r.person.city} · {r.person.industry} · {r.restriction||r.intel?.state||"Not researched"}</span>
+ <ResearchPreview row={r}/>
+ <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence} intel={r.intel}/>
+ {r.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
+ </div>)}
+ {filtered.length>20&&<div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> {page+1} / {Math.ceil(filtered.length/20)} <button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
+ </section>
+ {!ownerMode&&<details className="so-more"><summary>Import, research &amp; enrichment</summary>
+  <SalesApify org={org} invoke={invoke} onImport={(items,label,requestId)=>submit({org,request_id:requestId,action:'import',items,label})}/>
  <section className="sales-desk-card"><h2>Private lead pool</h2>
- <p>New listings stay here until reviewed and assigned. Only managers can see this pool.</p>
- <details open={!batches.length}><summary>Upload leads or add evidence</summary>
+ <p>New listings stay here until reviewed and assigned. </p>
+ <details ><summary>Upload leads or add evidence</summary>
  <div className="prospect-fields">
  <label>Action<select value={mode} onChange={e=>{setMode(e.target.value);setPreview(null);setSource('Apify')}}><option value="import">Stage a new batch</option><option value="enrich">Enrich selected leads</option></select></label>
  <label>Source<select value={source} onChange={e=>setSource(e.target.value)}>{['Apify','License','Permit','Anka','Other',...(mode==='enrich'?['Hunter']:[])].map(x=><option key={x}>{x}</option>)}</select></label>
@@ -116,40 +171,8 @@ export default function SalesProspects({org,onChange}){
  <button disabled={busy||!sheets.length} onClick={()=>review(mode)}>Preview file</button>
  </details></section>
  {batch&&rows.length>0&&<SalesOwnerResearch key={batch} org={org} batch={batch} rows={rows} selected={selected}/>}
- <section className="sales-desk-card"><h2>Review and assign</h2>
- <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('all');setQuery('');setCoverage('');setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
- <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>
- <label>Research<select value={coverage} onChange={e=>{clear();setCoverage(e.target.value)}}><option value="">All</option>
- {Object.entries({ready:'Sourced brief',ai:'AI suggestion',owner:'Owner evidence',missing:'Missing source',review:'Check evidence',blocked:'Ineligible',failed:'Failed'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
- <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
- <p>{filtered.length} listings · {selected.length} selected</p>
- {waiting.length>0&&<p><b>{waiting.length} awaiting review in these results</b> · {waiting.filter(b=>b.channels.main).length} phones · {waiting.filter(b=>b.channels.address).length} emails · {waiting.filter(b=>b.channels.checked==='valid').length} verified · {waiting.filter(b=>b.listed).length} owners · {waiting.filter(b=>b.channels.ownerPhone).length} direct lines · {waiting.filter(b=>b.channels.ownerEmail).length} owner emails</p>}
- <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
- {filtered.slice(page*20,page*20+20).map(r=><div className="prospect-row" key={r.id}>
- <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
- <ResearchPreview row={r}/>
- <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence} intel={r.intel}/>
- {r.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
- </div>)}
- {filtered.length>20&&<div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> {page+1} / {Math.ceil(filtered.length/20)} <button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
- </section>
- {selected.length>0&&<section className="sales-desk-card"><h2>{selected.length} selected</h2>
- <p>Prepare call briefs from the attached sources. This does not run a live web search.</p>
- <button onClick={()=>review('research')}>Prepare briefs</button>
- <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state))}>Approve selected</button>
- <button disabled={selected.some(r=>r.owner)} onClick={()=>review('suppress')}>Suppress selected</button>
- <h3>Split by agent</h3>
- {!agents.length&&<p>No active agents. Invite an agent in Team first.</p>}
- <div className="prospect-fields">{agents.map(a=><label key={a.agent_id}>{a.agent_name} · {a.email}<input type="number" min="0" max={selected.length} value={counts[a.agent_id]||''} onChange={e=>{setPreview(null);setCounts({...counts,[a.agent_id]:e.target.value})}}/></label>)}</div>
- <button disabled={!selected.every(r=>r.state==='ready')} onClick={()=>review('assign')}>Review assignment</button>
- <button disabled={!selected.every(r=>r.state==='assigned')} onClick={()=>review('reassign')}>Review reassignment</button>
- </section>}
- <HunterSetup org={org} selected={selected} estimate={estimate} onSaved={()=>{clear();reload(v=>v+1)}}/>
- {preview&&<section className="sales-desk-card" id="sales-review-changes" role="region" aria-label="Review changes"><h2>Confirm {preview.action} · {preview.items.length}</h2>
- <p>{preview.action==='import'?'Rows will stay private until approved and assigned.':preview.action==='reassign'?'Open tasks assigned to the previous agent will move with the contact.':'Check this list before confirming.'}</p>
- <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(selected.find(r=>r.id===x.id)?.person.company||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
- <button disabled={busy} onClick={()=>submit(preview)}>Confirm {preview.action}</button> <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></section>}
- <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
+  <HunterSetup org={org} selected={selected} estimate={estimate} onSaved={()=>{clear();reload(v=>v+1)}}/>
+ </details>}
  </div>
 }
 
