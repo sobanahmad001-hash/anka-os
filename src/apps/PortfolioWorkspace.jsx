@@ -69,8 +69,7 @@ export default function PortfolioWorkspace({ initialOwnerKind = 'all' }) {
     metric('Active projects', snapshot.summary.activeProjects, 'Canonical project records'),
     metric('Client Work', snapshot.summary.clientWork, 'Non-internal projects'),
     metric('Internal Work', snapshot.summary.internalWork, 'Projects designated for internal work'),
-    metric('Project Tasks', snapshot.summary.openProjectTasks, 'Open project-level tasks'),
-    metric('Engagement Work Items', snapshot.summary.openEngagementWorkItems, 'Open delivery work items'),
+    metric('Open assignments', snapshot.summary.openProjectTasks + snapshot.summary.openEngagementWorkItems, 'Across all projects'),
     metric('Awaiting review', snapshot.summary.awaitingReview, 'Deliverable versions'),
   ] : []
 
@@ -83,7 +82,7 @@ export default function PortfolioWorkspace({ initialOwnerKind = 'all' }) {
           <div>
             <p className="workspace-eyebrow">Coordination</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Projects</h1>
-            <p className="workspace-description">A project-root view of Client Work and Internal Work. Project Tasks and Engagement Work Items remain separate.</p>
+            <p className="workspace-description">Manage client and internal projects. Open a project to review assignments and deadlines.</p>
           </div>
           <div className="flex flex-wrap gap-2">{canShowAuthorityAdministration(activeMembership) && <button type="button" onClick={() => setShowSetup(true)} disabled={showSetup} className="rounded-xl workspace-button workspace-button-primary px-4 py-2 text-sm font-semibold disabled:opacity-50">New draft project</button>}<button type="button" onClick={load} disabled={loading} className="workspace-button font-medium text-[var(--anka-ink)] hover:bg-[var(--anka-surface-raised)] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button></div>
         </div>
@@ -135,7 +134,7 @@ function DepartmentLoad({ rows }) {
     <section className="mt-6 workspace-card p-4">
       <h2 className="text-sm font-semibold">Department load</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {rows.map((row) => <div key={row.department} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] p-3"><p className="text-sm font-medium">{label(row.department)}</p><p className="mt-2 text-xs text-[var(--anka-muted)]">{row.projects} projects</p><div className="mt-2 flex flex-wrap gap-2 text-[11px]"><span className="rounded-full bg-[var(--anka-surface-raised)] px-2 py-1 text-[var(--anka-info)]">{row.projectTasks} Project Tasks</span><span className="rounded-full bg-[var(--anka-violet-soft)] px-2 py-1 text-[var(--anka-violet)]">{row.engagementWorkItems} Engagement Work Items</span></div></div>)}
+        {rows.map((row) => <div key={row.department} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] p-3"><p className="text-sm font-medium">{label(row.department)}</p><p className="mt-2 text-xs text-[var(--anka-muted)]">{row.projects} projects</p><div className="mt-2 flex flex-wrap gap-2 text-[11px]"><span className="rounded-full bg-[var(--anka-surface-raised)] px-2 py-1 text-[var(--anka-info)]">{row.projectTasks + row.engagementWorkItems} assignments</span></div></div>)}
       </div>
     </section>
   )
@@ -145,13 +144,13 @@ function PortfolioTable({ rows, navigate }) {
   return (
     <section className="mt-6 overflow-hidden workspace-card">
       <div className="flex items-center justify-between border-b border-[var(--anka-line)] px-4 py-3"><h2 className="text-sm font-semibold">Projects</h2><span className="text-xs text-[var(--anka-muted)]">{rows.length} shown</span></div>
-      {!rows.length ? <p className="p-10 text-center text-sm text-[var(--anka-muted)]">No projects match these filters.</p> : <div className="overflow-x-auto"><table className="min-w-full text-left text-sm"><thead className="bg-[var(--anka-surface)] text-[11px] uppercase tracking-wide text-[var(--anka-muted)]"><tr><th className="px-4 py-3">Project</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Owner / due</th><th className="px-4 py-3">Project Tasks</th><th className="px-4 py-3">Engagement Work Items</th><th className="px-4 py-3">Attention signals</th></tr></thead><tbody className="divide-y divide-[var(--anka-line)]">{rows.map((row) => <ProjectRow key={row.id} row={row} navigate={navigate} />)}</tbody></table></div>}
+      {!rows.length ? <p className="p-10 text-center text-sm text-[var(--anka-muted)]">No projects match these filters.</p> : <div className="overflow-x-auto"><table className="min-w-full text-left text-sm"><thead className="bg-[var(--anka-surface)] text-[11px] uppercase tracking-wide text-[var(--anka-muted)]"><tr><th className="px-4 py-3">Project</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Owner / due</th><th className="px-4 py-3">Assignments</th><th className="px-4 py-3">Attention signals</th></tr></thead><tbody className="divide-y divide-[var(--anka-line)]">{rows.map((row) => <ProjectRow key={row.id} row={row} navigate={navigate} />)}</tbody></table></div>}
     </section>
   )
 }
 
 function ProjectRow({ row, navigate }) {
-  const taskText = `${row.projectTasks.open} open · ${row.projectTasks.blocked} blocked · ${row.projectTasks.overdue} overdue`
-  const itemText = `${row.engagementWorkItems.open} open · ${row.engagementWorkItems.blocked} blocked · ${row.engagementWorkItems.overdue} overdue`
-  return <tr className="align-top text-[var(--anka-ink)]"><td className="px-4 py-4"><div className="font-medium text-[var(--anka-ink)]">{row.name}</div><div className="mt-1 text-xs text-[var(--anka-muted)]">{row.ownerKind === 'internal' ? 'Internal Work' : `Client Work${row.clientName ? ` · ${row.clientName}` : ''}`}{row.brandName ? ` · ${row.brandName}` : ''}</div><button type="button" onClick={() => navigate(`/sphere/workspace/projects/${row.id}`)} className="mt-2 text-xs font-medium text-[var(--anka-violet)] hover:text-[var(--anka-ink)]">Open project workspace →</button></td><td className="px-4 py-4"><span className="rounded-full border border-[var(--anka-line)] px-2 py-1 text-xs">{label(row.status)}</span><div className="mt-2 text-xs text-[var(--anka-muted)]">{label(row.health)}</div></td><td className="px-4 py-4"><div>{row.owner.name}</div><div className="mt-1 text-xs text-[var(--anka-muted)]">{row.dueDate || 'No due date'}</div></td><td className="px-4 py-4 text-xs">{taskText}</td><td className="px-4 py-4 text-xs"><div>{itemText}</div>{row.engagementWorkItems.automationFlags > 0 && <div className="mt-1 text-[var(--anka-warning)]">{row.engagementWorkItems.automationFlags} automation flags</div>}</td><td className="max-w-xs px-4 py-4 text-xs">{row.attentionSignals.length ? <ul className="space-y-1 text-[var(--anka-warning)]">{row.attentionSignals.map((signal) => <li key={signal}>• {signal}</li>)}</ul> : <span className="text-[var(--anka-muted)]">None</span>}</td></tr>
+  const count = field => row.projectTasks[field] + row.engagementWorkItems[field]
+  const assignmentText = `${count('open')} open · ${count('blocked')} blocked · ${count('overdue')} overdue`
+  return <tr className="align-top text-[var(--anka-ink)]"><td className="px-4 py-4"><div className="font-medium text-[var(--anka-ink)]">{row.name}</div><div className="mt-1 text-xs text-[var(--anka-muted)]">{row.ownerKind === 'internal' ? 'Internal Work' : `Client Work${row.clientName ? ` · ${row.clientName}` : ''}`}{row.brandName ? ` · ${row.brandName}` : ''}</div><button type="button" onClick={() => navigate(`/sphere/workspace/projects/${row.id}`)} className="mt-2 text-xs font-medium text-[var(--anka-violet)] hover:text-[var(--anka-ink)]">Open project workspace →</button></td><td className="px-4 py-4"><span className="rounded-full border border-[var(--anka-line)] px-2 py-1 text-xs">{label(row.status)}</span><div className="mt-2 text-xs text-[var(--anka-muted)]">{label(row.health)}</div></td><td className="px-4 py-4"><div>{row.owner.name}</div><div className="mt-1 text-xs text-[var(--anka-muted)]">{row.dueDate || 'No due date'}</div></td><td className="px-4 py-4 text-xs"><div>{assignmentText}</div>{row.engagementWorkItems.automationFlags > 0 && <div className="mt-1 text-[var(--anka-warning)]">{row.engagementWorkItems.automationFlags} automation flags</div>}</td><td className="max-w-xs px-4 py-4 text-xs">{row.attentionSignals.length ? <ul className="space-y-1 text-[var(--anka-warning)]">{row.attentionSignals.map((signal) => <li key={signal}>• {signal}</li>)}</ul> : <span className="text-[var(--anka-muted)]">None</span>}</td></tr>
 }

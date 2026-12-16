@@ -416,6 +416,10 @@ export async function copyGeneralRequest(admin: Client, actorId: string, body: J
   return data
 }
 
+export function quickTasksPaused() {
+  return true
+}
+
 export async function handleRequest(request: Request) {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (request.method !== 'POST') return response({ error: 'Method not allowed' }, 405)
@@ -423,6 +427,8 @@ export async function handleRequest(request: Request) {
     const body = await request.json() as Json
     const action = text(body.action, 20)
     const { admin, user } = await requireContext(request)
+    // Stop old tabs and bookmarks before any writes or model calls. Keep history intact.
+    if (quickTasksPaused()) return response({ error: 'Quick Tasks is paused. Open Project Work.' }, 410)
     if (action === 'copy_general') return response({ data: await copyGeneralRequest(admin, user.id, body) })
     if (action === 'chat_model') {
       const input=normalizeQuickTaskChatInput({...body,prompt:'Read effective model',promptSafeForAi:true})

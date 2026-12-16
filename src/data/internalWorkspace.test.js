@@ -70,12 +70,11 @@ test('WKS4 repository keeps its read-only table surface independent of client, R
   assert.doesNotMatch(repository, /\.(insert|update|upsert|delete|rpc|functions)\s*\(/)
 })
 
-test('WKS4 route and UI preserve exact membership and separate work labels', () => {
+test('WKS4 route and UI preserve exact membership and one assignment list', () => {
   const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8')
   const screen = readFileSync(new URL('../apps/InternalWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(app, /path="sphere\/internal" element={<InternalWorkspace \/>}/)
   assert.match(screen, /projects\.engagement_type = 'internal'/)
-  assert.match(screen, /Project Tasks/)
-  assert.match(screen, /Engagement Work Items/)
-  assert.match(screen, /No extension is synthesized/)
+  assert.match(screen, /assignmentRows\(project.projectTasks, project.engagementWorkItems\)/)
+  assert.doesNotMatch(screen, /tab === 'engagement-work'/)
 })

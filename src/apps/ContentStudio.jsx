@@ -246,7 +246,7 @@ export default function ContentStudio() {
       <p className="mt-2 text-sm text-[var(--anka-muted)]">Select an authorized engagement. Content Studio will not choose work silently.</p>
       <div className="mt-5 grid gap-3">{selectableEngagements.map(item => <button type="button" key={item.id} onClick={() => setSearchParams(contentSelectionParams(navigationContext, item, activeOrganizationId))} className="rounded-xl border border-[var(--anka-line)] px-4 py-3 text-left text-sm font-semibold text-[var(--anka-ink)] hover:border-[var(--anka-violet)]">{item.name} · {item.brands?.name || 'Brand'}</button>)}</div>
       {!selectableEngagements.length && <p className="mt-5 text-sm text-[var(--anka-muted)]">No active Content engagement is available in this organization.</p>}
-      <div className="mt-6 border-t border-[var(--anka-line)] pt-5"><p className="text-sm text-[var(--anka-muted)]">Exploring an idea before it belongs to official work?</p><Link to="/sphere/quick-tasks" className={`workspace-button disabled:cursor-not-allowed disabled:opacity-50 mt-3 inline-flex`}>Start private Content exploration</Link></div>
+
     </section>
   </ContentEntryShell>
 

@@ -1,3 +1,4 @@
+import { legacyWorkEnabled } from '../config/sphereWork.js'
 import '../components/marketingWorkshopPresentation.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
@@ -110,7 +111,7 @@ export default function MarketingStudio() {
     handleOrganizationAccessError, scopeRevision, requestSignal, activeMembership, userId,
   } = useOrganization()
   const navigationContext = useMemo(() => parseWorkshopNavigation(searchParams), [searchParams])
-  const requestedPrivate = searchParams.get('mode') === 'private'
+  const requestedPrivate = legacyWorkEnabled && searchParams.get('mode') === 'private'
   const requestedTab = MARKETING_TABS.some(([id]) => id === navigationContext.workshopTab)
     ? navigationContext.workshopTab : 'overview'
   const navigationLoadKey = useMemo(() => JSON.stringify({
@@ -292,11 +293,11 @@ export default function MarketingStudio() {
       <p className="mt-2 text-sm text-[var(--anka-muted)]">Select an authorized engagement. Marketing Studio will not choose work silently.</p>
       <div className="mt-5 grid gap-3">{selectableEngagements.map(item => <button type="button" key={item.id} onClick={() => setSearchParams(marketingSelectionParams(navigationContext, item, activeOrganizationId))} className="rounded-xl border border-[var(--anka-line)] px-4 py-3 text-left text-sm font-semibold text-[var(--anka-ink)] hover:border-[var(--anka-violet)]">{item.name} · {item.brands?.name || 'Brand'}</button>)}</div>
       {!selectableEngagements.length && <p className="mt-5 text-sm text-[var(--anka-muted)]">No active Marketing engagement is available in this organization.</p>}
-      <button type="button" onClick={() => setSearchParams(privateMarketingParams(navigationContext, activeOrganizationId))} className="workspace-button mt-5">Open private experiment</button>
+
     </section>
   </MarketingEntryShell>
 
-  if (!loading && context.mode === 'private') return <MarketingEntryShell parentPath={parentWorkshopPath}>
+  if (legacyWorkEnabled && !loading && context.mode === 'private') return <MarketingEntryShell parentPath={parentWorkshopPath}>
     <section className="workspace-container workspace-card workspace-page">
       <p className="workspace-eyebrow">Private experiment</p>
       <h1 className="workspace-title">Private Marketing workspace</h1>
@@ -369,7 +370,7 @@ export default function MarketingStudio() {
             engagement={workspace.engagement}
             serviceId={context.service?.id || ''}
             onOpenBrief={openMarketingBrief}
-            onOpenPrivate={() => setSearchParams(privateMarketingParams(navigationContext, activeOrganizationId))}
+            onOpenPrivate={legacyWorkEnabled ? () => setSearchParams(privateMarketingParams(navigationContext, activeOrganizationId)) : undefined}
             onOpenConnections={() => selectTab('connections')}
             onRefresh={() => loadWorkspace(engagementId, campaignId)}
           />

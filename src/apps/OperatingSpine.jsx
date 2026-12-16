@@ -1,9 +1,10 @@
+import { legacyWorkEnabled, projectWorkPath } from '../config/sphereWork.js'
 import WebsiteStarterPanel from '../components/WebsiteStarterPanel.jsx'
 import DescriptionDisclosure from '../components/DescriptionDisclosure.jsx'
 import _WorkspaceDialog from '../components/WorkspaceDialog.jsx'
 import WorkshopModelMappingPanel from '../components/WorkshopModelMappingPanel.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 
 import DevelopmentTrackingPanel from '../components/DevelopmentTrackingPanel.jsx'
 import OrganizationGate from '../components/OrganizationGate.jsx'
@@ -387,6 +388,7 @@ function EngagementWorkspace({ workspace, owners, organizationId, membership, si
   const {user}=useAuth()
   const [nativeBuildBusy,setNativeBuildBusy]=useState(false)
   useEffect(()=>{if(!nativeBuildBusy)return;const guard=e=>{e.preventDefault();if(e.type==='beforeunload')e.returnValue=''};window.addEventListener('beforeunload',guard);window.addEventListener('anka:organization-change',guard);return()=>{window.removeEventListener('beforeunload',guard);window.removeEventListener('anka:organization-change',guard)}},[nativeBuildBusy])
+  if (tab === 'work' && !legacyWorkEnabled) return <Navigate replace to={projectWorkPath(workspace.engagement.project_id)} />
   const stageById = new Map(workspace.stages.map(stage => [stage.id, stage]))
   const hasDevelopment = workspace.services.some(item => item.status === 'active' && item.service_catalog?.department_id === 'development')
 
@@ -399,10 +401,10 @@ function EngagementWorkspace({ workspace, owners, organizationId, membership, si
     <nav className="mt-7 flex gap-2 overflow-x-auto border-b border-[var(--anka-line)]">
       <button disabled={nativeBuildBusy} onClick={() => {if(!nativeBuildBusy)setTab('overview')}} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'overview' ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)]'}`}>Overview</button>
       <button disabled={nativeBuildBusy} onClick={() => {if(!nativeBuildBusy)setTab('pipeline')}} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'pipeline' ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)]'}`}>Pipeline</button>
-      <button disabled={nativeBuildBusy} onClick={() => {if(!nativeBuildBusy)setTab('work')}} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'work' ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)]'}`}>Work</button>
+      <button disabled={nativeBuildBusy} onClick={() => {if(!nativeBuildBusy)setTab('work')}} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'work' ? 'border-[var(--anka-violet)] text-[var(--anka-ink)]' : 'border-transparent text-[var(--anka-muted)]'}`}>Project work</button>
       {hasDevelopment && <button disabled={nativeBuildBusy} onClick={() => {if(!nativeBuildBusy)setTab('development')}} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'development' ? 'border-[var(--anka-info)] text-[var(--anka-info)]' : 'border-transparent text-[var(--anka-muted)]'}`}>Development</button>}
     </nav>
-    {tab === 'pipeline' ? <PipelineWorkspace workspace={workspace} organizationId={organizationId} membership={membership} signal={signal} /> : tab === 'work' ? <WorkItemsPanel workspace={workspace} owners={owners} organizationId={organizationId} signal={signal} onRefresh={onRefresh} /> : tab === 'development' && hasDevelopment ? <DevelopmentTrackingPanel workspace={workspace} onRefresh={onRefresh} organizationId={organizationId} actorId={user?.id} membership={membership} signal={signal} onNavigationBusyChange={setNativeBuildBusy} /> : <div className="mt-7 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+    {tab === 'pipeline' ? <PipelineWorkspace workspace={workspace} organizationId={organizationId} membership={membership} signal={signal} /> : legacyWorkEnabled && tab === 'work' ? <WorkItemsPanel workspace={workspace} owners={owners} organizationId={organizationId} signal={signal} onRefresh={onRefresh} /> : tab === 'development' && hasDevelopment ? <DevelopmentTrackingPanel workspace={workspace} onRefresh={onRefresh} organizationId={organizationId} actorId={user?.id} membership={membership} signal={signal} onNavigationBusyChange={setNativeBuildBusy} /> : <div className="mt-7 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
       <section className="workspace-card p-5"><h2 className="font-semibold">Instantiated journey</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">Only selected service stages and unresolved short prerequisites appear.</p><div className="mt-5 space-y-3">{workspace.stages.map((stage, index) => { const blockers = workspace.dependencies.filter(item => item.stage_instance_id === stage.id).map(item => stageById.get(item.depends_on_stage_instance_id)?.name).filter(Boolean); return <div key={stage.id} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface)] p-4"><div className="flex items-center gap-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--anka-violet-soft)] text-xs font-semibold text-[var(--anka-violet)]">{index + 1}</span><div className="flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-medium">{stage.name}</p>{stage.stage_kind === 'short_prerequisite' && <Badge>Short prerequisite</Badge>}</div><p className="mt-1 text-xs text-[var(--anka-muted)]">{labelize(stage.accountable_department_id)} · {labelize(stage.status)}</p>{blockers.length > 0 && <p className="mt-2 text-xs text-[var(--anka-warning)]">Depends on: {blockers.join(', ')}</p>}</div></div></div> })}</div></section>
       <div className="space-y-6"><Panel title="Activated services">{workspace.services.map(item => <Record key={item.id} title={item.service_catalog?.name} note={`${labelize(item.service_catalog?.department_id)} · ${labelize(item.status)}`} />)}</Panel><Panel title="Prerequisite record">{workspace.prerequisites.length ? workspace.prerequisites.map(item => <Record key={item.id} title={labelize(item.prerequisite_key)} note={`${labelize(item.satisfaction_method)} · ${labelize(item.status)}`} />) : <p className="text-sm text-[var(--anka-muted)]">No additional prerequisite was required.</p>}</Panel><Panel title="Existing assets">{workspace.assets.length ? workspace.assets.map(item => <Record key={item.id} title={item.name} note={labelize(item.asset_kind)} />) : <p className="text-sm text-[var(--anka-muted)]">No assets supplied.</p>}</Panel><Panel title="Audit trail">{workspace.events.map(item => <Record key={item.id} title={labelize(item.event_type)} note={new Date(item.occurred_at).toLocaleString()} />)}</Panel></div>
     </div>}
@@ -438,7 +440,7 @@ function PipelineWorkspace({ workspace, organizationId, membership, signal }) {
           {hasContent && <ActionLink to={`/sphere/content/studio?engagement=${engagementId}`} text="Open content studio with engagement context" />}
           {hasDesign && <ActionLink to={`/sphere/design/workshop?engagement=${engagementId}`} text="Open design workshop with engagement context" />}
           {hasMarketing && <ActionLink to={`/sphere/marketing/studio?engagement=${engagementId}`} text="Open marketing studio with engagement context" />}
-          <ActionLink to={`/sphere/engagements?engagement=${engagementId}&tab=work`} text="Open engagement work items" />
+          <ActionLink to={`/sphere/engagements?engagement=${engagementId}&tab=work`} text="Open project work" />
         </div>
       </section>
       <div className="space-y-6">

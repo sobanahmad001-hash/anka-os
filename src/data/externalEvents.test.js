@@ -45,7 +45,8 @@ test('external event server writes require an allowed department or leadership',
 test('Sphere Events is shared and supports every required planning flow', () => {
   assert.deepEqual(EVENT_CONTENT_TYPES, ['blog', 'social', 'email', 'design_asset'])
   assert.match(app, /path="sphere\/events" element={<ExternalEvents \/>}/)
-  assert.match(nav, /label: 'Planning'.*\/sphere\/planning.*\/sphere\/events/)
+  assert.match(nav, /label: 'Brand events'.*\/sphere\/events/)
+  assert.doesNotMatch(nav, /\/sphere\/planning/)
   assert.match(screen, /externalEvents\.listDue/)
   assert.match(screen, /workItems\.save/)
   assert.match(screen, /updateLinkStatus/)

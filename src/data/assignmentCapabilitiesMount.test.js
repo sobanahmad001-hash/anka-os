@@ -36,9 +36,24 @@ for (const [title, canAssign, capabilityVersion] of [['assigned contributor',fal
     const assignmentLabels=nodes(environment.container).filter(node=>node.tagName==='LABEL' && node.textContent.startsWith('Assignee'))
     assert.equal(assignmentLabels.length,2)
     for(const label of assignmentLabels) assert.equal(nodes(label).find(node=>node.tagName==='SELECT').disabled,!canAssign || capabilityVersion!==1)
-    const saves=nodes(environment.container).filter(node=>node.tagName==='BUTTON' && /^Save (Project Task|Work Item)$/.test(node.textContent))
+    const saves=nodes(environment.container).filter(node=>node.tagName==='BUTTON' && /^Save assignment$/.test(node.textContent))
     assert.equal(saves.length,2)
     for(const save of saves) assert.equal(save.disabled,capabilityVersion!==1)
     assert.match(environment.container.textContent,/Execution does not grant approval or release/)
+    const {default:Assignment}=await server.ssrLoadModule('/src/components/ProjectAssignment.jsx')
+    workspace.project.organization_id='org'
+    for (const [kind,source] of [['project_task',workspace.projectTasks[0]],['engagement_work_item',workspace.engagementWorkItems[0]]]) {
+      await act(async()=>root.render(createElement(Assignment,{key:kind,workspace,assignment:{kind,source},onRefresh:async()=>{}})))
+      const controls=nodes(environment.container)
+      const save=controls.find(node=>node.tagName==='BUTTON' && node.textContent==='Save assignment')
+      if(capabilityVersion!==1) {
+        assert.equal(save,undefined)
+        assert.match(environment.container.textContent,/Editing unavailable/)
+      } else {
+        assert.equal(save.disabled,false)
+        const assignee=controls.find(node=>node.tagName==='LABEL' && node.textContent.startsWith('Assignee'))
+        assert.equal(nodes(assignee).find(node=>node.tagName==='SELECT').disabled,!canAssign)
+      }
+    }
   })
 }

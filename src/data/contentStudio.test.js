@@ -55,14 +55,14 @@ test('B02 persists optional source metadata and explicit Vision fields in artifa
   assert.equal(content.source_metadata.differentiators.human_confirmed, true)
 })
 
-test('B02 exposes deliberate private exploration and separate confirmed official effects', () => {
+test('B02 retires private task entry and separate confirmed official effects', () => {
   const app = read('src/App.jsx')
   const ui = read('src/apps/ContentStudio.jsx')
   const quickTasks = read('src/apps/QuickTasks.jsx')
   const chatUi = read('src/components/DepartmentChat.jsx')
   const chatServer = read('supabase/functions/department-chat/index.ts')
   assert.match(app, /sphere\/quick-tasks/)
-  assert.match(ui, /Start private Content exploration/)
+  assert.doesNotMatch(ui, /Start private Content exploration|sphere\/quick-tasks/)
   assert.match(ui, /This does not create an artifact version/)
   assert.match(ui, /create immutable .* version/)
   assert.match(ui, /Use single-manager route/)

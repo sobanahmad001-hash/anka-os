@@ -1,3 +1,4 @@
+import { assignmentRows, assignmentTab } from '../config/sphereWork.js'
 import _WorkspaceDialog from '../components/WorkspaceDialog.jsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -9,8 +10,7 @@ import { buildMyWorkPlan, WORK_RECORD_TYPES, workRecordPath } from '../data/work
 
 const TABS = [
   ['overview', 'Readiness'],
-  ['tasks', 'Project Tasks'],
-  ['engagement-work', 'Engagement Work Items'],
+  ['assignments', 'Assignments'],
   ['handoffs', 'Requests & Handoffs'],
   ['deliverables', 'My Deliverables'],
   ['review', 'Internal Review'],
@@ -58,7 +58,7 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const workshopReturn = searchParams.get('workshopReturn') || ''
   const safeWorkshopReturn = /^\/sphere\/(content|design|marketing)(?:\?|$)/.test(workshopReturn) && !workshopReturn.includes('\\') ? workshopReturn : ''
-  const requestedTab = searchParams.get('tab')
+  const requestedTab = assignmentTab(searchParams.get('tab'))
   const activeTab = TABS.some(([id]) => id === requestedTab) ? requestedTab : initialTab
   const setActiveTab = (id) => {
     const next = new URLSearchParams(searchParams)
@@ -220,7 +220,7 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
         <p className="workspace-eyebrow">Personal operating queue</p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-4">
           <div>{safeWorkshopReturn && <Link to={safeWorkshopReturn}>Return to Workshop</Link>}<h1 className="workspace-title">{title}</h1><p className="mt-1 text-sm text-[var(--anka-muted)]">Personal readiness and supported actions across assignments, handoffs, exact-version review, and controlled release.</p></div>
-          <div className="flex flex-wrap gap-3"><Metric label="Project Tasks" value={readiness.projectTasks.total} /><Metric label="Engagement Work Items" value={readiness.engagementWorkItems.total} /><Metric label="Awaiting review" value={readiness.internalReviews.total} /><Metric label="Ready to release" value={readiness.controlledReleases.total} /></div>
+          <div className="flex flex-wrap gap-3"><Metric label="Open assignments" value={readiness.projectTasks.total + readiness.engagementWorkItems.total} /><Metric label="Awaiting review" value={readiness.internalReviews.total} /><Metric label="Ready to release" value={readiness.controlledReleases.total} /></div>
         </div>
       </header>
 
@@ -232,8 +232,8 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
 
       <main className="py-6">
         {activeTab === 'overview' && <ReadinessOverview readiness={readiness} plan={plan} />}
-        {activeTab === 'tasks' && <TaskQueue tasks={workspace?.tasks || []} saving={saving} onTransition={(task, status) => mutate(`task-${task.id}`, () => delivery.transitionTask(task.id, status, task.completion_evidence || '', task.row_version, activeOrganizationId), `Project Task status ${labelize(status)}`)} />}
-        {activeTab === 'engagement-work' && <WorkItemQueue items={workspace?.workItems || []} />}
+        {activeTab === 'assignments' && <AssignmentQueue rows={assignmentRows(workspace?.tasks, workspace?.workItems)} saving={saving} onTransition={(task, status) => mutate(`task-${task.id}`, () => delivery.transitionTask(task.id, status, task.completion_evidence || '', task.row_version, activeOrganizationId), `Project Task status ${labelize(status)}`)} />}
+
         {activeTab === 'handoffs' && <RequestQueue requests={workspace?.requests || []} />}
         {activeTab === 'deliverables' && <DeliverableQueue deliverables={workspace?.deliverables || []} saving={saving} onCreateVersion={item => { setVersionTarget(item); setVersionForm({ title: item.title, changeSummary: '', previewUrl: '', file: null, clientApprovalRequired: false }) }} onSubmitReview={openSubmission} />}
         {activeTab === 'review' && <ReviewQueue versions={workspace?.reviewVersions || []} onReview={setReviewTarget} />}
@@ -249,25 +249,31 @@ export default function MyWork({ initialTab = 'overview', title = 'My Work' }) {
   )
 }
 
-function TaskQueue({ tasks, saving, onTransition }) {
-  return <Section title="Project Tasks" description="Project tasks assigned to you. Each task lists its available actions.">{tasks.length ? tasks.map(task => <Card key={task.id} title={<Link className="hover:text-[var(--anka-violet)]" to={workRecordPath(WORK_RECORD_TYPES.PROJECT_TASK, task.id)}>{task.title}</Link>} context={`${task.projects?.name || 'Project'} · ${task.workstreams?.name || labelize(task.department_id)}`} status={task.status} meta={`Due ${dateLabel(task.due_date)}`}><div className="mt-3 flex flex-wrap gap-2">{(TASK_TRANSITIONS[task.status] || []).map(status => <button key={status} disabled={saving === `task-${task.id}`} onClick={() => onTransition(task, status)} className="rounded-lg border border-[var(--anka-line)] px-3 py-1.5 text-xs text-[var(--anka-ink)] hover:border-[var(--anka-violet)] hover:text-[var(--anka-ink)] disabled:opacity-50">Move to {labelize(status)}</button>)}</div></Card>) : <Empty text="No assigned Project Tasks." />}</Section>
-}
-
-function WorkItemQueue({ items }) {
-  return <Section title="Engagement Work Items" description="Delivery work assigned to you is counted separately from project tasks. Open its engagement to make changes.">{items.length ? items.map(item => <Card key={item.id} title={<Link className="hover:text-[var(--anka-violet)]" to={workRecordPath(WORK_RECORD_TYPES.ENGAGEMENT_WORK_ITEM, item.id)}>{item.title}</Link>} context={`${item.projects?.name || 'Project'} · ${item.engagements?.name || 'Engagement'}`} status={item.status} meta={`Due ${dateLabel(item.due_date)}`}><p className="mt-3 text-sm text-[var(--anka-muted)]">{item.description || 'No description provided.'}</p></Card>) : <Empty text="No assigned Engagement Work Items." />}</Section>
+function AssignmentQueue({ rows, saving, onTransition }) {
+  return <Section title="Assignments" description="Your assigned work, ordered by deadline.">
+    {rows.length ? rows.map(({kind, item}) =>
+      <Card key={kind + ':' + item.id} title={<Link className="hover:text-[var(--anka-violet)]" to={workRecordPath(kind, item.id)}>{item.title}</Link>}
+        context={item.projects?.name || 'Project'} status={item.status} meta={item.due_date ? 'Due ' + dateLabel(item.due_date) : 'No deadline'}>
+        {item.description && <p className="mt-3 text-sm text-[var(--anka-muted)]">{item.description}</p>}
+        {kind === WORK_RECORD_TYPES.PROJECT_TASK && <div className="mt-3 flex flex-wrap gap-2">
+          {(TASK_TRANSITIONS[item.status] || []).map(status =>
+            <button key={status} disabled={saving === 'task-' + item.id} onClick={() => onTransition(item, status)} className="workspace-button">Move to {labelize(status)}</button>)}
+        </div>}
+      </Card>) : <Empty text="No assignments." />}
+  </Section>
 }
 
 function ReadinessOverview({ readiness, plan }) {
   const rows = [
-    ['Project Tasks', readiness.projectTasks, 'Project tasks assigned to you.'],
-    ['Engagement Work Items', readiness.engagementWorkItems, 'Assigned through the engagement Work Item assignee field.'],
+    ['Assignments', Object.fromEntries(['total','blocked','overdue'].map(key =>
+      [key, readiness.projectTasks[key] + readiness.engagementWorkItems[key]])), 'All assigned project work.'],
     ['Requests & handoffs', readiness.requests, 'Owned by you or requested by you.'],
     ['My deliverables', readiness.deliverables, 'Deliverables using the existing owner field.'],
   ]
   return <div className="w-full space-y-6"><section><div className="mb-4"><h2 className="text-lg font-semibold">What to do next</h2><p className="mt-1 text-sm text-[var(--anka-muted)]">{plan.scope}. Next-up range: {plan.range}. Later and undated work remain visible.</p></div><div className="grid gap-3 lg:grid-cols-3"><NextActionGroup title="Overdue" rows={plan.overdue} tone="red" empty="Nothing overdue." /><NextActionGroup title={`Due in ${plan.horizonDays} days`} rows={plan.next} tone="purple" empty="Nothing due in this range." /><NextActionGroup title="Blocked" rows={plan.blocked} tone="amber" empty="Nothing blocked." /></div><div className="mt-3 workspace-card px-4 py-3 text-sm text-[var(--anka-muted)]">Beyond the next-up range: <span className="font-semibold text-[var(--anka-ink)]">{plan.later.length}</span> later-dated · <span className="font-semibold text-[var(--anka-ink)]">{plan.undated.length}</span> undated</div></section><section><div className="mb-4"><h2 className="text-lg font-semibold">Personal readiness</h2><p className="mt-1 text-sm text-[var(--anka-muted)]">Each work system remains separately counted.</p></div><div className="grid gap-3 md:grid-cols-2">{rows.map(([title, item, note]) => <div key={title} className="workspace-card p-4"><div className="flex items-center justify-between gap-3"><p className="font-medium">{title}</p><span className="text-2xl font-semibold">{item.total}</span></div><p className="mt-2 text-xs text-[var(--anka-muted)]">{item.blocked || 0} blocked · {item.overdue || 0} overdue</p><p className="mt-3 text-sm leading-6 text-[var(--anka-muted)]">{note}</p></div>)}</div><div className="mt-3 grid gap-3 md:grid-cols-2"><div className="workspace-card p-4"><p className="font-medium">Exact-version internal review</p><p className="mt-2 text-2xl font-semibold">{readiness.internalReviews.total}</p></div><div className="workspace-card p-4"><p className="font-medium">Controlled client release</p><p className="mt-2 text-2xl font-semibold">{readiness.controlledReleases.total}</p></div></div></section></div>
 }
 
-function NextActionGroup({ title, rows, tone, empty }) { const palette = tone === 'red' ? 'border-[var(--anka-danger)]' : tone === 'amber' ? 'border-[var(--anka-warning)]' : 'border-[var(--anka-violet)]'; return <section className={`rounded-2xl border ${palette} bg-[var(--anka-surface)] p-4`}><div className="flex items-center justify-between"><h3 className="font-semibold">{title}</h3><span className="rounded-full bg-[var(--anka-surface-raised)] px-2 py-0.5 text-xs">{rows.length}</span></div><div className="mt-3 space-y-2">{rows.length ? rows.slice(0, 5).map(item => <Link key={`${item.kind}-${item.id}`} to={item.path} className="block rounded-xl bg-[var(--anka-surface)] px-3 py-2 hover:bg-[var(--anka-surface-raised)]"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-1 text-[11px] text-[var(--anka-muted)]">{item.kind === WORK_RECORD_TYPES.PROJECT_TASK ? 'Project Task' : 'Engagement Work Item'} · {item.dueDate ? `Due ${dateLabel(item.dueDate)}` : 'No deadline'}</p></Link>) : <p className="py-4 text-center text-sm text-[var(--anka-muted)]">{empty}</p>}</div></section> }
+function NextActionGroup({ title, rows, tone, empty }) { const palette = tone === 'red' ? 'border-[var(--anka-danger)]' : tone === 'amber' ? 'border-[var(--anka-warning)]' : 'border-[var(--anka-violet)]'; return <section className={`rounded-2xl border ${palette} bg-[var(--anka-surface)] p-4`}><div className="flex items-center justify-between"><h3 className="font-semibold">{title}</h3><span className="rounded-full bg-[var(--anka-surface-raised)] px-2 py-0.5 text-xs">{rows.length}</span></div><div className="mt-3 space-y-2">{rows.length ? rows.slice(0, 5).map(item => <Link key={`${item.kind}-${item.id}`} to={item.path} className="block rounded-xl bg-[var(--anka-surface)] px-3 py-2 hover:bg-[var(--anka-surface-raised)]"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-1 text-[11px] text-[var(--anka-muted)]">{item.projectName} · {item.dueDate ? `Due ${dateLabel(item.dueDate)}` : 'No deadline'}</p></Link>) : <p className="py-4 text-center text-sm text-[var(--anka-muted)]">{empty}</p>}</div></section> }
 
 function RequestQueue({ requests }) {
   return <Section title="Requests and handoffs" description="Incoming work and requests you created remain linked to the project.">{requests.length ? requests.map(item => <Card key={item.id} title={item.title} context={item.projects?.name || 'Project'} status={item.status} meta={`${labelize(item.request_type)} · Due ${dateLabel(item.required_by)}`}><p className="mt-3 text-sm text-[var(--anka-muted)]">{item.requested_output}</p></Card>) : <Empty text="No requests assigned or created by you." />}</Section>

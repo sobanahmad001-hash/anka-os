@@ -100,8 +100,8 @@ test('the migration enforces membership, soft deletion, RLS, and atomic audit wr
   assert.doesNotMatch(migration, /update public\.artifacts|update public\.artifact_versions|update public\.engagement_stage_instances/)
 })
 
-test('the engagement-level UI retains all W1 filters while the W1 migration stays phase-scoped', () => {
-  assert.match(operatingSpine, />Work<\/button>/)
+test('the retired panel retains its filters behind the Project work redirect while the W1 migration stays phase-scoped', () => {
+  assert.match(operatingSpine, />Project work<\/button>/)
   for (const label of ['Status', 'Assignee', 'Department', 'Priority', 'Due date']) assert.match(panel, new RegExp(`label="${label}"`))
   assert.match(panel, /Work item detail/)
   assert.match(panel, /References are storage-only in W1/)

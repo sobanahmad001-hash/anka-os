@@ -1,3 +1,5 @@
+import { workRecordPath } from '../data/workItemExperience.js'
+import { assignmentRows, legacyWorkEnabled, projectWorkPath } from '../config/sphereWork.js'
 import ContentImportReview from '../components/ContentImportReview.jsx'
 import '../components/contentConversationLayout.css'
 import '../components/designWorkshopShell.css'
@@ -156,7 +158,7 @@ export default function DepartmentWorkshop({ departmentId }) {
   }, [accessKey, activeOrganizationId, departmentId, handleOrganizationAccessError, needsDepartmentLookup, requestSignal, user?.id])
   const [workspace, setWorkspace] = useState(null)
   const availableTabs = departmentId === 'development' ? WORKSHOP_TABS : CHAT_WORKSHOP_TABS
-  const initialTab = availableTabs.some(([id]) => id === navigationContext.workshopTab) ? navigationContext.workshopTab : departmentId === 'development' ? 'tasks' : 'private'
+  const initialTab = navigationContext.workshopTab === 'engagement-work' ? 'tasks' : availableTabs.some(([id]) => id === navigationContext.workshopTab) ? navigationContext.workshopTab : departmentId === 'development' ? 'tasks' : 'private'
   const [activeTab, setActiveTab] = useState(initialTab)
   const [selectedWorkstreamId, setSelectedWorkstreamId] = useState('')
   const [selectedChatProjectId, setSelectedChatProjectId] = useState('')
@@ -310,6 +312,7 @@ export default function DepartmentWorkshop({ departmentId }) {
 
   function createTask(event) {
     event.preventDefault()
+    if (!legacyWorkEnabled) return
     if (!user?.id || !selectedWorkstream) return
     runMutation(async () => {
       await delivery.createTask({
@@ -449,8 +452,7 @@ export default function DepartmentWorkshop({ departmentId }) {
 
         {(departmentId === 'development' || !['private', 'chat'].includes(activeTab)) && <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <Stat label="Active workstreams" value={workspace.workstreams.length} note="Across current engagements" />
-          <Stat label="Project Tasks" value={workspace.tasks.filter((task) => !['done', 'cancelled'].includes(task.status)).length} note={`${projectTaskOverdue} overdue`} />
-          <Stat label="Engagement Work Items" value={workspace.workItems.filter((item) => item.status !== 'done').length} note={`${workItemOverdue} overdue`} />
+          <Stat label="Open assignments" value={workspace.tasks.filter(task => !['done', 'cancelled'].includes(task.status)).length + workspace.workItems.filter(item => item.status !== 'done').length} note={`${projectTaskOverdue + workItemOverdue} overdue`} />
           <Stat label="Service commitments" value={workspace.services.length} note="Planned and active scope" />
           <Stat label="Active stages" value={workspace.stages.filter((stage) => !['completed', 'cancelled'].includes(stage.status)).length} note="Accountable journey stages" />
           <Stat label="Incoming requests" value={incoming} note="Cross-department handoffs" />
@@ -589,7 +591,7 @@ export default function DepartmentWorkshop({ departmentId }) {
 
             <div className="mt-6 grid gap-5 xl:grid-cols-[1fr_350px]">
               <WorkspaceList activeTab={activeTab} data={visibleData} workspace={workspace} selectedWorkstreamId={selectedWorkstreamId} onTransition={(task, status) => runMutation(() => delivery.transitionTask(task.id, status, task.completion_evidence || '', task.row_version, activeOrganizationId), `Project Task status ${labelize(status)}`)} saving={saving} />
-              <ActionPanel activeTab={activeTab} saving={saving} taskForm={taskForm} setTaskForm={setTaskForm} researchForm={researchForm} setResearchForm={setResearchForm} deliverableForm={deliverableForm} setDeliverableForm={setDeliverableForm} requestForm={requestForm} setRequestForm={setRequestForm} receivingWorkstreams={receivingWorkstreams} onCreateTask={createTask} onCreateResearch={createResearch} onCreateDeliverable={createDeliverable} onCreateRequest={createRequest} />
+              <ActionPanel projectId={projectId} activeTab={activeTab} saving={saving} taskForm={taskForm} setTaskForm={setTaskForm} researchForm={researchForm} setResearchForm={setResearchForm} deliverableForm={deliverableForm} setDeliverableForm={setDeliverableForm} requestForm={requestForm} setRequestForm={setRequestForm} receivingWorkstreams={receivingWorkstreams} onCreateTask={createTask} onCreateResearch={createResearch} onCreateDeliverable={createDeliverable} onCreateRequest={createRequest} />
             </div>
           </>
         )}
@@ -604,6 +606,13 @@ function WorkspaceList({ activeTab, data, workspace, selectedWorkstreamId, onTra
   const projectNames = new Map(workspace.workstreams.map((workstream) => [workstream.project_id, workstream.projects?.name || 'Project']))
   const workstreamNames = new Map(workspace.relatedWorkstreams.map((workstream) => [workstream.id, workstream.name]))
 
+  if (activeTab === 'tasks' && !legacyWorkEnabled) {
+    const rows = assignmentRows(data.tasks, data.workItems)
+    return <ListSection title="Project work" description="Open an assignment for details." emptyTitle="No assignments in this workstream">
+      {rows.map(({kind,item}) => <Record key={kind+':'+item.id} title={<Link to={workRecordPath(kind,item.id)}>{item.title}</Link>}
+        meta={item.due_date ? 'Due '+dateLabel(item.due_date) : 'No deadline'} badge={item.status}>{item.description}</Record>)}
+    </ListSection>
+  }
   if (activeTab === 'tasks') {
       return <section className="workspace-card p-5"><Header title="Project Tasks" description="Canonical project-level tasks owned by this department workstream." />{data.tasks.length === 0 ? <Empty title="No Project Tasks in this workstream" description="Add the first task using the action panel." /> : <div className="space-y-3">{data.tasks.map((task) => <div key={task.id} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-canvas)] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium text-[var(--anka-ink)]">{task.title}</p><p className="mt-1 text-xs text-[var(--anka-muted)]">{projectNames.get(task.project_id)} · Due {dateLabel(task.due_date)}</p></div><Badge tone={task.status === 'blocked' ? 'red' : task.status === 'done' ? 'emerald' : 'blue'}>{labelize(task.status)}</Badge></div>{task.acceptance_criteria && <p className="mt-3 text-sm leading-6 text-[var(--anka-muted)]">Acceptance: {task.acceptance_criteria}</p>}<div className="mt-4 flex flex-wrap gap-2">{(TASK_TRANSITIONS[task.status] || []).map((status) => <button disabled={saving} type="button" key={status} onClick={() => onTransition(task, status)} className="rounded-lg border border-[var(--anka-line)] px-2.5 py-1.5 text-xs text-[var(--anka-ink)] hover:border-[var(--anka-violet)] hover:text-[var(--anka-ink)] disabled:opacity-50">Move to {labelize(status)}</button>)}</div></div>)}</div>}</section>
   }
@@ -644,6 +653,9 @@ function ActionPanel(props) {
   const { activeTab, saving } = props
   if (activeTab === 'milestones') return <section className="workspace-card p-5"><Header title="Engagement-level control" description="Milestones span departments. Manage them from the engagement workspace to keep one accountable journey." /><Link to="/sphere/engagements" className="block rounded-xl bg-[var(--anka-violet)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--anka-on-violet)] hover:bg-[var(--anka-violet)]">Open engagement workspace</Link></section>
   if (activeTab === 'engagement-work' || activeTab === 'services') return <section className="workspace-card p-5"><Header title="Existing authority retained" description="This coordination view is read-only for engagement services, stages, and Work Items. Use the owning engagement or specialist workspace for supported actions." /><Link to="/sphere/engagements" className="block rounded-xl bg-[var(--anka-violet)] px-4 py-2.5 text-center text-sm font-semibold text-[var(--anka-on-violet)] hover:bg-[var(--anka-violet)]">Open engagement workspace</Link></section>
+  if (activeTab === 'tasks' && !legacyWorkEnabled) return <section className="workspace-card p-5">
+    <Link className="workspace-button" to={projectWorkPath(props.projectId)}>Manage project work</Link>
+  </section>
   if (activeTab === 'tasks') return <FormShell title="Add task" description="Creates internal department work." onSubmit={props.onCreateTask} saving={saving}><Field label="Task title"><input required className={INPUT_CLASS} value={props.taskForm.title} onChange={(event) => props.setTaskForm({ ...props.taskForm, title: event.target.value })} /></Field><Field label="Acceptance criteria"><textarea className={`${INPUT_CLASS} min-h-24`} value={props.taskForm.acceptanceCriteria} onChange={(event) => props.setTaskForm({ ...props.taskForm, acceptanceCriteria: event.target.value })} /></Field><div className="grid grid-cols-2 gap-3"><Field label="Priority"><select className={INPUT_CLASS} value={props.taskForm.priority} onChange={(event) => props.setTaskForm({ ...props.taskForm, priority: event.target.value })}><option>low</option><option>medium</option><option>high</option><option>urgent</option></select></Field><Field label="Due"><input type="date" className={INPUT_CLASS} value={props.taskForm.dueDate} onChange={(event) => props.setTaskForm({ ...props.taskForm, dueDate: event.target.value })} /></Field></div></FormShell>
   if (activeTab === 'research') return <FormShell title="Add research" description="Evidence remains shared with the project." onSubmit={props.onCreateResearch} saving={saving}><Field label="Title"><input required className={INPUT_CLASS} value={props.researchForm.title} onChange={(event) => props.setResearchForm({ ...props.researchForm, title: event.target.value })} /></Field><Field label="Type"><select className={INPUT_CLASS} value={props.researchForm.researchType} onChange={(event) => props.setResearchForm({ ...props.researchForm, researchType: event.target.value })}><option>general</option><option>market</option><option>competitor</option><option>audience</option><option>keyword</option><option>visual</option><option>technical</option></select></Field><Field label="Question"><textarea className={`${INPUT_CLASS} min-h-20`} value={props.researchForm.question} onChange={(event) => props.setResearchForm({ ...props.researchForm, question: event.target.value })} /></Field><Field label="Findings"><textarea className={`${INPUT_CLASS} min-h-24`} value={props.researchForm.findings} onChange={(event) => props.setResearchForm({ ...props.researchForm, findings: event.target.value })} /></Field></FormShell>
   if (activeTab === 'deliverables') return <FormShell title="Add deliverable" description="Creates the output identity; version review comes next." onSubmit={props.onCreateDeliverable} saving={saving}><Field label="Title"><input required className={INPUT_CLASS} value={props.deliverableForm.title} onChange={(event) => props.setDeliverableForm({ ...props.deliverableForm, title: event.target.value })} /></Field><Field label="Type"><input className={INPUT_CLASS} value={props.deliverableForm.deliverableType} onChange={(event) => props.setDeliverableForm({ ...props.deliverableForm, deliverableType: event.target.value })} /></Field><Field label="Due"><input type="date" className={INPUT_CLASS} value={props.deliverableForm.dueDate} onChange={(event) => props.setDeliverableForm({ ...props.deliverableForm, dueDate: event.target.value })} /></Field></FormShell>

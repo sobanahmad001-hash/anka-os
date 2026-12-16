@@ -1,12 +1,14 @@
+import ProjectAssignment from './ProjectAssignment.jsx'
+import { projectWorkTab, assignmentSource } from '../config/sphereWork.js'
 import DepartmentCards from './DepartmentCards.jsx'; import ProjectPipelinePilot from './ProjectPipelinePilot.jsx'
 import WorkCardAssets from './WorkCardAssets.jsx'
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {readSharedWork} from '../data/sharedProjectWork.js'
 
-export default function SharedProjectWork({workspace,searchParams,setSearchParams,onOpenService,allowLeaving,section="work",children}){
+export default function SharedProjectWork({workspace,searchParams,setSearchParams,onOpenService,onRefresh,allowLeaving,section="work",children}){
  const views=['pipeline','board','list','calendar']
- const requested=searchParams.get('workView')
+ const requested=projectWorkTab(searchParams.get('tab'))!==searchParams.get('tab') ? 'list' : searchParams.get('workView')
  const view=views.includes(requested)?requested:views[0]
  const pipeline=section!=='work'||view==='pipeline'
  const [revision,refresh]=useState(0)
@@ -23,11 +25,22 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
  },[workspace,scopeKey,pipeline,revision,section])
  const group=searchParams.get('serviceGroup')||''
  const month=searchParams.get('workMonth')||new Date().toISOString().slice(0,7)
- function change(key,value){const next=new URLSearchParams(searchParams);next.set(key,value);if(key!=='workOffset')next.delete('workOffset');setSearchParams(next,{replace:true})}
+ function change(key,value){const next=new URLSearchParams(searchParams);if(section==='work')next.set('tab','work');next.set(key,value);if(key!=='workOffset')next.delete('workOffset');setSearchParams(next,{replace:true})}
  const matching=(rows||[]).filter(c=>(!group||c.group===group)&&(view!=='calendar'||c.day?.startsWith(month+'-')))
  const offset=Math.max(0,Number(searchParams.get('workOffset'))||0)
  const cards=matching.slice(offset,offset+30)
- const entry=c=><li className="workspace-card min-w-0 p-3 [overflow-wrap:anywhere]" key={c.key}><Link className="font-semibold underline" to={c.href}>{c.title}</Link><p>{c.group} · {c.status} · {c.owner||'Unassigned'} · {c.day||'No date'}</p><details><summary>Assets and actions</summary><WorkCardAssets project={workspace.project} cardKey={c.key}/></details></li>
+ const [editing,setEditing]=useState('')
+ const entry=c=>{
+   const assignment=assignmentSource(workspace,c.key)
+   const editorKey=assignment && scopeKey+':'+c.key+':'+assignment.source.row_version
+   return <li className="workspace-card min-w-0 p-3 [overflow-wrap:anywhere]" key={c.key}><Link className="font-semibold underline" to={c.href}>{c.title}</Link><p>{c.group} · {c.status} · {c.owner||'Unassigned'} · {c.day||'No date'}</p>
+     {assignment && <div>
+       <button type="button" className="workspace-button" aria-expanded={editing===editorKey}
+         onClick={()=>setEditing(editing===editorKey?'':editorKey)}>{editing===editorKey?'Close assignment':'Assignment & deadline'}</button>
+       {editing===editorKey && <ProjectAssignment key={editorKey} workspace={workspace} assignment={assignment} onRefresh={onRefresh}/>}
+     </div>}
+     <details><summary>Assets and actions</summary><WorkCardAssets project={workspace.project} cardKey={c.key}/></details></li>
+ }
  const buckets=new Map()
  for(const c of cards){
    const key=view==='calendar'?c.day:c.status

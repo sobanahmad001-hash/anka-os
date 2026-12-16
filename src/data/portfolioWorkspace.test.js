@@ -66,6 +66,6 @@ test('workspace routes and terminology expose portfolio alongside dedicated WKS4
   assert.match(app, /path="sphere\/engagements" element={<OperatingSpine initialView="engagements" \/>}/)
   for (const term of ['Workspace', 'Home', 'Projects', 'Clients']) assert.match(nav, new RegExp(term))
   assert.match(view, /Internal Work/)
-  assert.match(view, /Project Tasks/)
-  assert.match(view, /Engagement Work Items/)
+  assert.match(view, /Open assignments/)
+  assert.match(view, /openProjectTasks \+ .*openEngagementWorkItems/)
 })

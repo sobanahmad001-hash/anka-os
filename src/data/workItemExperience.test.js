@@ -71,11 +71,11 @@ test('P4 exposes a responsive drill-down with explicit operational states and ca
   assert.match(detailSource, /lg:grid-cols|xl:grid-cols/)
 })
 
-test('My Work states personal scope and date range while retaining distinct queues', () => {
+test('My Work states personal scope and date range with one assignment queue', () => {
   assert.match(myWorkSource, /What to do next/)
   assert.match(myWorkSource, /Next-up range:/)
   assert.match(myWorkSource, /Later and undated work remain visible/)
   assert.match(myWorkSource, /WORK_RECORD_TYPES\.PROJECT_TASK/)
-  assert.match(myWorkSource, /WORK_RECORD_TYPES\.ENGAGEMENT_WORK_ITEM/)
+  assert.match(myWorkSource, /assignmentRows\(workspace\?\.tasks, workspace\?\.workItems\)/)
   assert.match(myWorkSource, /last loaded organization-scoped results remain visible/)
 })
