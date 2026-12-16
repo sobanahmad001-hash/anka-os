@@ -20,6 +20,22 @@ export async function proveFigmaPublicationSource(source,prepared,target,capabil
   approval.evidence.checksum!==evidence.checksum || approval.evidence.renderer!==FIGMA_RENDERER ||
   approval.evidence.target_id!==grant?.target_id || grant?.draft_only!==true) throw Error('Exact approved Figma source required')
  if(build.issues.some(i=>i.code==='navigation-publication-hold'))throw Error('Resolve pending navigation destinations and review the updated draft before publication.')
+ if(build.issues.some(i=>i.code==='image-export-scale')||build.assets.some(a=>a.export_scale<1))
+  throw Error('Rebuild using full-resolution Figma originals before publication.')
+ for(const frame of Object.values(build.frames||{})){
+  let h1=0
+  function inspect(n){
+   if(n.kind==='heading'&&n.level===1)h1++
+   if(n.kind==='image'||n.kind==='paint'){
+    const media=build.assets.find(a=>a.id===n.asset_id)
+    const width=/px$/.test(n.style?.width)?parseFloat(n.style.width):0
+    if(!media?.checksum||width&&media.width&&media.width+1<width)throw Error('Missing or undersized Figma image. Review the WordPress draft.')
+   }
+   n.children?.forEach(inspect)
+  }
+  inspect(frame)
+  if(h1!==1)throw Error('Each Figma breakpoint needs a single H1 before publication.')
+ }
  const scope={organization_id:row.organization_id,project_id:row.project_id,card_kind:'engagement_work_item',card_id:evidence.work_item_id}
  const url=new URL(sourceScope.page_url),path=url.pathname.replace(/\/$/,'')||'/'
  if (!/^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]*$/.test(path) || /^\/(?:wp-admin|wp-json|wp-content|wp-includes)(?:\/|$)/.test(path) ||

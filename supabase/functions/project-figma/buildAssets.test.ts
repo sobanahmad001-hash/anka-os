@@ -83,3 +83,32 @@ Deno.test('one oversized image leaves the reviewed page visibly blocked and resp
  })
  if(rounds!==4||build.executable||build.issues[0].code!=='asset-pending'||!(build.issues[0] as any).message.includes('retained size budget'))throw Error('Oversized image was silently accepted')
 })
+
+import {originalWriter,readOriginal} from './originals.ts'
+Deno.test('external original survives preview, save and authorized reopen without downsampling',async()=>{
+ const page='11111111-1111-4111-8111-111111111111',files=new Map<string,Uint8Array>()
+ const admin={storage:{from:()=>({
+  upload:(path:string,bytes:Uint8Array)=>{if(files.has(path))return {error:{statusCode:'409'}};files.set(path,bytes);return {}},
+  download:(path:string)=>({data:files.has(path)?new Blob([files.get(path)! as Uint8Array<ArrayBuffer>]):null})
+ })}}
+ const original=new Uint8Array(400000); original.set(png)
+ const get=async(input:any)=>{
+  const url=new URL(input)
+  if(url.hostname!=='api.figma.com')return new Response(original)
+  if(url.searchParams.get('scale')!=='1')throw Error('scale retry')
+  return Response.json({images:{'1:2':'https://s3.amazonaws.com/sample'}})
+ }
+ for(let i=0;i<2;i++){
+  const build=fixture()
+  await retainBuildAssets([build],'test',get as typeof fetch,originalWriter(admin,page,page,[{page_id:page,build}]))
+  const asset=build.assets[0] as any
+  if(!build.executable||asset.bytes_base64||asset.byte_length!==400000||files.size!==1)throw Error('invalid retention')
+  const db={rpc:()=>({data:[{id:page}]})},body={org:page,project:page,page_id:page,version_id:asset.workshop.version_id}
+  const response=await readOriginal(db,admin,body,{})
+  if((await response.arrayBuffer()).byteLength!==400000)throw Error('damaged original')
+  for(const change of [{page_id:page.replace('1','2')},{project:'../other'}]){
+   let refused=false;try{await readOriginal(db,admin,{...body,...change},{})}catch{refused=true}
+   if(!refused)throw Error('cross-scope read')
+  }
+ }
+})

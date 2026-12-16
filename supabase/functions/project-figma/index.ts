@@ -1,3 +1,4 @@
+import {isOriginal,originalWriter,readOriginal} from './originals.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { FigmaReadError, readDesignFile } from './provider.ts'
@@ -36,6 +37,7 @@ Deno.serve(async request => {
     if (error) return reply({error:'Project access required'},403)
     const admin = createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
     if (body.action==='workshop-photo') {
+      if(isOriginal(body.version_id))return await readOriginal(db,admin,body,headers)
       const [row]=await approvedPhotos(db,body.org,body.project,[body.version_id])
       if (!row && body.page_id) {
         const {data,error}=await db.rpc('website_workshop_video_descriptor',{...scope,p_page:body.page_id,p_version:body.version_id})
@@ -114,7 +116,7 @@ Deno.serve(async request => {
         }
         applyWorkshopMedia(sources,body.mappings,await approvedPhotos(db,body.org,body.project,ids),clips)
       }
-      await retainBuildAssets(sources.map((s:any)=>s.build),credential,providerFetch)
+      await retainBuildAssets(sources.map((s:any)=>s.build),credential,providerFetch,originalWriter(admin,body.org,body.project,sources))
       ensureRetainableBatch(sources)
       // The client supplies only identities. Layout, copy and limitations come from Figma here.
       if(body.action==='preview-build')return reply({sources,version:design.version})

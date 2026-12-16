@@ -45,3 +45,13 @@ Deno.test('Figma publication binds the verified draft, image manifest, project, 
  await assertRejects(()=>proveFigmaPublicationSource(source,{...prepared,draft:{...prepared.draft,blocks:'Changed'}},target))
  await assertRejects(()=>proveFigmaPublicationSource({...source,grant:{...source.grant,site_id:id(99)}},prepared,target))
 })
+
+Deno.test('a reviewed legacy thumbnail or missing main heading cannot enter publication',async()=>{
+ const {source,prepared,target}=await fixture()
+ const build:any=source.source.evidence.build
+ build.assets[0].export_scale=0.25
+ await assertRejects(proveFigmaPublicationSource(source,prepared,target),/full-resolution/)
+ delete build.assets[0].export_scale
+ build.frames={desktop:{kind:'group',children:[]}}
+ await assertRejects(proveFigmaPublicationSource(source,prepared,target),/single H1/)
+})

@@ -80,7 +80,7 @@ export function applyWorkshopMedia(sources:any[], mappings:any[], photos:any[], 
 
 export function sameWorkshopMedia(mapping:any, build:any) {
   const selected=Object.entries(mapping.workshop_media||{})
-  const stored=(build.assets||[]).filter((a:any)=>a.workshop&&a.media_role!=='poster')
+  const stored=(build.assets||[]).filter((a:any)=>a.workshop&&a.workshop.source!=='figma-export'&&a.media_role!=='poster')
   return stored.length===selected.length && selected.every(([slot,value])=>{
     const item=value as {version_id:string,alt:string,video_version_id?:string}
     const a=stored.find((a:any)=>a.id===slot)
