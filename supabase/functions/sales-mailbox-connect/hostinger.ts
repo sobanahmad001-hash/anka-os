@@ -2,6 +2,23 @@
 type Socket = Pick<Deno.TlsConn, 'read' | 'write' | 'close'>
 type Dial = (options: Deno.ConnectTlsOptions) => Promise<Socket>
 
+// Allowlist response categories only. Provider text may contain account data.
+const notices = {
+  smtp_connect: 'Anka could not establish a secure connection to Hostinger outgoing mail. Try later.',
+  smtp_greeting: 'Hostinger outgoing mail did not complete its initial handshake. Try later.',
+  smtp_login: 'Hostinger did not confirm outgoing sign-in. Check SMTP access or try later.',
+  smtp_rejected: 'Hostinger declined outgoing sign-in. Check the work address and mailbox or app password.',
+  imap_connect: 'Outgoing sign-in passed. Anka could not connect securely to Hostinger incoming mail.',
+  imap_greeting: 'Outgoing sign-in passed. Hostinger incoming mail did not complete its initial handshake.',
+  imap_login: 'Outgoing sign-in passed. Hostinger did not confirm incoming sign-in. Check IMAP access.',
+  imap_rejected: 'Outgoing sign-in passed. Hostinger declined incoming sign-in. Check IMAP access and the app password.',
+  inbox: 'Both sign-ins passed. Hostinger did not allow Anka to open the inbox for reading.'
+} as const
+type Stage = keyof typeof notices
+export class MailCheckError extends Error {
+  constructor(readonly stage:Stage){super(notices[stage])}
+}
+
 function close(socket?: Socket) {
   try { socket?.close() } catch { /* Connection closed during timeout. */ }
 }
@@ -43,6 +60,7 @@ class Lines {
     const lines:string[]=[]
     for (let i=0;i<48;i++) {
       const line=await this.read()
+      if(code==='235' && /^535[ -]/.test(line))throw new MailCheckError('smtp_rejected')
       if (line.slice(0,3)!==code || ![' ','-'].includes(line[3])) throw new Error('Unexpected mail response')
       lines.push(line.slice(4))
       if(line[3]===' ')return lines
@@ -84,6 +102,7 @@ async function imapOK(io:Lines,tag:string) {
   for(let i=0;i<48;i++){
     const line=await io.read()
     if(line.startsWith('* '))continue
+    if(tag==='A1'&&/^A1 NO \[AUTHENTICATIONFAILED\]/i.test(line))throw new MailCheckError('imap_rejected')
     if(!line.toUpperCase().startsWith(tag+' OK '))throw new Error('Mailbox rejected')
     return
   }
@@ -91,25 +110,36 @@ async function imapOK(io:Lines,tag:string) {
 }
 
 export async function verifyHostinger(address:string,password:string,dial:Dial=options=>Deno.connectTls(options)) {
-  await withTLS('smtp.hostinger.com',465,dial,async io=>{
-    await io.smtp('220')
-    await io.write('EHLO ankasphere.com')
-    const capabilities=await io.smtp('250')
-    const auth=capabilities.filter(c=>/^AUTH[ =]/i.test(c)).flatMap(c=>c.slice(5).toUpperCase().split(/\s+/))
-    if(auth.includes('PLAIN')){
-      await io.write('AUTH PLAIN '+encoded('\0'+address+'\0'+password))
-    } else if (auth.includes('LOGIN')) {
-      await io.write('AUTH LOGIN')
-      await io.smtp('334');await io.write(encoded(address))
-      await io.smtp('334');await io.write(encoded(password))
-    } else throw new Error('Mailbox authentication unavailable')
-    await io.smtp('235')
-  })
-  await withTLS('imap.hostinger.com',993,dial,async io=>{
-    if(!/^\* OK /i.test(await io.read()))throw new Error('Inbox unavailable')
-    await io.write('A1 LOGIN '+quoted(address)+' '+quoted(password))
-    await imapOK(io,'A1')
-    await io.write('A2 EXAMINE INBOX')
-    await imapOK(io,'A2')
-  })
+  let stage:Stage='smtp_connect'
+  try {
+    await withTLS('smtp.hostinger.com',465,dial,async io=>{
+      stage='smtp_greeting'
+      await io.smtp('220')
+      await io.write('EHLO ankasphere.com')
+      const capabilities=await io.smtp('250')
+      const auth=capabilities.filter(c=>/^AUTH[ =]/i.test(c)).flatMap(c=>c.slice(5).toUpperCase().split(/\s+/))
+      stage='smtp_login'
+      if(auth.includes('PLAIN')){
+        await io.write('AUTH PLAIN '+encoded('\0'+address+'\0'+password))
+      } else if (auth.includes('LOGIN')) {
+        await io.write('AUTH LOGIN')
+        await io.smtp('334');await io.write(encoded(address))
+        await io.smtp('334');await io.write(encoded(password))
+      } else throw new Error('Mailbox authentication unavailable')
+      await io.smtp('235')
+    })
+    stage='imap_connect'
+    await withTLS('imap.hostinger.com',993,dial,async io=>{
+      stage='imap_greeting'
+      if(!/^\* OK /i.test(await io.read()))throw new Error('Inbox unavailable')
+      stage='imap_login'
+      await io.write('A1 LOGIN '+quoted(address)+' '+quoted(password))
+      await imapOK(io,'A1')
+      stage='inbox'
+      await io.write('A2 EXAMINE INBOX')
+      await imapOK(io,'A2')
+    })
+  } catch (error) {
+    throw error instanceof MailCheckError ? error : new MailCheckError(stage)
+  }
 }

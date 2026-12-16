@@ -1,4 +1,4 @@
-import {verifyHostinger} from './hostinger.ts'
+import {MailCheckError,verifyHostinger} from './hostinger.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 
 const ORG='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
@@ -102,7 +102,13 @@ export function createHandler(service:()=>Services=production) {
         throw new Failure('Enter your Anka Sphere work mailbox and mailbox password.',400)
       }
       if(status.address&&status.address!==address)throw new Failure('Reconnect the original mailbox.',409)
-      try{await db.verify(address,data.password)}catch{throw new Failure('Could not verify both incoming and outgoing mailbox access.',422)}
+      try{await db.verify(address,data.password)}catch(error){
+        if(error instanceof MailCheckError){
+          console.warn('Hostinger verification stage',error.stage)
+          throw new Failure(error.message,422)
+        }
+        throw new Failure('Mailbox verification could not finish. Try again later.',422)
+      }
       const saved=await db.call(actor,'connect',{address,password:data.password}) as {connected?:boolean}
       if(!saved.connected)throw new Failure('Mailbox connection was not saved.',503)
       return reply({connected:true,address})
