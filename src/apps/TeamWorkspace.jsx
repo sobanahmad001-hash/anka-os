@@ -113,13 +113,13 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false}
   },[desk,row.project.project_id])
   const projectId=row.project.project_id
   useEffect(()=>{
-    if(row.direct||row.legacy||!desk)return
+    if(row.direct||row.legacy||(!desk&&mode!=='design'))return
     let current=true
     setContext(null);failContext(false)
     supabase.rpc('sphere_card_context',{p_project:projectId,p_kind:row.kind,p_source:row.sourceId})
       .then(({data,error})=>{if(current){setContext(data);failContext(!!error)}}).catch(()=>{if(current)failContext(true)})
     return ()=>{current=false}
-  },[projectId,row.kind,row.sourceId,row.direct,row.legacy,desk,contextRevision])
+  },[projectId,row.kind,row.sourceId,row.direct,row.legacy,desk,contextRevision,mode])
   const page=context?.page,brand=context?.brand
   const frames=context?.frames&&Object.fromEntries(['desktop','mobile'].map(device=>[device,
     'https://www.figma.com/design/'+context.file+'?node-id='+context.frames[device].replace(':','-')+'&version-id='+encodeURIComponent(context.version)]))

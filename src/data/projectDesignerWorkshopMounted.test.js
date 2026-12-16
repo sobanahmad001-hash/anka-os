@@ -1,3 +1,4 @@
+import * as visuals from './workshopVisuals.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -28,7 +29,12 @@ function setup(t, respond) {
   const root = createRoot(env.container)
   t.after(async () => {await act(async () => root.unmount()); Object.assign(globalThis,previous)})
   const calls = [], renders = []
-  const supabase = {functions:{invoke:async (name,{body}) => {
+  const labels=[]
+  const supabase = {rpc:async(name,args)=>{
+    assert.equal(name,'workshop_visuals')
+    if(args.p_action==='place'){labels.push(args);return {data:{saved:true}}}
+    return {data:{approved:[],placements:{}}}
+  },functions:{invoke:async (name,{body}) => {
     assert.equal(name,'project-design-media')
     calls.push(body)
     return {data:respond(body)}
@@ -45,17 +51,17 @@ function setup(t, respond) {
     },
   }})
   const Workshop = component('ProjectDesignerWorkshop.jsx',{
-    '../lib/supabase':{supabase}, '../data/projectDesignerMedia.js':media,
+    '../data/workshopVisuals.js':visuals, '../lib/supabase':{supabase}, '../data/projectDesignerMedia.js':media,
     '../data/creativeAssembly.js':creative, './ReelAssembly.jsx':ReelAssembly,
   })
-  const mount = key => act(async () => root.render(React.createElement(Workshop,{
-    key,actorId:'user',project:{project_id:key,project_name:key},
+  const mount = (key,assignment) => act(async () => root.render(React.createElement(Workshop,{
+    key,assignment,actorId:'user',project:{project_id:key,project_name:key},
   })))
   const all = type => elements(env.container,type)
   const find = label => all('button').find(node => node.textContent.includes(label))
   const click = label => act(async () => props(find(label)).onClick())
   const change = (node, target) => act(async () => props(node).onChange({target}))
-  return {mount,all,find,click,change,calls,renders}
+  return {mount,all,find,click,change,calls,renders,labels}
 }
 
 const state = {enabled:true, jobs:[], reels:[], can_generate:false, remaining_microusd:5000000, available_kinds:[]}
@@ -280,3 +286,23 @@ for (const kind of ['image','video']) {
     assert.equal(ui.calls[7].action,'generate')
   })
 }
+
+test('page planning stays local until confirmation and labels the exact operation',async t=>{
+  const ui=setup(t,body=>{
+    if(body.action==='quote')return {cost_microusd:3200,expires_at:new Date(Date.now()+60000).toISOString()}
+    if(body.action==='generate')return {id:'ready',status:'provider_pending'}
+    return {...state,can_generate:true,direct_generation:true,available_kinds:['image']}
+  })
+  await ui.mount('assigned',{card:{kind:'project_task',id:'card',title:'Page'},page:{title:'Gardens'},
+    brand:{version:1,guide:'Warm sunlight'},brief:{approved:true,copy:'## Process\nShow paving'}})
+  await ui.click('Process')
+  await ui.click('Portrait photo')
+  assert.match(props(ui.all('textarea')[0]).value,/Warm sunlight/)
+  assert.match(props(ui.all('textarea')[0]).value,/Show paving/)
+  assert.deepEqual(ui.calls.map(c=>c.action),['list'])
+  assert.equal(ui.labels.length,0)
+  await ui.click('Confirm and generate')
+  assert.deepEqual(ui.calls.map(c=>c.action),['list','quote','generate','list'])
+  assert.equal(ui.calls[2].aspect,'9:16')
+  assert.deepEqual(ui.labels[0].p_input,{card:'card',kind:'project_task',section:'Process',operation:ui.calls[2].operation_id})
+})
