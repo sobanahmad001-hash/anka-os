@@ -5,6 +5,7 @@ import {figmaProjectFetch,projectAccessToken} from '../_shared/projectFigmaAutho
 import {compileFigmaFrames,FigmaFrameError,validateFrameMappings} from '../_shared/figmaWebsiteBuild.js'
 import {indexPaintSources} from '../_shared/figmaPaintSources.js'
 import {approvedFigmaCopy,sameFigmaCopyRequest} from '../_shared/figmaCopyLink.js'
+import {externalDesign} from './externalDesign.ts'
 import {applyFigmaNavigation} from '../_shared/figmaNavigation.js'
 import {ensureRetainableBatch,retainBuildAssets} from './buildAssets.ts'
 import {approvedPhotos,applyWorkshopMedia,canMapWorkshopPhoto,isPhotoPlate,originalResponse,originalClipResponse,publicPhoto,sameWorkshopMedia} from './workshopMedia.ts'
@@ -69,6 +70,10 @@ Deno.serve(async request => {
     const providerFetch=secret?fetch:figmaProjectFetch(file.file_key,fetch,stale=>projectAccessToken(admin,
       {...scope,p_file:file.file_key,p_connection:file.id,p_actor:user.id},key=>Deno.env.get(key),stale))
     const credential=secret||'project-oauth'
+    if(['review-external-design','record-external-design'].includes(body.action)){
+      try{return reply(await externalDesign(db,admin,user.id,body,file.file_key,()=>readDesignFile(file.file_key,credential,providerFetch,true)))}
+      catch(error){return reply({error:(error as Error).message},409)}
+    }
     const buildAction = ['inspect-media','preview-build','save-build'].includes(body.action)
     const design = await readDesignFile(file.file_key,credential,providerFetch,buildAction)
     if (body.action === 'frames') return reply(design)
@@ -93,7 +98,7 @@ Deno.serve(async request => {
         slots:s.build.assets.filter(canMapWorkshopPhoto).map((a:any)=>({id:a.id,name:nodes.get(a.source_node_id||a.node_id)?.name||a.node_id,
           breakpoint:a.breakpoint,...(isPhotoPlate(a)?{plate_node_id:a.node_id}:{})}))})),version:design.version})
       for(let i=0;i<sources.length;i++){
-        try{sources[i].build.source.content=await approvedFigmaCopy(db,body.org,body.project,body.mappings[i],body.action==='save-build')}
+        try{sources[i].build.source.content=await approvedFigmaCopy(db,body.org,body.project,body.mappings[i],body.action==='save-build',file.file_key)}
         catch(error){return reply({error:(error as Error).message},409)}
       }
       const ids=[...new Set<string>(body.mappings.flatMap((m:any)=>Object.values(m.workshop_media||{}).map((item:any)=>item?.version_id)))]
