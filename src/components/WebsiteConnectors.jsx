@@ -1,3 +1,4 @@
+import DeliveryDesk from './DeliveryDesk.jsx'
 import {Link} from 'react-router-dom'
 import ProjectWordPressSetup from './ProjectWordPressSetup.jsx'
 import {SearchConsoleSettings} from './SearchConsole.jsx'
@@ -27,6 +28,7 @@ export default function WebsiteConnectors({workspace, organizationId, actorId, m
 
   return <section key={scopeKey} aria-label="Project connections" className="space-y-3">
     <h2 className="text-xl font-semibold">Project connections</h2>
+    {canChange&&['system_owner','operations_admin'].includes(membership?.role)&&<DeliveryDesk owner id={project.id} name={project.name} actor={actorId}/>}
     <ProjectWordPressSetup project={project} engagementId={engagement?.id} organizationId={organizationId} actorId={actorId}
       membership={canChange ? {...membership, status:'active', member_kind:'team'} : null} signal={signal} initiallyOpen={initiallyOpenWordPress} onLockChange={onLockChange} canProvision={canProvision}/>
     <SearchConsoleSettings workspace={workspace} actorId={actorId} returnPath={googleReturn} initiallyOpen={openGoogle}
@@ -37,7 +39,7 @@ export default function WebsiteConnectors({workspace, organizationId, actorId, m
     </SearchConsoleSettings>
     <section className="workspace-card p-3 space-y-2" aria-label="Optional Figma source">
       <h3 className="font-semibold">Figma design source</h3>
-      {canChange ? <ProjectFigma project={project} initiallyOpen={typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('connector')==='figma'}/> : <p>Project changes are unavailable.</p>}
+      {canChange ? <ProjectFigma admin={['system_owner','operations_admin'].includes(membership?.role)} project={project} initiallyOpen={typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('connector')==='figma'}/> : <p>Project changes are unavailable.</p>}
     </section>
     {canChange&&<ProjectMarketingConnection project={project} signal={signal}
       initiallyOpen={typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('connector')==='facebook'}/>}

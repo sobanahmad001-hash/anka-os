@@ -212,3 +212,9 @@ entrypoint = './functions/sphere-media-refresh/index.ts'
 enabled = true
 verify_jwt = false
 entrypoint = './functions/sphere-prepare/index.ts'
+
+[functions.sphere-website]
+enabled = true
+# Signed-in caller plus live project grant, or authenticated tracking worker.
+verify_jwt = false
+entrypoint = "./functions/sphere-website/index.ts"

@@ -19,7 +19,9 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     designs:[{kind:'project_task',id:'task',source_kind:'page',source_id:'home',title:'Design the page',assignee:user.id}],
     cards:[{kind:'project_task',id:'post',title:'January post',assignee:user.id}]}
   let projects=[project]
-  const supabase={rpc(name){
+  const supabase={rpc(name,args){
+    if(name==='sphere_card_context')return Promise.resolve({data:{brand:{version:1,guide:'Pilot typography',frames:[]},
+      ...(args.p_kind==='page'?{page:{title:'Design the page',targets:[],mode:'undecided'},file:'Example',version:'2',frames:{desktop:'1:1',mobile:'1:2'}}:{})}})
     assert.equal(name,'my_team_queue')
     return {abortSignal:async()=>({data:projects})}
   }}
@@ -51,11 +53,16 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   const render=key=>act(async()=>root.render(createElement(mod.exports.default,{key})))
   await render('contributor')
   assert.match(env.container.textContent,/My Design Queue/)
+  await click('Work chat')
+  assert.match(env.container.textContent,/Pilot typography/)
+  assert.match(env.container.textContent,/desktop ↗/)
   await click('Design the page')
   assert.match(env.container.textContent,/Assigned design task/)
   assert.match(env.container.textContent,/p\/page\/home/)
   assert.doesNotMatch(env.container.textContent,/Delivery controls/)
   await act(async()=>props(elements(env.container,'select')[0]).onChange({target:{value:'studio'}}))
+  await click('Work chat')
+  assert.doesNotMatch(env.container.textContent,/desktop ↗/)
   await click('January post')
   assert.match(env.container.textContent,/Editing post/)
   assert.match(env.container.textContent,/Delivery controls/)
@@ -69,6 +76,8 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.match(env.container.textContent,/Create a project/)
   projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
   await act(async()=>poll())
+  await click('Work chat')
+  assert.match(env.container.textContent,/Assignment & deadline/)
   await click('Review')
   await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)

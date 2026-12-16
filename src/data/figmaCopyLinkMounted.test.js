@@ -1,3 +1,4 @@
+import * as indexTools from '../../supabase/functions/_shared/sphereDesignIndex.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -24,6 +25,7 @@ async function mount(t,name,componentProps,rpc,invoke=async()=>({data:{}})){
  const Empty=()=>null
  const component=loadComponent(name,path=>{
   if(path==='react')return React
+  if(path.includes('sphereDesignIndex'))return indexTools
   if(path.endsWith('/FigmaOriginalFrames.jsx'))return loadComponent('FigmaOriginalFrames',require)
   if(path.includes('/lib/supabase'))return {supabase}
   if(path.includes('figmaCopyLink'))return {figmaCopyChecksum,orderApprovedFigmaCopy}
@@ -173,4 +175,22 @@ test('saved original reopens its own file and version after a project reconnect'
  assert.match(f.env.container.textContent,/historical · Figma 5580/);assert.equal(url.pathname,'/proto/OriginalFile');assert.equal(url.searchParams.get('version-id'),'5581')
  assert.equal(url.searchParams.get('starting-point-node-id'),'44:29')
  assert.equal(elements(f.env.container,'button').some(n=>n.textContent==='Approve this version for WordPress draft'),false)
+})
+
+test('scanned page pair prefills both selectors, excludes logos and never publishes',async t=>{
+ const frames=[{id:'1:2',name:'Page Desktop',page:'Website',kind:'website'},{id:'1:3',name:'Page Mobile',page:'Website',kind:'website'},{id:'2:2',kind:'brand',name:'Logo',page:'Identity'}]
+ const rpc=async name=>({data:{
+  work_figma_settings:{revision:4,file:{name:'Fixture',file_key:'FixtureA'}},
+  website_figma_history:[],website_page_content_state:{approved:approvals},
+  sphere_delivery:{source:{revision:4,file_key:'FixtureA',file_version:'101',catalog:{frames},pins:{[page.id]:{version:'101',desktop:'1:2',mobile:'1:3'}}}}
+ }[name]})
+ let external=0
+ const f=await mount(t,'WebsiteFigmaBuild',{project,pages:[page]},rpc,async()=>{external++;return {data:{}}})
+ const selects=elements(f.env.container,'select')
+ for(const [label,id] of [['Page desktop frame','1:2'],['Page mobile frame','1:3']]){
+  const select=selects.find(n=>props(n)['aria-label']===label)
+  assert.equal(props(select).value,id)
+  assert.doesNotMatch(select.textContent,/Logo/)
+ }
+ assert.equal(external,0)
 })

@@ -10,7 +10,7 @@ export async function createWordPressPair(origin,projectId,mode,projectName='') 
 }
 export async function finishWordPressPair(client,scope,pending,signal) {
  if(signal?.aborted||pending.expires<=Date.now()||pending.projectId!==scope.projectId||!uuid(scope.organizationId)||!uuid(scope.engagementId))throw Error('Connection expired or project changed. Start again.')
- const {data,error}=await client.functions.invoke(pending.mode==='production'?'website-publication':'website-staging',{signal,body:{action:'pair',organization_id:scope.organizationId,project_id:scope.projectId,engagement_id:scope.engagementId,base_url:pending.origin,code:pending.code,verifier:pending.verifier}})
+ const {data,error}=await client.functions.invoke(pending.mode==='production'?(scope.managerPair?'sphere-website':'website-publication'):'website-staging',{signal,body:{action:'pair',organization_id:scope.organizationId,project_id:scope.projectId,engagement_id:scope.engagementId,base_url:pending.origin,code:pending.code,verifier:pending.verifier}})
  const result=data?.data
  if(signal?.aborted||error||data?.error||result?.project_id!==scope.projectId||result?.base_url!==pending.origin||!uuid(result?.connection_id)||!uuid(result?.site_id))throw Error('Connection was not confirmed. Check the receiver and approved origin, then start a new connection. If the response was lost, check saved connections first.')
  return result

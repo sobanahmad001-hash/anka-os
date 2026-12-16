@@ -117,7 +117,7 @@ function appRedirect(appUrl: string, returnPath: string, params: Record<string, 
   return Response.redirect(url.toString(), 303)
 }
 
-async function authenticatedLeader(request: Request, supabaseUrl: string) {
+async function authenticatedLeader(request: Request, supabaseUrl: string, project?: string) {
   const authorization = request.headers.get('Authorization')
   if (!authorization) throw Object.assign(new Error('Authentication required'), { status: 401 })
   const publishableKey = namedKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
@@ -127,6 +127,10 @@ async function authenticatedLeader(request: Request, supabaseUrl: string) {
   })
   const { data: { user }, error: authError } = await userClient.auth.getUser()
   if (authError || !user) throw Object.assign(new Error('Authentication required'), { status: 401 })
+  if(project){
+    const scope=await userClient.rpc('sphere_delivery',{p_project:project})
+    if(!scope.error && scope.data?.org===ORGANIZATION_ID)return {...user,userClient}
+  }
   const { data: membership, error: membershipError } = await userClient
     .from('organization_memberships')
     .select('role, status, member_kind')
@@ -155,7 +159,7 @@ function adminClient(supabaseUrl: string): AnySupabaseClient {
 async function startAuthorization(request: Request, body: Record<string, unknown>) {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   if (!supabaseUrl) throw new Error('Function environment is incomplete')
-  const user = await authenticatedLeader(request, supabaseUrl)
+  const user = await authenticatedLeader(request, supabaseUrl, body.provider==='google_search_console' && typeof body.project_id==='string' ? body.project_id : undefined)
   const config = oauthConfiguration()
   const admin = adminClient(config.supabaseUrl)
   const provider = safeProvider(body.provider)
@@ -174,7 +178,10 @@ async function startAuthorization(request: Request, body: Record<string, unknown
       return json({ error: 'Invalid project authorization' }, 400)
     }
     const scope = await user.userClient.rpc('work_drive_settings', { p_org: ORGANIZATION_ID, p_project: project })
-    if (scope.error || !scope.data?.manage) return json({ error: 'Project management access required' }, 403)
+    if (scope.error || !scope.data?.manage) {
+      const check=await user.userClient.rpc('sphere_delivery',{p_project:project})
+      if(check.error||check.data?.org!==ORGANIZATION_ID||departmentIds.length!==1||departmentIds[0]!=='development')return json({error:'Project management access required'},403)
+    }
     const matches = await admin.from('engagements').select('id').eq('organization_id', ORGANIZATION_ID)
       .eq('project_id', project).in('status', ['planning', 'active'])
     if (matches.error || !matches.data?.length) return json({ error: 'An active or planning engagement is required' }, 409)
@@ -586,4 +593,8 @@ export async function handleRequest(request: Request) {
   }
 }
 
-if (import.meta.main) Deno.serve(rejectOAuthClients(handleRequest))
+if (import.meta.main) Deno.serve(rejectOAuthClients(handleRequest,async request=>{
+  const b=await request.clone().json().catch(()=>null)
+  if(b?.action!=='start'||b.provider!=='google_search_console'||!b.project_id||b.connection_id)return json({error:'Use your project connection.'},403)
+  return handleRequest(request)
+}))
