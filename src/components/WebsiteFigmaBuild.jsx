@@ -10,6 +10,7 @@ import FigmaWorkshopMedia,{useWorkshopPhotos} from './FigmaWorkshopMedia.jsx'
 import WebsiteDesignPublication from './WebsiteDesignPublication.jsx'
 import WebsitePrivateDraftSetup from './WebsitePrivateDraftSetup.jsx'
 import FigmaOriginalFrames from './FigmaOriginalFrames.jsx'
+import ExternalFigmaDesign from './ExternalFigmaDesign.jsx'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 
 function Preview({project,build,onReady}){
@@ -112,6 +113,7 @@ function SavedBuild({project,page,row,approval,onChanged}){
    desktop={row.evidence.build.source.desktop_id} mobile={row.evidence.build.source.mobile_id} workCardHref={pageWorkspacePath(project.id,page.id,'content')}/>
  <Preview project={project} build={row.evidence.build} onReady={setSourceReady}/>
  <FigmaPageCopyReview project={project} page={page} build={row.evidence.build}/>
+ {approval&&<ExternalFigmaDesign key={row.id} project={project} page={page} row={row}/>}
  {row.evidence.build.assets.some(a=>a.workshop)&&<details><summary>Workshop media used on this page</summary><ul>{row.evidence.build.assets.filter(a=>a.workshop).map(a=><li key={a.id}>{a.breakpoint} · {a.workshop.name}{a.workshop.version_number?' · v'+a.workshop.version_number:''}{a.media_role?' · '+a.media_role:''}</li>)}</ul></details>}
  {target&&<p>Draft destination: {target.base_url} · {page.path} · Site {target.site_id}. This updates this page’s explicitly bound WordPress draft.</p>}
  {targetError&&(user?.id===project.owner_id?<WebsitePrivateDraftSetup project={project} page={page} version={row.id} onBound={destination=>{setMessage('Private WordPress draft #'+destination.post_id+' is ready.');recheckDestination(n=>n+1)}}/>:<p role="status">Ask the project owner to connect this page’s draft.</p>)}
