@@ -49,7 +49,7 @@ async function siteManager(req:Request, body:Json) {
   const read=async()=>{
     const {data:s,error:issue}=await userClient.rpc('sphere_delivery_evidence',{p_project:body.project_id,p_kind:'page',p_card:key.page})
     if(issue||!s||s.granted!==true||s.manager!==true||s.hold!==false||s.approved!==true||s.client!==false||
-      !s.evidence?.authorize?.id||!s.evidence?.qa?.preview?.digest||s.seo_matches!==true||
+      !s.evidence?.authorize?.id||(!s.evidence?.qa?.preview?.digest&&!signedSeoAction(s,body.action))||s.seo_matches!==true||
       s.organization_id!==body.organization_id||s.project_id!==body.project_id||s.engagement_id!==body.engagement_id||
       s.page_id!==key.page||s.target!==key.target||s.package!==key.package||
       (body.target_id&&body.target_id!==s.target)||(body.page_id&&body.page_id!==s.page_id)||
@@ -70,6 +70,13 @@ async function siteManager(req:Request, body:Json) {
   }}
   return {state,read,admin,userClient,user,organizationId:body.organization_id,projectId:body.project_id,engagementId:body.engagement_id,
     membership:{member_kind:'team',status:'active',role:'contributor'}}
+}
+
+export function signedSeoAction(s:Json,action:string) {
+  return ['seo-review','seo-publish','seo-verify'].includes(action)
+    && ['verification','verified'].includes(s.state) && s.evidence?.qa?.method==='signed_wordpress_draft'
+    && Number.isSafeInteger(s.signed_seo_post?.post_id) && s.signed_seo_post.post_id>0
+    && uuid(s.signed_seo_post?.managed_page_id) && /^[a-f0-9]{64}$/.test(s.signed_seo_post?.sha256||'')
 }
 
 export function checkManagerAction(body:Json) {
@@ -141,7 +148,7 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
       const getPage = async () => {
         if(manager){
           const s=await manager.read()
-          return {page:s.page_id,url:s.url,draft:{id:s.seo,version:s.seo_number,url:s.url,fields:s.seo_fields}}
+          return {page:s.page_id,sourcePage:s.signed_seo_post?.managed_page_id,url:s.url,draft:{id:s.seo,version:s.seo_number,url:s.url,fields:s.seo_fields}}
         }
         const {data, error} = await ctx.userClient.rpc('website_page_seo_changes', {
           p_org:ctx.organizationId, p_project:ctx.projectId, p_page:body.page_id
@@ -158,7 +165,11 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
       await remote.identity(current.target.site_id)
       const inventory = await remote.inventory(current.target.site_id)
       const post = selectSeoPost(page, inventory, remote.origin)
-      if(manager && String(post.post_id)!==String(manager.state.paired?.post))throw Error('Review the paired WordPress post before applying SEO.')
+      if(manager){
+        const proof=manager.state.signed_seo_post
+        if(proof ? (post.post_id!==proof.post_id || post.managed_page_id!==proof.managed_page_id || post.sha256!==proof.sha256)
+          : String(post.post_id)!==String(manager.state.paired?.post))throw Error('Review the published WordPress post before applying SEO.')
+      }
       const read = async () => {
         const data = await remote.pageSeo(post.post_id)
         if (data.site_id !== current.target.site_id || data.path !== post.path) throw Error('WordPress page changed. Review again.')
