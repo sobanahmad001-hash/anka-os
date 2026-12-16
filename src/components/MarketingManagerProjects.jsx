@@ -105,16 +105,17 @@ export function MarketingManagerAccess({organizationId,project}){
   const [open,setOpen]=useState(false)
   const [tools,setTools]=useState(false)
   return <>
+  <details className="workspace-card p-4" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Marketing Manager access</summary>
+    {open&&organizationId&&createElement(OwnerGrants,{key:organizationId+project?.id, org:organizationId, project})}
+  </details>
   {project?.id&&project.organization_id===organizationId&&!project.archived_at&&
     <details className="workspace-card p-4" onToggle={event=>setTools(event.currentTarget.open)}>
       <summary>AI preparation, spending &amp; site holds</summary>
       <p className="my-3">Check readiness, spending limits and previous attempts before requesting a draft.</p>
       {tools&&<OwnerTools key={project.id} project={project}/>}
     </details>}
-  <details className="workspace-card p-4" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>Marketing Manager access</summary>
-    {open&&organizationId&&createElement(OwnerGrants,{key:organizationId+project?.id, org:organizationId, project})}
-  </details></>
+</>
 }
 
 function OwnerGrants({org,project}) {

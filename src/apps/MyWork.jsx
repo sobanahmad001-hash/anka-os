@@ -328,11 +328,11 @@ function Schedule({workspace, recovery, month, onMonth, onOpen}) {
     {!visible.length && <p role="status">{recovery ? 'No current exceptions in these queues.' : 'No open work due this month.'}</p>}
     {[...groups].map(([day,items])=><section key={day} className="s21-table">
       <h3>{dateLabel(day)}</h3>
-      {items.map(({item,kind,reason}) => {
+      {items.map(({item,kind,reason,status,version}) => {
         const queue = ['handoffs','deliverables'].includes(kind)
         return <article className="s21-row" key={kind+':'+item.id}>
-          <div><strong>{item.title}</strong><small>{item.projects?.name || 'Project'} · {labelize(kind)}</small></div>
-          <span className="s21-tag" data-attention={Boolean(reason)}>{reason && reason !== item.status?.replaceAll('_',' ') ? labelize(reason)+' · ' : ''}{labelize(item.status)}</span>
+          <div><strong>{item.title}</strong><small>{item.projects?.name || 'Project'} · {labelize(kind)}{version?' · v'+version:''}</small></div>
+          <span className="s21-tag" data-attention={Boolean(reason)}>{reason==='overdue'?'Overdue · ':''}{labelize(status)}</span>
           {queue ? <button className="workspace-button" onClick={()=>onOpen(kind)}>{kind==='handoffs'?'Open requests':'My deliverables'}</button> :
             <Link className="s21-action" to={workRecordPath(kind,item.id)}>Open work</Link>}
         </article>

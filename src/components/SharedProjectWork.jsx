@@ -42,7 +42,7 @@ export default function SharedProjectWork({workspace,searchParams,setSearchParam
    const assignment=assignmentSource(workspace,c.key)
    const editorKey=assignment && scopeKey+':'+c.key+':'+assignment.source.row_version
    const target=workshopTarget(workspace.project.id,c.key)
-   const attention=['blocked','changes_requested','rejected','on_hold'].includes(c.status)
+   const attention=['blocked','changes_required','changes_requested','revision_requested','rejected','on_hold'].includes(c.status)
    const next=c.nextAction||(attention?'Check feedback and blockers':c.key.startsWith('page:')?'Open page details':c.day?'Due '+c.day:'No deadline')
    return <li className="s21-entry" key={c.key}>
      <div className="s21-row">

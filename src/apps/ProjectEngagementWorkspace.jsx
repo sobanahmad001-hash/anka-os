@@ -55,7 +55,8 @@ import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/works
 const TABS = [
   ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
 ]
-const WORK_TABS = [['work', 'Project plan'], ['branding-work','Branding & Design'], ['reviews','Reviews & delivery'], ['website-work','Website'], ['marketing-work','Marketing']]
+const SPECIALIST_TABS = [['branding-work','Branding & Design'], ['website-work','Website'], ['marketing-work','Marketing']]
+const WORK_TABS = [['work', 'Project plan'], ...SPECIALIST_TABS, ['reviews','Reviews & delivery']]
 const SERVICES_TABS = [['services', 'Scope & Services'], ['journey', 'Journey']]
 const MORE_TABS = [['services', 'Services & Pipelines'], ['journey', 'Journey'], ['reviews', 'Reviews & Delivery'], ['activity', 'Activity']]
 const primaryTab = id => WORK_TABS.some(([key]) => key === id) || id === 'retainer-planning'
@@ -256,7 +257,7 @@ export default function ProjectEngagementWorkspace() {
       {execution&&<details className="s21-specialists">
         <summary>Advanced · Specialist tools and history</summary>
         <nav aria-label="Specialist tools" className="s21-tabs mt-3">
-          {WORK_TABS.filter(([id])=>id.endsWith('-work')).map(([id,name])=>
+          {SPECIALIST_TABS.map(([id,name])=>
             <button className="workspace-button" key={id} disabled={isNavigationBusy} onClick={()=>selectTab(id)}>{name}</button>)}
           <button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('journey')}>Recorded pipeline</button>
           <button className="workspace-button" disabled={isNavigationBusy} onClick={()=>selectTab('activity')}>History</button>

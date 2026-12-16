@@ -37,14 +37,19 @@ export function scheduleRows(workspace, today) {
   const rows = [
     ...assignmentRows(workspace.tasks, workspace.workItems),
     ...(workspace.requests || []).map(item => ({kind:'handoffs', item})),
-    ...(workspace.deliverables || []).map(item => ({kind:'deliverables', item})),
+    ...(workspace.deliverables || []).map(item => {
+      const version = (item.deliverable_versions || []).reduce((latest, row) =>
+        !latest || Number(row.version_number) > Number(latest.version_number) ? row : latest, null)
+      return {kind:'deliverables', item, version}
+    }),
   ]
   const closed = new Set(['done','cancelled','completed','declined','withdrawn','archived','delivered_published'])
-  return rows.filter(({item}) => !closed.has(item.status)).map(({kind,item}) => {
+  return rows.filter(({item,version}) => !closed.has(item.status) && !closed.has(version?.review_status)).map(({kind,item,version}) => {
     const day = (kind === 'handoffs' ? item.required_by : item.due_date)?.slice(0,10) || ''
-    const reason = ['blocked','changes_requested','revision_requested','needs_revision','rejected','on_hold'].includes(item.status)
-      ? item.status.replaceAll('_',' ') : day && day < today ? 'overdue' : ''
-    return {kind, item, day, reason}
+    const status = ['blocked','on_hold'].includes(item.status) ? item.status : version?.review_status || item.status
+    const reason = ['blocked','changes_required','changes_requested','revision_requested','needs_revision','rejected','on_hold'].includes(status)
+      ? status.replaceAll('_',' ') : day && day < today ? 'overdue' : ''
+    return {kind, item, day, reason, status, version:version?.version_number}
   }).sort((a,b) => (a.day || '9999').localeCompare(b.day || '9999'))
 }
 

@@ -75,3 +75,19 @@ test('inventory stays separate from assignments and Workshop receives an exact c
   }
   for(const key of ['other:1','page:','project_task:id:extra'])assert.equal(workshopTarget('a',key),'')
 })
+
+test('recovery follows the newest version and preserves returned tasks without deadlines',()=>{
+  const v1={version_number:1,review_status:'changes_required'}
+  const v2={version_number:2,review_status:'ready_for_internal_review'}
+  const rows=scheduleRows({
+    tasks:[{id:'task',status:'changes_required'}],
+    deliverables:[
+      {id:'returned',status:'active',deliverable_versions:[v1]},
+      {id:'submitted',status:'active',deliverable_versions:[v2,v1]},
+      {id:'delivered',status:'active',deliverable_versions:[v1,{version_number:2,review_status:'delivered_published'}]},
+    ],
+  },'2026-12-16')
+  assert.deepEqual(rows.map(r=>[r.item.id,r.reason,r.version]),[
+    ['task','changes required',undefined],['returned','changes required',1],['submitted','',2],
+  ])
+})
