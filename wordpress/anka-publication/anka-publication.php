@@ -152,6 +152,13 @@ function anka_publication_option_cas($key,$expected,$replacement) {
  global $wpdb;$count=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND HEX(option_value)=HEX(%s)",maybe_serialize($replacement),$key,maybe_serialize($expected)));
  if($count===1){wp_cache_delete($key,'options');}return $count===1;
 }
+// A duplicate must never overwrite a competing admission or an expired-request fence.
+function anka_publication_option_insert($key,$value) {
+ global $wpdb;
+ $inserted=$wpdb->insert($wpdb->options,array('option_name'=>$key,'option_value'=>maybe_serialize($value),'autoload'=>'no'));
+ if($inserted===1){wp_cache_delete($key,'options');return true;}
+ return false;
+}
 function anka_publication_lock_release($identity) {
  global $wpdb;$count=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND HEX(option_value)=HEX(%s)",'anka_publication_active_command',maybe_serialize($identity)));
  if($count===1){wp_cache_delete('anka_publication_active_command','options');}return $count===1;
@@ -188,12 +195,18 @@ function anka_publication_journal_claim($command) {
  if(anka_publication_option_read($key)!==null){anka_publication_journal_read($command);return false;}
  // add_option's unique option_name admits one site-wide original command only.
  // Never remove or steal the lock after a crash, timeout or failed receipt insert.
- if(!add_option('anka_publication_active_command',$identity,'',false)){
+ if(!anka_publication_option_insert('anka_publication_active_command',$identity)){
   $lock=anka_publication_option_read('anka_publication_active_command');
   if($lock!==$identity){throw new Exception('Another original command has an unresolved outcome.');}
   return false;
  }
- if(!add_option($key,array('identity'=>$identity,'status'=>'pending','phase'=>'admitted'),'',false)){throw new Exception('Original command outcome requires read-only recovery.');}
+ if(!anka_publication_option_insert($key,array('identity'=>$identity,'status'=>'pending','phase'=>'admitted'))){
+  // A closure may have won while this caller waited for the site lock. This caller
+  // just acquired the exact lock and has not executed anything.
+  $prior=anka_publication_option_read($key);
+  if(($prior['phase']??null)==='closed_before_admission'){anka_publication_lock_release($identity);}
+  throw new Exception('Original command outcome requires read-only recovery.');
+ }
  return true;
 }
 
@@ -497,6 +510,52 @@ function anka_publication_receipt_projection($stored,$request_id) {
  $i=$stored['identity'];$out=array('request_id'=>$i['request_id'],'status'=>$stored['status'],'kind'=>$i['kind'],'command_id'=>$i['command_id'],'review_sha256'=>$i['review_sha256']);
  if($stored['status']==='succeeded'){$out['head']=$stored['result']['head'];$out['backup_snapshot_sha256']=$stored['backup_snapshot_sha256'];}return $out;
 }
+function anka_publication_close_expired($request_id,$tuple) {
+ global $wpdb;
+ if(is_wp_error(anka_publication_permission())){throw new Exception('Publication authority required.');}
+ $ids=array('organization_id','project_id','engagement_id','target_id','connection_id','site_id','actor_id','request_id','command_id','review_id');
+ $keys=array_merge($ids,array('protocol','kind','origin','created_at','review_sha256','inventory_sha256','head'));
+ if(!is_array($tuple)||count($tuple)!==count($keys)||array_diff($keys,array_keys($tuple))){throw new Exception('Exact closure fields required.');}
+ foreach($ids as $field){if(!anka_publication_uuid($tuple[$field])){throw new Exception('Exact closure identity required.');}}
+ foreach(array('review_sha256','inventory_sha256') as $field){if(!is_string($tuple[$field])||!preg_match('/^[a-f0-9]{64}$/D',$tuple[$field])){throw new Exception('Exact review evidence required.');}}
+ if($tuple['protocol']!=='anka-expired-publication-v1'||$tuple['kind']!=='publication'||$request_id!==$tuple['request_id']||
+    $tuple['site_id']!==ANKA_PUBLICATION_SITE_ID||$tuple['origin']!==untrailingslashit(home_url())||
+    ($tuple['head']!==null&&!anka_publication_uuid($tuple['head']))||
+    !is_string($tuple['created_at'])||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/D',$tuple['created_at'])||
+    ($created=strtotime($tuple['created_at']))===false||$created+600>time()){throw new Exception('Expired original publication required.');}
+ $key='anka_publication_request_'.$request_id;
+ $digest=anka_publication_digest((object)$tuple);
+ $identity=array_intersect_key($tuple,array_flip(array('request_id','kind','command_id','review_sha256')));
+ $terminal=array('identity'=>$identity,'status'=>'failed','phase'=>'closed_before_admission','closure'=>$tuple,'closure_sha256'=>$digest);
+ anka_publication_transaction_begin();
+ try {
+  if(is_wp_error(anka_publication_permission()) ||
+    (get_bloginfo('version')==='7.1.5' && (anka_publication_option_read('anka_publication_715_consent')['project']??null)!==$tuple['project_id'])){
+   throw new Exception('Current project publication consent required.');
+  }
+  $prior=anka_publication_option_read($key);
+  if($wpdb->last_error){throw new Exception('Request state unavailable.');}
+  if($prior!==null){
+   if(($prior['phase']??null)!=='closed_before_admission'||($prior['closure_sha256']??null)!==$digest){throw new Exception('Existing original outcome requires recovery.');}
+  } else {
+   foreach(array('anka_publication_active_command','anka_publication_backup_'.$request_id,'anka_publication_theme_'.$request_id) as $option){
+    $state=anka_publication_option_read($option);
+    if($state!==null||$wpdb->last_error){throw new Exception('Unresolved publication evidence prevents closure.');}
+   }
+   $inventory=anka_publication_inventory();
+   if($inventory['inventory_sha256']!==$tuple['inventory_sha256']||$inventory['head']!==$tuple['head']){throw new Exception('Reviewed inventory changed.');}
+   // A pre-upgrade 1.0.7 worker may still be inside its preflight. Its backup
+   // reader always reads this slot from SQL and requires the exact original
+   // snapshot. Reserve the empty slot explicitly so even that older worker
+   // cannot pass backup_prepare if an option cache races the request fence.
+   $backup_fence=array('protocol'=>'anka-closed-without-backup-v1','closure_sha256'=>$digest);
+   if(!anka_publication_option_insert('anka_publication_backup_'.$request_id,$backup_fence)){throw new Exception('Original backup evidence exists.');}
+   if(!anka_publication_option_insert($key,$terminal)){throw new Exception('Concurrent original outcome requires recovery.');}
+  }
+  if($wpdb->query('COMMIT')===false){throw new Exception('Closure outcome requires recovery.');}
+ } catch(Throwable $error){$wpdb->query('ROLLBACK');throw $error;}
+ return array_merge(anka_publication_receipt_projection($terminal,$request_id),array('closure_sha256'=>$digest,'identity'=>anka_publication_identity()));
+}
 function anka_publication_execute($command) {
  if(is_wp_error(anka_publication_permission())){throw new Exception('Publication execution authority required.');}
  $identity=anka_publication_journal_identity($command);if($identity['kind']!=='publication'){throw new Exception('Exact publication command required.');}
@@ -621,6 +680,7 @@ add_action('rest_api_init',static function(){
   $stored=anka_publication_option_read('anka_publication_request_'.$id);
   if($stored===null){$lock=anka_publication_option_read('anka_publication_active_command');if(is_array($lock)&&($lock['request_id']??null)===$id){$stored=array('identity'=>$lock,'status'=>'uncertain');}}
   $data=anka_publication_receipt_projection($stored,$id);$data['identity']=anka_publication_identity();
+  if(($stored['phase']??null)==='closed_before_admission'){$data['closure_sha256']=$stored['closure_sha256'];}
   if(($stored['status']??null)==='succeeded'){
    $data['state']=array('inventory'=>$stored['result']);
    if($stored['identity']['kind']==='publication'){
@@ -629,6 +689,13 @@ add_action('rest_api_init',static function(){
    }
   }
   $response=new WP_REST_Response($data);$response->header('Cache-Control','private, no-store, max-age=0');return $response;
+ }));
+ register_rest_route('anka-publish/v1','/requests/(?P<request_id>[0-9a-f-]{36})/close-expired',array('methods'=>'POST','permission_callback'=>'anka_publication_permission','callback'=>static function($request){
+  try{
+   if(strlen($request->get_body())>4096){throw new Exception('Bounded closure request required.');}
+   $data=anka_publication_close_expired($request->get_url_params()['request_id'],json_decode($request->get_body(),true,16,JSON_THROW_ON_ERROR));
+   $response=new WP_REST_Response($data);$response->header('Cache-Control','private, no-store, max-age=0');return $response;
+  }catch(Throwable $error){return new WP_Error('anka_closure_unavailable','Original execution, changed inventory or unavailable evidence prevents closure.',array('status'=>409));}
  }));
  foreach(array('publish'=>'publication','rollback'=>'rollback') as $route=>$kind){register_rest_route('anka-publish/v1','/'.$route,array('methods'=>'POST','permission_callback'=>'anka_publication_permission','callback'=>static function($request)use($kind){
   try{if(strlen($request->get_body())>6291456){throw new Exception('Bounded original command required.');}$command=json_decode($request->get_body(),true,512,JSON_THROW_ON_ERROR);if(($command['kind']??null)!==$kind){throw new Exception('Exact command kind required.');}$data=$kind==='publication'?anka_publication_execute($command):anka_publication_rollback($command);$response=new WP_REST_Response($data);$response->header('Cache-Control','private, no-store, max-age=0');return $response;}

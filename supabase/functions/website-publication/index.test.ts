@@ -94,7 +94,7 @@ Deno.test('production binding requires fresh exact inspection and explicit confi
 async function executableFixture() {
   const f=await fixture(), reviewed=(await (await handler(request(f.body),f.dependencies)).json()).data
   const ctx=await f.dependencies.resolveContext(request(f.body),{} as any),originalRpc=ctx.admin.rpc
-  const review={id:reviewed.review_id,kind:'publication',snapshot:reviewed.snapshot,review_sha256:reviewed.review_sha256,source_selection:f.body.pages.map(p=>({qa_receipt_id:p.qa_receipt_id,approval_id:p.approval_id})),created_by:ctx.user.id,created_at:new Date(Date.now()-1000).toISOString()}
+  const review={id:reviewed.review_id,target_id:target.id,kind:'publication',snapshot:reviewed.snapshot,review_sha256:reviewed.review_sha256,source_selection:f.body.pages.map(p=>({qa_receipt_id:p.qa_receipt_id,approval_id:p.approval_id})),created_by:ctx.user.id,created_at:new Date(Date.now()-1000).toISOString()}
   const command={id:id(41),request_id:id(40),review_id:review.id,created_by:ctx.user.id,created_at:new Date().toISOString()}
   const unsigned={...f.inspectedInventory,head:command.request_id,posts:[{post_id:101,revision:102,path:'/home',sha256:'a'.repeat(64),managed_page_id:f.sources.pages[0].page_id,post_type:'page',post_status:'publish'}]}
   const {inventory_sha256:_hash,...snapshot}=unsigned
@@ -102,6 +102,7 @@ async function executableFixture() {
   const receipt={request_id:command.request_id,command_id:command.id,kind:'publication',status:'succeeded',review_sha256:review.review_sha256,head:command.request_id,backup_snapshot_sha256:'f'.repeat(64)}
   const state:{admitted:boolean;published:boolean;lost:boolean;saved:any}={admitted:false,published:false,lost:false,saved:null}
   ctx.admin.rpc=async(name:string,args:any)=>{
+    if(name==='website_publication_phase'){f.calls.push({name,args});return {data:args.p_phase,error:null}}
     if(name==='start_website_publication_command'){f.calls.push({name,args});const created=!state.admitted;state.admitted=true;return{data:{created,command},error:null}}
     if(name==='get_website_publication_command'){f.calls.push({name,args});return{data:{command,review,target,result:state.saved},error:null}}
     if(name==='record_website_publication_result'){f.calls.push({name,args});state.saved={outcome:args.p_receipt.status,receipt:args.p_receipt,remote_state:args.p_remote_state,projection_status:'applied'};return{data:state.saved,error:null}}
@@ -112,11 +113,49 @@ async function executableFixture() {
     if(options.method==='POST'){state.published=true;if(state.lost)throw Error('Synthetic lost reply');return Response.json(receipt,{headers:{'Cache-Control':'private, no-store'}})}
     return Response.json(path.includes('/requests/')?{identity,...receipt,state:{inventory}}:path.endsWith('/inventory')?{identity,inventory:state.published?inventory:f.inspectedInventory}:identity,{headers:{'Cache-Control':'private, no-store'}})
   }) as typeof fetch
-  return{...f,state,publish:{action:'publish',...common,review_id:review.id,review_sha256:review.review_sha256,confirmed:true,request_id:command.request_id}}
+  return{...f,state,command,review,publish:{action:'publish',...common,review_id:review.id,review_sha256:review.review_sha256,confirmed:true,request_id:command.request_id}}
 }
+Deno.test('only original owner can close a matching expired request and reopen a lost closure receipt without publishing',async()=>{
+  const f=await executableFixture()
+  const body={action:'close-expired',...common,request_id:f.command.request_id,confirmed:true}
+  assertEquals((await handler(request(body),f.dependencies)).status,403)
+  f.setRole('system_owner')
+  assertEquals((await handler(request({...body,confirmed:false}),f.dependencies)).status,403)
+  assertEquals((await handler(request(body),f.dependencies)).status,400)
+  f.command.created_at=new Date(Date.now()-610000).toISOString()
+  f.command.created_by=id(222)
+  assertEquals((await handler(request(body),f.dependencies)).status,400)
+  f.command.created_by=id(30)
+  const transport:string[]=[]
+  let proof:Record<string,unknown>|null=null
+  f.dependencies.fetcher=(async(url:any,config:any)=>{
+    const path=new URL(url).pathname
+    transport.push(config.method+' '+path)
+    if(path.endsWith('/close-expired')){
+      const tuple=JSON.parse(config.body)
+      assertEquals(tuple.inventory_sha256,f.inspectedInventory.inventory_sha256)
+      assertEquals(tuple.request_id,f.command.request_id)
+      assertEquals(tuple.project_id,common.project_id)
+      assertEquals(Object.hasOwn(tuple,'bundle'),false)
+      proof={status:'failed',request_id:tuple.request_id,command_id:tuple.command_id,kind:'publication',
+        review_sha256:tuple.review_sha256,closure_sha256:await websiteNativeSnapshotChecksum(tuple),identity}
+      throw Error('Synthetic interrupted response after closure')
+    }
+    return Response.json(path.endsWith('/identity')?identity:proof,{headers:{'Cache-Control':'private, no-store'}})
+  }) as typeof fetch
+  assertEquals((await handler(request(body),f.dependencies)).status,400)
+  assertEquals(f.state.saved,null)
+  const response=await handler(request({action:'recover',...common,request_id:f.command.request_id}),f.dependencies)
+  const result=await response.json()
+  assertEquals(result.data.phase,'closed_before_admission')
+  assertEquals(result.data.status,'failed')
+  assertEquals(f.state.saved.remote_state,null)
+  assertEquals(transport.filter(s=>s.startsWith('POST')),['POST /wp-json/anka-publish/v1/requests/'+f.command.request_id+'/close-expired'])
+})
 Deno.test('explicit fresh command dispatches once and settles verified original proof',async()=>{
   const f=await executableFixture(),result=await (await handler(request(f.publish),f.dependencies)).json()
   assertEquals(result.data.status,'succeeded');assertEquals(f.network.filter(x=>x.method==='POST').length,1)
+  assertEquals(f.calls.filter(x=>x.name==='website_publication_phase').map(x=>x.args.p_phase),['preflight','dispatch_boundary'])
   assertEquals(f.calls.filter(x=>x.name==='record_website_publication_result').length,1)
   const settled=f.calls.find(x=>x.name==='record_website_publication_result')
   assertEquals(settled.args.p_remote_state.inventory.head,f.publish.request_id)
@@ -135,6 +174,7 @@ Deno.test('unchecked confirmation and revoked original sources never dispatch',a
   f.revokeDuringReview()
   assertEquals((await (await handler(request(f.publish),f.dependencies)).json()).data.status,'uncertain')
   assertEquals(f.network.some(x=>x.method==='POST'),false)
+  assertEquals(f.calls.filter(x=>x.name==='website_publication_phase').map(x=>x.args.p_phase),['preflight'])
 })
 
 Deno.test('only the reviewed saved page version can change WordPress and verification checks its public HTML', async () => {

@@ -40,7 +40,8 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
   const authorization = 'Basic ' + btoa(connection.username + ':' + password)
   async function read(route, command = null) {
     const seoRoute = /^\/page-seo\/[1-9][0-9]{0,14}$/.test(route)
-    if (!seoRoute && !(command ? /^\/(?:publish|rollback|figma-theme-preview)$/.test(route) : /^\/(?:identity|inventory|requests\/[0-9a-f-]{36})$/.test(route))) throw Error('Read-only publication inspection route required')
+    const closureRoute = Boolean(command && /^\/requests\/[0-9a-f-]{36}\/close-expired$/.test(route))
+    if (!seoRoute && !closureRoute && !(command ? /^\/(?:publish|rollback|figma-theme-preview)$/.test(route) : /^\/(?:identity|inventory|requests\/[0-9a-f-]{36})$/.test(route))) throw Error('Read-only publication inspection route required')
     if (command && new TextEncoder().encode(JSON.stringify(command)).byteLength > 6291456) throw Error('Original command exceeds its bound')
     const addresses = await resolver(new URL(origin).hostname)
     if (!Array.isArray(addresses) || addresses.length === 0 || addresses.some(address => !publicAddress(address))) throw Error('Publication DNS target is not public')
@@ -90,11 +91,18 @@ export function createPublicationInspection(connection, {env, fetcher = fetch, r
       if (!uuid(siteId) || command.site_id !== siteId || !['publication', 'rollback'].includes(command.kind)) throw Error('Exact original command target required')
       return publicationReceipt(await read(command.kind === 'publication' ? '/publish' : '/rollback', command), command.request_id)
     },
+    async closeExpired(tuple) {
+      if (!uuid(tuple.request_id) || !uuid(tuple.site_id) || tuple.origin!==origin || tuple.protocol!=='anka-expired-publication-v1') throw Error('Exact original closure destination required')
+      const proof=await read('/requests/'+tuple.request_id+'/close-expired',tuple)
+      verifyPublicationIdentity(proof.identity,origin,tuple.site_id)
+      if(proof.status!=='failed' || proof.closure_sha256!==await websiteNativeSnapshotChecksum(tuple)) throw Error('Original closure proof differs')
+      return publicationReceipt(proof,tuple.request_id)
+    },
     async outcome(siteId, requestId) {
       if (!uuid(siteId) || !uuid(requestId)) throw Error('Exact original outcome required')
       const result = await read('/requests/' + requestId); verifyPublicationIdentity(result.identity, origin, siteId)
       const receipt = publicationReceipt(result, requestId)
-      if (receipt.status !== 'succeeded') return {receipt}
+      if (receipt.status !== 'succeeded') return {receipt, ...(result.closure_sha256?{closure_sha256:result.closure_sha256}:{})}
       const inventory = validatePublicationInventory(result.state?.inventory), {inventory_sha256, ...snapshot} = inventory
       if (inventory.site_id !== siteId || inventory.origin !== origin || inventory.head !== receipt.head || await websiteNativeSnapshotChecksum(snapshot) !== inventory_sha256) throw Error('Original terminal inventory proof differs')
       return {receipt, state: {inventory}, rollback: receipt.kind === 'publication' ? result.rollback : undefined}

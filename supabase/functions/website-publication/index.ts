@@ -8,6 +8,7 @@ import {createPublicationInspection} from '../_shared/websitePublicationInspecti
 import {buildWebsitePublicationBundle} from '../_shared/websitePublicationBundle.js'
 import {reviewWebsitePublication, reviewWebsiteRollback} from '../_shared/websitePublicationReview.js'
 import {publicationCommand, rollbackCommand, verifyPublicationReceipt} from '../_shared/websitePublicationCommand.js'
+import {expiredPublicationTuple} from '../_shared/expiredPublication.js'
 import {websiteNativeSnapshotChecksum} from '../_shared/websiteNativeDesign.js'
 import {designPublicationService} from '../_shared/websiteDesignPublicationService.ts'
 import {figmaSiteCandidate} from '../_shared/figmaSiteTheme.js'
@@ -29,7 +30,9 @@ async function rpc(admin: any, name: string, args: Json) {
 }
 const realEnv = (name: string) => Deno.env.get(name)
 const resolveHost = async (host: string) => {
-  const answers = await Promise.allSettled([Deno.resolveDns(host, 'A'), Deno.resolveDns(host, 'AAAA')])
+  const signal=AbortSignal.timeout(4000)
+  const answers = await Promise.allSettled([Deno.resolveDns(host, 'A',{signal}), Deno.resolveDns(host, 'AAAA',{signal})])
+  signal.throwIfAborted()
   return answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [])
 }
 
@@ -60,6 +63,15 @@ async function siteManager(req:Request, body:Json) {
   const service=createClient(url,namedKey('SUPABASE_SECRET_KEYS','SUPABASE_SERVICE_ROLE_KEY'),{
     auth:{persistSession:false,autoRefreshToken:false}})
   const admin={rpc:async(name:string,args:Json)=>{
+    if(name==='website_publication_phase'){
+      await read()
+      if(args.p_actor_id!==user.id || args.p_project_id!==state.project_id ||
+        !['read','preflight','dispatch_boundary'].includes(args.p_phase))throw deny()
+      const permitted=await service.rpc('sphere_website_manager_command',{p_project:state.project_id,p_page:key.page,
+        p_target:key.target,p_actor:user.id,p_package:key.package,p_operation:'get_website_publication_command',p_args:args})
+      if(permitted.error || permitted.data?.command?.created_by!==user.id)throw deny()
+      return await service.rpc(name,args)
+    }
     if(name==='sphere_wordpress_dispatch'){
       await read()
       if(args.p_project!==state.project_id||args.p_actor!==user.id||args.p_target!==state.target)throw deny()
@@ -107,6 +119,7 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
     const fields: Record<string, string[]> = {workspace: [], inventory: ['target_id'], inspect: ['connection_id'], bind: ['connection_id', 'inspection', 'inspection_sha256', 'confirmed', 'request_id'], review: ['target_id', 'pages', 'theme_change', 'request_id'], 'review-rollback': ['publication_request_id', 'theme_change', 'request_id'], publish: ['review_id', 'review_sha256', 'confirmed', 'request_id'], rollback: ['review_id', 'review_sha256', 'confirmed', 'request_id'], recover: ['request_id']}
     Object.assign(fields,{'design-status':['page_id','reply_id'],'prepare-design':['page_id','reply_id','approval_id','target_id','request_id'],'accept-design-qa':['source_id','request_id','desktop','mobile','evidence'],'approve-design-publication':['qa_id','request_id','confirmed']})
     fields['prepare-figma']=fields['prepare-design']
+    fields['close-expired']=['request_id','confirmed']
     fields['preview-figma-theme']=['page_id','reply_id','approval_id','target_id']
     if(body.action==='review'&&Object.hasOwn(body,'theme_preview'))fields.review.push('theme_preview')
     Object.assign(fields, {'seo-review':['page_id','version_id','target_id'],
@@ -144,6 +157,8 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
     }
     const safe = (status: string, requestId: string, extra: Json = {}) => ({organization_id: ctx.organizationId, project_id: ctx.projectId, engagement_id: ctx.engagementId, request_id: requestId, status, ...extra})
     const original = (requestId: string) => rpc(ctx.admin, 'get_website_publication_command', {...scope, p_request_id: requestId})
+    const phase=(requestId:string,value:string,digest:string|null=null)=>rpc(ctx.admin,'website_publication_phase',{
+      ...scope,p_request_id:requestId,p_phase:value,p_closure_sha256:digest})
     if (['seo-review','seo-publish','seo-verify'].includes(body.action)) {
       const getPage = async () => {
         if(manager){
@@ -221,11 +236,27 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
     async function settle(record: Json) {
       if (!record?.command || !record.review || !record.target) throw Error('Original command is unavailable in this project; nothing was resent')
       const command = record.command, review = record.review
-      if (record.result) {await design.receipt(record,record.result);return safe(record.result.outcome, command.request_id, {kind: review.kind, projection_status: record.result.projection_status, receipt: record.result.receipt})}
+      if (record.result) {
+        await design.receipt(record,record.result)
+        const stage=record.result.outcome==='failed' && command.created_by===ctx.user.id ? await phase(command.request_id,'read') : null
+        return safe(record.result.outcome, command.request_id, {kind: review.kind, projection_status: record.result.projection_status, receipt: record.result.receipt,phase:stage})
+      }
       const current = await targetContext(record.target.id, null), remote = await transport(current.connection)
       await remote.identity(record.target.site_id)
       const proof = await remote.outcome(record.target.site_id, command.request_id)
+      const closureDigest='closure_sha256' in proof?proof.closure_sha256:null
+      if(proof.receipt.status==='missing' && command.created_by===ctx.user.id){
+        const stage=await phase(command.request_id,'read')
+        if(stage==='preflight')return safe('uncertain',command.request_id,{kind:review.kind,phase:stage,notice:'Preflight recorded. No dispatch boundary recorded.'})
+        if(stage==='dispatch_boundary')return safe('uncertain',command.request_id,{kind:review.kind,phase:stage,notice:'Dispatch was authorized. WordPress has no receipt yet.'})
+      }
       const receipt = verifyPublicationReceipt(proof.receipt, review, command)
+      if(closureDigest){
+        const tuple=expiredPublicationTuple(record,command.created_by)
+        if(receipt.status!=='failed'||closureDigest!==await websiteNativeSnapshotChecksum(tuple))throw Error('WordPress closure does not match this exact original.')
+        if(ctx.user.id!==command.created_by)throw Error('The original owner must reconcile this closure.')
+        await phase(command.request_id,'closed_before_admission',closureDigest)
+      }
       if (!['succeeded', 'failed'].includes(receipt.status)) return safe(receipt.status, command.request_id, {kind: review.kind})
       let state = null
       if (receipt.status === 'succeeded') {
@@ -250,9 +281,24 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
       }
       const saved = await rpc(ctx.admin, 'record_website_publication_result', {...scope, p_command_id: command.id, p_receipt: receipt, p_remote_state: state})
       await design.receipt(record,saved)
-      return safe(saved.outcome, command.request_id, {kind: review.kind, projection_status: saved.projection_status, receipt: saved.receipt})
+      return safe(saved.outcome, command.request_id, {kind: review.kind, projection_status: saved.projection_status, receipt: saved.receipt,...(closureDigest?{phase:'closed_before_admission'}:{})})
     }
-    if (body.action === 'workspace') return reply({data: await rpc(ctx.admin, 'get_website_publication_workspace', scope)})
+    if (body.action === 'workspace') return reply({data:{...await rpc(ctx.admin, 'get_website_publication_workspace', scope),can_close_expired:ctx.membership.role==='system_owner'}})
+    if(body.action==='close-expired'){
+      if(manager || ctx.membership.role!=='system_owner' || body.confirmed!==true) return reply({error:'The original organization owner must confirm closure.'},403)
+      const record=await original(body.request_id),tuple=expiredPublicationTuple(record,ctx.user.id)
+      if(tuple.organization_id!==ctx.organizationId || tuple.project_id!==ctx.projectId || tuple.engagement_id!==ctx.engagementId ||
+         tuple.request_id!==body.request_id)throw Error('Original closure scope differs.')
+      if(record.result)return reply({data:await settle(record)})
+      const current=await targetContext(record.target.id,null), remote=await transport(current.connection)
+      if(current.target.site_id!==tuple.site_id || current.target.base_url!==tuple.origin || current.connection.id!==tuple.connection_id ||
+         current.target.id!==tuple.target_id || current.connection.revision!==record.review.snapshot.target.connection_revision)throw Error('Reviewed connection changed.')
+      await remote.identity(tuple.site_id)
+      if(req.signal.aborted || await rpc(ctx.admin,'sphere_wordpress_dispatch',{p_project:ctx.projectId,p_actor:ctx.user.id,
+        p_target:tuple.target_id,p_review:tuple.review_id})!==true)throw Error('Current site authority required.')
+      verifyPublicationReceipt(await remote.closeExpired(tuple),record.review,record.command)
+      return reply({data:await settle(record)})
+    }
     async function themePreview(proof:Json,remote:any,inventory:Json) {
       const candidate=await figmaSiteCandidate(proof.manifest)
       const preview=await remote.themePreview(proof.manifest,candidate)
@@ -309,6 +355,7 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
       const record = await original(body.request_id)
       if (!claimed.created) return reply({data: await settle(record)})
       try {
+        await phase(body.request_id,'preflight')
         const current = await targetContext(record.target.id, null), remote = await transport(current.connection)
         await remote.identity(current.target.site_id)
         const inventory = await remote.inventory(current.target.site_id)
@@ -326,6 +373,7 @@ export async function handler(req: Request, dependencies: {restricted?:boolean; 
         if (await websiteNativeSnapshotChecksum(latest.target) !== await websiteNativeSnapshotChecksum(current.target) || req.signal.aborted) throw Error('Original target or request changed before dispatch')
         if (await rpc(ctx.admin,'sphere_wordpress_dispatch',{p_project:ctx.projectId,p_actor:ctx.user.id,
           p_target:record.target.id,p_review:body.review_id}) !== true) throw Error('Site publishing permission required')
+        await phase(body.request_id,'dispatch_boundary')
         verifyPublicationReceipt(await remote.execute(current.target.site_id, envelope), record.review, record.command)
         return reply({data: await settle(record)})
       } catch {

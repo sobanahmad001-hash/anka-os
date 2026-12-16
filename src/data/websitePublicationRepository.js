@@ -29,6 +29,7 @@ export function createWebsitePublicationRepository(client){
   reviewRollback:async(s,requestId,themeChange,{signal}={})=>{const row=reviewed(await invoke(s,'review-rollback',{publication_request_id:id(requestId),theme_change:themeChange,request_id:crypto.randomUUID()},signal),s,'rollback');if(row.snapshot.retained.published_head!==requestId)throw Error('Original rollback publication differs');return row},
   execute:async(s,review,requestId,{confirmed=false,signal}={})=>{if(!confirmed)throw Error('Confirm this exact live operation');const row=await invoke(s,review.kind==='rollback'?'rollback':'publish',{review_id:id(review.review_id),review_sha256:review.review_sha256,confirmed:true,request_id:id(requestId)},signal);if(row.request_id!==requestId)throw Error('Original publication response differs');return row},
   recover:async(s,requestId,{signal}={})=>{const row=await invoke(s,'recover',{request_id:id(requestId)},signal);if(row.request_id!==requestId)throw Error('Original recovery response differs');return row},
+  closeExpired:async(s,requestId,{confirmed,signal}={})=>{if(confirmed!==true)throw Error('Confirm closure of the original request');const row=await invoke(s,'close-expired',{request_id:id(requestId),confirmed:true},signal);if(row.request_id!==requestId)throw Error('Original closure response differs');return row},
  })
 }
 

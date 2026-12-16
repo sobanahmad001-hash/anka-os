@@ -10,6 +10,7 @@ import {websiteNativeSnapshotChecksum as digest} from '../supabase/functions/_sh
 import {buildWebsitePublicationBundle} from '../supabase/functions/_shared/websitePublicationBundle.js'
 import {reviewWebsitePublication,reviewWebsiteRollback} from '../supabase/functions/_shared/websitePublicationReview.js'
 import {publicationCommand,rollbackCommand} from '../supabase/functions/_shared/websitePublicationCommand.js'
+import {checkExpiredClosure} from './check-expired-publication-wordpress.mjs'
 const figma=process.argv.includes('--figma');
 const video=figma&&process.argv.includes('--figma-video')
 const runtime=resolve(process.argv[2]),out=resolve(process.argv[3]);await mkdir(out,{recursive:true})
@@ -32,6 +33,8 @@ try{
   assert.deepEqual(consent,[true,true]);checks.push('dedicated receiver gains publication only with the matching project consent')
  }
  let mediaBlock=''
+ await checkExpiredClosure({run,id,site,origin,actor:actor.id,version:expectedCore})
+ checks.push('expired publication closure and competing admission preserve the unmodified site, original journal and project consent')
  if(video){
   const mp4=await readFile(resolve(process.env.ANKA_FIXTURE_MP4_PATH))
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOe+3KsAAAAASUVORK5CYII=','base64')
