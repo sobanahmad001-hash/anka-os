@@ -7,6 +7,18 @@ export async function checkedPhone(client, id) {
   if (!id) throw Error('Select a contact first.')
   const {data, error} = await client.rpc('sales_checked_phone', {target:id})
   if (error) throw error
+  return cleanPhone(data)
+}
+
+export async function embeddedCall(client,id) {
+  if(!id) throw Error('Select a contact first.')
+  const {data,error}=await client.rpc('sales_start_embedded',{target:id})
+  if(error) throw error
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(data?.reference)) throw Error('Call reference unavailable.')
+  return {phone:cleanPhone(data.phone),reference:data.reference}
+}
+
+function cleanPhone(data) {
   const number = String(data ?? '').trim().replace(/[ ().-]/g,'').replace(/^00/,'+')
   if (!/^\+?[0-9]{7,15}$/.test(number)) throw Error('Check the phone number on this contact.')
   return number

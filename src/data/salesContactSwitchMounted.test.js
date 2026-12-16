@@ -30,11 +30,11 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
-      if(name==='sales_checked_phone'){
+      if(name==='sales_start_embedded'){
         checked.push(args.target)
         if(checked.length===1) return {error:Error('Phone restricted')}
         if(checked.length===2) return new Promise(resolve=>{finishCheck=resolve})
-        return {data:'+15125550132'}
+        return {data:{phone:'+15125550132',reference:'5aef6bd4-ec43-42bf-8eb1-33a8f0a17741'}}
       }
       if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
@@ -120,7 +120,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   assert.equal(messages.length,0)
   await click('Call')
   await selectContact('Bravo')
-  await act(async()=>finishCheck({data:'+15125550131'}))
+  await act(async()=>finishCheck({data:{phone:'+15125550131',reference:'5aef6bd4-ec43-42bf-8eb1-33a8f0a17741'}}))
   assert.equal(messages.length,0)
   assert.equal(screen,dialer())
   await selectContact('Alpha')
@@ -167,7 +167,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await click('Call')
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
   assert.equal(messages.length,1)
-  assert.match(messages[0][0].message,/crmUniqueId=Bravo$/)
+  assert.match(messages[0][0].message,/crmUniqueId=5aef6bd4-ec43-42bf-8eb1-33a8f0a17741$/)
   assert.equal(calls[3].target, 'Alpha')
   assert.equal(calls[3].p.outcome, 'No answer')
   assert.match(env.container.textContent, /Bravo previous call/)

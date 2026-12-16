@@ -34,10 +34,10 @@ export function Discovery({org,status,refresh}){
    if(result.phase==='staged'||result.phase==='done')result=await rpc('sales_generation_collect',{org,request_id:id})
    if(['closed','done'].includes(result.phase))sessionStorage.removeItem(key)
    const messages={starting:'Start unconfirmed. Ask your manager to check Apify Runs.',running:'Search in progress. Check results here.',closed:'Search closed without assigning leads.'}
-   say(result.phase==='done'?result.claimed+' callable leads added to My contacts with initial call tasks.':messages[result.phase]||'Check results again.')
+   say(result.phase==='done'?(result.pending_review!=null?result.pending_review+' leads sent for manager review.':result.claimed+' callable leads added to My contacts with initial call tasks.'):messages[result.phase]||'Check results again.')
   }finally{await refresh()}
  }
- return <div>{status.enabled&&status.generation?<><p>{status.sector} · {status.city}, {status.state}. Up to {status.search_listings_left} listings left in your daily search budget. Only unique callable leads count toward your lead allowance.</p>
+ return <div>{status.enabled&&status.generation?<><p>{status.sector} · {status.city}, {status.state}. Up to {status.search_listings_left} listings left in your daily search budget. New leads require manager approval before assignment.</p>
  {!status.job&&max>0&&<label>Listings to search <input type="number" min="1" max={max} value={Math.min(quantity,max)} onChange={e=>setQuantity(Number(e.target.value))}/></label>}
  {!status.job&&!max&&<p>{status.remaining?'The daily search budget is used. You can claim reviewed leads if your manager has supplied a batch.':'Your daily lead allowance is used.'}</p>}
  <button type="button" disabled={busy||(!status.job&&(!max||quantity<1||!Number.isInteger(quantity)))} onClick={()=>run(generate)}>{status.job?'Check search results':'Generate leads'}</button></>:

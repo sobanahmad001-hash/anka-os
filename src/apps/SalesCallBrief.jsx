@@ -14,7 +14,11 @@ function Past({item}){
  return <div className="cb-past">
   <div><b>{label}</b><time>{stamp(item.completed_at||item.occurred_at)}</time></div>
   {item.title||item.summary!==label?<p>{item.title||item.summary}</p>:null}
-  {item.notes&&<p>{item.notes}</p>}
+  {item.seconds!=null&&<small>{item.seconds}s on the call</small>}
+ {item.notes&&<p>{item.notes}</p>}
+ {item.recap&&<details><summary>Recording summary{item.recap.partial?' · partial':''}</summary>
+ {item.recap.statements?.map((s,i)=><p key={i}>{s.summary} · “{s.quote}”</p>)}
+ {item.recap.actions?.map((s,i)=><p key={i}>Suggested follow-up · {s}</p>)}</details>}
  </div>
 }
 export default function CallBrief({row,dial,revision,count}){
@@ -40,14 +44,26 @@ export default function CallBrief({row,dial,revision,count}){
  },[row.id,revision,refresh])
  const ctx=data?.contact===row.id?data:null
  const d=row.details||{}, b=callBrief(row,ctx?.audit), clock=prospectClock(d,now)
+ const c=b.channels,report=row.intel?.report||{}
  const events=[...ctx?.history||row.history||[],...ctx?.completed||[]].sort((a,b)=>Date.parse(b.occurred_at||b.completed_at)-Date.parse(a.occurred_at||a.completed_at))
  return <div className="cb-summary">
  <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
  <h2>{b.firm}</h2>
- <div className="cb-people">{b.contact&&<span>Contact · <b>{b.contact}</b></span>}
- {b.decision?<span>{d.decision_maker?'Decision maker':b.ownerURL?'Owner':'Listed owner · unverified'} · <Source url={b.ownerURL}><b>{b.decision}</b></Source></span>:
- <span>{b.conflict?'Conflicting owner names · verify first':'Decision maker unconfirmed'}</span>}</div>
- <div className="cb-phone"><b>{d.phone||'No phone on file'}</b>{dial}</div>
+ <div className="cb-phone"><b>{c.main||'No phone on file'}</b>{dial}</div>
+ <div className="cb-people">
+ <span>{d.main_phone?'Company phone':'Listed phone'} · {c.address?<><Source url={c.url}>{c.label}</Source> · <b>{c.address}</b> · {c.checked==='valid'?'Verified':c.checked||'Unverified'}</>:c.invalid?'Email failed verification':'Email unavailable'}</span>
+ {row.email_stop&&<span>Email restricted</span>}
+ </div>
+ <div className="cb-people">
+ {b.listed?<span>{b.ownerURL?'Owner':'Listed owner · unverified'} · <Source url={b.ownerURL}><b>{b.listed}</b></Source></span>:
+ <span>{b.conflict?'Conflicting owner names · verify first':'Owner unconfirmed'}</span>}
+ {c.ownerPhone&&<Source url={report.ownerPhone.url}>Direct · {c.ownerPhone}</Source>}
+ {c.ownerEmail&&<Source url={report.ownerEmail.url}>{c.ownerEmail} · {report.ownerEmail.verified?'Verified':'Published'}</Source>}
+ {b.listed&&!c.ownerPhone&&!c.ownerEmail&&<span>No confirmed direct contact</span>}
+ {d.decision_maker&&b.decision!==b.listed&&<span>Decision maker · <b>{b.decision}</b></span>}
+ {b.contact&&b.contact!==b.listed&&<span>Contact · <b>{b.contact}</b></span>}
+ {c.alternate&&<span>Other line · {c.alternate}</span>}
+ </div>
  {row.blocker&&<p className="cb-block" role="status">Calling unavailable · {row.blocker}</p>}
  {row.waiting?.length>0&&<p className="cb-block">Waiting on a teammate’s task</p>}
  <div className="cb-where"><span>{clock.place||'Location unknown'}</span>
@@ -63,7 +79,10 @@ export default function CallBrief({row,dial,revision,count}){
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
  {b.follow&&<p>{b.follow}</p>}
  {b.quote&&<details><summary>Source evidence {b.date}</summary><Source url={b.url}>{b.quote}</Source></details>}
- {row.preparation&&!['ready'].includes(row.preparation.state)&&<small>Website check · {row.preparation.state} {row.preparation.reason}</small>}
+ {report.signals?.length>0&&<details><summary>Business details · {report.signals.length} findings</summary>
+ {report.signals.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}</details>}
+ {row.intel&&row.intel.state!=='ready'&&<small>Research · {row.intel.state} {report.reason}</small>}
+ {!row.intel&&row.preparation&&!['ready'].includes(row.preparation.state)&&<small>Website check · {row.preparation.state} {row.preparation.reason}</small>}
  </div>
  <div className="cb-history"><h3>Conversation &amp; follow-ups</h3>
  {typeof d.brief==='string'&&d.brief&&d.brief!==b.opener&&<p className="cb-notes">{d.brief}</p>}

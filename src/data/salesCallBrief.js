@@ -37,13 +37,42 @@ export function prospectClock(d,now){
  const time=zone?new Intl.DateTimeFormat('en-US',{timeZone:zone,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(now):''
  return {place,time,estimate,zone}
 }
+
+// An address can be public without being verified, and a deliverable mailbox
+// does not prove ownership. Keep specific people separate from the front desk.
+export function contactChannels(d,report={},owner='',conflict=false){
+ const email=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(str(v))?str(v):''
+ const digits=n=>str(n).replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
+ const main=str(d.main_phone)||str(d.phone)
+ const verified=email(d.verified_email)
+ const check=report.verification
+ const status=v=>v&&norm(v)===norm(check?.value)?check.status:v&&norm(v)===norm(verified)&&link(d.verification_source)?'valid':''
+ const direct=x=>!conflict&&owner&&norm(x?.owner)===norm(owner)&&link(x?.url)?str(x.value):''
+ const directPhone=direct(report.ownerPhone)
+ const directEmail=email(direct(report.ownerEmail))
+ const options=[
+  [email(d.public_email),'Public email',link(d.source_url)],
+  [email(report.companyEmail?.value),'Company email',link(report.companyEmail?.url)],
+  [verified,'Contact email',link(d.verification_source)],
+  [email(d.email),'Contact email','']
+ ]
+ const [address,label,url]=options.find(([v])=>v&&status(v)!=='invalid'&&norm(v)!==norm(directEmail))||[]
+ const checked=status(address)||(address&&report.companyEmail?.verified&&norm(address)===norm(report.companyEmail.value)?'valid':'')
+ return {main,address,label,url,checked,invalid:options.some(([v])=>status(v)==='invalid'),
+  ownerPhone:digits(directPhone).length>=7&&digits(directPhone)!==digits(main)?directPhone:'',
+  ownerEmail:status(directEmail)!=='invalid'?directEmail:'',
+  alternate:str(d.direct_phone)&&digits(d.direct_phone)!==digits(main)&&digits(d.direct_phone)!==digits(directPhone)?str(d.direct_phone):''}
+}
+
 export function callBrief(row,audit){
  const d=row.details||{},p=row.preparation
  const firm=str(d.company_name)||str(d.company)
- const site=link(d.company_website)||link(d.website)
+ const saved=link(d.company_website)||link(d.website)
+ const report=row.intel?.report||{}
+ const site=saved||link(report.site)
  const name=str(row.name)
  const industry=industryFor(str(d.industry)||str(d.category))
- const raw=p?.state==='ready'?p.pitch:null
+ const raw=report.pitch||(p?.state==='ready'?p.pitch:null)
  function matches(v){return !site||!v||norm(new URL(site).hostname)===norm(new URL(v).hostname)}
  const pitch=raw&&(!raw.url||link(raw.url))&&matches(link(raw.url))?raw:null
  const auditSite=link(audit?.site)
@@ -51,9 +80,15 @@ export function callBrief(row,audit){
  const evidence=relevant&&Array.isArray(audit?.evidence)?audit.evidence.filter(e=>str(e?.text)&&(!e.url||link(e.url))):[]
  const ai=evidence.length&&str(audit?.hypothesis)?audit:null
  const candidates=relevant&&Array.isArray(audit?.identities)?audit.identities.filter(i=>i?.kind==='owner'&&str(i.value)&&link(i.url)&&matches(link(i.url))):[]
+ for(const item of [report.owner,p?.owner]){
+  if(str(item?.name)&&link(item.url)&&matches(link(item.url)))candidates.push({value:item.name,url:item.url})
+ }
  const owner=str(d.owner)
  const owners=new Set([owner,...candidates.map(i=>i.value)].map(norm).filter(Boolean))
- const decision=str(d.decision_maker)||(owners.size>1?'':owner||str(candidates[0]?.value))
+ const conflict=!!report.conflict||owners.size>1
+ const listed=conflict?'':owner||str(candidates[0]?.value)
+ const decision=str(d.decision_maker)||listed
+ const channels=contactChannels(d,report,listed,conflict)
  const ownerURL=decision&&((norm(decision)===norm(owner)&&link(d.owner_source))||link(candidates.find(i=>norm(i.value)===norm(decision))?.url))
  const book=industry?auditBrief(industry,row,[str(d.brief),str(d.notes),str(pitch?.quote)].join(' '),row.history||[],row.tasks||[],{evidence}):null
  const topic=book?.topics[0]
@@ -61,11 +96,11 @@ export function callBrief(row,audit){
  const suggested=str(ai?.question)||str(pitch?.ai?.opener)||str(pitch?.opener)||topic?.question||'How does your team follow up when someone asks for a quote?'
  const callback=row.task?.category==='promise'
  const opener=callback?'Hi, I’m calling back from Anka Sphere as requested. Is now a good time to pick up where we left off?':suggested
- const service=str(pitch?.ai?.service)||str(pitch?.service)||topic?.title||'Lead follow-up review'
+ const service=str(ai?.service)||str(pitch?.ai?.service)||str(pitch?.service)||topic?.title||'Lead follow-up review'
  const src=ai?evidence[0]:pitch
  return {firm:firm||name||'Contact',contact:firm&&norm(firm)!==norm(name)&&norm(decision)!==norm(name)?name:'',
-  decision,ownerURL,conflict:owners.size>1,site,industry:industry||str(d.industry)||str(d.category),
-  service,opener,angle,follow:callback?suggested:str(ai?.listen)||str(pitch?.ask)||book?.close,
+  decision,ownerURL,conflict,channels,listed,site,industry:industry||str(d.industry)||str(d.category),
+  service,opener,angle,follow:callback?suggested:str(ai?.listen)||str(pitch?.ai?.follow)||str(pitch?.ask)||book?.close,
   label:ai?'AI audit':str(pitch?.ai?.opportunity)?'AI opportunity':pitch?'Website research':'Discovery prompt',
   quote:str(src?.text)||str(src?.quote),url:link(src?.url),date:str(src?.date)}
 }

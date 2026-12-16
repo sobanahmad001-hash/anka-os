@@ -55,3 +55,5 @@
 }
 @media(prefers-reduced-motion:no-preference){.cb-phone button{transition:background .15s}}
 
+
+.cb-summary .cb-people{overflow-wrap:anywhere;gap:5px 14px;line-height:1.5}.cb-summary .cb-phone{flex-wrap:wrap}.cb-summary details p{overflow-wrap:anywhere}

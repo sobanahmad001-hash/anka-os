@@ -1,6 +1,6 @@
 import {createContext, useContext, useLayoutEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {callInFrame, checkedPhone, dialerPage, fallbackPage, listenForReceipt} from '../data/salesEmbeddedDialer.js'
+import {callInFrame, checkedPhone, embeddedCall, dialerPage, fallbackPage, listenForReceipt} from '../data/salesEmbeddedDialer.js'
 import './salesEmbeddedDialer.css'
 
 const Phone = createContext(null)
@@ -47,7 +47,7 @@ export default function SalesPhone({children}) {
     job.started = true
     say('Checking contact…')
     try {
-      const phone = await checkedPhone(supabase, job.id)
+      const {phone,reference} = job.popup ? {phone:await checkedPhone(supabase, job.id)} : await embeddedCall(supabase, job.id)
       if (active.current !== job || job.signal.aborted) return
       job.cleanup()
       if (job.popup) {
@@ -61,7 +61,7 @@ export default function SalesPhone({children}) {
       job.cleanup = listenForReceipt(window,frame.current,ok => finish(job,ok
         ? 'Request received. Check call status in CallHippo.'
         : 'No confirmation. Check CallHippo before trying again to avoid calling twice.'))
-      callInFrame(frame.current,phone,job.id)
+      callInFrame(frame.current,phone,reference)
     } catch (error) {
       if (active.current !== job) return
       const text = error.message || 'Unable to open this number.'

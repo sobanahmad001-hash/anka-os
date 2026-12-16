@@ -1,3 +1,4 @@
+import {callBrief} from '../data/salesCallBrief.js'
 import {SalesOwnerResearch} from './SalesOwnerResearch.jsx'
 import HunterSetup,{invoke} from './SalesHunter.jsx'
 import SalesApify from './SalesApify.jsx'
@@ -51,7 +52,8 @@ export default function SalesProspects({org,onChange}){
   })
   return ()=>{current=false}
  },[org,batch,version])
- const filtered=rows.filter(r=>(state==='all'||r.state===state)&&JSON.stringify(r.person).toLowerCase().includes(query.trim().toLowerCase()))
+ const [coverage,setCoverage]=useState('')
+ const filtered=rows.filter(r=>(!coverage||coverage===r.intel?.state||coverage==='ai'&&r.intel?.report?.pitch?.ai||coverage==='owner'&&!!(r.person.owner||r.intel?.report?.owner?.name)&&!r.intel?.report?.conflict)&&(state==='all'||r.state===state)&&JSON.stringify([r.person,r.intel?.report]).toLowerCase().includes(query.trim().toLowerCase()))
  const selected=rows.filter(r=>ids.includes(r.id))
  const eligible=filtered.filter(r=>!['duplicate','blocked'].includes(r.state)&&!r.archived)
  const estimate=hunterEstimate(selected)
@@ -114,13 +116,16 @@ export default function SalesProspects({org,onChange}){
  </details></section>
  {batch&&rows.length>0&&<SalesOwnerResearch key={batch} org={org} batch={batch} rows={rows} selected={selected}/>}
  <section className="sales-desk-card"><h2>Review and assign</h2>
- <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('all');setQuery('');setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
+ <div className="prospect-fields"><label>Batch<select value={batch} onChange={e=>{clear();setState('all');setQuery('');setCoverage('');setBatch(e.target.value)}}>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} · {new Date(b.started).toLocaleDateString()}</option>)}</select></label>
  <label>Status<select value={state} onChange={e=>{clear();setState(e.target.value)}}><option value="all">All</option>{Object.entries(labels).map(([key,v])=><option key={key} value={key}>{v} ({rows.filter(r=>r.state===key).length})</option>)}</select></label>
+ <label>Research<select value={coverage} onChange={e=>{clear();setCoverage(e.target.value)}}><option value="">All</option>
+ {Object.entries({ready:'Sourced brief',ai:'AI suggestion',owner:'Owner evidence',missing:'Missing source',review:'Check evidence',blocked:'Ineligible',failed:'Failed'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
  <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
  <p>{filtered.length} listings · {selected.length} selected</p>
  <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
  {filtered.slice(page*20,page*20+20).map(r=><div className="prospect-row" key={r.id}>
  <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
+ <ResearchPreview row={r}/>
  <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence}/>
  {r.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
  </div>)}
@@ -143,5 +148,21 @@ export default function SalesProspects({org,onChange}){
  <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(selected.find(r=>r.id===x.id)?.person.company||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
  <button disabled={busy} onClick={()=>submit(preview)}>Confirm {preview.action}</button> <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></section>}
  <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
+ </div>
+}
+
+function ResearchPreview({row}){
+ const b=callBrief({details:row.person,intel:row.intel}),c=b.channels,r=row.intel?.report
+ return <div className="prospect-evidence">
+ <p><b>{c.main||'Phone unavailable'}</b> · {c.address|| (c.invalid?'Invalid email':'Email unavailable')} {c.address&&(c.checked==='valid'?'· Verified':'· '+(c.checked||'Unverified'))} {link(c.url,'Source')}</p>
+ <p>{b.conflict?'Owner conflict':b.listed?'Owner · '+b.listed:'Owner unconfirmed'} {link(b.ownerURL,'Evidence')}
+ {c.ownerPhone&&<> · {c.ownerPhone} {link(r.ownerPhone.url,'Direct line')}</>}
+ {c.ownerEmail&&<> · {c.ownerEmail} {link(r.ownerEmail.url,'Owner email')}</>}</p>
+ {row.intel&&<details><summary>{row.intel.state} · {b.label} · {b.service}</summary>
+ {r?.site&&<p>{link(r.site,'Business website')} · {r.pages?.length||0} matched pages</p>}
+ {b.quote&&<p>{link(b.url,b.quote)}</p>}
+ <p>{b.angle}</p><p>{b.opener}</p>
+ {r?.signals?.map(s=><p key={s.label}>{link(s.url,s.label)} · {s.quote}</p>)}
+ <small>{r?.reason} {r?.emailReview} {r?.aiReview}</small></details>}
  </div>
 }

@@ -201,6 +201,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  <span>{r.due<now&&<strong>Overdue </strong>}{r.task&&<Time value={r.task.due_at} zone={r.details.prospect_zone}/>}</span></button>)}
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
+ {board.intelligence&&<ResearchOverview board={board}/>}
  <details><summary>Conversion by source · unique contacts</summary>
  {board.funnel?.map(f=><p key={f.source}><b>{f.source} · {f.contacts}</b> — assigned {f.assigned} · prepared {f.prepared} · interested {f.interested} · attempted {f.attempted} · connected {f.connected} · accepted {f.accepted} · confirmed {f.confirmed} · held {f.held} · qualified {f.qualified} · won {f.won} · delivery accepted {f.delivery}</p>)}
  <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
@@ -224,3 +225,22 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  </section>
 }
 
+
+function ResearchOverview({board}){
+ const r=board.intelligence
+ const rows=board.rows||[]
+ return <section className="sales-desk-card" aria-label="Research coverage">
+ <h3>Lead research · {r.total-r.pending} of {r.total} checked</h3>
+ <p><b>{board.stock?.review||0} awaiting manager approval</b> · {board.stock?.ready||0} approved · {board.stock?.hold||0} on hold. Review evidence in Import &amp; assign before releasing leads.</p>
+ <p>Funded batch · {r.matched} website matches · {r.ready} sourced briefs · {r.ai} AI suggestions · {r.verified} positive email checks</p>
+ <p>{r.pending} pending · {r.review} need review · {r.missing} missing a source · {r.blocked} ineligible · {r.failed} failed</p>
+ <details><summary>Budget and agent coverage</summary>
+ <p>AI cost including reservations · ${(r.ai_micro/1e6).toFixed(4)} of ${r.ai_limit/1e6} · {r.ai_unsettled} unsettled</p>
+ <p>Hunter credits reserved · {r.hunter||0} of {r.hunter_limit}. Actual charges may be lower.</p>
+ {board.agents?.map(a=>{
+  const list=rows.filter(t=>t.owner_id===a.id)
+  return <p key={a.id}><b>{a.label}</b> · {list.length} assigned · {list.filter(t=>t.details?.phone&&!t.blocker&&!t.declined).length} with unrestricted phone · {list.filter(t=>t.intel?.state==='ready'||t.preparation?.state==='ready').length} with sourced brief</p>
+ })}
+ <p>CallHippo · {r.recordings} linked recordings · {r.recaps} saved summaries</p>
+ </details></section>
+}
