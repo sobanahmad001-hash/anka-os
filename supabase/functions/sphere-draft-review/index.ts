@@ -1,10 +1,11 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {boundedResponse,publicAddress,sha} from '../_shared/websiteStaging.js'
 import {uuid,stagingOrigin} from '../_shared/websiteStagingContracts.js'
 
 // This is a queue consumer. The caller cannot choose any URL, headers, fields,
 // operation or content. No preview or provider diagnostics leave in the response.
-Deno.serve(async req=>{
+Deno.serve(rejectOAuthClients(async req=>{
  const key=req.headers.get('x-anka-website-worker')||''
  if(req.method!=='POST'||key.length<32||key.length>128)return new Response(null,{status:403})
  const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}})
@@ -41,4 +42,4 @@ Deno.serve(async req=>{
   await admin.rpc('sphere_render_worker',{job,rendered:''})
   return new Response(null,{status:409})
  }
-})
+}))
