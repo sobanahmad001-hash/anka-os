@@ -165,3 +165,37 @@ test('manager sends the displayed design and copy IDs, preserves retries and rel
   assert.deepEqual(requests.at(-1).p_input,{design_version:'design2'})
   assert.ok(!btn('Approve copy and design'))
 })
+
+test('calendar assignment refreshes the design panel without closing the team brief',async t=>{
+  const env=mountedEnvironment()
+  const previous={document:globalThis.document,window:globalThis.window,IS_REACT_ACT_ENVIRONMENT:globalThis.IS_REACT_ACT_ENVIRONMENT}
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  let assigned=false,reads=0,updates=0
+  const supabase={rpc(name,args){
+    assert.equal(name,'source_design_assignment')
+    assert.deepEqual(args,{p_project:'p',p_kind:'engagement_work_item',p_source:'a'})
+    reads++
+    return {abortSignal:async()=>({data:{can_assign:true,designers:[],...(assigned?{task:'d',assignee_name:'Artist'}:{})}})}
+  }}
+  const modules={react:React,'../lib/supabase':{supabase},'./ProjectRoleWork.jsx':{
+    SourceRoleBrief({onSaved}){
+      const [start]=React.useState(()=>reads)
+      return createElement('button',{onClick(){assigned=true;onSaved()}},'Route brief '+start)
+    }
+  }}
+  const code=transformSync(readFileSync(new URL('../components/DesignSourceAssignment.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
+  const mod={exports:{}}
+  new Function('require','module','exports','React',code)(key=>modules[key],mod,mod.exports,React)
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  await act(async()=>root.render(createElement(mod.exports.default,{projectId:'p',kind:'engagement_work_item',sourceId:'a',teamCalendar:true,onBriefSaved:()=>updates++})))
+  const buttons=()=>elements(env.container,'button')
+  const route=buttons().find(b=>b.textContent==='Route brief 0')
+  assert.ok(route)
+  assert.equal(buttons().length,1)
+  await act(async()=>route[Object.keys(route).find(key=>key.startsWith('__reactProps$'))].onClick())
+  assert.equal(reads,2)
+  assert.equal(updates,1)
+  assert.ok(buttons().includes(route))
+  assert.match(env.container.textContent,/Assigned design.*Artist.*Awaiting first draft/)
+})

@@ -30,7 +30,7 @@ for (const [title, canAssign, capabilityVersion] of [['assigned contributor',fal
     const root=createRoot(environment.container)
     t.after(async()=>{await act(async()=>root.unmount());await server.close();Object.assign(globalThis,previous);delete globalThis.__n1cCapabilities})
     const workspace={context:{client:null},project:{id:'project'},projectTasks:[{id:'task',row_version:1,status:'backlog',title:'Task',assigned_to:'bob'}],
-      engagementWorkItems:[{id:'item',row_version:1,status:'not_started',title:'Item',assignee_id:'bob',department_id:'design'}],
+      engagementWorkItems:[{id:'item',row_version:1,status:'not_started',title:'Item',assignee_id:'bob',department_id:'marketing'}],
       workstreams:[{department_id:'design'}],teamMembers:[{id:'bob',name:'Bob'}]}
     await act(async()=>root.render(createElement(Panel,{workspace,organizationId:'org',membership:{role:'contributor'},onRefresh:async()=>{}})))
     const assignmentLabels=nodes(environment.container).filter(node=>node.tagName==='LABEL' && node.textContent.startsWith('Assignee'))
@@ -51,6 +51,11 @@ for (const [title, canAssign, capabilityVersion] of [['assigned contributor',fal
         assert.match(environment.container.textContent,/Editing unavailable/)
       } else {
         assert.equal(save.disabled,false)
+        if(kind==='engagement_work_item') {
+          const handoff=controls.find(node=>node.tagName==='LABEL' && node.textContent.startsWith('Handoff department'))
+          assert.match(handoff.textContent,/Marketing/)
+          assert.match(handoff.textContent,/Design/)
+        }
         const assignee=controls.find(node=>node.tagName==='LABEL' && node.textContent.startsWith('Assignee'))
         assert.equal(nodes(assignee).find(node=>node.tagName==='SELECT').disabled,!canAssign)
       }

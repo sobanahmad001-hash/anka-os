@@ -5,7 +5,7 @@ import {supabase} from '../lib/supabase.js'
 import {creativeAssetsHref} from '../data/creativeWorkLinks.js'
 import {activityCreativeHref,deliveryLabel,localDeliveryTime} from '../data/marketingDestinationDelivery.js'
 
-export default function MarketingDestinationPanel({organizationId,projectId,recordKind,recordId,platform,initialOpen=false,onChanged}){
+export default function MarketingDestinationPanel({organizationId,projectId,recordKind,recordId,platform,initialOpen=false,onChanged,onBriefSaved}){
   const [open,setOpen]=useState(initialOpen),[snapshot,setSnapshot]=useState(null),[refresh,setRefresh]=useState(0)
   const [draft,setDraft]=useState(null),[proof,setProof]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
   const alive=useRef(true), flight=useRef(false), retry=useRef(null)
@@ -70,7 +70,7 @@ export default function MarketingDestinationPanel({organizationId,projectId,reco
   }
   const change=(name,value)=>setDraft(d=>({...d,[name]:value}))
   return <section className="marketing-delivery-panel" aria-label="Calendar delivery">
-    <DesignSourceAssignment projectId={projectId} kind={recordKind} sourceId={recordId}/>
+    <DesignSourceAssignment projectId={projectId} kind={recordKind} sourceId={recordId} teamCalendar onBriefSaved={onBriefSaved}/>
     <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>Destinations &amp; delivery</button>
     {open&&<><h4>Destinations</h4>{error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Reload</button></p>}
     {!snapshot&&!error&&<p role="status">Loading destinations…</p>}{notice&&<p role="status">{notice}</p>}

@@ -27,6 +27,8 @@ export default function SphereJourney({ workspace, onOpen }) {
       <div className="space-y-2">
         <h3>Marketing · {verified(calendar)} of {calendar.length} activities verified</h3>
         <p className="text-sm">{unassigned} unassigned open activities · {calendar.filter(row => row.approved).length} approved · {calendar.filter(row => row.state === 'client').length} awaiting client review</p>
+        {calendar.some(row => row.stage === 'In design' && !row.approved) &&
+          <p className="text-sm">{calendar.filter(row => row.stage === 'In design' && !row.approved).length} in design</p>}
         {!marketing && calendar.length > 0 && <p className="text-sm text-amber-300">Calendar work exists outside active marketing services. <button type="button" className="underline" onClick={() => onOpen('services')}>Check scope</button></p>}
         <button className="workspace-button" type="button" onClick={() => onOpen('marketing-work','calendar')}>Open calendar</button>
       </div>

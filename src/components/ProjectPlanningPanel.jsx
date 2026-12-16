@@ -65,26 +65,30 @@ export function RecordEditor({ record, workspace, capability, disabled, save }) 
   const [departmentId, setDepartmentId] = useState(record.departmentId || '')
   const [startDate, setStartDate] = useState(record.startDate || '')
   const [dueDate, setDueDate] = useState(record.dueDate || '')
-  const departments = [...new Map((workspace.workstreams || []).map(item => [item.department_id, item])).values()]
+  const departments = new Set((workspace.workstreams || []).map(item => item.department_id).filter(Boolean))
+  // A calendar entry can predate its department workstream.
+  if (record.departmentId) departments.add(record.departmentId)
   const journey = workspace.deliveryJourney
   const editorial = departmentId === 'marketing' && journey?.calendar?.some(item => item.key === record.key)
   const candidates = (workspace.teamMembers || []).filter(member => {
-    if (!journey?.routes || member.id === record.assigneeId) return true
+    if (!journey?.routes || (member.id === record.assigneeId && departmentId === record.departmentId)) return true
     const routes = journey.routes[member.id] || []
     return routes.includes('standard') || (editorial
       ? routes.includes('content') || routes.includes('manager')
       : routes.includes(departmentId))
   })
+  const needsAssignee = assigneeId && !candidates.some(member => member.id === assigneeId) && (assigneeId !== record.assigneeId || departmentId !== record.departmentId)
   const changes = isTask
     ? { status, assignedTo: assigneeId || null, dueDate: dueDate || null }
     : { assigneeId: assigneeId || null, departmentId: departmentId || null, startDate: startDate || null, dueDate: dueDate || null }
   return <div className="mt-3 grid gap-2 border-t border-white/[0.06] pt-3 sm:grid-cols-2">
     {isTask && <label className="text-[10px] text-slate-500">Status<select className={`${INPUT} mt-1 w-full`} value={status} disabled={disabled} onChange={event => setStatus(event.target.value)}>{PROJECT_TASK_STATUSES.map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label>}
-    {!isTask && <label className="text-[10px] text-slate-500">Handoff department<select className={`${INPUT} mt-1 w-full`} value={departmentId} disabled={disabled || !(capability.can_handoff ?? capability.can_assign)} onChange={event => setDepartmentId(event.target.value)}><option value="">Unassigned</option>{departments.map(item => <option key={item.department_id} value={item.department_id}>{label(item.department_id)}</option>)}</select></label>}
-    <label className="text-[10px] text-slate-500">Assignee<select className={`${INPUT} mt-1 w-full`} value={assigneeId} disabled={disabled || !capability.can_assign} onChange={event => setAssigneeId(event.target.value)}><option value="">Unassigned</option>{candidates.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
+    {!isTask && <label className="text-[10px] text-slate-500">Handoff department<select className={`${INPUT} mt-1 w-full`} value={departmentId} disabled={disabled || !(capability.can_handoff ?? capability.can_assign)} onChange={event => setDepartmentId(event.target.value)}><option value="">Unassigned</option>{[...departments].map(id => <option key={id} value={id}>{label(id)}</option>)}</select></label>}
+    <label className="text-[10px] text-slate-500">Assignee<select className={`${INPUT} mt-1 w-full`} value={assigneeId} disabled={disabled || !capability.can_assign} onChange={event => setAssigneeId(event.target.value)}><option value="">Unassigned</option>{needsAssignee && <option value={assigneeId} disabled>Choose another assignee</option>}{candidates.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
     {!isTask && <label className="text-[10px] text-slate-500">Start date<input type="date" className={`${INPUT} mt-1 w-full`} value={startDate} disabled={disabled} onChange={event => setStartDate(event.target.value)} /></label>}
     <label className="text-[10px] text-slate-500">Due date<input type="date" className={`${INPUT} mt-1 w-full`} value={dueDate} disabled={disabled} onChange={event => setDueDate(event.target.value)} /></label>
-    <button type="button" disabled={disabled} onClick={() => save(changes)} className="self-end rounded-lg border border-violet-500/25 px-3 py-2 text-xs text-violet-200 disabled:opacity-40">Save assignment</button>
+    {needsAssignee && <p role="alert">Choose a valid assignee for this department or clear the assignment.</p>}
+    <button type="button" disabled={disabled || Boolean(needsAssignee)} onClick={() => save(changes)} className="self-end rounded-lg border border-violet-500/25 px-3 py-2 text-xs text-violet-200 disabled:opacity-40">Save assignment</button>
   </div>
 }
 

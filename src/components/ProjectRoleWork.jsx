@@ -344,10 +344,10 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   </section>
 }
 
-export function SourceRoleBrief({project,kind,id}){
+export function SourceRoleBrief({project,kind,id,onSaved}){
   const [opened,set]=useState(false)
   return <details className={box} onToggle={e=>set(e.currentTarget.open)}><summary>Team copy and design brief</summary>
-    {opened&&<Brief {...{project,kind,id}}/>}</details>
+    {opened&&<Brief {...{project,kind,id,onSaved}}/>}</details>
 }
 
 export function AddActivity({project,onSaved}) {

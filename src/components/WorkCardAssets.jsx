@@ -35,7 +35,7 @@ function SavedPreview({asset,project}){
  return image?<img className="block w-full max-h-40 rounded-lg object-contain bg-neutral-200 p-2" alt={asset.label} src={preview} onError={()=>setPreview(null)}/>:<p className="w-full whitespace-pre-wrap line-clamp-3 text-sm">{preview}</p>
 }
 
-export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=false,onVersion}){
+export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=false,onVersion,briefRevision=0}){
  const [busy,setBusy]=useState(false)
  const [open,setOpen]=useState(initialOpen||Boolean(cardKey)),[mode,setMode]=useState(cardKey?'attached':'choose')
  const holder=useRef(null)
@@ -51,12 +51,12 @@ export default function WorkCardAssets({project,cardKey,onAttached,initialOpen=f
  {cardKey&&<nav aria-label="Work card actions" className="flex flex-wrap gap-2">
  { [['write','Write content'],['upload','Upload file'],['link','Paste link'],['choose','Reuse project asset']].map(([next,label])=><button type="button" key={next} disabled={busy} className="workspace-button" onClick={()=>start(next)}>{label}</button>)}
  </nav>}
- {visible&&(cardKey||open)&&<div hidden={!open}><AssetPicker onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} onVersion={onVersion} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/></div>}
+ {visible&&(cardKey||open)&&<div hidden={!open}><AssetPicker briefRevision={briefRevision} onAttached={onAttached} busy={busy} setBusy={setBusy} mode={mode} setMode={setMode} onVersion={onVersion} key={[project.organization_id,project.id,cardKey].join(':')} project={project} cardKey={cardKey}/></div>}
  {open&&visible&&project.id===MOODBOARD_PILOT_PROJECT&&cardKey?.startsWith('engagement_work_item:')&&<MoodboardCardImages key={cardKey} project={project} cardId={cardKey.split(':')[1]}/>}
  </section>
 }
 
-function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVersion}){
+function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVersion,briefRevision}){
  const [cardKind,cardId]=cardKey?.split(':')||[]
  const [search,setSearch]=useState(''),[offset,setOffset]=useState(0),[revision,refresh]=useState(0)
  const [data,setData]=useState(null),[error,setError]=useState('')
@@ -69,7 +69,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
   checked(supabase.rpc('list_work_card_assets',{p_org:project.organization_id,p_project:project.id,p_card_kind:cardKind||null,p_card_id:cardId||null,p_search:search,p_offset:offset}).abortSignal(abort.signal))
    .then(items=>{if(!abort.signal.aborted)setData(items)}).catch(e=>{if(!abort.signal.aborted)setError(e.message)})
   return ()=>abort.abort()
- },[project.organization_id,project.id,cardKind,cardId,offset,search,revision])
+ },[project.organization_id,project.id,cardKind,cardId,offset,search,revision,briefRevision])
  const [primary,setPrimary]=useState(null),[draft,setDraft]=useState({title:'',body:'',previous:null}),[view,setView]=useState(null)
  const requestId=useRef(null)
  const [pendingSave,setPendingSave]=useState(false)
@@ -80,7 +80,7 @@ function AssetPicker({project,cardKey,mode,setMode,busy,setBusy,onAttached,onVer
   checked(supabase.rpc('work_primary_asset',{p_org:project.organization_id,p_project:project.id,p_card_kind:cardKind,p_card_id:cardId}))
     .then(value=>{if(current)setPrimary(value)}).catch(e=>{if(current)setError(e.message)})
   return ()=>{current=false}
- },[project.organization_id,project.id,cardKind,cardId,revision])
+ },[project.organization_id,project.id,cardKind,cardId,revision,briefRevision])
  function changeDraft(change){if(requestId.current)return;setDraft({...draft,...change})}
  async function saveDraft(){
   requestId.current??=crypto.randomUUID()
