@@ -31,6 +31,8 @@ begin
  perform public.project_role_work(p,'submit','project_task',a,v,null,'{"copy":"Accepted artifact","needs_design":false}');
  if private.sphere_next_owner(p,'project_task',a) is distinct from m or not private.sphere_dependency_blocked(p,'project_task',b)
    then raise exception 'Submission bypassed review'; end if;
+ begin perform public.project_role_work(p,'review','project_task',a,gen_random_uuid(),v);
+   raise exception 'Writer approved their own contribution';exception when insufficient_privilege then null;end;
  perform set_config('fixture.uid',m::text,true);
  perform public.project_role_work(p,'review','project_task',a,gen_random_uuid(),v);
  if private.sphere_next_owner(p,'project_task',b) is distinct from w or private.sphere_dependency_blocked(p,'project_task',b)
@@ -43,9 +45,14 @@ begin
  perform set_config('fixture.uid',m::text,true);
  v:=gen_random_uuid();
  perform public.project_role_work(p,'submit','project_task',b,v,null,'{"copy":"Manager contribution","needs_design":false}');
- if private.sphere_next_owner(p,'project_task',b) is not null then raise exception 'Manager routed to self';end if;
- begin perform public.project_role_work(p,'review','project_task',b,gen_random_uuid(),v);
-  raise exception 'Manager approved own contribution';exception when insufficient_privilege then null;end;
+ if to_regprocedure('private.sphere_copy_manager(uuid,uuid)') is null then
+   -- The historical release fixture also runs without the later manager migration.
+   if private.sphere_next_owner(p,'project_task',b) is not null then raise exception 'Unexpected legacy routing';end if;
+   begin perform public.project_role_work(p,'review','project_task',b,gen_random_uuid(),v);
+     raise exception 'Legacy manager approved own contribution';exception when insufficient_privilege then null;end;
+ elsif private.sphere_next_owner(p,'project_task',b) is distinct from m then
+   raise exception 'Missing manager review';
+ end if;
  update auth.users set raw_app_meta_data='{"workspace_scope":"design"}' where id=md5('mm_staff')::uuid;
  insert into private.marketing_manager_grants(organization_id,user_id,granted_by) values(md5('org')::uuid,md5('mm_staff')::uuid,md5('mm_owner')::uuid);
  insert into public.project_manager_bindings(organization_id,user_id,project_id) values(md5('org')::uuid,md5('mm_staff')::uuid,p);

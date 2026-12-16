@@ -63,6 +63,27 @@ begin
  -- Exercise the distinct case of an external page with no internal design assignment.
  delete from private.design_assignment_sources where project_id=p and source_kind='page' and source_id=c returning task_id into assigned_task;
  if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'false' then raise exception 'Self-reviewed copy accepted';end if;
+ -- Exercise a manager-authored copy with the same signed renderer proof.
+ -- Roll back this branch before testing owner approval on the original copy.
+ begin
+   insert into private.marketing_manager_grants(organization_id,user_id,granted_by)
+     values(o,md5('mm_manager')::uuid,actor);
+   update auth.users set raw_app_meta_data='{"workspace_scope":"design"}' where id=md5('mm_manager')::uuid;
+   insert into public.project_manager_bindings(organization_id,user_id,project_id)
+     values(o,md5('mm_manager')::uuid,p);
+   perform set_config('fixture.uid',md5('mm_manager')::uuid::text,true);
+   perform set_config('fixture.role','anka_design_only',true);
+   perform public.project_role_work(p,'submit','page',c,req,copy,jsonb_build_object(
+      'copy',E'Homepage\ntext\nMonday.','needs_design',false,'seo_title','Home','seo_description','Pilot site'));
+   perform public.project_role_work(p,'approve_copy','page',c,gen_random_uuid(),req);
+   perform set_config('fixture.uid',actor::text,true);
+   perform set_config('fixture.role','authenticated',true);
+   if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'true' then raise exception 'Manager copy receipt ignored';end if;
+   update private.marketing_manager_grants set revoked_by=actor,revoked_at=now() where user_id=md5('mm_manager')::uuid;
+   if public.sphere_reviewed_draft(p,c)->'eligible' is distinct from 'false' then raise exception 'Revoked approval eligible';end if;
+   raise exception using errcode='Z0001',message='Restore owner scenario';
+ exception when sqlstate 'Z0001' then null;
+ end;
  -- An ordinary historical event cannot silently become an owner decision.
  -- Record a new exact-version action through the real Work API.
  perform public.project_role_work(p,'approve_copy','page',c,gen_random_uuid(),copy);
