@@ -90,7 +90,7 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
     if(site)window.dispatchEvent(new CustomEvent('sales-research-result',{detail:{contact:key,site}}))
     result=site?.report?.pages?.length?replyFor('brief',prepareBrief(row,null,site),row,activities,tasks,thread.notes):{answer:'I couldn’t confirm a new website match.'}
    }else{
-    result=replyFor(q,b,row,activities,tasks,thread.notes)
+    result=replyFor(q,b,row,activities||row?.history,tasks||row?.tasks,thread.notes)
     if(result.search&&contact&&!row.blocker&&!row.declined){
      const prior=result.answer
      const deep=await webCheck({contact:key,action:'run',method:'search',question:q})
@@ -113,7 +113,7 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
  <div className="ac-contact"><b>{b?.firm||'Sales research'}</b>
  {balance&&<small>Team search · ${(balance.available/1e6).toFixed(2)} left</small>}</div>
  <div className="sales-assistant-body">
- <details open={!contact}><summary>{contact?'Switch contact':'Open contact'}</summary><label>Current contact<select value={contact?.id||''} onChange={e=>onSelect(contacts.find(c=>c.id===e.target.value)||null)}><option value="">Choose a contact</option>{(contact&&!contacts.some(c=>c.id===contact.id)?[contact,...contacts]:contacts).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></details>
+ {onSelect&&<details open={!contact}><summary>{contact?'Switch contact':'Open contact'}</summary><label>Current contact<select value={contact?.id||''} onChange={e=>onSelect(contacts.find(c=>c.id===e.target.value)||null)}><option value="">Choose a contact</option>{(contact&&!contacts.some(c=>c.id===contact.id)?[contact,...contacts]:contacts).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></details>}
  {!thread.messages.length&&!thread.asking&&<p className="ac-intro">{contact?'Ask about this business, find a stronger opener or check public sources.':'Choose a contact or enter a company website.'}</p>}
  <div role="log" aria-live="polite">{thread.messages.map((m,i)=><div key={i}><p className="ac-me">{m.q}</p><p className="sales-assistant-answer">{m.answer}</p>
  {m.sources?.map((u,n)=><a key={n} href={u} rel="noreferrer" target="_blank">{new URL(u).hostname} ↗ </a>)}</div>)}

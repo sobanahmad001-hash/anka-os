@@ -20,10 +20,17 @@ export async function handler(req:Request){
   if(!/^Bearer \S+$/i.test(auth))return reply({error:'Sign in again.'},401)
   const admin=createClient(url,key('SUPABASE_SECRET_KEYS','SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}})
   const {data:{user},error}=await admin.auth.getUser(auth.slice(7))
-  if(error||user?.app_metadata.workspace_scope!=='sales')return reply({error:'Sales manager required.'},403)
+  if(error||!user)return reply({error:'Sales access required.'},403)
   const actor=user.id
   const body=await req.json()
   const {prospect,contact,method}=body
+  const owner_workspace=user.app_metadata.workspace_scope!=='sales'
+  if(owner_workspace){
+   if(user.app_metadata.workspace_scope||(!contact&&body.action!=='balance'))return reply({error:'Sales access required.'},403)
+   const client=createClient(url,key('SUPABASE_PUBLISHABLE_KEYS','SUPABASE_ANON_KEY'),{global:{headers:{Authorization:auth}},auth:{persistSession:false}})
+   const {data:allowed}=await client.rpc('sales_admin',{org})
+   if(allowed!==true)return reply({error:'Sales access required.'},403)
+  }
   let replace=body.replace
   const prepare=body.action==='prepare'
   if(prepare&&(!contact||method!=='site'||replace))return reply({error:'Contact website required.'},400)
@@ -40,7 +47,7 @@ export async function handler(req:Request){
   const request=crypto.randomUUID()
   const chat_hash=question?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(question.toLowerCase()))),v=>v.toString(16).padStart(2,'0')).join(''):undefined
   async function service(op:string,fields:Record<string,unknown>={}){
-   const {data,error}=await admin.rpc('sales_web_service',{org,actor,op,input:{prospect,contact,method,site:scratch,lookup,replace,request,chat_hash,...fields}})
+   const {data,error}=await admin.rpc('sales_web_service',{org,actor,op,input:{prospect,contact,method,site:scratch,lookup,replace,request,chat_hash,owner_workspace,...fields}})
    if(error)throw Error('Sales access or record changed.')
    return data
   }
