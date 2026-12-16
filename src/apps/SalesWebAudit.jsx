@@ -46,7 +46,6 @@ export default function SalesWebAudit({contact,prospect,initialSite='',initialNa
  const disabled=busy||missing||(!scratch&&!paid&&!address)
  async function invoke(action){
   if(lock.current||busy||(action==='run'&&disabled))return
-  if(action==='run'&&!window.confirm((saved?.id?'Check this business again? ':'')+(paid?'Search once with Sol using public business details and check matching sites? Up to $0.25 from the shared $2 daily Sales budget.':'Read this public website and related pages? No paid search.')+' No outreach.'))return
   const ticket=++serial.current
   lock.current=true;setBusy(true);setError('')
   try{
@@ -67,7 +66,7 @@ export default function SalesWebAudit({contact,prospect,initialSite='',initialNa
  <h3>Website &amp; search audit</h3>
  {scratch?<label>Public company website<input style={{maxWidth:'100%'}} disabled={busy} value={site} onChange={e=>setSite(e.target.value)} placeholder="company.com" maxLength={300}/></label>:<p>{prospect?.person.company||contact?.details?.company_name||contact?.name} · {address||'No listed site. Try web search with a business phone or address.'}</p>}
  <label>Research method<select value={method} disabled={busy} onChange={e=>setMethod(e.target.value)}>
- <option value="site">Website only · free</option><option value="search">Sol web search · up to $0.25</option></select></label>
+ <option value="site">Website only · free</option><option value="search">Web search · shared allowance</option></select></label>
  {scratch&&paid&&!site.trim()&&<fieldset style={{minWidth:0}}><legend>Search without a website</legend>
  <label>Business name<input style={{maxWidth:'100%'}} disabled={busy} value={company} maxLength={100} onChange={e=>setCompany(e.target.value)}/></label>
  <label>City and state<input style={{maxWidth:'100%'}} disabled={busy} value={city} maxLength={70} onChange={e=>setCity(e.target.value)}/></label>

@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {callBrief,prospectClock} from '../data/salesCallBrief.js'
+import {prepareBrief} from '../data/salesPrecall.js'
+import {prepareSite,webCheck} from '../data/salesPrecallQueue.js'
+import {prospectClock} from '../data/salesCallBrief.js'
 import './salesCallBrief.css'
 
 function stamp(v){
@@ -21,7 +23,8 @@ function Past({item}){
  {item.recap.actions?.map((s,i)=><p key={i}>Suggested follow-up · {s}</p>)}</details>}
  </div>
 }
-export default function CallBrief({row,dial,revision,count}){
+export default function CallBrief({row,dial,revision,count,actor}){
+ const [scan,setScan]=useState(),[deep,setDeep]=useState(null)
  const [now,setNow]=useState(Date.now),[data,setData]=useState(null),[failed,fail]=useState(false),[refresh,reload]=useState(0)
  useEffect(()=>{
   const timer=setInterval(()=>setNow(Date.now()),15000)
@@ -42,8 +45,35 @@ export default function CallBrief({row,dial,revision,count}){
   read()
   return ()=>{live=false}
  },[row.id,revision,refresh])
+ useEffect(()=>{
+  let live=true,timer,attempts=0
+  async function readSite(){
+   const result=await prepareSite(actor,row)
+   if(!live)return
+   setScan(result)
+   if(result?.outcome==='pending'&&attempts++<5)timer=setTimeout(readSite,10000)
+  }
+  readSite()
+  function updated(e){
+   if(e.detail.contact!==row.id)return
+   if(e.detail.site)setScan(e.detail.site)
+   if(e.detail.deep)setDeep(e.detail.deep)
+  }
+  window.addEventListener('sales-research-result',updated)
+  return ()=>{live=false;clearTimeout(timer);window.removeEventListener('sales-research-result',updated)}
+ },[actor,row])
+ useEffect(()=>{
+  let live=true
+  webCheck({action:'recent',method:'search',contact:row.id}).then(value=>{
+   if(live&&value?.report)setDeep(prev=>Date.parse(prev?.started)>Date.parse(value.started)?prev:value)
+  }).catch(()=>{})
+  return ()=>{live=false}
+ },[row.id])
  const ctx=data?.contact===row.id?data:null
- const d=row.details||{}, b=callBrief(row,ctx?.audit), clock=prospectClock(d,now)
+ const d=row.details||{}, b=prepareBrief(row,ctx?.audit,scan,deep), clock=prospectClock(d,now)
+ useEffect(()=>{
+  window.dispatchEvent(new CustomEvent('sales-contact-brief',{detail:{row,brief:prepareBrief(row,ctx?.audit,scan,deep)}}))
+ },[row,ctx,scan,deep])
  const c=b.channels,report=row.intel?.report||{}
  const events=[...ctx?.history||row.history||[],...ctx?.completed||[]].sort((a,b)=>Date.parse(b.occurred_at||b.completed_at)-Date.parse(a.occurred_at||a.completed_at))
  return <div className="cb-summary">
@@ -72,14 +102,26 @@ export default function CallBrief({row,dial,revision,count}){
  {d.category&&<span>{d.category}</span>}</div>
  {row.task&&<div className="cb-due"><b>{row.task.category==='promise'?'Promised callback':row.task.title}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
  <div className="cb-guide">
- <div className="cb-meta"><span>Opportunity to explore</span><span>{b.label}</span></div>
+ <div className="cb-meta"><span>Pre-call audit</span><span>{b.label}</span></div>
  <p className="so-angle">{b.angle}</p>
+ {scan===undefined&&b.site&&<small role="status">Checking the website…</small>}
+ {scan?.outcome==='pending'&&<small role="status">Website check in progress</small>}
+ {scan&&scan.outcome!=='pending'&&!scan.report?.pages?.length&&<small>No fresh website match. Confirm details before quoting.</small>}
  {b.quote&&<div className="so-evidence"><Source url={b.url}>{b.quote}</Source> {b.date}</div>}
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
  <h3>Opening line</h3><blockquote>“{b.opener}”</blockquote>
- {(b.follow||report.signals?.length>0)&&<details><summary>Discovery question &amp; research</summary>
+ <div className="cb-ask"><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-ask-anka',{detail:row.id}))}>Ask Anka ↗</button>
+ <small>{scan?.started?'Checked '+stamp(scan.started):b.site?'Website research':'No website on file'}</small></div>
+ <details><summary>Full audit &amp; talking points</summary>
+ {b.checks.slice(1).map(x=><p key={x.kind}><b>{x.title}</b><br/><Source url={x.url}>{x.proof}</Source> · {x.date}</p>)}
+ <h3>If they’re busy</h3><p>{b.busy}</p>
+ {b.follow&&<h3>Next question</h3>}
  {b.follow&&<p>{b.follow}</p>}
- {report.signals?.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}</details>}
+ {report.signals?.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}
+ {deep?.report?.answer&&<><h3>Last web answer · verify before quoting</h3><p>{deep.report.answer.text}</p>
+ {deep.report.answer.sources.map(u=><p key={u}><Source url={u}>{new URL(u).hostname}</Source> · {stamp(deep.started)}</p>)}</>}
+ {scan?.report?.pages?.map(p=><p key={p.url}><Source url={p.url}>{new URL(p.url).pathname}</Source> · {p.basis} · {p.date}</p>)}
+ </details>
  {row.intel&&row.intel.state!=='ready'&&<small title={report.reason}>Research · {row.intel.state}</small>}
  {!row.intel&&row.preparation&&row.preparation.state!=='ready'&&<small title={row.preparation.reason}>Website · {row.preparation.state}</small>}
  </div>
