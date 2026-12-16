@@ -108,3 +108,40 @@ Deno.test('role, address, failed auth, and assignment guards precede transport a
   assert((await handle(post('sync',{contact:identity}))).status===400)
   assert(calls>0)
 })
+
+Deno.test('only the failing step is disclosed and a failed mailbox check is never stored',async()=>{
+  const ok='220 Ready\r\n250 AUTH PLAIN\r\n235 Accepted\r\n'
+  const cases=[
+    ['', '', 'secure connection to Hostinger outgoing'],
+    ['220 Ready\r\n250 AUTH PLAIN\r\n535 sensitive diagnostic\r\n','','declined outgoing sign-in'],
+    ['220 Ready\r\n250 AUTH PLAIN\r\n454 temporary\r\n','','did not confirm outgoing sign-in'],
+    [ok,'','could not connect securely to Hostinger incoming'],
+    [ok,'* OK Ready\r\nA1 NO [AUTHENTICATIONFAILED] sensitive diagnostic\r\n','declined incoming sign-in'],
+    [ok,'* OK Ready\r\nA1 OK Accepted\r\nA2 NO Unavailable\r\n','Both sign-ins passed']
+  ]
+  for(const [outbound,inbound,message] of cases){
+    let stored=false
+    const handler=createHandler(()=>({
+      user:async()=>identity,
+      call:async(_actor,op)=>{if(op!=='status')stored=true;return {}},
+      verify:(a,p)=>verifyHostinger(a,p,async options=>{
+        const response=options.port===465?outbound:inbound
+        if(!response)throw new Error('sensitive diagnostic')
+        let fresh=true
+        return {
+          async read(buf:Uint8Array){
+            if(!fresh)return null
+            fresh=false
+            return new TextEncoder().encodeInto(response,buf).written
+          },
+          async write(buf:Uint8Array){return buf.length},
+          close(){}
+        }
+      })
+    }))
+    const res=await handler(post('connect',{address,password}))
+    const body=await res.json()
+    assert(res.status===422&&!stored&&body.error.includes(message),message)
+    assert(!body.error.includes(address)&&!body.error.includes(password)&&!body.error.includes('sensitive diagnostic'))
+  }
+})
