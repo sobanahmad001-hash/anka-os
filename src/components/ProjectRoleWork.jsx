@@ -296,7 +296,8 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
         {!canReview&&<p className="be-callout workspace-action-warning">Save or discard edits before reviewing the saved version.</p>}
         <fieldset className="be-fields" disabled={!canReview}>
           {designNeeded&&record.website_access&&record.task&&<p>To reassign an existing design, use the Marketing Manager workspace.</p>}
-          {designNeeded&&(!record.website_access||!record.task)&&<details open={!record.designer}>
+          {needsApproval&&!record.designer&&record.designers?.length===1&&<p>Approval sends the brief directly to {record.designers[0].name}.</p>}
+          {designNeeded&&(!needsApproval||record.designer||record.designers?.length!==1)&&(!record.website_access||!record.task)&&<details open={!record.designer}>
             <summary>{record.designer?'Reassign designer':'Assign designer'}</summary>
             <div className="be-row">
               <label>Assigned designer<select value={designer} onChange={e=>{setDesigner(e.target.value)}}>

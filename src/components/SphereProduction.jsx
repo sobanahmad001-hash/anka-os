@@ -108,7 +108,9 @@ function Discovery({s,d,edit,team}){
 }
 
 function Plan({s,d,edit,submit,dirty}){
- const [selected,select]=useState([]),[writer,setWriter]=useState(s.writers.find(w=>!w.manager)?.id||(s.writers.length===1?s.writers[0].id:''))
+ const [selected,select]=useState([]),[writer,setWriter]=useState('')
+ const execs=s.writers.filter(w=>!w.manager)
+ const defaultName=execs.length===1?execs[0].name:'Shared managers'
  const [due,setDue]=useState(plusDays(d.start,6))
  const eligible=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&(!c.dependency||c.dependency==='M1 · Approve the execution plan'||/^M[2-5] ·/.test(c.dependency))&&
    (c.kind==='page'?d.tracks.includes('website'):c.type==='activity'?d.tracks.includes('organic'):c.type==='brand'))
@@ -118,8 +120,9 @@ function Plan({s,d,edit,submit,dirty}){
  const needs=discoveryGaps(d)
  const revise=!s.decisions[1]||JSON.stringify(s.active)!==JSON.stringify(d)
  const possible=!!(discoverySaved(s)&&d.tracks.length&&(!website||d.models.length)&&!needs.length)
- const gap=items.length&&(!writer||!due)
+ const gap=items.length&&!due
  return <>
+  <p>Content &amp; marketing · {defaultName}. {s.designers.length===1?'Approved design briefs go directly to the project designer.':''}</p>
   <p>Use the active service scope. Add new services and pages through project setup. Existing assignments and approvals are preserved.</p>
   <div className="sp-line">{s.services.map(t=><label className="sp-option" key={t.id}><input type="checkbox" checked={d.tracks.includes(t.id)}
     onChange={()=>edit({tracks:toggle(d.tracks,t.id)})}/>{t.name}</label>)}</div>
@@ -133,9 +136,9 @@ function Plan({s,d,edit,submit,dirty}){
       disabled={!d.models.includes(c.id)&&d.models.length>=2} onChange={()=>edit({models:toggle(d.models,c.id)})}/>{c.title} · {c.page?.path}</label>)}
     {!pages.length&&<p>Add a homepage and representative service page in the sitemap first.</p>}
   </fieldset>}
-  <details><summary>Assignment proposals · {eligible.length} unassigned records</summary>
+  <details><summary>Add from inventory · {eligible.length} available records</summary>
    <p>Check existing calendar dates before assignment. A due date here is an internal deadline. It will not schedule publication.</p>
-   <div className="sp-line"><label>Writer<select value={writer} onChange={e=>setWriter(e.target.value)}><option value="">Choose writer</option>{s.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.manager?' · can approve own copy':''}</option>)}</select></label>
+   <div className="sp-line"><label>Writer<select value={writer} onChange={e=>setWriter(e.target.value)}><option value="">Automatic · {defaultName}</option>{s.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.manager?' · can approve own copy':''}</option>)}</select></label>
     <label>Editorial deadline<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
    <button type="button" className={btn} onClick={()=>select(items.length?[]:eligible.slice(0,50).map(c=>c.id))}>{items.length?'Clear selection':'Select up to 50'}</button>
    {eligible.map(c=><label className="sp-option" key={c.id}><input type="checkbox" checked={selected.includes(c.id)} onChange={()=>select(toggle(selected,c.id))}/>{c.title}</label>)}

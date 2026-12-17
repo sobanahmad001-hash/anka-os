@@ -89,6 +89,8 @@ function nextStep(card,design,calendar) {
     return {status:'Changes requested',changesDue:true,owner:designer,lane:'design',nextAction:'Revise design'}
   }
   if (!card.ready || card.change_target==='copy') {
+    if (card.shared_manager) return {status:card.change_target==='copy'?'Changes requested':card.copy_number?'Writing':'Open',
+      owner:'Shared managers',lane:'content',changesDue:card.change_target==='copy',nextAction:card.copy_number?'Continue writing':'Draft copy'}
     if (card.writer_removed) return manager('Assignment blocked',{nextAction:'Reassign writer',blocked:true,assignment:true})
     if (!card.assignee) return manager('Writer needed',{nextAction:'Assign a writer',assignment:true})
     if (card.change_target==='copy') return {status:'Changes requested',changesDue:true,owner:writer,lane:'content',nextAction:'Revise copy'}
@@ -156,13 +158,14 @@ export function buildQueue(projects,mode,actor,today=dayKey()) {
     const nextDelivery=(card.deliveries||[]).filter(d=>d.state!=='delivered' && d.due)
       .map(d=>localDay(d.due)).filter(Boolean).sort()[0]
     const publication=nextDelivery || card.calendar_date
-    const mine=design || (!card.writer_removed && !!card.assignee && card.assignee===actor)
     const manages=mode==='manager' && project.lanes.includes('manager')
+    const shared=manages&&card.shared_manager===true
+    const mine=design || shared || (!card.writer_removed && !!card.assignee && card.assignee===actor)
     const canWrite=!design && project.lanes.includes('content')
     const canDeliver=!design && project.lanes.includes('marketing')
     const excluded=step.inventory || step.legacy
-    const ownerMatches=!Object.hasOwn(card,'next_owner') || card.next_owner===actor
-    if (card.next_owner_name && !step.done && !step.dependency) step.owner=card.next_owner_name
+    const ownerMatches=shared||!Object.hasOwn(card,'next_owner') || card.next_owner===actor
+    if (!shared && card.next_owner_name && !step.done && !step.dependency) step.owner=card.next_owner_name
     const actionable=Boolean(!step.done && ownerMatches && !excluded && !step.dependency &&
       (!step.scheduled || (publication && publication<=today)) && (
       (step.lane==='manager' && manages) ||

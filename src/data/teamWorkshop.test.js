@@ -105,3 +105,24 @@ test('manager creation and review use the same records and distinct batches',asy
   }
  }
 })
+
+test('one shared card is actionable for either manager and leaves both writing queues after approval',async()=>{
+ const {managerWork}=await import('./teamWorkshop.js')
+ const shared={...project.cards[0],assignee:null,shared_manager:true,next_owner:'first',next_owner_name:'First'}
+ const rowsFor=(actor,card)=>buildQueue([{...project,lanes:['content','marketing','manager'],cards:[card]}],'manager',actor)
+ for(const actor of ['first','second']){
+  const rows=rowsFor(actor,shared)
+  assert.equal(rows[0].owner,'Shared managers')
+  assert.equal(rows[0].actionable,true)
+  assert.equal(managerWork(rows).length,1)
+  assert.equal(batchRows(rows,'studio','a').length,1)
+  assert.equal(rowsFor(actor,{...shared,dependency:{title:'Discovery'}})[0].actionable,false)
+  const submitted=rowsFor(actor,{...shared,ready:true,shared_manager:false})
+  assert.equal(managerWork(submitted).length,0)
+  assert.equal(submitted[0].review,true)
+  const approved=rowsFor(actor,{...shared,shared_manager:false,approved:true,ready:true,execution_state:'verified'})
+  assert.equal(approved[0].done,true)
+  assert.equal(managerWork(approved).length,0)
+  assert.equal(managerWork(rowsFor(actor,{...shared,assignee:'executive',shared_manager:false,next_owner:'executive'})).length,0)
+ }
+})
