@@ -1,3 +1,4 @@
+import MyHR from '../components/MyHR.jsx'
 import TeamWorkshop from '../components/TeamWorkshop.jsx'
 import {focusOf,contextText} from '../data/teamWorkshop.js'
 import SphereProduction from '../components/SphereProduction.jsx'
@@ -574,7 +575,7 @@ function TeamSession({switcher,user,signOut}){
       <div className={'tw-account'+(menu?' tw-expanded':'')}>
       {switcher}
       <button className={button} aria-label="Switch colour theme" onClick={swapTheme}>{dark?'Light':'Dark'}</button>
-      <button className={button} onClick={refresh}>Refresh</button>
+      <MyHR/><button className={button} onClick={refresh}>Refresh</button>
       <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
       </div>
     </header>

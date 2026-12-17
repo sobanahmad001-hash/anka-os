@@ -1,3 +1,4 @@
+import MyHR from '../components/MyHR.jsx'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {useAuth} from '../context/AuthContext.jsx'
@@ -184,7 +185,7 @@ export default function OwnerWorkshop(){
  <header>
  <div className="ow-between"><button className="ow-mobile" onClick={()=>toggle(true)} aria-label="Open navigation">☰</button>
  <b>Owner Workshop</b><button className="ow-link" aria-label="Refresh workshop" disabled={loading||busy} onClick={refresh}>{loading?'Loading…':showTime(raw?.updated)+' ↻'}</button></div>
- <nav aria-label="Business">{selections.map((l,i)=><button key={l} aria-pressed={scopeOf(t)===l} onClick={()=>go({type:i?l:'Decisions'})}>{l}</button>)}<span>Diversify · Later</span></nav>
+ <nav aria-label="Business">{selections.map((l,i)=><button key={l} aria-pressed={scopeOf(t)===l} onClick={()=>go({type:i?l:'Decisions'})}>{l}</button>)}<Link to="/users?view=people">Anka People</Link><a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Diversify ↗</a><MyHR/></nav>
  </header>
  {!!raw?.issues.length&&<div className="ow-warning" role="alert">{raw.issues.join(' · ')}</div>}
  {!home&&<div className="ow-mobile ow-tabs">

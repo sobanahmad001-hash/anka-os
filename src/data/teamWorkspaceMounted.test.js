@@ -46,6 +46,10 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     '../components/AssignedDesignCard.jsx':({item})=>'Assigned design '+item.id,
     '../components/ProjectDesignerWorkshop.jsx':()=>null,
   }
+  const hr={exports:{}}
+  const hrCode=transformSync(readFileSync(new URL('../components/MyHR.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement'}).code
+  new Function('module','exports','React',hrCode)(hr,hr.exports,React)
+  modules['../components/MyHR.jsx']=hr.exports
   const code=transformSync(readFileSync(new URL('../apps/TeamWorkspace.jsx',import.meta.url),'utf8'),{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'}).code
   const mod={exports:{}}
   new Function('require','module','exports','React',code)(id=>modules[id],mod,mod.exports,React)
@@ -55,6 +59,8 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   const click=label=>act(async()=>props(elements(env.container,'button').find(b=>b.textContent.includes(label))).onClick())
   const render=key=>act(async()=>root.render(createElement(mod.exports.default,{key})))
   await render('contributor')
+  assert.match(env.container.textContent,/My HR/)
+  assert.match(env.container.textContent,/My payslips/)
   await click('Start today')
   assert.match(env.container.textContent,/Workshop for this assignment/)
   assert.equal(elements(env.container,'button').filter(b=>b.textContent==='Workshop').length,1)
