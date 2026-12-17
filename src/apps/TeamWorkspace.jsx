@@ -79,11 +79,11 @@ function WorkPlan({row,onSaved}) {
     }catch(error){setError(error.message)}finally{lock.current=false;setBusy(false)}
   }
   return <details className="workspace-card p-4 mt-4">
-    <summary>Assignment & deadline · {card.owner_name||'No writer assigned'}</summary>
+    <summary>Assignment & deadline · {card.shared_manager?'Shared managers':card.owner_name||'Automatic'}</summary>
     <form onSubmit={save}>
       <fieldset className="tw-plan" disabled={busy}>
         <label>Writer<select name="writer" defaultValue={card.assignee||''}>
-          <option value="">Unassigned</option>
+          <option value="">Automatic routing</option>
           {project.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
         </select></label>
         <label>Work due<input type="date" name="due" defaultValue={card.deadline||''}/></label>

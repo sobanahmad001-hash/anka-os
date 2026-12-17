@@ -120,6 +120,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
  const items=mine?managerWork(rows):attention(rows,mode)
  const [more,expand]=useState(false)
  const manager=mode==='manager'
+ const finished=manager?rows.filter(r=>!r.legacy&&!r.inventory&&(r.done||r.card.copy_approved||r.card.approved)):[]
  const [intent,request]=useState('')
  const scratch=useWorkingDraft(['ideas',id,mode].join('/'),'','local',Boolean(id))
  const inProgress=useWorkingDraft(['last-topic',id,mode].join('/'),null,'local',Boolean(id))
@@ -178,8 +179,16 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
     <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,manager&&['group','draft'].includes(intent)&&['discovery','plan'].includes(p.intake)?'plan':intent)}>{p.project_name}</button>)}
     <button onClick={()=>request('')}>Cancel</button></div></div>}
    {manager&&!mine&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
-   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No personal assignments. Open Manage Team to assign work to yourself.':'No queued actions. Select a project to develop ideas or check existing work.'}</p>}
+   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No pending personal or shared work.':'No queued actions. Select a project to develop ideas or check existing work.'}</p>}
    {items.length>4&&<button className="ws-back" onClick={()=>expand(!more)}>{more?'Show less':'Show all '+items.length+' items'}</button>}
+   {finished.length>0&&<details className="ws-panel">
+    <summary>Completed stages · {finished.length} records</summary>
+    {finished.map(r=><button type="button" key={r.key} className="ws-task" onClick={()=>open(r.key)}>
+      <span><small>{r.project.project_name}</small><strong>{r.card.title}</strong>
+       <small>{r.done?'Completed':r.card.approved?'Approval complete':'Copy approved'} · {r.status}</small></span>
+      <span>Open →</span>
+    </button>)}
+   </details>}
    <TeamHandoffs rows={rows} mode={mode} select={open}/>
    {id&&<form className="ws-idea" onSubmit={begin}>
      <textarea placeholder="Explore an idea in this project…" aria-label="Private project idea" rows={2} maxLength={4000} value={scratch.value} onChange={e=>scratch.setValue(e.target.value)}/>

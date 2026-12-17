@@ -2,13 +2,17 @@ import {createTemplates} from '../data/sphereProduction.js'
 import {useState} from 'react'
 import {addStarter,checkPlan,nextPeriod,preparePeriod,removeItem,starters} from '../data/managerSetup.js'
 
+function automaticOwner(source){
+  return source.writers.find(w=>w.id===source.default_writer)?.name||'Shared managers'
+}
+
 function Staff({staff,roster,save}) {
   const [person,choose]=useState('')
   const [roles,change]=useState([])
   const selected=staff.find(m=>m.id===person)
   const current=roster.find(r=>r.email===selected?.email)?.lanes||[]
   return <details className="ms-panel">
-    <summary>Staff access · {roster.length} assigned</summary>
+    <summary>Optional team changes · {roster.length} contributors</summary>
     <p>Choose an eligible contributor. Existing roles are preserved here. Manage removals in Team.</p>
     {!staff.length?<p>Ask an administrator to provision a dedicated contributor, then refresh the project.</p>:
       <div className="ms-fields">
@@ -54,8 +58,8 @@ function Assignment({item,index,source,plan,edit,remove}) {
         {source.type==='internal'&&<span>Internal calendar only. Acceptance closes this work. There is no external release.</span>}
         <label>Channel<select {...field('channel')} onChange={e=>edit({channel:e.target.value,...(e.target.value==='email'?{needs_design:false}:{})})}><option value="social">Social</option><option value="content">Content</option>{source.type!=='internal'&&<option value="email">Email · plain text</option>}</select></label>
       </>}
-      <label>Writer<select {...field('assignee')}>
-        <option value="">Manager to assign</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+      <label>Content &amp; marketing<select {...field('assignee')}>
+        <option value="">Automatic · {automaticOwner(source)}</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
       </select></label>
       {source.reviewers?.length>0&&<label>Review owner<select {...field('review_owner')}>
         <option value="">Me</option>{source.reviewers.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
@@ -96,7 +100,7 @@ export function PlanPreview({plan,source}) {
     <ol>{plan.items.map((item,i)=><li className="ms-panel" key={i}>
       <h4>{i+1} · {item.title} · {item.priority}</h4>
       <p>{item.depends_on!==''&&item.depends_on!=null?'After item '+(item.depends_on+1)+' · ':''}
-        {source.writers.find(w=>w.id===item.assignee)?.name||'Manager to assign'} · Due {item.due}
+        {source.writers.find(w=>w.id===item.assignee)?.name||automaticOwner(source)} · Due {item.due}
         {item.event_date&&' · Activity '+item.event_date}</p>
       <p>{item.type==='page'?(item.page_id?'Use existing page':'Create page · '+item.slug)+' · Copy and SEO':'Prepare brief and copy'}
         {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'&&source.type!=='internal'&&item.channel==='social'?'Delivery checks':item.channel==='email'?'Sales approval and Reach delivery':'Acceptance'}</p>
@@ -118,7 +122,13 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
   const previous=source.plans?.find(p=>p.request_id===source.periods?.[0]?.request_id)?.input
   const period=nextPeriod(previous)
   return <div className="ms-stack">
-    <div className="ms-row"><h3>Services and assignments</h3><small>Writers · {source.writers.length} &nbsp; Designers · {designers.length}</small></div>
+    <h3>Services and assignments</h3>
+    <div className="ms-note">
+      <strong>Automatic routing</strong>
+      <p>Content &amp; marketing · {automaticOwner(source)}</p>
+      <p>Design · {designers.length===1?designers[0].email.split('@')[0]+' receives each approved design brief':designers.length?'Choose a designer at handoff':'No eligible designer yet'}</p>
+      {!source.default_writer&&<p>Any project manager can work on the same record. Once a stage is complete, everyone sees the next step.</p>}
+    </div>
     {retainer&&period&&!plan.items.length&&<div className="ms-row ms-note">
       <p>{previous.renewal==='pause'?'Paused · ':''}Proposed period · {period.start} to {period.end} · {period.count} items</p>
       <button type="button" className="workspace-button" onClick={()=>change(preparePeriod(previous,source))}>Prepare next period</button>
@@ -141,7 +151,7 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
         <p>Existing URLs stay in Project Work. Add new deliverables here, then review owners and dates before applying.</p>
         <div className="ms-fields">
          <label>Service template<select value={service} onChange={e=>choose(e.target.value)}>{Object.entries(starters).map(([id,x])=><option key={id} value={id}>{x.label}</option>)}</select></label>
-         <label>Proposed writer<select value={writer} onChange={e=>assign(e.target.value)}><option value="">Assign after review</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+         <label>Proposed writer<select value={writer} onChange={e=>assign(e.target.value)}><option value="">Automatic · {automaticOwner(source)}</option>{source.writers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         </div>
         {service==='website'&&<label>New pages · one path and optional title per line<textarea rows={5} value={paths} onChange={e=>editPaths(e.target.value)} placeholder={'/ | Homepage\\n/services | Services\\n/contact | Contact'}/></label>}
         <p>{suggested.length} new items · {suggested.slice(0,4).map(i=>i.title).join(' · ')}</p>
@@ -157,8 +167,6 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
       {plan.items.map((item,i)=><Assignment key={i} {...{item,plan,source}} index={i}
         edit={update=>edit({items:plan.items.map((a,n)=>i===n?{...a,...update}:a)})}
         remove={()=>{change(removeItem(plan,i));warn('')}}/>)}
-      {plan.items.some(i=>!i.assignee)&&<p className="ms-note">Unassigned work stays with the manager until a writer is selected.</p>}
-      {plan.items.some(i=>i.needs_design)&&<p className="ms-note">{designers.length?'Assign the designer when the brief is ready.':'Design coverage missing. Add an eligible designer before the design handoff.'}</p>}
       {plan.items.some(i=>i.type==='activity'||i.type==='page')&&<p className="ms-note">Check publishing setup with the administrator before the first release. Planning does not grant destination access.</p>}
       {issue&&<p role="alert">{issue}</p>}
       <button className="workspace-button ms-main" disabled={!plan.items.length}>Review assignments</button>
