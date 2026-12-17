@@ -12,7 +12,7 @@ const toggle=(values,k)=>values.includes(k)?values.filter(v=>v!==k):[...values,k
 const clip=(s,n)=>s?.length>n?s.slice(0,n)+'…':s
 const label=s=>s?.replaceAll('_',' ')
 const panels=['Discovery','Execution plan','Milestones','Page batches','History']
-export function ManagerResearch({project,prompt,answer,planning}){
+export function ManagerResearch({project,prompt,answer,planning,label}){
  const [thread]=useState(()=>planning?crypto.randomUUID():project)
  const kind=planning?'workshop_manager':'guideline_general'
  const [state,load]=useState(null),[busy,spin]=useState(false),[error,fail]=useState('')
@@ -48,7 +48,7 @@ export function ManagerResearch({project,prompt,answer,planning}){
  }
  return <>
   {state&&!model&&<p>No approved assistant available.</p>}
-  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?(planning?'Generate assignments with Anka':'Ask Anka to fill gaps'):'Check AI access'}</button>
+  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?(planning?label||'Generate assignments with Anka':'Ask Anka to fill gaps'):'Check AI access'}</button>
   {prompt.length>4000&&<p>Shorten the question to 4,000 characters before sending.</p>}
   {error&&<p role="alert">{error}</p>}
  </>

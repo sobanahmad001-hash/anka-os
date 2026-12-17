@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
-import {fromAnswer,managerGuidance,pipeline,planPrompt,proposedReferences,readyPlan,starterPlan} from '../data/managerFlow.js'
+import {requestedCard,workSuggestion,managerGuidance,fromAnswer,pipeline,planPrompt,proposedReferences,readyPlan,starterPlan} from '../data/managerFlow.js'
 import {planInput} from '../data/managerSetup.js'
 import {discoveryGaps,proposedPlan,schedule} from '../data/sphereProduction.js'
 import ServicePlanner,{PlanPreview} from './ServicePlanner.jsx'
@@ -38,24 +38,31 @@ function Sequence({s,submit}){
  </>
 }
 
-function Assignments({s,submit,openWork,request}){
- const [target,select]=useState(''),[writer,change]=useState('')
- const item=s.cards.find(c=>c.id===target)
+function Assignments({s,submit,openWork,request,current,owner}){
+ const match=requestedCard(s,request,current)
+ const [target,select]=useState(match),[form,change]=useState(()=>match?workSuggestion(s,match,request):{})
+ const writers=s.catalog.writers
+ const name=id=>writers.find(w=>w.id===id)?.name||'Shared / unassigned'
+ const {writer,due,priority}=form
+ const edit=(c)=>{select(c);change(workSuggestion(s,c,request))}
  return <>
   {request&&<p>{request}</p>}
-  <p>Open the assignment for feedback, revision requests or design review. Reassignment changes the content owner only.</p>
-  {s.cards.map(c=><div key={c.kind+c.id} className="sp-inset">
-   <strong>{c.title}</strong><p>{s.catalog.writers.find(w=>w.id===c.writer)?.name||'Shared / unassigned'} · {c.due||'No deadline'} · {c.dependency||c.changes||c.visualWait||(c.approved?'Approved':c.ready?'In review':'In progress')}</p>
+  <p>{owner?'Open Project Work to manage assignments. Managers can update existing deadlines and owners in their Workshop.':request&&!match?'Choose the assignment first. Check the writer, date and priority before confirming.':'Open work for feedback or review. Assignment changes affect the content owner only.'}</p>
+  {s.cards.length===0&&<p>No assignments yet. Review the execution plan to start.</p>}
+  {[...s.cards].sort((a,b)=>Number(b===match)-Number(a===match)).map(c=><div key={c.kind+c.id} className="sp-inset">
+   <strong>{c.title}</strong><p>{name(c.writer)} · {c.due||'No deadline'} · {c.priority||'normal'} · {c.dependency||c.changes||c.visualWait||(c.approved?'Approved':c.ready?'In review':'In progress')}</p>
    {openWork&&<button type="button" className={button} onClick={()=>openWork(c)}>Open work</button>}
-   {!c.approved&&!!c.revision&&<button type="button" className={button} onClick={()=>{select(c.id);change('')}}>Reassign</button>}
-   {item===c&&<div><label>New content owner<select value={writer} onChange={e=>change(e.target.value)}><option value="">Select a writer</option>
-    {s.catalog.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.id===s.actor?' (me)':''}</option>)}</select></label>
-    <button className={primary} type="button" disabled={!writer||writer===c.writer} onClick={()=>submit('reassign',{item,writer},'Reassign '+c.title+' to '+s.catalog.writers.find(w=>w.id===writer)?.name+'?')}>Confirm reassignment</button></div>}
+   {!owner&&!c.approved&&(target!==c?<button type="button" className={button} onClick={()=>edit(c)}>Reassign or schedule</button>:
+    <div><label>Content owner<select value={writer} onChange={e=>change({...form,writer:e.target.value})}><option value="">Select a writer</option>
+    {writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.id===s.actor?' (me)':''}</option>)}</select></label>
+    <label>Deadline<input type="date" value={due} onChange={e=>change({...form,due:e.target.value})}/></label>
+    <label>Priority<select value={priority} onChange={e=>change({...form,priority:e.target.value})}>{['normal','high','urgent'].map(p=><option key={p}>{p}</option>)}</select></label>
+    <button className={primary} type="button" disabled={!writers.some(w=>w.id===writer)||writer===c.writer&&due===(c.due||'')&&priority===(c.priority||'normal')} onClick={()=>submit('reassign',{item:c,writer,due:due||null,priority},s.name+' · '+c.title+'\n'+name(c.writer)+' → '+name(writer)+'\n'+(c.due||'No deadline')+' → '+(due||'No deadline')+'\n'+(c.priority||'normal')+' → '+priority+'\nConfirm assignment changes?')}>Confirm assignment changes</button></div>)}
   </div>)}
  </>
 }
 
-export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,expanded=false,release}){
+export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,expanded=false,release,owner=false,rail,onSnapshot}){
  const [s,set]=useState(),[d,draft]=useState(),[plan,update]=useState(),[refs,reference]=useState([])
  const [panel,tab]=useState(''),[request,ask]=useState(''),[message,say]=useState(''),[error,fail]=useState('')
  const [dirty,mark]=useState(false),[busy,spin]=useState(false),[changed,notify]=useState(false)
@@ -69,7 +76,20 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
    update(value);reference(data.draft.execution?.references||proposedReferences(value))
    latest.current=data;mark(false);notify(false)
  }
- async function read(){return rpc('sphere_manager_flow',id,'read')}
+ useEffect(()=>{if(s?.project===id)onSnapshot?.(s)},[s,id,onSnapshot])
+ async function read(){
+   if(!owner)return rpc('sphere_manager_flow',id,'read')
+   const state=await rpc('sphere_production',id,'read')
+   const pages=state.cards.filter(c=>c.kind==='page')
+   let releaseHolds=[],holdsUnknown=false
+   if(pages.length){
+     try{
+       const result=await rpc('sphere_delivery',id,'read')
+       releaseHolds=result.pages.filter(c=>c.release?.outcome==='unresolved').map(c=>c.id)
+     }catch{holdsUnknown=true}
+   }
+   return {...state,releaseHolds,holdsUnknown,catalog:{writers:state.writers,reviewers:[],services:state.services,plans:[],pages,type:'internal'}}
+ }
  useEffect(()=>{
    let live=true
    alive.current=true
@@ -79,15 +99,17 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
      if(!prev||lock.current||document.hidden)return
      try{
        const state=await read()
-       if(live&&!lock.current&&prev===latest.current&&(state.revision!==prev.revision||state.stamp!==prev.stamp)){
+       if(live&&!lock.current&&prev===latest.current&&(state.revision!==prev.revision||state.stamp!==prev.stamp||state.holdsUnknown!==prev.holdsUnknown||String(state.releaseHolds)!==String(prev.releaseHolds))){
          if(watch.current)notify(true)
          else {reset(state);say('Project progress updated.')}
        }
      }catch{if(live)notify(true)}
    }
    const timer=window.setInterval(check,60000)
+   const changedDelivery=e=>{if(e.detail===id)check()}
+   window.addEventListener('sphere-delivery-updated',changedDelivery)
    window.addEventListener('focus',check)
-   return ()=>{live=false;alive.current=false;window.clearInterval(timer);window.removeEventListener('focus',check)}
+   return ()=>{live=false;alive.current=false;window.clearInterval(timer);window.removeEventListener('focus',check);window.removeEventListener('sphere-delivery-updated',changedDelivery)}
  },[id])
  useEffect(()=>{
    if(!dirty)return
@@ -97,7 +119,8 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
  },[dirty])
  function open(next){
    fail('');say('')
-   const p=next==='review'&&!s.decisions[1]&&!s.draft.execution&&!s.catalog.plans.length&&!s.services.length?'edit':next
+   if(rail&&['interpret','progress'].includes(next)){tab('');return}
+   const p=!owner&&next==='review'&&!s.decisions[1]&&!s.draft.execution&&!s.catalog.plans.length&&!s.services.length?'edit':next
    tab(p)
  }
  useEffect(()=>{
@@ -121,7 +144,7 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
      let outcome
      if(action==='reassign'){
        const c=fields.item
-       const {error}=await supabase.rpc('set_team_work_plan',{p_project:id,p_kind:c.kind,p_source:c.id,p_assignee:fields.writer,p_due:c.due,p_priority:c.priority||'normal',p_revision:c.revision})
+       const {error}=await supabase.rpc('set_team_work_plan',{p_project:id,p_kind:c.kind,p_source:c.id,p_assignee:fields.writer,p_due:fields.due,p_priority:fields.priority,p_revision:c.revision})
        if(error)throw Error(error.message)
      }else if(action!=='refresh'){
        const input={revision:s.revision,stamp:s.stamp,...fields}
@@ -136,7 +159,7 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
      const unlocked=data.cards.filter(c=>!c.dependency&&s?.cards.some(old=>old.id===c.id&&old.dependency))
      const status=action==='add'?'New work recorded within the approved scope.':action==='start'?'M1 approved. '+(outcome.items?.length??data.catalog.plans[0]?.items.length)+' assignments created.':action==='share'?'Proposal saved for both managers. No assignments created.':action==='draft'?'Discovery saved.':action==='refresh'?'Latest project loaded.':'Change recorded. No publication requested.'
      say(status+' Version '+data.revision+'.'+(unlocked.length?' Unblocked: '+unlocked.map(c=>c.title).join(', '):''))
-     tab(action==='share'?'review':action==='draft'?(pipeline(data).saved?'review':'goal'):action==='reassign'?'work':'progress')
+     tab(rail&&!['share','draft'].includes(action)?'':action==='share'?'review':action==='draft'?(pipeline(data).saved?'review':'goal'):action==='reassign'?'work':'progress')
      if(action!=='refresh')refresh?.()
    }catch(e){if(alive.current)fail(e.message||'Check the latest project before retrying.')}
    finally{lock.current=false;if(alive.current)spin(false)}
@@ -149,7 +172,7 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
    mark(true);update(value)
    if(value.items.length!==plan.items.length)reference(proposedReferences(value))
  }
- const issue=readyPlan(plan,source,active?proposedReferences(plan):refs)|| (active&&plan.items.some(i=>!s.active.tracks.includes(i.service))?'Use approved services only. Return to project setup to expand scope.':'')
+ const issue=owner?'':readyPlan(plan,source,active?proposedReferences(plan):refs)|| (active&&plan.items.some(i=>!s.active.tracks.includes(i.service))?'Use approved services only. Return to project setup to expand scope.':'')
  const canStart=!active&&!existing&&proposal?.version===s.revision&&proposal?.goal===s.draft.answers?.goal&&!proposal?.recovered
  const goal=s.draft.answers?.goal
  const held=blocked.filter(c=>c.dependency||c.visualWait)
@@ -162,12 +185,19 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
    }
    open(p)
  }
+ if(rail&&!panel)return <div ref={root}>
+   {changed&&<p role="alert">Progress may have changed. Refresh before continuing.</p>}
+   {message&&<p role="status">{message}</p>}
+   {error&&<p role="alert">{error}</p>}
+   {rail(s,()=>submit('refresh'),busy)}
+ </div>
  const managerOnly=['policy','decide','batch','release'].includes(panel)&&!active
  return <section className="sp-work mf" ref={root} aria-label="Project setup and progress">
   <fieldset disabled={busy} className="sp-body">
    <div className="mf-head"><strong>{s.name} · {active?'Active':'Setup'}</strong><small>v{s.revision} · {s.decisions.workflow?.mode||'enforced'}</small>
      <button type="button" className="ms-link" onClick={()=>submit('refresh',{},dirty?'Discard unsaved changes and refresh?':'')}>Refresh</button></div>
-   {active&&<div className="mf-live">
+   {rail&&<button type="button" className={button} onClick={()=>navigate('')}>← Back to pipeline</button>}
+   {!rail&&<>{active&&<div className="mf-live">
     <strong>Live progress · M1 approved</strong>
     {action&&<p>{action}</p>}
     {s.decisions[3]&&(s.brand==='changed'||s.decisions[3].brand!==s.brand)&&<div>
@@ -194,15 +224,18 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
     <button className={button} type="button" aria-expanded={!!panel} onClick={()=>navigate(panel?'':'goal')}>{panel?'Close setup':'Project setup'}</button>
     <button className="ms-link" type="button" onClick={()=>navigate('progress')}>Progress · {blocked.length} blocked</button>
    </div>
+   </>}
    {changed&&<p role="alert">Project work changed. Refresh before confirming.</p>}
    {message&&<p role="status">{message}</p>}
    {busy&&<p role="status">Checking the project…</p>}
-   {panel&&<><nav aria-label="Manager actions" className="mf-head">
+   {panel&&<>{!rail&&<nav aria-label="Manager actions" className="mf-head">
     {Object.entries(panels).filter(([key])=>!['release','batch'].includes(key)||web).map(([key,title])=>
      <button type="button" key={key} aria-pressed={panel===key} className={button} onClick={()=>navigate(key)}>{title}</button>)}
-    </nav>
+    </nav>}
     <div className="mf-body" key={panel}>
-    {managerOnly?<p>Approve the execution plan first. {label}.</p>:<>
+    {owner&&(panel==='policy'||panel==='edit'||panel==='review'&&!active&&(!s.services.length||proposal))?<><p>Use the manager Workshop to change sequencing or create work from a shared proposal.</p>
+    {proposal&&<PlanPreview plan={plan} source={source}/>}
+    {openWork&&<button type="button" className={button} onClick={()=>openWork()}>Open Project Work</button>}</>:managerOnly?<p>Approve the execution plan first. {label}.</p>:<>
     {panel==='progress'&&<>
      <ol className="mf-list">{stages.map(item=><li key={item.label} data-step={item.status}><span>{item.label}</span><b>{item.status}</b></li>)}</ol>
      {held.map(c=><p key={c.kind+c.id}><strong>{c.title}</strong> · {c.dependency||c.visualWait}</p>)}
@@ -213,13 +246,13 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
      <h3>Project goal</h3>
      <label>What result matters?<textarea maxLength={1100} value={d.answers.goal||''} onChange={e=>edit({answers:{...d.answers,goal:e.target.value},status:{...d.status,goal:'Proposed'}})}/></label>
      <p>{discoveryGaps(d).length?'Still needed · '+discoveryGaps(d).join(' · '):'Review the team summary before approval.'}</p>
-     <Discovery s={s} d={d} edit={edit} team goalFirst/>
+     <Discovery s={s} d={d} edit={edit} team={!owner} goalFirst/>
      <button type="button" className={primary} disabled={!dirty||changed} onClick={()=>submit('draft',{draft:d})}>Save goal & Discovery</button>
     </>}
     {['review','edit','preview'].includes(panel)&&(!saved?<p>Save Discovery to continue. <button type="button" className={button} onClick={()=>navigate('goal')}>Complete Discovery</button></p>:
      (active&&panel==='review')||(!active&&(existing||!!s.services.length))?
        <><p>{active?'Active plan. You can add work within approved services.':'Existing work stays in place. Select its services and reference pages.'}</p>
-        {active&&<button className={primary} type="button" onClick={()=>navigate('edit')}>Add assignments</button>}
+        {active&&!owner&&<button className={primary} type="button" onClick={()=>navigate('edit')}>Add assignments</button>}
         {source.plans.map(p=><details key={p.request_id}><summary>{p.items.length} assignments · {p.input.objectives}</summary><PlanPreview plan={p.input} source={source}/></details>)}
         <Plan key={s.revision} {...{s,d,edit,submit,dirty}}/>
        </>:panel==='edit'||panel==='review'&&!proposal?
@@ -246,10 +279,10 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
          <button type="button" className={primary} disabled={!!issue||changed} onClick={()=>submit('share',{plan:planInput(plan),references:refs},'Save this version for all project managers? No work will start.')}>Save for manager review</button>:
          <button type="button" className={primary} disabled={!!issue||changed} onClick={()=>submit('start',{},'Approve M1 for '+s.name+' and create '+plan.items.length+' assignments? This activates the project and selected services. No publication.')}>Approve M1 & start {plan.items.length} assignments</button>}
        </>)}
-    {panel==='work'&&<Assignments key={s.revision} {...{s,submit,openWork,request}}/>}
+    {panel==='work'&&<Assignments key={[s.revision,request,sourceId].join('/')} current={s.cards.find(c=>c.kind===kind&&c.id===sourceId)} {...{s,submit,openWork,request,owner}}/>}
     {panel==='policy'&&<Sequence key={s.revision} {...{s,submit}}/>}
     {panel==='decide'&&<Decisions key={[s.revision,command?.milestone,command?.note].join('/')} {...{s,submit}} focus={command?.milestone} note={command?.note}/>}
-    {panel==='batch'&&web&&<Batches key={s.revision} {...{s,submit,openWork}} team={!!openWork}/>}
+    {panel==='batch'&&web&&<Batches key={s.revision} {...{s,submit,openWork}} team={!owner&&!!openWork}/>}
     {panel==='release'&&<><p>Use the release checks to verify the current approved batch. A publisher must authorize public changes.</p>{release&&<button className={button} type="button" onClick={release}>Open release checks</button>}</>}
     </>}
     </div>
