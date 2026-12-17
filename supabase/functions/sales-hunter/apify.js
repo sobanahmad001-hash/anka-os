@@ -68,7 +68,9 @@ export function mapPlaces(rows,c,date,runId) {
     if(counts.get(key(r))>1) reasons.push('Repeated name')
     if(!place&&!phone&&!website&&!emails.length) return null
     return {company:clean(r.title),industry:c.industry,category,city,address:clean(r.address),main_phone:phone,
-      website,place_id:place,listing_id:place||runId+'-'+i,public_email:emails[0]||'',other_emails:emails.slice(1,15).join(', '),
+      website,...(Number.isFinite(r.totalScore)&&r.totalScore>=1&&r.totalScore<=5?{listing_rating:String(r.totalScore)}:{}),
+      ...(Number.isSafeInteger(r.reviewsCount)&&r.reviewsCount>=0?{listing_reviews:String(r.reviewsCount)}:{}),
+      place_id:place,listing_id:place||runId+'-'+i,public_email:emails[0]||'',other_emails:emails.slice(1,15).join(', '),
       source:'Apify',source_date:date,source_url:place?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(clean(r.title))+'&query_place_id='+encodeURIComponent(place):'https://console.apify.com/actors/runs/'+runId,
       review_group:reasons.length?'Hold':'Review',hold_reason:reasons.join(', ')}
   }).filter(Boolean)
@@ -81,7 +83,7 @@ export async function readApify(token,runId,input) {
   const result={runId,status:data.status,items:[],cost:data.usageTotalUsd??null}
   if(data.status!=='SUCCEEDED') return result
   if(!/^[a-zA-Z0-9]{10,32}$/.test(data.defaultDatasetId)) throw Error('Invalid dataset.')
-  const rows=await call(token,'datasets/'+data.defaultDatasetId+'/items?clean=true&limit='+c.limit+'&fields=title,city,state,stateCode,countryCode,address,categoryName,placeId,website,phone,phoneUnformatted,emails,permanentlyClosed,temporarilyClosed')
+  const rows=await call(token,'datasets/'+data.defaultDatasetId+'/items?clean=true&limit='+c.limit+'&fields=title,city,state,stateCode,countryCode,address,categoryName,placeId,totalScore,reviewsCount,website,phone,phoneUnformatted,emails,permanentlyClosed,temporarilyClosed')
   if(!Array.isArray(rows)) throw Error('Invalid results.')
   result.items=mapPlaces(rows.slice(0,c.limit),c,new Date(data.finishedAt).toISOString().slice(0,10),runId)
   result.skipped=rows.length-result.items.length

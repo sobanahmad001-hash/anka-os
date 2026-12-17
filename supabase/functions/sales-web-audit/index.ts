@@ -7,7 +7,7 @@ import {identifySite,candidatesFor,searchRules} from './discovery.js'
 import {findings,citedAnswer} from './observations.js'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {reportFor,target} from './matches.js'
-import {searchOptions,searchPrice,searchResult,diagnostic,flexCapacityDelay,capacityNotice} from './search.js'
+import {searchRoute,searchOptions,searchResult,diagnostic,flexCapacityDelay,capacityNotice} from './search.js'
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers})
@@ -70,7 +70,7 @@ export async function handler(req:Request){
    const last=await service('latest')
    if(last.id){
     const hours=last.outcome==='unreadable'||last.outcome==='failed'?24:168
-    if(last.outcome==='pending'||last.report?.version===3&&Date.parse(last.started)>Date.now()-hours*3600000)return reply(last)
+    if(last.outcome==='pending'||last.report?.version===4&&Date.parse(last.started)>Date.now()-hours*3600000)return reply(last)
     replace=last.id
    }
   }
@@ -86,7 +86,7 @@ export async function handler(req:Request){
   const check=await service(body.action==='latest'?'latest':'inspect')
   if(check.outcome)return reply(check)
   const lead=check.fields
-  const priorSite=question&&!lead.website?(await service('matched'))?.report?.discovered:null
+  const priorSite=contact&&!lead.website?(await service('matched'))?.report?.discovered:null
   const saved=companySite(lead.website||priorSite)
   let site=candidate||saved
   const byName=!!question&&typeof lead.company==='string'&&lead.company.trim().length>=3&&!lead.company.includes('@')
@@ -107,9 +107,12 @@ export async function handler(req:Request){
    return reply({error:'Verified Sales Sol connection required.'},409)
   const credential=connector.secret_name?Deno.env.get(connector.secret_name):null
   if(!credential)return reply({error:'Sales Sol credential unavailable.'},409)
-  const rate=selectFreshPipelineRate(Deno.env.get('N6_OPENAI_MODEL_PRICING_JSON'),model,new Date(),'openai',Deno.env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
-
-   const payload=searchOptions(salesRequestBody,model,{...lead,website:site})
+  const pricing=(id:string)=>selectFreshPipelineRate(Deno.env.get('N6_OPENAI_MODEL_PRICING_JSON'),id,new Date(),'openai',Deno.env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
+   const route=searchRoute(pricing,model)
+   if(!route)return reply({outcome:'pricing'})
+   const {rate,ceiling,standard}=route
+   const payload=searchOptions(salesRequestBody,rate.model_id,{...lead,website:site})
+   if(standard)payload.service_tier='default'
    if(question){
     payload.instructions=searchRules(lead.industry)
     const context=await service('recent')
@@ -118,8 +121,7 @@ export async function handler(req:Request){
     const evidence=website.report?.checks?.slice(0,4)
     payload.input=JSON.stringify({business:{...lead,website:site},question,evidence,previous:previous?.slice(0,650)})
    }
-   const ceiling=searchPrice(rate)
-   if(!ceiling)return reply({outcome:'pricing'})
+
    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),v=>v.toString(16).padStart(2,'0')).join('')
    const reserved=await service('reserve',{key:check.key,connection:policy.connection_id,ceiling,fingerprint})
    if(!reserved.dispatch)return reply(reserved)
@@ -180,20 +182,22 @@ export async function handler(req:Request){
     }
    }else if(site)lead.website=site
    const root=home?.url||site
-   const related=prepare?(home?.about||[]).slice(0,3):root?[...home?.about||[],...['/about-us/','/about/','/contact/'].map(p=>new URL(p,root).href)]:[]
+   const related=prepare?(home?.about||[]).slice(0,4):root?[...home?.about||[],...['/about-us/','/about/','/contact/'].map(p=>new URL(p,root).href)]:[]
    const urls=contact&&!site?[]:Array.from(new Set([...links.filter(u=>target(u,site)),...related])).filter(u=>u!==home?.url).slice(0,7)
    const extra=await Promise.all(urls.map(read))
    const pages=[...new Map([home,...extra].filter(p=>p!==null).map(p=>[p.url,p])).values()]
    const base=reportFor(lead,pages,candidates,links)
    const checks=findings(pages,base.pages)
+   if(links.length>0)links=links.slice(0,5)
    if(scratch&&home){
     for(const item of home.found)checks.push({...item,url:home.url,date:home.date,basis:'Provided website'})
    }
    const unconfirmed=!!(contact&&!site&&(candidate||question)&&links.length)
-   report={...base,version:3,checks,discovered,unconfirmed,...(question?{question,answer}:{})}
+   if(!discovered&&priorSite&&base.pages.some((p:{basis:string})=>['Main phone','Street and city'].includes(p.basis)))discovered=priorSite
+   report={...base,version:4,checks,discovered,unconfirmed,...(question?{question,answer}:{})}
    outcome=failed?'failed':answer?'complete':unconfirmed?'review':!pages.length?'unreadable':checks.length||report.owner||report.pitch?'complete':'review'
   }catch{failed=true}
-  if(method==='site')report.version=3
+  if(method==='site')report.version=4
   if(detail){
    console.warn('Sales web search diagnostic',JSON.stringify(detail))
    const reason=typeof report.reason==='string'?report.reason:''

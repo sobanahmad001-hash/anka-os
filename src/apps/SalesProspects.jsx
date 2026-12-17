@@ -1,3 +1,4 @@
+import {prepareBrief} from '../data/salesPrecall.js'
 import {teamSummary} from '../data/salesWork.js'
 import {callBrief,contactChannels} from '../data/salesCallBrief.js'
 import {SalesOwnerResearch} from './SalesOwnerResearch.jsx'
@@ -218,17 +219,18 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
 }
 
 function ResearchPreview({row}){
- const b=callBrief({details:row.person,intel:row.intel}),c=b.channels,r=row.intel?.report
+ const b=prepareBrief({details:{...row.person,prospect_sources:row.evidence},intel:row.intel}),c=b.channels,r=row.intel?.report
  return <div className="prospect-evidence">
  <p><b>{c.main||'Phone unavailable'}</b> · {c.address|| (c.invalid?'Invalid email':'Email unavailable')} {c.address&&(c.checked==='valid'?'· Verified':'· '+(c.checked||'Unverified'))} {link(c.url,'Source')}</p>
  <p>{b.conflict?'Owner conflict':b.listed?'Owner · '+b.listed:'Owner unconfirmed'} {link(b.ownerURL,'Evidence')}
  {c.ownerPhone&&<> · {c.ownerPhone} {link(r.ownerPhone.url,'Direct line')}</>}
  {c.ownerEmail&&<> · {c.ownerEmail} {link(r.ownerEmail.url,'Owner email')}</>}</p>
- {row.intel&&<details><summary>{row.intel.state} · {b.label} · {b.service}</summary>
+ {row.intel&&<details><summary>{row.intel.state} · {b.audit.status} · {b.service}</summary>
  {r?.site&&<p>{link(r.site,'Business website')} · {r.pages?.length||0} matched pages</p>}
  {b.quote&&<p>{link(b.url,b.quote)}</p>}
  <p>{b.angle}</p><p>{b.opener}</p>
- {r?.signals?.map(s=><p key={s.label}>{link(s.url,s.label)} · {s.quote}</p>)}
+ {b.audit.backups.map(q=><p key={q}>{q}</p>)}
+ {!r?.refresh_failed&&r?.signals?.map(s=><p key={s.label}>{link(s.url,s.label)} · {s.quote}</p>)}
  <small>{r?.reason} {r?.emailReview} {r?.aiReview}</small></details>}
  </div>
 }

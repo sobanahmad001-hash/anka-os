@@ -71,3 +71,9 @@
 .sw-call .cb-mail button:disabled{opacity:.55;cursor:not-allowed}
 .sw-call .cb-mail details{margin:10px 0;max-height:18rem;overflow:auto}
 .sw-call .cb-mail [role=status]:not(:empty){margin-top:12px}
+
+.cb-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem;margin:.75rem 0}
+.cb-grid>div{min-width:0;padding:.8rem;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:.75rem;overflow-wrap:anywhere}
+.cb-grid>div>small{display:block;margin-top:.35rem}
+.cb-grid>div>p:last-child{font-size:.9em;margin-bottom:0}
+.cb-meeting-prep p{max-width:68ch;overflow-wrap:anywhere}

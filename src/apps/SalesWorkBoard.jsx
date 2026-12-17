@@ -1,3 +1,4 @@
+import {meetingBrief,prepareBrief} from '../data/salesPrecall.js'
 import {invoke} from '../data/salesCalendar.js'
 import Calendar,{WorkshopDay,BookingTimes,GoogleMeeting} from './SalesCalendar.jsx'
 import SalesProspects from './SalesProspects.jsx'
@@ -112,7 +113,8 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  {row.meetings.map(m=><section key={m.id}>
  <h3>{meetingLabel(m)} · {label(m.closer)}</h3><Time value={m.starts} zone={m.zone}/> – <Time value={m.ends} zone={m.zone}/>
  <p>Booked by {label(m.booked_by)} · Invite {m.invite} {m.link&&<a href={m.link} target="_blank" rel="noreferrer">Open meeting</a>}</p>
- <p>{m.problem} · {m.answer} · {m.next_step} {m.result}</p>
+ {['pending','accepted'].includes(m.state)&&(manager||actor===m.closer||actor===m.booked_by)
+  ?<MeetingPrep row={row} meeting={m}/>:<p>{m.problem} · {m.answer} · {m.next_step} {m.result}</p>}
  {['accepted','pending'].includes(m.state)&&<>
  <GoogleMeeting {...{org,actor,row,m,onChange}}/>
  {!m.calendar_state&&m.closer===actor&&m.state==='pending'&&<button disabled={busy} onClick={()=>run(row.id,{op:'accept',meeting:m.id,revision:m.revision})}>Accept manually · no invite</button>}
@@ -236,7 +238,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  <p>{visible.length} contacts · {Intl.DateTimeFormat().resolvedOptions().timeZone} · Updated {new Date(now).toLocaleTimeString()}</p>
  {visible.slice(0,limit).map(r=><button className="sw-line" key={r.id} onClick={()=>onOpen(r)}>
  <span><b>{r.name}</b><small>{r.details.company_name} · {r.owner_id===actor?'Me':names.get(r.owner_id)||'Check ownership'}</small></span>
- <span>{r.label}{!manager&&<small>{r.intel?.state==='ready'||r.preparation?.state==='ready'||r.details.brief?'Prepared brief':'Verify facts before pitching'}</small>}{r.reply&&<small>Reply · {display(r.reply)}</small>}{r.task&&<small>{r.task.category} {r.task.category==='appointment'?'· Verify booking':''} {r.tasks.length>1?' · +'+(r.tasks.length-1):''}</small>}</span>
+ <span>{r.label}{!manager&&<small>{sourced(r)?'Sourced brief':'Verify facts before pitching'}</small>}{r.reply&&<small>Reply · {display(r.reply)}</small>}{r.task&&<small>{r.task.category} {r.task.category==='appointment'?'· Verify booking':''} {r.tasks.length>1?' · +'+(r.tasks.length-1):''}</small>}</span>
  <span>{r.due<now&&<strong>Overdue </strong>}{r.task&&<Time value={r.task.due_at} zone={r.details.prospect_zone}/>}</span></button>)}
  {visible.length>limit&&<button onClick={()=>more(limit+25)}>Show more</button>}
  {manager&&<>
@@ -265,12 +267,26 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
 }
 
 
+function MeetingPrep({row,meeting}){
+ const b=prepareBrief(row)
+ const sources=[...new Set([b.url,...b.checks.map(x=>x.url)].filter(Boolean))]
+ return <details open className="cb-meeting-prep"><summary>Discovery meeting brief</summary>
+ {meetingBrief(row,meeting,b).map((line,i)=><p key={i}>{line}</p>)}
+ {sources.slice(0,4).map((url,i)=><a key={url} href={url} rel="noreferrer" target="_blank">Source {i+1} ↗ </a>)}
+ </details>
+}
+function sourced(row){
+ if(row.blocker||row.declined||row.intel?.report?.refresh_failed)return false
+ const b=prepareBrief(row)
+ return !!(b.quote&&b.url)
+}
 function ResearchOverview({board}){
  const r=board.intelligence
  const rows=board.rows||[]
  return <section className="sales-desk-card" aria-label="Research coverage">
  <h3>Lead research · {r.total-r.pending} of {r.total} checked</h3>
  <p><b>{board.stock?.review||0} awaiting manager approval</b> · {board.stock?.ready||0} approved · {board.stock?.hold||0} on hold. Review evidence in Lead operations.</p>
+ <p>Assigned contacts · {rows.filter(sourced).length} with sourced talking points · {rows.filter(x=>!x.details?.company_website&&!x.details?.website&&!x.intel?.report?.site).length} without a website on file</p>
  <p>Funded batch · {r.matched} website matches · {r.ready} sourced briefs · {r.ai} AI suggestions · {r.verified} positive email checks</p>
  <p>{r.pending} pending · {r.review} need review · {r.missing} missing a source · {r.blocked} ineligible · {r.failed} failed</p>
  <details><summary>Budget and agent coverage</summary>
@@ -278,7 +294,7 @@ function ResearchOverview({board}){
  <p>Hunter credits reserved · {r.hunter||0} of {r.hunter_limit}. Actual charges may be lower.</p>
  {board.agents?.map(a=>{
   const list=rows.filter(t=>t.owner_id===a.id)
-  return <p key={a.id}><b>{a.label}</b> · {list.length} assigned · {list.filter(t=>t.details?.phone&&!t.blocker&&!t.declined).length} with unrestricted phone · {list.filter(t=>t.intel?.state==='ready'||t.preparation?.state==='ready').length} with sourced brief</p>
+  return <p key={a.id}><b>{a.label}</b> · {list.length} assigned · {list.filter(t=>t.details?.phone&&!t.blocker&&!t.declined).length} with unrestricted phone · {list.filter(sourced).length} with sourced brief</p>
  })}
  <p>CallHippo · {r.recordings} linked recordings · {r.recaps} saved summaries</p>
  </details></section>
