@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabase'
 import {verifiedFrameBytes} from '../data/creativeAssembly.js'
 import {attachReference, confirmedRequest, localReelSource, originalReader, prepareReference, projectMediaClient} from '../data/projectDesignerMedia.js'
 import {groupJobs,labelMedia,matchesPlacement,mediaIndex,planVisuals,visualPrompt} from '../data/workshopVisuals.js'
+import ReelStudio from './ReelStudio.jsx'
 import ReelAssembly from './ReelAssembly.jsx'
 import './projectDesignerWorkshop.css'
 
@@ -43,6 +44,8 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [local, setLocal] = useState([])
+  const [studio,showStudio]=useState(false)
+  const [studioOpened,initStudio]=useState(false)
   const [editorAspect, setEditorAspect] = useState(null)
   const urls = useRef(new Set())
   const lock = useRef(false)
@@ -195,7 +198,8 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
     }
   }
   async function saveReel({requestId, title, frames}) {
-    if (frames.some(frame => !jobs.some(job => job.id === frame.job_id &&
+    const inventory=frames[0]?.studio?frames[0].sources:frames
+    if (inventory.some(frame => !jobs.some(job => job.id === frame.job_id &&
       job.outputs.some(o => o.id === frame.output_id && o.checksum === frame.checksum)))) {
       throw Error('Use only saved project originals in a project version.')
     }
@@ -213,6 +217,9 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
     setNotice('')
     if (next === 'video' && aspect === '1:1') setAspect('9:16')
   }
+  useEffect(()=>{
+    if(proposal?.reelPlan||proposal?.reelEdit){choose('reel');initStudio(true);showStudio(true)}
+  },[proposal?.id])
   return <section aria-label="Creative Workshop" className="workspace-card designer-workshop">
     <div className="dw-row dw-top">
       <h2>Creative Workshop</h2>
@@ -221,11 +228,24 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
     </div>
     <div className="dw-row dw-modes">
       {['image','video','reel'].map(item => <button type="button" key={item} disabled={busy}
-        aria-pressed={kind===item} onClick={() => choose(item)}>
+        aria-pressed={kind===item&&!(item==='reel'&&studio)} onClick={() => {if(item==='reel')showStudio(false);choose(item)}}>
         {{image:'Image', video:'Video', reel:'Reel'}[item]}
       </button>)}
     </div>
-    {assignment&&section&&<fieldset className="dw-plan" disabled={busy}>
+    <div className="dw-row">
+      <button type="button" className="workspace-button" disabled={busy} aria-pressed={kind==='reel'&&studio} onClick={()=>{choose('reel');initStudio(true);showStudio(true)}}>Layer studio</button>
+      {kind==='reel'&&<button type="button" disabled={busy} aria-pressed={!studio} onClick={()=>showStudio(false)}>Classic reel</button>}
+      {proposal?.reelPlan&&!(kind==='reel'&&studio)&&<strong>Open Layer studio to review {proposal.reelPlan.title}.</strong>}
+    </div>
+    {studioOpened&&<div hidden={kind!=='reel'||!studio}><ReelStudio scope={[actorId,project.project_id,assignment?.card?.id||'general'].join('/')}
+      jobs={[...jobs,...local]} access={access} signal={signal} aspect={editorAspect||'9:16'}
+      active={kind==='reel'&&studio} saved={state.reels.filter(item=>item.frames[0]?.studio)}
+      onSave={saveReel} revision={assignment?.changed?null:proposal?.reelEdit} plan={assignment?.changed?null:proposal?.reelPlan} consume={consume}
+      generate={assignment?.changed?null:text=>{
+        if(prompt&&!window.confirm('Replace the current generation prompt?'))return
+        choose('video');setPromptSource(null);setPrompt(text)
+      }}/></div>}
+    {assignment&&section&&!(kind==='reel'&&studio)&&<fieldset className="dw-plan" disabled={busy}>
       <legend>Visual plan</legend>
       <div className="dw-row">
         <strong>{assignment.page?.title||card.title}</strong>
@@ -271,7 +291,7 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
     {stalePrompt&&<div role="alert">The section, format or brief changed. Draft a fresh prompt or review the current one.
       <button type="button" disabled={busy||assignment?.changed} onClick={()=>{setPromptSource({stamp:sourceStamp,section:section?.section});setConsent(false);setQuote(null)}}>Keep for this section</button>
     </div>}
-    {proposal?.target==='media'&&!proposal.visualPlan&&<section className="tw-suggestion">
+    {proposal?.target==='media'&&!proposal.reelPlan&&!proposal.reelEdit&&!proposal.visualPlan&&<section className="tw-suggestion">
       <p className="whitespace-pre-wrap">{proposal.text}</p>
       <button type="button" className="workspace-button" disabled={busy||proposal.text.length>2000} onClick={()=>{
         if(prompt&&!window.confirm('Replace the current prompt?'))return
@@ -341,12 +361,12 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
     </>}
     <div hidden={kind !== 'image'}><LocalImageEditor/></div>
     {kind === 'video' && <div className="dw-photo">
-      <button type="button" disabled={busy} onClick={() => choose('reel','16:9')}>Edit a local video</button>
+      <button type="button" disabled={busy} onClick={() => {showStudio(false);choose('reel','16:9')}}>Edit a local video</button>
       <p className="dw-muted">Use the Reel editor to trim, crop, caption and download a clip. Choose Landscape 16:9 for your website.</p>
     </div>}
     {busy && <p role="status">Working…</p>}
     {notice && <p role="status">{notice}</p>}
-    <div hidden={kind !== 'reel'}>
+    <div hidden={kind !== 'reel'||studio}>
       <label>Local reel files
         <input type="file" multiple disabled={busy} accept="image/png,image/jpeg,video/mp4,video/quicktime"
           onChange={e => {
@@ -357,7 +377,7 @@ function Workshop({session, project, actorId, proposal, consume, assignment}) {
       </label>
       <p className="dw-muted">PNG, JPG, MP4 or MOV, up to 30 MB each. Local files stay in this tab. Download your reel before leaving.</p>
       {local.length > 0 && <p>{local.length} local files ready in Add reel original.</p>}
-      {editorAspect && <ReelAssembly jobs={[...jobs,...local]} access={access} signal={signal} saved={state.reels}
+      {editorAspect && <ReelAssembly jobs={[...jobs,...local]} access={access} signal={signal} saved={state.reels.filter(item=>!item.frames[0]?.studio)}
         defaultAspect={editorAspect} projectOnly
         onSave={saveReel} recoveryKey={'designer:' + actorId + ':' + project.project_id}/>}
     </div>
