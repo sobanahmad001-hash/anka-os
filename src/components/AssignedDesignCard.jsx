@@ -12,7 +12,7 @@ const button = 'workspace-button'
 const field = 'block w-full mt-1 rounded border p-2 bg-transparent'
 const maxBytes = 50 * 1024 * 1024
 
-export default function AssignedDesignCard({projectId, item, userId, onSaved, matched, onBrief}) {
+export default function AssignedDesignCard({projectId, item, userId, onSaved, matched, onBrief, onEvidence, proposal}) {
   const [state, setState] = useState(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -49,11 +49,11 @@ export default function AssignedDesignCard({projectId, item, userId, onSaved, ma
     {error && <p role="alert">{error} <button type="button" className={button} onClick={()=>setReload(n=>n+1)}>Reload saved work</button></p>}
     {!state&&!error&&<p role="status">Loading saved work…</p>}
     {state&&<DesignEditor resetMessage={()=>setMessage('')} key={[projectId,item.kind,item.id,userId,state.version?.id].join('/')}
-      {...{projectId,item,userId,state,saved,matched}} reload={()=>setReload(n=>n+1)}/>}
+      {...{projectId,item,userId,state,saved,matched,onEvidence,proposal}} reload={()=>setReload(n=>n+1)}/>}
   </section>
 }
 
-function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMessage}){
+function DesignEditor({matched,onEvidence,proposal,state,projectId,item,userId,saved,reload,resetMessage}){
   const {version}=state
   const isPage=state.source_kind==='page'
   const initial={note:version?.note||'',figma:version?.figma||'',desktop:state.desktop||'',mobile:state.mobile||'',attachment:''}
@@ -90,6 +90,15 @@ function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMes
   const underReview = version?.status === 'ready_for_internal_review'
   const closed = ['done','cancelled'].includes(item.status)
   const canSubmit = !changedCopy && version?.status === 'in_production' && version.created_by === userId && (version.filename || version.figma)
+
+  const [dismissed,dismiss]=useState(null)
+  const linked=isPage?Boolean(desktop&&mobile&&desktop!==mobile):Boolean(figma||file||version?.filename)
+  const missingReviewer=Boolean(canSubmit&&!state.reviewers?.length)
+  useEffect(()=>{
+    onEvidence?.({project:projectId,id:item.id,kind:item.kind,copy:item.copy_number,design:item.design_number,
+      blocked,stale:changedCopy,dirty,linked,missingReviewer,canSubmit:!!canSubmit})
+    return ()=>onEvidence?.(null)
+  },[onEvidence,projectId,item.kind,item.id,item.copy_number,item.design_number,blocked,changedCopy,dirty,linked,missingReviewer,canSubmit])
 
   async function run(action) {
     if (flight.current || draft.locked || draft.conflict || draft.otherSession || (attachment && !file)) return
@@ -137,6 +146,14 @@ function DesignEditor({matched,state,projectId,item,userId,saved,reload,resetMes
     {local&&attachment&&!file?<p role="alert">Select {attachment} again to preview it, or remove the pending file below.</p>:
       <CreativePreview {...history} draft={local} file={local?file:undefined} design={local?
         {...design,desktop,mobile,figma:isPage?'':figma}:design}/>}
+    {proposal&&proposal!==dismissed&&editing&&<section className="gw-next">
+      <strong>Review Figma links · {item.title}</strong>
+      {Object.entries(proposal).map(([name,url])=><p key={name}>{name} · <a target="_blank" rel="noopener noreferrer" className="underline" href={url}>{url}</a></p>)}
+      <p>Applying replaces the link fields in your local draft. Review and save the design before submitting.</p>
+      <button type="button" className={button} disabled={busy||draft.locked||draft.conflict||draft.otherSession}
+        onClick={()=>{update(proposal);dismiss(proposal)}}>Apply to draft</button>
+      <button type="button" className={button} onClick={()=>dismiss(proposal)}>Dismiss</button>
+    </section>}
     {brief?.reason && <p role="status" className="tw-note workspace-action-warning whitespace-pre-wrap"><strong>Changes requested</strong> {brief.reason}</p>}
     {changedCopy && <p role="status">This design uses earlier copy. Review the updated brief and save a new design version.</p>}
     {brief&&<details className="cp-brief" open={!version||changedCopy}>

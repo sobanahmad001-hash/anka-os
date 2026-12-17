@@ -1,3 +1,4 @@
+import DesignerWorkspace from '../components/DesignerWorkspace.jsx'
 import GuidedWorkspace from '../components/GuidedWorkspace.jsx'
 const PlainDesk=({children})=>children
 const mainViews=['Today','Work chat','Projects','Review','Results']
@@ -161,7 +162,7 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
+function WorkDetail({row,actor,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -207,7 +208,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
     })
   }
   const tools={studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
-    readEditor:()=>editor.current?.(),suggest,row,mode,overview,refresh,openWork,release}
+    readEditor:()=>editor.current?.(),suggest,row,mode,designRequest,overview,refresh,openWork,release}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
   const [canvas,display]=useState('Work')
@@ -218,6 +219,20 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
   const [reload,reset]=useState(0)
   const savedFrom=useRef(null)
   const chatRef=useRef(null)
+  const designPane=useRef(null)
+  useEffect(()=>{
+    if(!designRequest||!desk||!design||designRequest.key!==row.key)return
+    const area=designRequest.area
+    showEditor(area!=='Feedback')
+    display(area==='Media'&&!row.dependency?'Media':area==='Brief'||row.dependency?'Brief':'Work')
+    const frame=window.requestAnimationFrame?.(()=>{
+      const el=area==='Feedback'?chatRef.current:designPane.current
+      const target=area==='Submit'?el?.querySelector('.cp-bar select'):null
+      ;(target||el)?.scrollIntoView?.({block:'nearest'})
+      target?.focus?.({preventScroll:true})
+    })
+    return ()=>window.cancelAnimationFrame?.(frame)
+  },[desk,design,designRequest,row.key,!!row.dependency])
   const snapshot=JSON.stringify([card.copy_number,card.design_number,card.design_status,card.ready,card.approved,card.copy_approved,card.designer,card.changes])
   const [initial,setInitial]=useState(snapshot)
   useEffect(()=>{
@@ -244,7 +259,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
   useEffect(()=>{
     if(!wide&&drawer) chatRef.current?.showModal()
   },[wide,drawer])
-  const onSaved=()=>{savedFrom.current=project;refresh()}
+  const onSaved=()=>{if(design)clearDesign?.();savedFrom.current=project;refresh()}
   function reopen(){setInitial(snapshot);reset(n=>n+1)}
   if(row.direct)return <section className="workspace-card p-4 space-y-3">
     <button className={button} onClick={back}>← Back to queue</button>
@@ -264,7 +279,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
       <button type="button" aria-pressed={!editing} onClick={()=>showEditor(false)}>Chat</button>
       <button type="button" aria-pressed={editing} onClick={()=>showEditor(true)}>{mode==='manager'?'Review work':'Editor'}</button>
     </div>}
-    <section hidden={phone&&!editing}>
+    <section ref={designPane} hidden={phone&&!editing}>
       {!phone&&<div className="tw-line">
         <button className={button} onClick={back}>{desk?'← Today':'← Back to queue'}</button>
         {wide&&!desk&&<button className={button} onClick={()=>{queueState(actor,mode,'layout',{focus:!focus});setFocus(!focus)}}>{focus?'Show collaboration':'Focus mode'}</button>}
@@ -303,7 +318,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
        row.inventory?<><p className="tw-note">Assign this item to start production.</p>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
          {kind==='page'&&<SphereDeliveryEvidence projectId={project.project_id} kind={kind} sourceId={sourceId} onChanged={refresh}/>}</>:<div key={'editor:'+reload}>
         {design?<><section hidden={desk&&canvas==='Media'} className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
-          <AssignedDesignCard onBrief={setVisualBrief} matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
+          <AssignedDesignCard onEvidence={reportEvidence} proposal={designRequest?.patch} onBrief={setVisualBrief} matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
         <details hidden={desk&&canvas!=='Media'} open={desk||suggestion?.target==='media'||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
           <Workshop key={[actor,projectId,card.kind,card.id].join('/')} assignment={{card,brief:visualBrief,page,brand:context?.stale?null:brand,stale:context?.stale,changed:initial!==snapshot}} project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
@@ -428,6 +443,12 @@ function Workspace({projects,mode,actor,refresh}) {
   const [initial,launch]=useState('')
   const [homeKey,resetHome]=useState(0)
   const [more,setMore]=useState(false)
+  const [designRequest,requestDesign]=useState(),[evidence,reportEvidence]=useState()
+  function openDesign(target,request){
+    if(mode!=='design'||!target.design||!rows.some(r=>r.key===target.key))return
+    openDesk(target.key)
+    requestDesign({...request,key:target.key})
+  }
   const [focusPage,pointTo]=useState('')
   const [collapsed,collapse]=useState(false)
   const [saved]=useState(()=>queueState(actor,mode,screen))
@@ -535,13 +556,18 @@ function Workspace({projects,mode,actor,refresh}) {
             {assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
           </select>
   const guided=manager&&(active?.project||fallback||project)
-  const Desk=guided?GuidedWorkspace:PlainDesk
-  const menu=manager?[...mainViews.filter(v=>nav.includes(v)),...nav.filter(v=>!mainViews.includes(v))]:nav
+  const designProject=mode==='design'&&(active?.project||fallback||project)
+  const Desk=guided?GuidedWorkspace:designProject?DesignerWorkspace:PlainDesk
+  const designProps=designProject?{designProject,designRows:rows,activeDesign:active,openDesign,evidence}:{}
+  useEffect(()=>{
+    if(designRequest&&(view!=='Work chat'||designRequest.key!==activeKey))requestDesign(undefined)
+  },[view,activeKey,designRequest])
+  const menu=manager?[...mainViews.filter(v=>nav.includes(v)),...nav.filter(v=>!mainViews.includes(v))]:mode==='design'?['Today','Work chat',...nav.filter(v=>v!=='Today'&&v!=='Work chat')]:nav
   const isWorkshop=view==='Today'||view==='Work chat'
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
     <button className="ws-collapse" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?'☰':'◧'}</button>
-    <nav aria-label="Workspace" className={'tw-nav'+(manager?' gw-menu':'')+(more?' tw-expanded':'')}>
-      {menu.map(v=><button key={v} className={(manager?mainViews:['Today','Work chat',views[mode][0]]).includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
+    <nav aria-label="Workspace" className={'tw-nav'+(manager||mode==='design'?' gw-menu':'')+(more?' tw-expanded':'')}>
+      {menu.map(v=><button key={v} className={(manager?mainViews:mode==='design'?['Today','Work chat','My Queue','Projects']:['Today','Work chat',views[mode][0]]).includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
         {manager&&managerLabels[v]?managerLabels[v]:mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
       <button className="tw-more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less ↑':'More ↓'}</button>
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
@@ -550,8 +576,8 @@ function Workspace({projects,mode,actor,refresh}) {
     </nav>
     <div className="tw-main">
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
-       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk} inspectPage={inspectPage}
-        media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk key={guided?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
+       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk} inspectPage={inspectPage} openDesign={openDesign}
+        media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk {...designProps} key={guided?.project_id||designProject?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
         openWork={(c,area)=>['brand','keywords','wordpress'].includes(area)?inspectPage(guided.project_id,c?.id):openDesk([mode,guided.project_id,c.kind,c.id].join('/'))} release={()=>{choose(guided.project_id);navigate('Operations')}}>
         <div className="tw-line tw-chat-heading">
          <h1 className="workspace-title">{manager||mode==='design'?'Workshop':'Work chat'}</h1>
@@ -570,7 +596,7 @@ function Workspace({projects,mode,actor,refresh}) {
             </button>)}
           {(active||fallback)&&query&&!matches.length&&<p role="status">No matching assignments.</p>}
          </section>
-         <section>{active?<WorkDetail key={active.key} desk row={active} openWork={c=>openWork(active.project.project_id,c)} release={()=>{choose(active.project.project_id);navigate('Operations')}} mode={mode} actor={actor} overview={overview} refresh={refresh}
+         <section>{active?<WorkDetail key={active.key} desk row={active} clearDesign={()=>requestDesign(undefined)} reportEvidence={reportEvidence} designRequest={designRequest?.key===active.key?designRequest:null} openWork={c=>openWork(active.project.project_id,c)} release={()=>{choose(active.project.project_id);navigate('Operations')}} mode={mode} actor={actor} overview={overview} refresh={refresh}
           back={()=>today(scope)} assignments={()=>select('')} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
           <>{fallback&&<ProjectConversation key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview} refresh={refresh} openWork={c=>openWork(fallback.project_id,c)} release={()=>{choose(fallback.project_id);navigate('Operations')}}/>}
           {browsing&&!query&&<button className="tw-new-chat" onClick={()=>browse(false)}>Return to chat</button>}

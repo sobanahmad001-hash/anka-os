@@ -1,3 +1,4 @@
+import DesignerWorkspace from './DesignerWorkspace.jsx'
 import GuidedWorkspace from './GuidedWorkspace.jsx'
 const PlainChat=({children})=>children
 import {useEffect,useRef,useState} from 'react'
@@ -108,7 +109,7 @@ function Conversations({id,mode,open,revision}){
  </details>
 }
 
-export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,open,navigate,refresh,media,initial,inspectPage}){
+export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,open,navigate,refresh,media,initial,inspectPage,openDesign}){
  const [panel,set]=useState(initial||''),[topic,chat]=useState(()=>['workshop','research'].includes(initial)?{kind:initial+'_'+mode,id:crypto.randomUUID()}:null),[revision,update]=useState(0)
  const id=project?.project_id
  const [personal,changeView]=useState(()=>initial==='draft'||(mode==='manager'&&queueState(actor,mode,'managerView').personal===true))
@@ -149,7 +150,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
  function resume(t){
   if(!['workshop_'+mode,...mode==='design'?[]:['research_'+mode]].includes(t.kind))return
   set(t.kind.split('_')[0]);chat(t)}
- const Desk=manager&&id&&panel!=='research'?GuidedWorkspace:PlainChat
+ const Desk=manager&&id&&panel!=='research'?GuidedWorkspace:mode==='design'&&id?DesignerWorkspace:PlainChat
  const overview=id?queueSummary(rows,id):null
  return <div className={'ws-home'+(panel?' ws-working':'')}>
   <div className="ws-bar"><span>{role} Workshop</span>
@@ -160,7 +161,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
    <button className="ws-back" onClick={()=>go('')}>← Today</button>
    {topic&&<><div className="tw-line"><h1>{panel==='research'?'Website research':'Private project chat'}</h1>
     <button className={button} onClick={()=>go(panel)}>＋ New</button></div>
-    <Desk key={id} id={id} refresh={refresh} openWork={(c,area)=>['brand','keywords','wordpress'].includes(area)?inspectPage(id,c?.id):open([mode,id,c.kind,c.id].join('/'))} release={()=>navigate('Operations')}>
+    <Desk key={id} id={id} designProject={project} designRows={rows} openDesign={openDesign} refresh={refresh} openWork={(c,area)=>['brand','keywords','wordpress'].includes(area)?inspectPage(id,c?.id):open([mode,id,c.kind,c.id].join('/'))} release={()=>navigate('Operations')}>
     <WorkTools.Provider value={{mode,topic:true,refresh,openWork:c=>open([mode,id,c.kind,c.id].join('/')),release:()=>navigate('Operations'),research:panel==='research',overview,seed:topic.seed,remember:()=>inProgress.setValue({kind:topic.kind,id:topic.id}),updated:()=>update(x=>x+1)}}>
      <TeamCollaboration key={topic.kind+topic.id} projectId={id} sourceId={topic.id} kind={topic.kind}/>
     </WorkTools.Provider></Desk></>}
