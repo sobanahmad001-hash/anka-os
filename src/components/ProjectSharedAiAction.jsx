@@ -30,8 +30,9 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
  useEffect(()=>{let active=true;setModelStatus('loading');setModels([]);integrations.listModelAllowlist(scope.organizationId,{signal}).then(result=>{
   if(!active)return
-  const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at&&(!branding&&!['page_research','page_design'].includes(input.kind)||c.provider==='openai'&&m.model_id==='gpt-6.1-sol')).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
-  setModelStatus('ready');setModels(list);setModel(current=>list.some(m=>m.id===current)?current:(branding||list.length===1?list[0]?.id||'':''))
+  const list=(result.connections||[]).filter(c=>c.organization_level&&c.status==='verified').flatMap(c=>(c.context_model_configurations||[]).filter(m=>!m.revoked_at&&(!branding&&!['page_research','page_design'].includes(input.kind)||c.provider==='openai'&&['gpt-6.3-astra','gpt-6.1-sol'].includes(m.model_id))).map(m=>({id:m.id,label:c.provider+' · '+m.model_id})))
+  const preferred=list.find(m=>m.label==='openai · gpt-6.3-astra')
+  setModelStatus('ready');setModels(list);setModel(current=>list.some(m=>m.id===current)?current:preferred?.id||(branding||list.length===1?list[0]?.id||'':''))
  }).catch(e=>{if(active){setModelStatus('error');setError(e.message)}});return()=>{active=false}},[scope.organizationId,signal,branding,input.kind])
  async function checkSaved(){
   if(lock.current||!pending.current)return
@@ -58,7 +59,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
     return
    }
 
-   if(branding&&!pending.current&&!models.some(m=>m.id===request.modelId))throw Error('A verified GPT-6.1 Sol connection is required.')
+   if(branding&&!pending.current&&!models.some(m=>m.id===request.modelId))throw Error('A verified Astra or Sol connection is required.')
    if(!request.body||!request.modelId)throw Error('Choose an approved model and enter your request')
    if(request.input.card_id&&request.input.expected_version!==input.expected_version)throw Error('The draft changed. Recover the original response in shared chat before requesting another edit.')
    if(composer&&branding&&!pending.current){
@@ -100,7 +101,7 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
     {reading&&<p role="status">Reading document…</p>}{document&&<label>Source passage to share with project members and the AI provider on Send ({document.name}, {document.text.length} characters extracted)<textarea value={excerpt} maxLength={3000} disabled={busy||Boolean(pending.current)} onChange={e=>setExcerpt(e.target.value)}/></label>}</div>}
   {suggestion&&<button type="button" className="workspace-button" disabled={busy||Boolean(pending.current)} onClick={()=>onWorkshopAction(suggestion.panel)}>{suggestion.label}</button>}
   <textarea aria-label="Message Anka" placeholder={branding?'Ask about the brand, research a website, or request mood board or logo options…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
-  <div>{branding?<small>{modelStatus==='loading'?'Checking model access…':modelStatus==='error'?'Model availability unknown':models.length?'GPT-6.1 Sol':'GPT-6.1 Sol connection required'}</small>:models.length===1?<small aria-label="AI model">{models[0].label}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>{setModel(e.target.value);if(!pending.current)try{sessionStorage.setItem(key,JSON.stringify({body:text,modelId:e.target.value}))}catch{setError('Draft recovery unavailable')}}}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
+  <div>{branding?<small>{modelStatus==='loading'?'Checking model access…':modelStatus==='error'?'Model availability unknown':models.length?(models.find(m=>m.id===model)?.label.endsWith('gpt-6.3-astra')?'GPT-6.3 Astra':'GPT-6.1 Sol'):'Astra or Sol connection required'}</small>:models.length===1?<small aria-label="AI model">{models[0].label}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>{setModel(e.target.value);if(!pending.current)try{sessionStorage.setItem(key,JSON.stringify({body:text,modelId:e.target.value}))}catch{setError('Draft recovery unavailable')}}}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
   <button type="submit" disabled={reading||busy||(!pending.current&&(!model||!text.trim()))}>{busy?'Sending…':pending.current?(branding?'Check original reply':'Retry request'):'Send to AI'}</button>{branding&&pending.current&&<button type="button" disabled={busy} onClick={()=>{sessionStorage.removeItem(key);pending.current=null;setText('');setError('The original request was not resent. Its saved message remains in this conversation.')}}>Start a separate message</button>}</div>{error&&<p role="alert">{error}</p>}</form>
  return <section className="workspace-card p-4 space-y-3" aria-label="Shared AI request">
   <p>{requestLabel|| (input.kind==='page_research'?'Ask Anka to research this page and save a cited proposal for review.':input.card_id?'Ask AI to propose a draft edit. You review and approve before saving.':'Ask AI using shared project Work status. Existing private chat history is excluded.')}</p>

@@ -1,3 +1,4 @@
+import {ASTRA,sphereRoute,sphereRate,sphereCeiling,effectiveRate,verifyAstraAccess} from '../_shared/sphereAstra.ts'
 import {workshopInput,workshopCeiling,workshopRequest,analysisInstruction} from './workshopAnalysis.ts'
 import {sha256} from '../_shared/googleOAuthTokens.ts'
 
@@ -15,6 +16,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
  const rate={provider:'openai',model_id:'verified',verified_at:new Date().toISOString(),source_url:'https://developers.openai.com/api/docs/pricing',input_usd_per_million:1,cached_input_usd_per_million:1,cache_write_usd_per_million:null,output_usd_per_million:1}
  const config:Record<string,string>={SUPABASE_URL:'http://127.0.0.1:54321',SUPABASE_ANON_KEY:'offline-public',SUPABASE_SERVICE_ROLE_KEY:'offline-service',CONTEXT_CHAT_PAID_EXECUTION_ENABLED:'true',ANKA_OPENAI_TEST:'offline-key',N6_OPENAI_MODEL_PRICING_JSON:JSON.stringify([rate])}
  const workAuth='Bearer header.'+btoa(JSON.stringify({role:'anka_design_only',app_metadata:{workspace_scope:'design'}}))+'.fixture'
+ let fileModel='gpt-6.1-sol'
  let scenario='fresh',chat=chatA,settled=false,providers=0,reservations=0
  const prompts:string[]=[],reads:Array<{path:string,select:string,authorization:string}>=[]
  try {
@@ -60,7 +62,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     const configured=['configured','stale','null_current'].includes(scenario)
     data={organization_id:id,project_id:id,engagement_id:scenario==='foreign_plan'?chatB:id,state:configured?'available':'unconfigured',plan_id:configured?id:null,groups:configured?[{id,publication_id:id,configuration_id:id,configuration_current:scenario==='stale'?false:scenario==='null_current'?null:true,steps:[{key:'brief'}]}]:[],bindings:configured?[{phase:'branding.brief',group_id:id,publication_id:id,step_key:'brief'}]:[]}
    }
-   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:scenario==='shared_analysis'?'gpt-6.1-sol':'verified',revoked_at:null}
+   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:scenario==='shared_analysis'?fileModel:'verified',revoked_at:null}
    else if(path.endsWith('/integration_connections'))data={id,organization_id:id,provider:'openai',status:'verified',archived_at:null,secret_name:'ANKA_OPENAI_TEST'}
    else if(path.endsWith('/project_document_message_sources'))data=[]
    else if(path.endsWith('/append_context_chat_audited_reply')){if(!settled)return new Response(JSON.stringify({message:'No audit'}),{status:400,headers:{'content-type':'application/json'}});data={id,body:'Synthetic answer'}}
@@ -118,8 +120,9 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   scenario='shared_work_revoked'
   assertEquals((await endpoint(workRequest(true))).status>=400,true)
   assertEquals(providers,beforeShared+2)
+  for(const model of ['gpt-6.1-sol',ASTRA]){
+  fileModel=model
   scenario='shared_analysis';settled=false
-  const model='gpt-6.1-sol'
   config.N6_OPENAI_APPROVED_MODELS_PRICING_JSON=JSON.stringify([{...rate,model_id:model,cache_write_usd_per_million:1}])
   const urls:string[]=[]
   const analysisEndpoint=chatEndpoint((async(input,init)=>{
@@ -127,6 +130,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    const request=JSON.parse(String(init?.body))
    assertEquals(request.input[0].content[2],{type:'input_image',image_url:'data:image/jpeg;base64,/9j/',detail:'high'})
    if(String(input).endsWith('/input_tokens'))return Response.json({input_tokens:12000})
+   if(model===ASTRA){assertEquals(request.reasoning.effort,'high');assertEquals(request.max_output_tokens,8192)}
    return Response.json({id:'test-response',status:'completed',service_tier:'default',model,
      output:[{type:'message',content:[{type:'output_text',text:'Image findings'}]}],
      usage:{input_tokens:12000,output_tokens:10,input_tokens_details:{cached_tokens:0,cache_write_tokens:0}}})
@@ -135,6 +139,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   assertEquals(analyzed.status,200,JSON.stringify(await analyzed.json()))
   assertEquals((await analysisEndpoint(workRequest(true))).status,200)
   assertEquals(urls,['https://api.openai.com/v1/responses/input_tokens','https://api.openai.com/v1/responses'])
+  }
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })
 
@@ -519,4 +524,23 @@ Deno.test('Workshop sends only authorized attachments and bounded silent frames 
  await assertRejects(()=>workshopInput(binding,samples,'project','other','',read))
  await assertRejects(()=>workshopInput(binding,samples,'project','actor','',async()=>null))
  assertEquals(reads.length,2)
+})
+
+Deno.test('Sphere creative and routine effort, verified rate lifetime and catalog access',async()=>{
+ assertEquals(sphereRoute('Hi'),{effort:'medium',output:4096})
+ assertEquals(sphereRoute('Review the Figma homepage'),{effort:'high',output:8192})
+ assertEquals(sphereRoute('Create three creative directions'),{effort:'high',output:16384})
+ assertEquals(sphereRoute('Plan the website strategy').output,16384)
+ const rate=sphereRate('[]',ASTRA,undefined,new Date('2026-12-18'))
+ assertEquals(sphereCeiling(rate,1000,8192),337680)
+ assertEquals(effectiveRate(rate,272001).output_usd_per_million,60)
+ assertThrows(()=>sphereRate('[]',ASTRA,undefined,new Date('2027-02-01')))
+ assertThrows(()=>sphereCeiling(rate,1000,16385))
+ assertEquals(await verifyAstraAccess('test',async(url,init)=>{
+   assertEquals(String(url),'https://api.openai.com/v1/models/'+ASTRA)
+   assertEquals(init?.method,'GET')
+   assertEquals(init?.redirect,'error')
+   return Response.json({id:ASTRA})
+ }),true)
+ assertEquals(await verifyAstraAccess('test',async()=>Response.json({id:'different'})),false)
 })

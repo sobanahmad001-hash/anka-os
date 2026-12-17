@@ -54,7 +54,7 @@ function Preparation({id,refresh}){
   const [once,trial]=useState(true)
   useEffect(()=>{
     let live=true
-    command(id).then(data=>{if(live)set(data)}).catch(e=>{if(live)fail(e.message)})
+    command(id).then(data=>{if(live){set(data);select(data.models?.find(m=>m.model==='gpt-6.3-astra')?.id||'')}}).catch(e=>{if(live)fail(e.message)})
     return ()=>{live=false}
   },[id])
   const policy=state?.policy

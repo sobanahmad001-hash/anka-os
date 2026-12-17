@@ -117,7 +117,7 @@ function Desk({s,t,go,org,actor,refresh,models,cache,chat,busy,onBusy,pin,pinned
   requestAnimationFrame(()=>panel.current?.querySelector('.ow-draft textarea')?.focus())
  }
  return <div className="ow-desk" data-chat={chat}>
- <OwnerChat {...{org,actor,models,cache,busy,onBusy,intro}} scopeKey={k} context={{...context,partial:!!issues.length}} title={record?name:t.type==='Decisions'?'What needs you today?':name}
+ <OwnerChat sphere={scope==='Sphere'} {...{org,actor,models,cache,busy,onBusy,intro}} scopeKey={k} context={{...context,partial:!!issues.length}} title={record?name:t.type==='Decisions'?'What needs you today?':name}
  prompts={prompts[t.type]||defaultPrompts} onDraft={record&&t.type!=='project'?moveDraft:null}>
  {!record&&first&&<button className="ow-focus" onClick={()=>go(first.target)}><small>{first.scope} · {first.tag}</small><b>{first.title} →</b></button>}
  {t.type==='work'&&<button className="ow-link" onClick={()=>go({type:'project',id:t.id})}>← Back to project</button>}
