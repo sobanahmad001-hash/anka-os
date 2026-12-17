@@ -335,7 +335,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
         onClick={()=>{select(index);fail('')}}>{label}{index===1&&unread>0?' ('+unread+')':''}</button>)}
     </div>}
     {tab===0 && <>
-      {manager?<ManagerFlow id={projectId} command={command} openWork={tools.openWork} release={tools.release} refresh={()=>{refresh();tools.refresh?.()}}/>:discovery&&<div className="sp-inset">
+      {manager?<ManagerFlow id={projectId} kind={kind} sourceId={sourceId} command={command} openWork={tools.openWork} release={tools.release} refresh={()=>{refresh();tools.refresh?.()}}/>:discovery&&<div className="sp-inset">
         <strong>{discovery.saved?'Discovery saved · v'+discovery.revision:'Discovery not saved'}</strong>
         <p>{discovery.plan_approved?'Execution plan approved':'Execution plan awaiting approval'} · {discovery.next}</p>
         {!!discovery.missing?.length&&<p>Still needed · {discovery.missing.join(', ')}</p>}
@@ -347,7 +347,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
        <button type="button" className="ac-link" onClick={()=>downloadText('Anka-private-chat.md',questions.map(q=>q.body+'\n\n'+(q.answer||'Pending')).join('\n\n---\n\n'))}>Export recent chat</button></div>}
       {!!data.questions.length&&<div className="ac-history">
         {[...questions].reverse().filter(q=>[q.body,q.answer].join(" ").toLowerCase().includes(filter.toLowerCase())).map(q=><article key={q.id}>
-          <div className="ac-small"><Time value={q.created_at}/> · {summary(q.stamp)}</div>
+          <div className="ac-small"><Time value={q.created_at}/> · {summary(q.stamp)}{manager&&q.answer&&' · Saved reply. See live progress above for current blockers.'}</div>
           <details className="ac-question"><summary>{q.body.split('\n')[0].slice(0,85)}{q.body.length>85?'…':''}</summary>
             <p className="whitespace-pre-wrap">{q.body}</p>
           </details>

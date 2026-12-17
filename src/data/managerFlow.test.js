@@ -104,3 +104,31 @@ test('manager chat reviews the exact version, cancels, detects conflicts and con
  assert.deepEqual(writes,['start'])
  assert.match(env.container.textContent,/M1 approved/)
 })
+
+test('even with no delivery record, stale reference approval and WordPress holds stay visible while copy can progress',()=>{
+ const s=setupState()
+ s.active={tracks:['website'],models:['home','other']}
+ s.decisions={1:{},2:{},3:{brand:'brand'},4:{},5:{models:{home:'old',other:'same'}}}
+ s.brand='brand'
+ s.releaseHolds=['home']
+ s.referenceState={other:'same'}
+ s.cards=[{kind:'page',id:'home',title:'Homepage',copy:true,delivery:null},
+  {kind:'page',id:'other',title:'Reference',approved:true},
+  {kind:'page',id:'current',title:'Local service',ready:false,visualWait:'M5 · Review designs'}]
+ const result=flow.managerGuidance(s,'page','current')
+ assert.deepEqual(result.missing.map(c=>c.title),['Homepage'])
+ assert.deepEqual(result.holds,['Homepage'])
+ const held=structuredClone(s)
+ held.brand='changed'
+ held.cards[2].dependency='M3 · Review current visual identity'
+ assert.match(flow.managerGuidance(held,'page','current').action,/Waiting for M3/)
+ assert.doesNotMatch(flow.managerGuidance(held,'page','current').action,/submit the copy/)
+ assert.match(result.action,/submit the copy for approval/)
+ assert.match(result.action,/Design is waiting for M5/)
+ assert.equal(flow.managerGuidance(s,'page','foreign').action,'')
+ assert.equal(flow.pipeline(s).blocked.length,2)
+ s.referenceState.home='new'
+ assert.equal(flow.managerGuidance(s,'page','current').missing.length,1)
+ s.decisions[5].models.home='new'
+ assert.equal(flow.managerGuidance(s,'page','current').missing.length,0)
+})
