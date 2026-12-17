@@ -1,0 +1,19 @@
+.sp-work.mf{width:100%;min-width:0;max-width:100%;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:16px;padding:12px;text-align:left;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.mf .mf-head,.mf-list li{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.mf-head small{margin-right:auto;text-transform:capitalize}
+.mf-goal{font-size:1.05rem;font-weight:550}
+.mf-goal small{font-weight:400;opacity:.8}
+.mf button{white-space:normal;max-width:100%;min-height:36px}
+.mf nav{padding-block:10px;border-block:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.mf nav button[aria-pressed=true]{background:#15655d;color:white}
+.mf .mf-body{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-height:57dvh;overflow:auto;overscroll-behavior:contain;padding:2px 6px 8px 0}
+.mf .mf-body h3{font-weight:650;font-size:1.08rem}
+.mf-list{padding:0;margin:0}
+.mf-list li{padding:8px;border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent);justify-content:space-between}
+.mf-list li b{font-size:.8rem;font-weight:500}
+.mf-list li[data-step=Next]{border-radius:8px;background:color-mix(in srgb,#20b9a0 17%,transparent);font-weight:650}
+.mf-list li[data-step=Complete] b:before{content:'✓ '}
+.mf [role=alert]{padding:8px;border-inline-start:3px solid #da863c}
+.mf :is(input,select,textarea,fieldset,form){min-width:0;max-width:100%}
+.mf summary{cursor:pointer}
+@media(max-width:600px){.sp-work.mf{padding:9px}.mf button{min-height:42px;padding:6px 9px}.mf .mf-body{max-height:52dvh}.mf .ms-fields{grid-template-columns:minmax(0,1fr)}.mf nav{gap:4px}.mf :is(input,select,textarea){font-size:16px}}

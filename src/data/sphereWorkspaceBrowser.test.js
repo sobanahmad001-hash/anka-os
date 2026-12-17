@@ -11,7 +11,11 @@ import { build } from 'vite'
 // records are available to the browser. Never use the developer's profile.
 const chrome = ['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(path=>existsSync(path))
 const fixture = `
-export const supabase={rpc:async()=>{throw Error('unexpected request')}}
+export const supabase={rpc:async(name,args)=>{
+  if(name!=='sphere_manager_flow'||args.p_project!=='a'||args.p_action!=='read')throw Error('unexpected request')
+  return {data:{project:'a',name:'Assigned',revision:0,draft:{},active:{},decisions:{},services:[],cards:[],history:[],
+    catalog:{type:'internal',plans:[],pages:[],writers:[],reviewers:[],services:[]}}}
+}}
 export const useAuth=()=>({user:{id:'fixture'}})
 export const useExecutionNavigation=()=>[true]
 const org={activeMembership:{organizationId:'org',role:'system_owner'},activeOrganizationId:'org',scopeRevision:1,handleOrganizationAccessError:()=>{}}
@@ -66,6 +70,14 @@ async function check(){
   }
   const directory=document.querySelector('.ms-directory-tools select')
   if(count('.ms-project')!==3||count('.ms-project button')!==1||!document.querySelector('.ms-project button').textContent.includes('Plan work'))throw Error('assigned controls')
+  document.querySelector('.ms-project button').click()
+  for(let i=0;i<30&&!count('.mf-body');i++)await wait()
+  if(!count('.mf-body')||!document.querySelector('.mf').textContent.includes('Project goal'))throw Error('manager setup missing')
+  for(const node of document.querySelectorAll('.ms-project,.mf,.mf-body,.sp-body,.mf-head')){
+    if(node.scrollWidth>node.clientWidth+1)throw Error('setup overflow '+node.className+' '+node.scrollWidth+'/'+node.clientWidth)
+  }
+  document.querySelector('.ms-project button').click()
+  await wait()
   const background=q=>getComputedStyle(document.querySelector(q)).backgroundColor
   if(document.documentElement.dataset.theme==='dark'){
     for(const q of ['.team-workspace','.anka-shell'])if(background(q)!=='rgb(34, 34, 34)')throw Error('dark canvas '+q)
@@ -128,7 +140,15 @@ test('Sphere Work, Calendar and recovery at desktop and mobile widths', {skip:!c
   const file=join(dir,'test.html')
   for(const width of [1366,390,320,768]){
     writeFileSync(file,'<!doctype html><html data-theme="'+(width===390?'dark':'light')+'"><meta charset="utf-8"><style>'+css+'</style><body><div id="root"></div><script>'+js+'</script></body></html>')
-    const html=execFileSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--user-data-dir='+dir+'/profile','--window-size='+width+',860','--virtual-time-budget=5000','--dump-dom',pathToFileURL(file).href],{encoding:'utf8',maxBuffer:4000000,timeout:30000,stdio:['ignore','pipe','pipe']})
+    // Isolate Chrome's profile locks between widths. Retry only a process timeout,
+    // never a failed render, a missing control or an overflow assertion.
+    const render=attempt=>execFileSync(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+join(dir,'profile-'+width+'-'+attempt),'--window-size='+width+',860','--virtual-time-budget=5000','--dump-dom',pathToFileURL(file).href],{encoding:'utf8',maxBuffer:4000000,timeout:30000,stdio:['ignore','pipe','pipe']})
+    let html
+    try{html=render(1)}catch(e){
+      if(e.code!=='ETIMEDOUT')throw e
+      t.diagnostic('Retrying timed-out Chrome process at '+width+'px in a new profile')
+      html=render(2)
+    }
     assert.equal(html.match(/<body data-result="([^"]+)"/)?.[1],'passed','Sphere browser at '+width+'px '+html.match(/<body[^>]*>/)?.[0])
   }
 })

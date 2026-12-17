@@ -12,12 +12,14 @@ const toggle=(values,k)=>values.includes(k)?values.filter(v=>v!==k):[...values,k
 const clip=(s,n)=>s?.length>n?s.slice(0,n)+'…':s
 const label=s=>s?.replaceAll('_',' ')
 const panels=['Discovery','Execution plan','Milestones','Page batches','History']
-function ManagerResearch({project,prompt,answer}){
+export function ManagerResearch({project,prompt,answer,planning}){
+ const [thread]=useState(()=>planning?crypto.randomUUID():project)
+ const kind=planning?'workshop_manager':'guideline_general'
  const [state,load]=useState(null),[busy,spin]=useState(false),[error,fail]=useState('')
  const model=modelFor(state?.models,prompt)
  const request=useRef(null)
  async function call(action,input={}){
-  const {data,error}=await supabase.rpc('team_work_collaboration',{p_project:project,p_kind:'guideline_general',p_source:project,p_action:action,p_input:input})
+  const {data,error}=await supabase.rpc('team_work_collaboration',{p_project:project,p_kind:kind,p_source:thread,p_action:action,p_input:input})
   if(error)throw error
   return data
  }
@@ -35,18 +37,18 @@ function ManagerResearch({project,prompt,answer}){
    if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()}
    const {id}=request.current
    const job=await call('prepare',{id,body:prompt,stamp:state.stamp,model})
-   await createContextChatRunnerRepository(supabase).run({team_work:{kind:'guideline_general',source_id:project},message_id:job.message_id,
+   await createContextChatRunnerRepository(supabase).run({team_work:{kind,source_id:thread},message_id:job.message_id,
      ...(job.replay?{recover_only:true}:{dispatch_request_id:job.dispatch_request_id,model_configuration_id:model})},{organizationId:job.organization_id})
    const latest=await read()
    const text=latest.questions.find(q=>q.message_id===job.message_id)?.answer
-   if(!text)throw Error('Check the saved reply in the brand assignment before retrying.')
+   if(!text)throw Error(planning?'Check the saved reply in project conversations.':'Check the saved reply in the brand assignment before retrying.')
    request.current=null
    answer(text)
   }catch(e){fail(e.message)}finally{spin(false)}
  }
  return <>
   {state&&!model&&<p>No approved assistant available.</p>}
-  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?'Ask Anka to fill gaps':'Check AI access'}</button>
+  <button type="button" className={btn} disabled={busy||!!state&&(!model||prompt.length>4000)} onClick={send}>{busy?'Checking…':state?(planning?'Generate assignments with Anka':'Ask Anka to fill gaps'):'Check AI access'}</button>
   {prompt.length>4000&&<p>Shorten the question to 4,000 characters before sending.</p>}
   {error&&<p role="alert">{error}</p>}
  </>
@@ -74,7 +76,7 @@ function Research({s,d,edit,team}){
  </section>
 }
 
-function Discovery({s,d,edit,team}){
+export function Discovery({s,d,edit,team,goalFirst}){
  const [ask,show]=useState(false)
  const field=(k,title,rows=2)=><label>{title}<textarea rows={rows} maxLength={k==='notes'?6000:3000} value={d[k]||''} onChange={e=>edit({[k]:e.target.value})}/></label>
  function question([key,title,hint]){
@@ -90,7 +92,8 @@ function Discovery({s,d,edit,team}){
    {s.guide&&<details><summary>Figma brand guidance · {s.brand}</summary><p className="sp-copy">{s.guide}</p></details>}
    <p>Keep original answers. Flag conflicts, separate planned offers and leave unknowns blank. Only the team summary and milestone notes go into assignments.</p></div>
   {field('notes','Questionnaire, call notes or research excerpts · management only',4)}
-  {questions.slice(0,8).map(question)}
+  {questions.slice(0,8).filter(([key])=>!goalFirst||key!=='goal').map(question)}
+  {goalFirst&&<label>Goal evidence<select value={d.status.goal||'Unknown'} onChange={e=>edit({status:{...d.status,goal:e.target.value}})}>{statuses.map(st=><option key={st}>{st}</option>)}</select></label>}
   <details><summary>Optional service questions</summary>{questions.slice(8).map(question)}</details>
   <button type="button" className={btn} onClick={()=>show(!ask)}>{ask?'Close research':'Review AI research request'}</button>
   {ask&&<Research {...{s,d,edit,team}}/>}
@@ -107,7 +110,7 @@ function Discovery({s,d,edit,team}){
  </>
 }
 
-function Plan({s,d,edit,submit,dirty}){
+export function Plan({s,d,edit,submit,dirty}){
  const [selected,select]=useState([]),[writer,setWriter]=useState('')
  const execs=s.writers.filter(w=>!w.manager)
  const defaultName=execs.length===1?execs[0].name:'Shared managers'
@@ -155,8 +158,8 @@ function Plan({s,d,edit,submit,dirty}){
   </div>
  </>
 }
-function Decisions({s,submit}){
- const [notes,edit]=useState({})
+export function Decisions({s,submit,focus,note}){
+ const [notes,edit]=useState(focus&&note?{[focus]:note.slice(0,2000)}:{})
  const d=s.decisions
  const website=s.active.tracks?.includes('website')
  const ready3=d[3]&&d[3].brand===s.brand&&s.brand!=='changed'
@@ -167,7 +170,7 @@ function Decisions({s,submit}){
   {['2','3',...(website?['4','5']:[])].map(k=>{
    const blocked=k==='3'&&(!d[2]||s.brand==='changed')||k==='4'&&(!d[2]||!ready3)||k==='5'&&(!ready3||!d[4]||!modelOk)
    const current=k==='3'?ready3:k==='5'?current5:d[k]
-   return <details key={k} className="sp-inset">
+   return <details key={k} className="sp-inset" open={focus===k||undefined}>
     <summary>M{k} · {steps[k]} · {current?'Reviewed':blocked?'Waiting':d[k]?'Changed':'Ready for review'}</summary>
     <p>{actions[k]}</p>
     {k==='3'&&<p>Review the Figma logo variants, colour palette, typography, reusable components and export rights. For an existing supplied identity, record its source and usage rights.</p>}
@@ -220,7 +223,7 @@ function ReviewCopy({s,submit}){
   {!!rows.length&&<button type="button" className={btn} disabled={!items.length||busy} onClick={()=>submit('copy_batch',{items},'Approve '+items.length+' copy versions and send them to design?')}>Approve and route · {items.length}</button>}
  </details>
 }
-function Batches({s,submit,team,openWork}){
+export function Batches({s,submit,team,openWork}){
  const [ids,set]=useState([])
  const pages=s.cards.filter(c=>c.kind==='page')
  const list=pages.filter(c=>ids.includes(c.id)&&canBatch(c))

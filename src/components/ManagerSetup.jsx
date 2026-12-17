@@ -2,6 +2,7 @@ import SphereProduction from './SphereProduction.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {initialPlan,planInput,projectDraft,setupWriter,nextPeriod} from '../data/managerSetup.js'
 import ProjectIdentity from './ProjectIdentity.jsx'
+import ManagerFlow from './ManagerFlow.jsx'
 import ServicePlanner,{PlanPreview} from './ServicePlanner.jsx'
 import './managerSetup.css'
 
@@ -44,6 +45,7 @@ function PreviousPlans({plans,open}) {
 
 export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
   const [data,setData]=useState(initial)
+  const [planning,planFor]=useState('')
   const [search,setSearch]=useState('')
   const [access,setAccess]=useState('all')
   // Only the original, server-authorized project list can drive setup actions.
@@ -225,11 +227,13 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
             </div>
             <div className="ms-row">
               <span className="ms-access" data-managed={Boolean(p)}>{p?'Assigned to you':'View only'}</span>
-              {p&&<button type="button" className="workspace-button" disabled={!['planning','active'].includes(p.status)} onClick={()=>{
+              {p&&['planning','active'].includes(p.status)&&<button type="button" className={primary} onClick={()=>planFor(planning===p.id?'':p.id)}>{planning===p.id?'Close project setup':'Project setup · Plan work'}</button>}
+              {p&&planning===p.id&&<button type="button" className="workspace-button" disabled={!['planning','active'].includes(p.status)} onClick={()=>{
                 if(draft.projectId===p.id&&editing){setError('');setOpen(true)}
                 else begin({stage:'scope',projectId:p.id,plan:initialPlan(p)})
-              }}>{draft.projectId===p.id&&editing?'Resume plan':p.status==='planning'?'Plan and activate':'Plan work'}</button>}
+              }}>{draft.projectId===p.id&&editing?'Resume personal draft':'Team & advanced setup'}</button>}
             </div>
+          {p&&planning===p.id&&<ManagerFlow key={p.id} id={p.id} expanded openWork={item=>onOpenWork?.(p.id,item)} refresh={()=>{onCreated?.(p.id);run(reloadDirectory)}}/>}
           </article>
         })}
       </>:!permitted?<p role="alert">Project access unavailable. Reopen Projects and check your assignment.</p>:
