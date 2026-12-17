@@ -109,7 +109,7 @@ export function pageProgress(c,decisions={}){
 export function schedule(s,d){
  const pages=d.tracks.includes('website'),social=d.tracks.includes('organic')
  return [[1,'Manager',0],[2,'Executive + manager',2],[3,'Designer + manager',5],
- ...(pages?[[4,'Executive + manager',4],[5,'Designer + manager',9],[6,'Manager',13],[7,'Authorized publisher',15]]:[]),
+ ...(pages?[[4,'Executive + manager',7],[5,'Designer + manager',9],[6,'Manager',13],[7,'Authorized publisher',15]]:[]),
  ...(social?[['Calendar and performance','Marketing executive',7]]:[])].map(([key,who,days])=>({key,who,due:plusDays(d.start,days),label:steps[key]||key}))
 }
 export function createTemplates(plan,source,service,paths,start,writer){

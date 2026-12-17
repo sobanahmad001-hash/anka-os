@@ -70,6 +70,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   await click('Start today')
   assert.match(env.container.textContent,/Workshop for this assignment/)
   assert.equal(elements(env.container,'button').filter(b=>b.textContent==='Workshop').length,1)
+  assert.doesNotMatch(env.container.textContent,/Design queue/)
   await click('My Queue')
   assert.match(env.container.textContent,/My Design Queue/)
   await click('Workshop')
@@ -99,6 +100,16 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.match(env.container.textContent,/Create a project/)
   projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
   await act(async()=>poll())
+  await click('Design queue')
+  assert.match(env.container.textContent,/No design assignments yet/)
+  projects=[{...projects[0],pipeline:{next:'Review brand direction',figma_linked:false},design_queue:[
+    {id:'creative',source_kind:'project_task',source_id:'post',title:'Carousel visuals',assignee:'Test designer',state:'assigned'}]}]
+  await act(async()=>poll())
+  assert.match(env.container.textContent,/Review brand direction/)
+  assert.match(env.container.textContent,/Figma file not linked/)
+  assert.match(env.container.textContent,/Test designer/)
+  await click('Carousel visuals')
+  assert.match(env.container.textContent,/p\/project_task\/post/)
   await click('Work chat')
   assert.match(env.container.textContent,/p\/project_task\/post/)
   await click('January post')
@@ -170,4 +181,12 @@ test('chat respects the current queue, last pending selection and readiness',()=
  assert.equal(navigation.defaultConversation([item],'lost').key,'one')
  assert.equal(navigation.defaultConversation([{...ready,done:true},other],'two').key,'three')
  assert.equal(navigation.defaultConversation(['direct','inventory','legacy','done'].map(k=>({...ready,[k]:true}))),undefined)
+})
+
+test('manager oversight shows each handoff once and retains standalone design statuses',()=>{
+  const p={project_id:'a',design_queue:[{id:'design',source_id:'one',source_kind:'page',title:'Page',assignee:'Designer'},
+    {id:'two',title:'Identity',state:'completed'}]}
+  const row={key:'linked',project:p,kind:'page',sourceId:'one',card:{needs_design:true},dependency:{title:'Approve copy'}}
+  const items=queue.managerDesignRows(p,[row,{...row,key:'other',project:{project_id:'b'}}])
+  assert.deepEqual(items.map(x=>[x.title,x.state,x.key]),[['Page','Approve copy','linked'],['Identity','completed',undefined]])
 })

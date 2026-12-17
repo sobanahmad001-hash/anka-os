@@ -1,5 +1,5 @@
 export const views = {
-  manager: ['Overview', 'Projects', 'Content', 'Review', 'Calendar', 'Assets', 'Team', 'Operations', 'Results', 'Inventory', 'Reconcile'],
+  manager: ['Overview', 'Projects', 'Content', 'Design queue', 'Review', 'Calendar', 'Assets', 'Team', 'Operations', 'Results', 'Inventory', 'Reconcile'],
   studio: ['My Day', 'Projects', 'Content', 'Calendar', 'Assets'],
   design: ['My Queue', 'Projects', 'Workshop', 'Assets'],
 }
@@ -236,4 +236,26 @@ export function visibleQueue(rows,view,query='',filter='') {
   if (view==='Calendar') results.sort((a,b)=>calendarKey(a).localeCompare(calendarKey(b)))
   if (filter==='delivery') results.sort((a,b)=>(a.publication||'9999').localeCompare(b.publication||'9999'))
   return results
+}
+
+// A linked design and its writing brief share a single row. Standalone designer
+// tasks have status only here and never get a synthetic writing assignment.
+export function managerDesignRows(project,rows){
+  const tasks=project.design_queue||[]
+  const relevant=rows.filter(r=>r.project.project_id===project.project_id&&!r.legacy&&!r.inventory&&!r.direct)
+  const used=new Set()
+  const items=tasks.map(t=>{
+    const r=relevant.find(x=>x.card.design_task===t.id ||
+      (t.source_id&&t.source_kind===x.kind&&t.source_id===x.sourceId))
+    if(r)used.add(r.key)
+    return {id:t.id,title:t.title,who:t.assignee||r?.card.designer_name||'Unassigned',
+      state:r?.dependency?.title||r?.status||t.state?.replaceAll('_',' '),due:t.due||r?.target,
+      key:r?.key,done:r?.done||['done','completed','cancelled','archived'].includes(t.state)}
+  })
+  for(const r of relevant){
+    if(used.has(r.key)||!(r.card.design_task||r.card.designer||r.card.design_number||r.card.needs_design||r.kind==='page'))continue
+    items.push({id:r.key,key:r.key,title:r.card.title,who:r.card.designer_name||
+      (r.card.designer?'Designer':'Awaiting design handoff'),state:r.dependency?.title||r.status,due:r.target,done:r.done})
+  }
+  return items.sort((a,b)=>Number(!!a.done)-Number(!!b.done)||(a.due||'9999').localeCompare(b.due||'9999'))
 }

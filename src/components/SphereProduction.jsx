@@ -130,7 +130,7 @@ function Plan({s,d,edit,submit,dirty}){
   <label>Planning start<input type="date" value={d.start} onChange={e=>edit({start:e.target.value})}/></label>
   <div className="sp-grid">{schedule(s,d).map(t=><div key={t.key}>
     <strong>{steps[t.key]?'M'+t.key+' · ':''}{t.label}</strong><p>{t.who} · {t.due}</p></div>)}</div>
-  <p>Suggested milestone dates. M4 can run alongside brand work. Approved copy is required before design handoff.</p>
+  <p>Suggested milestone dates. Review brand direction, then the visual identity, before approving the sitemap and SEO. Approved copy is required before design handoff.</p>
   {website&&<fieldset><legend>Reference pages · choose one or two for M5</legend>
     {pages.map(c=><label className="sp-option" key={c.id}><input type="checkbox" checked={d.models.includes(c.id)}
       disabled={!d.models.includes(c.id)&&d.models.length>=2} onChange={()=>edit({models:toggle(d.models,c.id)})}/>{c.title} · {c.page?.path}</label>)}
@@ -165,17 +165,18 @@ function Decisions({s,submit}){
  return <>
   <p>Only major decisions belong here. Review the underlying work first. Notes are shared with the team. Recording a decision never publishes a page.</p>
   {['2','3',...(website?['4','5']:[])].map(k=>{
-   const blocked=k==='3'&&(!d[2]||s.brand==='changed')||k==='5'&&(!ready3||!d[4]||!modelOk)
+   const blocked=k==='3'&&(!d[2]||s.brand==='changed')||k==='4'&&(!d[2]||!ready3)||k==='5'&&(!ready3||!d[4]||!modelOk)
    const current=k==='3'?ready3:k==='5'?current5:d[k]
    return <details key={k} className="sp-inset">
     <summary>M{k} · {steps[k]} · {current?'Reviewed':blocked?'Waiting':d[k]?'Changed':'Ready for review'}</summary>
     <p>{actions[k]}</p>
+    {k==='3'&&<p>Review the Figma logo variants, colour palette, typography, reusable components and export rights. For an existing supplied identity, record its source and usage rights.</p>}
     {k==='2'&&s.active.research&&<p className="sp-copy">{s.active.research}</p>}
     {k==='3'&&<p>Brand source · {s.brand} · {s.guide||'Record the supplied identity reference in your decision.'}</p>}
     {k==='4'&&s.cards.filter(c=>c.kind==='page').map(c=><p key={c.id}>{c.title} · {c.page?.mode} · {c.page?.targets?.map(t=>t.query).join(', ')}</p>)}
     {k==='5'&&s.cards.filter(c=>s.active.models.includes(c.id)).map(c=><p key={c.id}>{c.title} · {s.referenceState?.[c.id]?'Approved':'Needs approved work'}</p>)}
     {d[k]&&<p className="sp-copy">{d[k].note}</p>}
-    {blocked?<p>{k==='3'?'Approve M2 and refresh changed Figma guidance.':'Complete M3 and M4 and approve all reference designs first.'}</p>:<>
+    {blocked?<p>{k==='3'?'Approve M2 and refresh changed Figma guidance.':k==='4'?'Approve brand direction and the current visual identity first.':'Complete M3 and M4 and approve all reference designs first.'}</p>:<>
      <label>Decision and evidence<textarea value={notes[k]||''} maxLength={2000} onChange={e=>edit({...notes,[k]:e.target.value})}/></label>
      <button type="button" className={btn} disabled={(notes[k]||'').trim().length<6}
       onClick={()=>submit('decide',{milestone:k,note:notes[k]},'Record M'+k+' approval? Dependent approvals will need a fresh review.')}>Approve M{k}</button>

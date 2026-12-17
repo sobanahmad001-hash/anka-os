@@ -21,12 +21,12 @@ test('discover partial answers and distinguish proposals from confirmed informat
  assert.match(researchPrompt(next,site,true),/Cite URL/)
  assert.match(researchPrompt(next,site,false),/supplied evidence only/)
 })
-test('website scope and parallel research use service-specific schedules',()=>{
+test('website sitemap approval follows visual identity in the plan',()=>{
  const d=proposedPlan(site)
  d.start='2026-02-27'
  const schedule1=schedule(site,d)
- assert.equal(schedule1.find(i=>i.key===4).due,'2026-03-03')
- assert.ok(schedule1.find(i=>i.key===3).due>schedule1.find(i=>i.key===4).due)
+ assert.equal(schedule1.find(i=>i.key===4).due,'2026-03-06')
+ assert.ok(schedule1.find(i=>i.key===3).due<schedule1.find(i=>i.key===4).due)
  assert.deepEqual(schedule(site,{...d,tracks:['organic']}).map(i=>i.key),[1,2,3,'Calendar and performance'])
 })
 test('30 new pages skip duplicate paths and preserve existing inventory even without a writer',()=>{
