@@ -40,12 +40,21 @@ export function modelFor(models=[],prompt='',research=false){
  const complex=prompt.length>800||/strategy|research|review|audit|brief|compare|plan|package|analyse|analyze|campaign/i.test(prompt)
  return (complex?preferred||models.find(m=>m!==small):small)?.id||preferred?.id||models[0]?.id||''
 }
+// Leave saved text untouched. Only the live frame selection supplies node IDs.
+export function workshopReference(text){
+ if(typeof text!=='string')return text
+ return text.replace(/((?:desktop|mobile|frame|node)(?:[\s#:=·-]|id)*)(\d+[:-]\d+)\b/gi,'$1[see latest scan]')
+}
 export function contextText(ctx){
- const {knowledge:k,page:p,brand:b,stale}=ctx||{}
+ const {knowledge:k,page:p,brand:b,stale,frame_choice:choice}=ctx||{}
+ const ref=choice?workshopReference:t=>t
  return [
-  p&&[p.title,p.path,p.brief,'Search plan '+p.mode,...(p.targets||[]).map(t=>[t.query,t.intent,t.locale].filter(Boolean).join(' · '))].filter(Boolean).join('\n'),
-  stale?'Figma guidance changed. Confirm the latest version.':b&&'Approved brand v'+b.version+' · '+b.guide,
-  k?.system&&'Approved layout · '+k.system,k?.direction,k?.identity,k?.search,k?.summary,
+  p&&[p.title,p.path,ref(p.brief),p.mode&&'Search plan '+p.mode,...(p.targets||[]).map(t=>[t.query,t.intent,t.locale].filter(Boolean).join(' · '))].filter(Boolean).join('\n'),
+  choice&&(choice.desktop&&choice.mobile
+   ?(choice.status==='review'?'Suggested Figma pair, manager confirmation needed':choice.status==='confirmed'?'Manager-selected Figma pair':'Automatic Figma match')+' · Desktop '+choice.desktop+' · Mobile '+choice.mobile
+   :'No current Figma pair. Ask a manager to select both frames.'),
+  stale?'Review the approved brand frames.':b&&'Approved brand v'+b.version+' · '+b.guide,
+  k?.system&&'Approved layout · '+ref(k.system),ref(k?.direction),ref(k?.identity),ref(k?.search),ref(k?.summary),
  ].filter(Boolean).join('\n')
 }
 export function batchRows(rows,mode,projectId){
