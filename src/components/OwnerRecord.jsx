@@ -5,7 +5,7 @@ import {prepareActivity} from '../data/salesActivitySave.js'
 import {showTime} from '../data/ownerWorkshop.js'
 import {meetingLabel} from '../data/salesWork.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
-import {missing,proposedPlan} from '../data/sphereProduction.js'
+import {discoveryGaps,proposedPlan} from '../data/sphereProduction.js'
 import {Brief} from './ProjectRoleWork.jsx'
 import {WorkTools} from '../hooks/workTools.js'
 import SphereDeliveryEvidence from './SphereDeliveryEvidence.jsx'
@@ -122,13 +122,13 @@ export default function OwnerRecord(props){
  if(t.type==='work')return <Work {...props}/>
  if(t.type==='project'){
   const p=s.plans.find(p=>p.project===t.id)
-  const gaps=missing(proposedPlan(p))
+  const gaps=discoveryGaps(proposedPlan(p))
   return <>
   <p>{p.services.map(x=>x.name).join(' · ')||'No active services'} · {p.decisions?.[1]?'Plan activated':'Discovery and planning'}</p>
   <Link to={projectPath(p.project)}>Full Project Work ↗︎</Link>
   {p.brief&&<details><summary>Project brief</summary><p>{p.brief}</p></details>}
   {!p.decisions?.[1]&&<div className="ow-note">Discovery · {gaps.join(' · ')||'Core answers recorded'}</div>}
-  <SphereProduction id={t.id} refresh={refresh}/>
+  <SphereProduction key={t.id} id={t.id} expanded={!p.decisions?.[1]} refresh={refresh}/>
   <h3>Assignments · {p.cards.length}</h3>
   {s.work.filter(w=>w.p===p).map(({r,target,note})=><button key={r.kind+r.id} className="ow-row" onClick={()=>go(target)}>
    <span><small>{r.kind==='page'?'Website':r.kind==='guideline_general'?'Brand':'Work'} · {r.due||'No date'}</small>

@@ -29,6 +29,9 @@ const priority = {urgent:0,high:1,normal:2}
 // Routing follows the saved work stage. Ownership of an earlier step never transfers
 // authority to approve, schedule, or inspect material outside the viewer's grants.
 function nextStep(card,design,calendar) {
+  if(card.item_type==='direct'&&card.dependency&&!['done','completed','cancelled','archived'].includes(card.status)){
+    return {direct:true,dependency:card.dependency,blocked:true,status:'Waiting for '+card.dependency.title,owner:'Manager',nextAction:'View assignment'}
+  }
   if (card.item_type==='direct') {
     const done=['done','completed','cancelled','archived'].includes(card.status)
     return {direct:true,done,blocked:card.status==='blocked',lane:card.lane,owner:'You',
@@ -134,8 +137,9 @@ function queueCards(project,mode,actor) {
   if(mode==='design') return project.designs
   if(mode!=='studio'||!project.direct?.length) return project.cards
   const seen=new Set(project.cards.map(c=>c.kind+':'+c.id))
+  const dependency=project.intake==='discovery'?{title:'project discovery'}:project.intake==='plan'?{title:'plan approval'}:null
   const direct=project.direct.filter(c=>c.assignee===actor && project.lanes.includes(c.lane)
-    && !seen.has(c.kind+':'+c.id)).map(c=>({...c,item_type:'direct'}))
+    && !seen.has(c.kind+':'+c.id)).map(c=>({...c,item_type:'direct',dependency}))
   return [...project.cards,...direct]
 }
 

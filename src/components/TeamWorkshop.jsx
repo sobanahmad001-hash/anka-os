@@ -136,10 +136,12 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
   if(next)inProgress.setValue(next)
   chat(next)
  }
- const options=[['workshop','＋ New project chat'],...(mode!=='design'?[['research','Web research']]:[['media','Project media']]),
+ const intake=manager&&['discovery','plan'].includes(project?.intake)
+ const planLabel=project?.intake==='plan'?'Review discovery & approve M1':project?.intake==='active'?'Milestones & batches':'Project discovery'
+ const options=[...(manager?[['plan',planLabel]]:[]),['workshop','＋ New project chat'],...(mode!=='design'?[['research','Web research']]:[['media','Project media']]),
   ...manager?[
-    ...(!project||project.lanes.includes('content'))?[['draft','Draft page packages']]:[],
-    ...mine?[]:[['group','Review pages'],['plan','Milestones & batches']]
+    ...(!intake&&(!project||project.lanes.includes('content')))?[['draft','Draft page packages']]:[],
+    ...mine||intake?[]:[['group','Review pages']]
    ]:[['group','Work on pages']]]
  function resume(t){
   if(!['workshop_'+mode,...mode==='design'?[]:['research_'+mode]].includes(t.kind))return
@@ -168,12 +170,12 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
     <button type="button" aria-pressed={!mine} onClick={()=>switchView(false)}>Manage Team</button>
     <button type="button" aria-pressed={mine} onClick={()=>switchView(true)}>My Work</button>
    </div>}
-   <h1>{title}</h1>
+   <h1>{intake?(project.intake==='discovery'?'Start with project discovery':'Review the execution plan'):title}</h1>
    <p>{items.filter(r=>r.actionable).length} ready for you　·　{items.filter(r=>r.blocked).length} blocked　·　{items.filter(r=>r.late).length} overdue</p>
    <div className="ws-actions">{options.map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
    {!assigned.length&&<p>No assigned projects yet. {manager?'Open Projects to check project setup.':'Ask a manager to check your project access.'}</p>}
    {intent&&<div className="ws-panel"><h2>Choose a project for {options.find(o=>o[0]===intent)?.[1]}</h2>
-    <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,intent)}>{p.project_name}</button>)}
+    <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,manager&&['group','draft'].includes(intent)&&['discovery','plan'].includes(p.intake)?'plan':intent)}>{p.project_name}</button>)}
     <button onClick={()=>request('')}>Cancel</button></div></div>}
    {manager&&!mine&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
    {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No personal assignments. Open Manage Team to assign work to yourself.':'No queued actions. Select a project to develop ideas or check existing work.'}</p>}

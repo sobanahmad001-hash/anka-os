@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {questions,proposedPlan,missing,proposeSummary,researchPrompt,applyResearch,schedule,canBatch,pageProgress,createTemplates} from './sphereProduction.js'
+import {discoveryGaps,discoverySaved,openingPanel,questions,proposedPlan,missing,proposeSummary,researchPrompt,applyResearch,schedule,canBatch,pageProgress,createTemplates} from './sphereProduction.js'
 
 const page=(id,path)=>({id,title:id,page:{path,mode:'targets'},kind:'page',requiresDesign:true})
 const site={services:[{id:'website'},{id:'organic'}],name:'Example',cards:[page('about','/about/'),page('service','/service/'),page('home','/')]}
@@ -63,4 +63,24 @@ test('a page always exposes its next responsible action',()=>{
  assert.match(pageProgress({...c,version:'v',ready:true,copy:true,visualWait:'M3'}),/M3/)
  assert.match(pageProgress({...c,version:'v',ready:true,copy:true}),/Design and review/)
  assert.match(pageProgress({...c,stage:'hold'}),/Hold/)
+})
+
+test('new and partial projects open discovery, active projects retain the milestone shortcut',()=>{
+ const d=proposedPlan(site)
+ assert.equal(openingPanel(site,true),0)
+ assert.equal(discoverySaved(site),false)
+ assert.equal(discoveryGaps(d).length,6)
+ const draft=applyResearch(d,JSON.stringify({answers:{offers:'Repairs',audience:'UK homeowners',goal:'Bookings',limits:'No phone'}}))
+ draft.approver='Reviewer'
+ draft.summary='Help homeowners request a visit online.'
+ const s={...site,draft}
+ assert.equal(discoverySaved(s),true)
+ assert.equal(openingPanel(s,true),0)
+ for(const status of ['Unknown','Conflicting',undefined,'invalid']){
+  assert.equal(discoverySaved({...s,draft:{...draft,status:{...draft.status,goal:status}}}),false)
+ }
+ assert.equal(discoverySaved({...s,draft:{...draft,summary:'  short   '}}),false)
+ assert.equal(discoverySaved({...s,draft:{...draft,approver:'  '}}),false)
+ assert.equal(openingPanel({...s,decisions:{1:{revision:2}}},true),2)
+ assert.equal(openingPanel({...s,decisions:{1:{revision:2}}},false),0)
 })
