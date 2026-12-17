@@ -1,3 +1,4 @@
+import MyHR from './components/MyHR.jsx'
 import ManagerWorkspaceSwitch from './components/ManagerWorkspaceSwitch.jsx'
 import Inquiry from './apps/SalesInquiry.jsx'
 import {bridgePath} from './data/automaticBoardReturn.js'
@@ -65,7 +66,7 @@ function ProtectedRoute({ children }) {
   }
   if (user?.app_metadata?.workspace_scope === 'sales') {
     if (pathname !== '/sphere/sales') return <Navigate to="/sphere/sales" replace />
-    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><ManagerWorkspaceSwitch user={user}/><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
+    return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><MyHR/><ManagerWorkspaceSwitch user={user}/><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
   }
 
   const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath
