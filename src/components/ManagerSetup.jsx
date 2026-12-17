@@ -78,6 +78,10 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
   const permitted=!draft.projectId||Boolean(project)
   const staff=data.readiness.eligible_staff
   const active=project?.status==='active'
+  const needsDiscovery=current?.source.intake==='discovery'
+  function updateIntake(intake){
+    setDetails(prev=>prev?.id===projectId&&prev.source.intake!==intake?{...prev,source:{...prev.source,intake}}:prev)
+  }
 
   useEffect(()=>{
     if(!projectId||!editing)return
@@ -243,13 +247,15 @@ export default function ManagerSetup({initial,command,onCreated,onOpenWork}){
           search={(input,receive)=>run(async()=>receive((await command(rpc,{p_action:'search_clients',p_input:input})).matches))}/>:
       draft.stage==='complete'?<div className="ms-stack">
         <h3>Work created · {draft.items.length} assignments</h3>
+        <p>Review the service scope and reference pages. Work waits for M1 approval and the relevant milestones.</p>
+        <SphereProduction key={project.id} id={project.id} team expanded openWork={visit} refresh={()=>onCreated?.(project.id)}/>
         <small>Receipt · {draft.receipt}</small>
         {draft.items.map((item,i)=><button key={item.kind+item.id} type="button" className={i?'ms-link':primary} onClick={()=>visit(item)}>Open {item.title} →</button>)}
       </div>:loadError?<p role="alert">{loadError} <button type="button" className="ms-link" onClick={()=>refresh(n=>n+1)}>Retry loading</button></p>:
       !current?<p role="status">Loading services and contributors…</p>:<>
-        {draft.stage==='scope'&&<SphereProduction key={project.id} id={project.id} team openWork={visit} refresh={()=>{refresh(n=>n+1);onCreated?.(project.id)}}/>}
+        {(draft.stage==='scope'||needsDiscovery)&&<SphereProduction key={project.id} id={project.id} team expanded={needsDiscovery} onIntake={updateIntake} openWork={visit} refresh={()=>{refresh(n=>n+1);onCreated?.(project.id)}}/>}
         <PreviousPlans plans={current.source.plans} open={visit}/>
-        {draft.stage==='scope'?<ServicePlanner project={project} plan={draft.plan} source={current.source} roster={current.roster} staff={staff}
+        {needsDiscovery?<p>Complete and save the discovery document above to unlock service setup.</p>:draft.stage==='scope'?<ServicePlanner project={project} plan={draft.plan} source={current.source} roster={current.roster} staff={staff}
           saveStaff={saveStaff} change={plan=>edit({...draft,plan})} review={()=>edit({...draft,stage:'review'})}/>:
           <><PlanPreview source={current.source} plan={draft.plan}/>
             <div className="ms-row">

@@ -237,7 +237,8 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
       {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. Reopen to compare your working draft with the latest version. <button className={button} onClick={reopen}>Reopen & compare</button></p>}
       <div hidden={desk&&canvas==='Brief'}>
-      {project.lanes.includes('manager')&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
+      {mode==='manager'&&['discovery','plan'].includes(project.intake)&&<SphereProduction key={projectId} id={projectId} team refresh={refresh}/>}
+      {project.lanes.includes('manager')&&project.intake!=='discovery'&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       {card.brief&&!design&&<p className="tw-note whitespace-pre-wrap">{card.brief}</p>}
       {row.dependency?<p role="status" className="tw-note">Waiting for {row.dependency.title} · {row.dependency.owner||'Manager'}</p>:
        row.inventory?<><p className="tw-note">Assign this item to start production.</p>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}

@@ -36,7 +36,19 @@ export function proposedPlan(s){
 }
 export function missing(d){
  return questions.filter(([k])=>['name','offers','audience','goal','limits'].includes(k)&&
-  (!d.answers[k]?.trim()||['Unknown','Conflicting'].includes(d.status[k]))).map(([,label])=>label)
+  (typeof d.answers?.[k]!=='string'||!d.answers[k].trim()||!['Observed','Confirmed','Proposed'].includes(d.status?.[k]))).map(([,label])=>label)
+}
+export function discoveryGaps(d){
+ const gaps=missing(d)
+ if(!d.approver?.trim())gaps.push('Decision maker')
+ if((d.summary?.trim().length||0)<20)gaps.push('Team summary (20 characters minimum)')
+ return gaps
+}
+export function discoverySaved(s){
+ return !!s.draft?.answers&&!discoveryGaps(s.draft).length
+}
+export function openingPanel(s,expanded){
+ return expanded&&s.decisions?.[1]?2:0
 }
 export function proposeSummary(d){
  return questions.filter(([k])=>d.answers[k]?.trim()&&d.status[k]==='Confirmed'&&k!=='delivery')

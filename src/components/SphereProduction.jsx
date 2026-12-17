@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
 import {modelFor} from '../data/teamWorkshop.js'
-import {questions,foundation,statuses,steps,actions,proposedPlan,proposeSummary,missing,researchPrompt,applyResearch,schedule,canBatch,pageProgress,plusDays} from '../data/sphereProduction.js'
+import {questions,foundation,statuses,steps,actions,proposedPlan,proposeSummary,discoveryGaps,discoverySaved,openingPanel,researchPrompt,applyResearch,schedule,canBatch,pageProgress,plusDays} from '../data/sphereProduction.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import './sphereProduction.css'
@@ -110,14 +110,14 @@ function Discovery({s,d,edit,team}){
 function Plan({s,d,edit,submit,dirty}){
  const [selected,select]=useState([]),[writer,setWriter]=useState(s.writers.find(w=>!w.manager)?.id||(s.writers.length===1?s.writers[0].id:''))
  const [due,setDue]=useState(plusDays(d.start,6))
- const eligible=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&(!c.dependency||/^M[2-5] ·/.test(c.dependency))&&
+ const eligible=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&(!c.dependency||c.dependency==='M1 · Approve the execution plan'||/^M[2-5] ·/.test(c.dependency))&&
    (c.kind==='page'?d.tracks.includes('website'):c.type==='activity'?d.tracks.includes('organic'):c.type==='brand'))
  const items=eligible.filter(c=>selected.includes(c.id)).map(c=>({kind:c.kind,id:c.id,writer,due}))
  const pages=s.cards.filter(c=>c.kind==='page')
  const website=d.tracks.includes('website')
- const needs=missing(d)
+ const needs=discoveryGaps(d)
  const revise=!s.decisions[1]||JSON.stringify(s.active)!==JSON.stringify(d)
- const possible=!!(d.approver.trim()&&d.summary.trim().length>=20&&d.tracks.length&&(!website||d.models.length)&&!needs.length)
+ const possible=!!(discoverySaved(s)&&d.tracks.length&&(!website||d.models.length)&&!needs.length)
  const gap=items.length&&(!writer||!due)
  return <>
   <p>Use the active service scope. Add new services and pages through project setup. Existing assignments and approvals are preserved.</p>
@@ -245,22 +245,26 @@ function Batches({s,submit,team,openWork}){
  </>
 }
 
-export default function SphereProduction({id,team=false,refresh,openWork,expanded=false}){
+export default function SphereProduction({id,team=false,refresh,openWork,expanded=false,onIntake}){
  const [visible,toggleOpen]=useState(expanded),unsaved=useRef(false)
  return <section className="sp-work workspace-card">
-  <div className="sp-line"><div><h2>Production plan</h2><p>Discovery, assignments and approvals in Project Work</p></div>
-   <button type="button" className={btn} aria-expanded={visible} onClick={()=>{if(!visible||!unsaved.current||window.confirm('Close and discard unsaved changes?')){unsaved.current=false;toggleOpen(!visible)}}}>{visible?'Collapse plan':'Open production plan'}</button></div>
-  {visible&&<Planner key={id} {...{id,team,refresh,openWork,unsaved,expanded}}/>}
+  <div className="sp-line"><div><h2>Discovery & production plan</h2><p>Start with the discovery document, then approve the execution plan.</p></div>
+   <button type="button" className={btn} aria-expanded={visible} onClick={()=>{if(!visible||!unsaved.current||window.confirm('Close and discard unsaved changes?')){unsaved.current=false;toggleOpen(!visible)}}}>{visible?'Collapse plan':'Open discovery & plan'}</button></div>
+  {visible&&<Planner key={id} {...{id,team,refresh,openWork,unsaved,expanded,onIntake}}/>}
  </section>
 }
-function Planner({id,team,refresh,openWork,unsaved,expanded}){
- const [s,set]=useState(null),[d,change]=useState(null),[panel,tab]=useState(expanded?2:0)
+function Planner({id,team,refresh,openWork,unsaved,expanded,onIntake}){
+ const [s,set]=useState(null),[d,change]=useState(null),[panel,tab]=useState(0)
  const [busy,spin]=useState(false),[error,fail]=useState(''),[message,say]=useState(''),[dirty,mark]=useState(false)
  const lock=useRef(false),attempt=useRef(null),alive=useRef(false)
  async function read(){
    const {data,error}=await supabase.rpc('sphere_production',{p_project:id})
    if(error||data?.project!==id)throw Error(error?.message||'Manager access required.')
-   if(alive.current){set(data);change(proposedPlan(data));mark(false)}
+   if(alive.current){
+    if(!s)tab(openingPanel(data,expanded))
+    set(data);change(proposedPlan(data));mark(false)
+    onIntake?.(data.decisions?.[1]?'active':discoverySaved(data)?'plan':'discovery')
+   }
  }
  useEffect(()=>{
   alive.current=true
@@ -284,7 +288,7 @@ function Planner({id,team,refresh,openWork,unsaved,expanded}){
     if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
     const {error}=await supabase.rpc('sphere_production',{p_project:id,p_action:action,p_input:{...input,request:attempt.current.id}})
     if(error)throw error
-    say(action==='draft'?'Discovery draft saved. Current production is unchanged.':'Decision saved. No publication was requested.')
+    say(action==='draft'?'Discovery draft saved.':'Decision saved. No publication was requested.')
    }
    await read()
    attempt.current=null
@@ -295,6 +299,9 @@ function Planner({id,team,refresh,openWork,unsaved,expanded}){
  }
  const edit=fields=>{change(prev=>({...prev,...fields}));mark(true);say('')}
  const active=!!s?.decisions?.[1]
+ const saved=!!s&&discoverySaved(s)
+ const gaps=d?discoveryGaps(d):[]
+ const pending=!active&&!saved
  return <fieldset disabled={busy} className="sp-body">
   <div className="sp-line">
    {s&&<strong>{s.name} · v{s.revision} · {active?'Active':'Planning'}</strong>}
@@ -304,8 +311,20 @@ function Planner({id,team,refresh,openWork,unsaved,expanded}){
   {error&&<p role="alert">{error}</p>}
   {(busy||message||dirty||!s&&!error)&&<p role="status">{busy?'Checking latest work…':message|| (dirty?'Unsaved changes · save before leaving':'Opening plan…')}</p>}
   {s&&<>
-   <nav className="sp-line" aria-label="Production plan sections">{panels.map((v,i)=><button type="button" className={btn} key={v} aria-pressed={i===panel} onClick={()=>tab(i)}>{v}</button>)}</nav>
-   {panel===0&&<Discovery {...{s,d,edit,team}}/>}
+   <nav className="sp-line" aria-label="Production plan sections">{panels.map((v,i)=><button type="button" className={btn} key={v} disabled={!active&&(i===2||i===3||i===1&&(pending||dirty&&panel===0))} aria-pressed={i===panel} onClick={()=>tab(i)}>{v}</button>)}</nav>
+   {panel===0&&<>
+     <div className="sp-inset">
+      <strong>Phase 0 · Project discovery</strong>
+      <p>{active?'The approved plan stays in use while you edit.': 'Save your answers before setting up work. Production starts after manager approval at M1.'}</p>
+      <p>{gaps.length?'Still needed · '+gaps.join(' · '):dirty?'Save these answers to continue.':'Core answers saved. Review any AI proposals before approval.'}</p>
+     </div>
+     <Discovery {...{s,d,edit,team}}/>
+     <div className="sp-line">
+      <button type="button" className={btn} disabled={!dirty} onClick={()=>submit('draft',{draft:d})}>Save answers</button>
+      {saved&&!dirty&&!s.services.length&&<p>Next, add services in project setup. You can then approve M1.</p>}
+      {saved&&!dirty&&!!s.services.length&&<button type="button" className={main} onClick={()=>tab(1)}>Review execution plan →</button>}
+     </div>
+   </>}
    {panel===1&&<Plan key={s.revision} {...{s,d,edit,submit,dirty}}/>}
    {[2,3].includes(panel)&&dirty&&<p>Save your intake first. Approvals use the last activated plan.</p>}
    {panel===2&&!dirty&&(active?<Decisions key={s.revision} {...{s,submit}}/>:<p>Approve the execution plan at M1 to start.</p>)}

@@ -129,3 +129,12 @@ test('execution navigation uses active management access regardless of browser p
  assert.equal(useExecutionNavigation('actor',{role:'contributor',status:'active'})[0],false)
  assert.equal(useExecutionNavigation('actor',null)[0],false)
 })
+
+test('direct assignments wait for discovery and plan approval in My Work',()=>{
+ const p={...project,lanes:['marketing'],direct:[{kind:'project_task',id:'direct',lane:'marketing',assignee:'me',status:'ready'}]}
+ for(const intake of ['discovery','plan']){
+  const [row]=buildQueue([{...p,intake}],'studio','me')
+  assert.ok(row.direct&&row.blocked&&!row.actionable)
+ }
+ assert.equal(buildQueue([{...p,intake:'active'}],'studio','me')[0].blocked,false)
+})
