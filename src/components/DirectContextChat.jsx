@@ -12,6 +12,7 @@ import ProjectAttachmentMessage from './ProjectAttachmentMessage.jsx'
 import DesignVideoReferencePanel from './DesignVideoReferencePanel.jsx'
 import DesignPrivateAttachmentPanel from './DesignPrivateAttachmentPanel.jsx'
 import { createPortal } from 'react-dom'
+import { modelFor } from '../data/teamWorkshop.js'
 import { preferredApprovedModel, openAiModelLabel } from '../data/openaiModelPolicy.js'
 import { contextChatSendBlocker, readContextChatSendReadiness } from '../data/contextChatSendReadiness.js'
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react'
@@ -112,7 +113,11 @@ export default function DirectContextChat({ systemOwner, contextKind, department
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState(restoredDraft?.text || '')
   const [models, setModels] = useState([])
-  const [modelId, setModelId] = useState('')
+  const [modelChoice, setModelId] = useState('')
+  const sphereChat = projectChat || (contextKind === 'department_private' && ['content','design','marketing'].includes(departmentId))
+  const sphereOptions = sphereChat ? models.filter(m => m.provider === 'openai').map(m => ({ id:m.id, label:m.model_id })) : []
+  const automatic = sphereOptions.some(m => m.label === 'gpt-6.3-astra') ? modelFor(sphereOptions, draft, Boolean(designAttachmentIds.length || attachmentReading)) : ''
+  const modelId = modelChoice || automatic || preferredApprovedModel(models, ['department_private', 'project_team'].includes(contextKind) ? 'substantive' : 'routine')?.id || ''
   const [readiness, setReadiness] = useState(null)
   const [readinessState, setReadinessState] = useState('loading')
   const [readinessAttempt, setReadinessAttempt] = useState(0)
@@ -481,8 +486,7 @@ export default function DirectContextChat({ systemOwner, contextKind, department
       const options = (result.connections || []).filter(connection => connection.organization_level && connection.status === 'verified')
         .flatMap(connection => (connection.context_model_configurations || []).map(item => ({ id: item.id, model_id: item.model_id, label: openAiModelLabel(item.model_id),
           provider: connection.provider, connectionId: connection.id, connectionName: connection.display_name || connection.provider })))
-      setModels(options); setModelId(previous => options.some(row => row.id === previous) ? previous
-        : (contextKind==='project_team'&&options.find(m=>m.provider==='openai'&&m.model_id==='gpt-6.3-astra')?.id) || preferredApprovedModel(options, ['department_private', 'project_team'].includes(contextKind) ? 'substantive' : 'routine')?.id || '')
+      setModels(options); setModelId(previous => options.some(row => row.id === previous) ? previous : '')
     }).catch(reason => { if (active && !signal.aborted) setError(reason.message) })
     return () => { active = false }
   }, [scope, requestScope, organizationId, signal, validConversation, hasExternalHistory, contextKind])
