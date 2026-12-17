@@ -77,3 +77,18 @@ export function routineSearchCeiling(rate,now=Date.now()){
  const ceiling=Math.ceil((131072+8192)*input+640*rate.output_usd_per_million+tool)
  return Number.isSafeInteger(ceiling)&&ceiling>tool&&ceiling<=250000?ceiling:null
 }
+
+// Resolve a single bounded route before reserving any funds.
+export function searchRoute(pricing,model){
+ try{
+  const rate=pricing('gpt-6-luna')
+  const ceiling=routineSearchCeiling(rate)
+  if(ceiling)return {rate,ceiling,standard:true}
+ }catch{/* Existing Sol Flex route is also bounded. */}
+ try{
+  const rate=pricing(model)
+  const ceiling=searchPrice(rate)
+  if(ceiling)return {rate,ceiling,standard:false}
+ }catch{/* Unknown pricing disables dispatch. */}
+ return null
+}

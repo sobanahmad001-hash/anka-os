@@ -7,7 +7,7 @@ import {identifySite,candidatesFor,searchRules} from './discovery.js'
 import {findings,citedAnswer} from './observations.js'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {reportFor,target} from './matches.js'
-import {routineSearchCeiling,searchOptions,searchPrice,searchResult,diagnostic,flexCapacityDelay,capacityNotice} from './search.js'
+import {searchRoute,searchOptions,searchResult,diagnostic,flexCapacityDelay,capacityNotice} from './search.js'
 const org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers})
@@ -108,17 +108,9 @@ export async function handler(req:Request){
   const credential=connector.secret_name?Deno.env.get(connector.secret_name):null
   if(!credential)return reply({error:'Sales Sol credential unavailable.'},409)
   const pricing=(id:string)=>selectFreshPipelineRate(Deno.env.get('N6_OPENAI_MODEL_PRICING_JSON'),id,new Date(),'openai',Deno.env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
-   let rate,ceiling,standard=false
-   try{
-    rate=pricing('gpt-6-luna')
-    ceiling=routineSearchCeiling(rate)
-    standard=!!ceiling
-   }catch{/* Use the existing bounded Sol path only if the routine catalog is unavailable. */}
-   if(!standard){
-    try{rate=pricing(model);ceiling=searchPrice(rate)}catch{return reply({outcome:'pricing'})}
-   }
-   if(!rate||!ceiling)return reply({outcome:'pricing'})
-
+   const route=searchRoute(pricing,model)
+   if(!route)return reply({outcome:'pricing'})
+   const {rate,ceiling,standard}=route
    const payload=searchOptions(salesRequestBody,rate.model_id,{...lead,website:site})
    if(standard)payload.service_tier='default'
    if(question){

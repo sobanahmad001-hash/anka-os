@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {prepareBrief,meetingBrief,replyFor} from './salesPrecall.js'
 import {researchIntent} from './salesSearchIntent.js'
 import {observe,findings} from '../../supabase/functions/sales-web-audit/observations.js'
-import {routineSearchCeiling} from '../../supabase/functions/sales-web-audit/search.js'
+import {routineSearchCeiling,searchRoute} from '../../supabase/functions/sales-web-audit/search.js'
 const url='https://example.org/'
 const page={url,basis:'Main phone',date:'2026-12-17'}
 const html='<a href="/heating">Heating</a><a href="/contact">Schedule Now</a> 4.8 from 173 reviews <a href="tel:214555018">214-555-0188</a>'
@@ -36,6 +36,7 @@ test('standard search declines an over-budget or expired catalog',()=>{
  const rate={model_id:'gpt-6-luna',input_usd_per_million:1,cached_input_usd_per_million:0.1,output_usd_per_million:5}
  const now=Date.parse('2026-12-17')
  assert.ok(routineSearchCeiling(rate,now)>10000)
+ assert.equal(searchRoute(()=>{throw Error('missing pricing')},'gpt-6.1-sol'),null)
  assert.equal(routineSearchCeiling({...rate,cache_write_usd_per_million:2},now),null)
  assert.equal(routineSearchCeiling(rate,Date.parse('2027-02-01')),null)
 })

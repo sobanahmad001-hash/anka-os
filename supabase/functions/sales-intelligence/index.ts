@@ -4,7 +4,9 @@ import {selectFreshPipelineRate,conservativePipelineCeiling,measuredPipelineToke
 import {salesRequestBody} from '../sales-research/providerRequest.js'
 import {companySite} from '../sales-owner-research/evidence.js'
 import {livePage} from '../sales-web-audit/page.ts'
-import {findings} from '../sales-web-audit/observations.js'
+import {searchRoute,searchOptions,searchResult,diagnostic,flexCapacityDelay} from '../sales-web-audit/search.js'
+import {identifySite,candidatesFor,searchRules} from '../sales-web-audit/discovery.js'
+import {findings,citedAnswer} from '../sales-web-audit/observations.js'
 import {collect,hunterPlan,hunterAnswer,aiBrief} from './signals.js'
 
 Deno.serve(rejectOAuthClients(async req=>{
@@ -20,6 +22,51 @@ Deno.serve(rejectOAuthClients(async req=>{
   }
   // The single-use ticket selects the record. No client-supplied URLs, identities or prompts.
   const lead=await rpc('start')
+  // Only an expiring, DB-issued batch permit can enable a pilot search.
+  // Use public company and city only. Local matching still requires phone or address.
+  let pilotNote:string|undefined
+  if(lead.pilot_city&&lead.company&&!lead.owner_only){
+   try{
+    const {data:p}=await db.from('sales_research_provider').select('connection_id').eq('organization_id',lead.org).single()
+    const {data:c}=await db.from('integration_connections').select('provider,status,last_check_status,secret_name,public_config')
+      .eq('organization_id',lead.org).eq('id',p?.connection_id).is('archived_at',null).single()
+    const model=c?.public_config?.model_id
+    if(model!=='gpt-6.1-sol'||c?.provider!=='openai'||c.status!=='verified'||c.last_check_status!=='passed')throw Error()
+    const key=Deno.env.get(c.secret_name)
+    if(!key)throw Error()
+    const route=searchRoute((id:string)=>selectFreshPipelineRate(Deno.env.get('N6_OPENAI_MODEL_PRICING_JSON'),id,new Date(),'openai',Deno.env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON')),model)
+    if(!route)throw Error()
+    const {rate,ceiling,standard}=route
+    const business={company:lead.company,city:lead.pilot_city,industry:lead.industry}
+    const body=searchOptions(salesRequestBody,rate.model_id,business)
+    if(standard)body.service_tier='default'
+    body.instructions=searchRules(lead.industry)
+    body.input=JSON.stringify({business,question:'Find the official business homepage. Check how customers book service and give one question to ask.'})
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body)))),v=>v.toString(16).padStart(2,'0')).join('')
+    if(!(await rpc('web_reserve',{ceiling,connection:p?.connection_id,hash})).dispatch)throw Error()
+    let actual:number|null=null,outcome='failed',summary:Record<string,unknown>={model:rate.model_id}
+    try{
+     const res=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(70000),body:JSON.stringify(body)})
+     const raw=await res.json().catch(()=>null)
+     if(!res.ok||!raw){
+      if(flexCapacityDelay(body.service_tier,res.status,raw))actual=0
+      summary.diagnostic=diagnostic('provider_http',res,raw)
+     }else{
+      const result=searchResult(raw,rate,measuredPipelineTokenCost)
+      actual=result.actual
+      const answer=citedAnswer(raw,result.links)
+      const roots=candidatesFor([...(answer?.sources||[]),...result.links])
+      const pages=(await Promise.all(roots.map((u:string)=>livePage(u).catch(()=>null)))).filter(Boolean)
+      const discovered=identifySite(lead,pages)
+      if(discovered&&!result.failed){lead.website=discovered;lead.inferred=true}
+      outcome=result.failed?'failed':answer&&discovered?'complete':'review'
+      summary={...summary,discovered,candidates:roots,answer:discovered?answer:null,issue:result.issue}
+     }
+    }finally{
+     await rpc('web_finish',{outcome:actual===null?'charge_unknown':outcome,actual,report:summary})
+    }
+   }catch{pilotNote='Check the pilot ledger before any further search.'}
+  }
   const site=lead.owner_only?null:companySite(lead.website)
   const read=(s:string)=>livePage(s).catch(()=>null)
   const home=site?await read(site):null
@@ -29,6 +76,8 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(!lead.owner_only){
    const pages=[home,...extra].filter(p=>p!==null)
    report.checks=findings(pages,report.pages||[])
+   if(pilotNote)report.pilotNote=pilotNote
+   if(lead.inferred&&report.site)report.discovered=report.site
    report.version=4
    report.checked=new Date().toISOString()
   }
