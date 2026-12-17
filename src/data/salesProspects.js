@@ -3,7 +3,7 @@ const aliases = {
  industry:[],category:['categoryname','category_name','primary_category'],listing_id:[],review_group:[],hold_reason:[],other_emails:[], license:['license_number','license_no','license_','contractor_license_number','contractor_license','tdlr_number'],
  licensee:['license_holder','licensee_name','license_holder_name','contractor_full_name'], license_status:['license_state_status'],
  permit:['permit_number','permit_id','permit_num','permit_no'],permit_date:['issue_date','issued_date','permit_issue_date'],
- place_id:['placeid','google_place_id'],website:['company_website','domain'], city:['business_city'], address:['business_address','street_address'],
+ place_id:['placeid','google_place_id'],website:['company_website','domain'], city:['business_city'], region:['state','state_code','business_state'], address:['business_address','street_address'],
  owner:['confirmed_owner','owner_name'], owner_source:['owner_source_url','owner_evidence_url'],
  main_phone:['phone','business_phone','company_phone','phoneunformatted','phone_number','contractor_phone'],
  direct_phone:['direct_line','direct_number'], public_email:['email','email_address','business_email'],
@@ -20,7 +20,10 @@ export function parseProspects(rows,defaults) {
  return data.map((row,index)=>{
   const entry={...defaults}
   for(const [key,names] of Object.entries(aliases)){
-   const found=[key,...names].map(name=>clean(row[header.indexOf(name)])).find(Boolean)
+   const values=[key,...names].map(name=>clean(row[header.indexOf(name)])).filter(Boolean)
+   if(['main_phone','direct_phone','region','public_email','company','do_not_call','do_not_contact'].includes(key)&&new Set(values).size>1)
+    throw Error('Conflicting '+key.replaceAll('_',' ')+' fields on row '+(index+2)+'. Keep one value per field.')
+   const found=values[0]
    if(found)entry[key]=found
   }
   if(defaults.source==='Apify'&&!entry.company&&entry.name){entry.company=entry.name;delete entry.name}

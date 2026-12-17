@@ -34,7 +34,7 @@ function AgentPolicy({org, agent, batches, saved}) {
     finally { setBusy(false) }
   }
   return <form onSubmit={save} className="acquisition-form">
-    <label>Optional approved source batch<select value={policy.batch_id} onChange={e=>edit('batch_id',e.target.value)}>
+    <label>Legacy source batch (suggestions use all matching batches)<select value={policy.batch_id} onChange={e=>edit('batch_id',e.target.value)}>
       <option value="">No approved inventory batch</option>{batches.map(b=><option key={b.batch} value={b.batch}>{b.label} · {b.total} rows</option>)}
     </select></label>
     <label>Industry<select value={policy.sector} onChange={e=>edit('sector',e.target.value)}>
@@ -49,7 +49,8 @@ function AgentPolicy({org, agent, batches, saved}) {
       ['reduced_limit','Reduced daily allowance',0,policy.normal_limit]].map(([key,label,min,max])=><label key={key}>{label}
       <input type="number" min={min} max={max} required value={policy[key]} onChange={e=>edit(key,e.target.value)}/></label>)}
     <label><input type="checkbox" checked={policy.enabled} onChange={e=>edit('enabled',e.target.checked)}/> Enable daily lead allowance</label>
-    <label><input type="checkbox" checked={policy.generation_enabled} onChange={e=>edit('generation_enabled',e.target.checked)}/> Allow fresh Apify searches in this territory · $0.12 maximum per agent per UTC day</label>
+    <label><input type="checkbox" checked={policy.generation_enabled} onChange={e=>edit('generation_enabled',e.target.checked)}/> Automatically refill shortages with Apify · up to $0.12 per enabled agent per UTC day</label>
+    <p>Checks every five minutes from 7 AM to 5 PM on local working days. One search per territory per UTC day, up to 20 listings. Pending review counts toward supply. New leads wait in Lead operations.</p>
     <div><button disabled={busy||!policy.weekdays.length}>Save allowance</button> <span role="status">{message}</span></div>
   </form>
 }
@@ -78,13 +79,11 @@ export function AcquisitionTeam({org}) {
 
 export function AcquisitionDay({org, actor, revision, onClaim}) {
   const [status,setStatus] = useState(null)
-  const [count,setCount] = useState(1)
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
   const [queue,setQueue] = useState([])
   const mounted = useRef(false)
   const processing = useRef(false)
-  const key = 'sales-acquisition:'+org+':'+actor
   useEffect(()=>{
     mounted.current=true
     return ()=>{mounted.current=false}
@@ -111,27 +110,6 @@ export function AcquisitionDay({org, actor, revision, onClaim}) {
     }
     return ''
   }
-  async function request(event) {
-    event.preventDefault()
-    if(processing.current)return
-    processing.current=true
-    setBusy(true)
-    let completed=''
-    try {
-      const previous=sessionStorage.getItem(key)
-      const operation=previous ? JSON.parse(previous) : {request_id:crypto.randomUUID(),quantity:Number(count)}
-      sessionStorage.setItem(key,JSON.stringify(operation))
-      const result=await rpc('sales_acquisition_claim',{org,...operation})
-      sessionStorage.removeItem(key)
-      completed=result.claimed+' of '+result.requested+' contacts added.'
-      if(result.claimed<result.available_before) completed+=' Approved inventory ran short.'
-      setMessage(completed)
-      setStatus(await rpc('sales_acquisition_status',{org}))
-      onClaim()
-      if(result.claimed&&mounted.current)setMessage(completed+' Website preparation continues in the background.')
-    } catch(e){if(mounted.current)setMessage([completed,e.message].filter(Boolean).join(' '))}
-    finally {processing.current=false;if(mounted.current)setBusy(false)}
-  }
   async function resume(){
     if(processing.current)return
     processing.current=true;setBusy(true)
@@ -139,12 +117,11 @@ export function AcquisitionDay({org, actor, revision, onClaim}) {
     catch(e){setMessage(e.message)}
     finally {processing.current=false;if(mounted.current)setBusy(false)}
   }
-  return <section className="sales-desk-card"><h2>Get new leads</h2>
+  return <section className="sales-desk-card"><h2>Daily leads</h2>
     {status && <Discovery key={actor} org={org} status={status} refresh={async()=>{setStatus(await rpc('sales_acquisition_status',{org}));onClaim()}}/>}
-    {status?.enabled ? <><p><strong>{status.remaining} remaining in today’s allowance</strong> · {status.claimed} claimed · {status.interested} interested in follow-up</p>
+    {status?.enabled ? <><p><strong>{status.remaining} remaining in today’s allowance</strong> · {status.claimed} allocated · {status.interested} interested in follow-up</p>
       <p>{status.city} · {status.sector} · daily limit {status.allowance} ({status.timezone})</p>
-      <form onSubmit={request}><label>Contacts to claim <input type="number" min="1" max={Math.max(1,status.remaining)} required value={count} onChange={e=>setCount(e.target.value)}/></label>
-        <button disabled={busy||!status.remaining}>Claim reviewed leads</button></form></> :
+      <p>Your manager reviews and assigns new leads. Open My contacts to start calling.</p></> :
       status && <p>Your manager can enable a lead allowance from Team. You can still add contacts to your directory.</p>}
     {queue.length>0 && <button disabled={busy} onClick={resume}>Resume website checks ({queue.length})</button>}
     <p role="status">{busy?'Working… ':''}{message}</p>

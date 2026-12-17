@@ -224,3 +224,9 @@ enabled = true
 # Queue consumer authenticated by the existing website worker key.
 verify_jwt = false
 entrypoint = "./functions/sphere-draft-review/index.ts"
+
+[functions.sales-lead-refill]
+enabled = true
+# Cron authenticates using a single-use, expiring database ticket.
+verify_jwt = false
+entrypoint = "./functions/sales-lead-refill/index.ts"

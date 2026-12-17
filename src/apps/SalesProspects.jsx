@@ -7,6 +7,7 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {parseSalesCsv} from '../data/salesCsv'
 import {workbookTabs} from '../data/salesWorkbook'
+import {suggestedSplit} from '../data/salesLeadPlan.js'
 import {parseProspects,prepareEvidence,splitPlan,hunterEstimate,reviewMatch} from '../data/salesProspects.js'
 import './salesProspects.css'
 
@@ -27,6 +28,7 @@ export function ProspectEvidence({person, evidence, intel}){
 }
 
 export default function SalesProspects({org,onChange,ownerMode=false}){
+ const [plan,setPlan]=useState([]),[planError,setPlanError]=useState('')
  const [batches,setBatches]=useState([]),[batch,setBatch]=useState(''),[agents,setAgents]=useState([])
  const [rows,setRows]=useState([]),[ids,setIds]=useState([]),[counts,setCounts]=useState({}),[state,setState]=useState('review')
  const [page,setPage]=useState(0),[query,setQuery]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState('')
@@ -34,6 +36,16 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  const [mode,setMode]=useState('import'),[source,setSource]=useState('Apify'),[label,setLabel]=useState('')
  const [url,setUrl]=useState(''),[date,setDate]=useState(''),[industry,setIndustry]=useState('HVAC')
  const [preview,setPreview]=useState(null)
+ useEffect(()=>{
+  let live=true
+  setPlan([]);setPlanError('')
+  supabase.rpc('sales_lead_plan',{org}).then(({data,error})=>{
+   if(!live)return
+   if(error)setPlanError('Could not refresh suggestions. Manual review is available.')
+   else setPlan(data||[])
+  })
+  return ()=>{live=false}
+ },[org,version])
  useEffect(()=>{
   let current=true
   Promise.all([supabase.rpc('sales_prospect_list',{org}),supabase.rpc('sales_team_roster',{org})]).then(([a,b])=>{
@@ -79,6 +91,14 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
    setLabel(file.name.slice(0,120))
   }catch(e){setError(e.message)}
  }
+ const suggested=suggestedSplit(plan,batch,filtered,state,ids)
+ function previewSplit(){
+  if(!suggested.length||busy)return
+  setError('');setNotice('');setCounts({})
+  setIds(suggested.map(r=>r.id))
+  setPreview({org,request_id:crypto.randomUUID(),action:state==='review'?'approve':'assign',items:suggested,label:''})
+  requestAnimationFrame(()=>document.getElementById('sales-review-changes')?.scrollIntoView({block:'start'}))
+ }
  function review(action){
   setError('');setNotice('');setPreview(null)
   try{
@@ -103,7 +123,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
    setNotice(data.changed+' updated. '+(skipped?'Skipped or held · '+skipped:''))
    if(preview.action==='import'&&data.changed){filter({});setCoverage('');setBatch(data.request);setState('all');setQuery('')}
    if(['import','enrich'].includes(preview.action))setSheets([])
-   if(preview.action==='approve')setState('ready')
+   if(preview.action==='approve'){setState('ready');setNotice(data.changed+' approved. Preview the split or set agent counts below to assign.')}
    clear();reload(v=>v+1);onChange();return true
   }catch(e){setError(e.message||'Could not confirm. Retry the same preview to avoid duplicates.');return false}
   finally{setBusy(false)}
@@ -111,6 +131,21 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  return <div className="prospect-pool">
  <div className="so-head"><div><small>Private lead pool</small><h2>Review and assign</h2></div>
  <button onClick={()=>{clear();reload(v=>v+1)}} disabled={busy}>Refresh inventory</button></div>
+ {planError&&<p role="alert">{planError}</p>}
+ {plan.length>0&&<section className="sales-desk-card">
+ <h3>Today’s suggested split</h3>
+ <p>Based on territory, industry and daily capacity. Approval keeps leads private. Only a confirmed assignment sends them to an agent.</p>
+ <div className="prospect-fields">{plan.map(a=><div className="prospect-row" key={a.id}><strong>{a.label}</strong>
+ {a.enabled?<><p>{a.city}, {a.state} · {a.sector} · {a.day}</p>
+ <p>{a.claimed} of {a.allowance} allocated · {a.interested} interested</p>
+ <p>{a.items.filter(p=>p.state==='ready').length} approved · {a.items.filter(p=>p.state==='review').length} for review · {Math.max(0,a.remaining-a.items.length)} short</p>
+ <small>{a.generation?'Auto refill on · '+a.search_listings_left+' listings left in today’s UTC budget':'Auto refill off'}{a.phase&&' · Last search '+a.phase}</small>
+ {a.phase==='starting'&&<p>Start unconfirmed. Check Apify Runs before another search.</p>}
+ {batches.filter(b=>a.items.some(p=>p.batch===b.batch)).map(b=><div key={b.batch}>
+ {['ready','review'].map(s=>{const n=a.items.filter(p=>p.batch===b.batch&&p.state===s).length
+ return n>0?<button type="button" key={s} disabled={busy} onClick={()=>{clear();setQuery('');setCoverage('');filter({});setBatch(b.batch);setState(s)}}>{b.label} · {n} {s==='ready'?'approved':'to review'}</button>:null})}</div>)}
+ </>:<p>No enabled territory. Set a daily allowance in Team or use a manual split.</p>}</div>)}</div>
+ </section>}
  {work&&<div className="so-metrics">{work.agents.map(a=><div key={a.id}><b>{a.label}</b><small>{a.territory||'No territory'}</small>
  <p>{a.assigned} assigned · {a.ready} ready to call · {a.due} tasks due</p></div>)}</div>}
  <div role="status">{busy?'Saving…':notice}</div>{error&&<p role="alert">{error}</p>}
@@ -126,6 +161,9 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
  <p>{filtered.length} listings · {selected.length} selected</p>
  {waiting.length>0&&<p><b>{waiting.length} awaiting review in these results</b> · {waiting.filter(b=>b.channels.main).length} phones · {waiting.filter(b=>b.channels.address).length} emails · {waiting.filter(b=>b.channels.checked==='valid').length} verified · {waiting.filter(b=>b.listed).length} owners · {waiting.filter(b=>b.channels.ownerPhone).length} direct lines · {waiting.filter(b=>b.channels.ownerEmail).length} owner emails</p>}
+ {suggested.length>0&&<div><button className="so-primary" disabled={busy} onClick={previewSplit}>
+ {state==='review'?'Review suggested leads':'Preview suggested split'} · {suggested.length}</button>
+ {ids.length>suggested.length&&<small>Only {suggested.length} of {ids.length} selected leads match current suggestions.</small>}</div>}
  <button type="button" onClick={()=>{clear();filter({});setCoverage('');setQuery('')}}>Reset filters</button>
  <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
   {selected.length>0&&<section className="sales-desk-card so-selection"><h2>{selected.length} selected</h2>
@@ -140,7 +178,9 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  </section>}
   {preview&&<section className="sales-desk-card" id="sales-review-changes" role="region" aria-label="Review changes"><h2>Confirm {preview.action} · {preview.items.length}</h2>
  <p>{preview.action==='import'?'Rows will stay private until approved and assigned.':preview.action==='reassign'?'Open tasks assigned to the previous agent will move with the contact.':'Check this list before confirming.'}</p>
- <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(selected.find(r=>r.id===x.id)?.person.company||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
+ {preview.action==='approve'&&<p>No leads will be assigned yet.</p>}
+ {preview.action==='assign'&&<p>{agents.map(a=>[a.agent_name,preview.items.filter(x=>x.agent===a.agent_id).length]).filter(([,n])=>n).map(([name,n])=>name+' · '+n).join(' / ')}. To change the split, cancel and enter agent counts above.</p>}
+ <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(nameOf(selected.find(r=>r.id===x.id)||{person:{}})||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
  <button disabled={busy} onClick={()=>submit(preview)}>Confirm {preview.action}</button> <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button></section>}
  
  {filtered.length===0&&<p>No leads in this view. Change the status or filters to see more.</p>}
