@@ -33,9 +33,10 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    if(path==='/auth/v1/user')data={id}
    else if(path.endsWith('/organization_memberships'))data={status:'active',member_kind:'team',role:'system_owner'}
    else if(path.endsWith('/department_chat_messages')){
-    const row={id,conversation_id:chat,organization_id:id,owner_id:id,author_id:id,role:'user',status:'completed',sequence:1,body:chat===chatA?'Question from chat A':'Question from chat B',client_request_id:id}
+    const row={id,conversation_id:chat,organization_id:id,owner_id:id,author_id:id,role:'user',status:'completed',sequence:1,body:scenario==='shared_creative'?'Write a homepage headline':chat===chatA?'Question from chat A':'Question from chat B',client_request_id:id}
     if(!url.searchParams.has('id'))assertEquals(url.searchParams.get('conversation_id'),'eq.'+chat)
-    data=url.searchParams.has('id')?row:[row]
+    const fields=url.searchParams.get('select')?.split(',')||[]
+    data=url.searchParams.has('id')?Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key))):[row]
    }
    else if(path.endsWith('/department_chat_conversations'))data={id:chat,organization_id:id,owner_id:id,context_kind:'project_team',project_id:id,department_id:null,state:'active',shared_execution_only:scenario.startsWith('shared')}
    else if(path.endsWith('/team_work_collaboration')){
@@ -62,7 +63,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     const configured=['configured','stale','null_current'].includes(scenario)
     data={organization_id:id,project_id:id,engagement_id:scenario==='foreign_plan'?chatB:id,state:configured?'available':'unconfigured',plan_id:configured?id:null,groups:configured?[{id,publication_id:id,configuration_id:id,configuration_current:scenario==='stale'?false:scenario==='null_current'?null:true,steps:[{key:'brief'}]}]:[],bindings:configured?[{phase:'branding.brief',group_id:id,publication_id:id,step_key:'brief'}]:[]}
    }
-   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:scenario==='shared_analysis'?fileModel:'verified',revoked_at:null}
+   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:scenario==='shared_creative'?ASTRA:scenario==='shared_analysis'?fileModel:'verified',revoked_at:null}
    else if(path.endsWith('/integration_connections'))data={id,organization_id:id,provider:'openai',status:'verified',archived_at:null,secret_name:'ANKA_OPENAI_TEST'}
    else if(path.endsWith('/project_document_message_sources'))data=[]
    else if(path.endsWith('/append_context_chat_audited_reply')){if(!settled)return new Response(JSON.stringify({message:'No audit'}),{status:400,headers:{'content-type':'application/json'}});data={id,body:'Synthetic answer'}}
@@ -140,6 +141,19 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   assertEquals((await analysisEndpoint(workRequest(true))).status,200)
   assertEquals(urls,['https://api.openai.com/v1/responses/input_tokens','https://api.openai.com/v1/responses'])
   }
+  scenario='shared_creative';settled=false
+  const creativeEndpoint=chatEndpoint((async(_input,init)=>{
+    const request=JSON.parse(String(init?.body))
+    assertEquals(request.model,ASTRA)
+    assertEquals(request.reasoning.effort,'high')
+    assertEquals(request.max_output_tokens,8192)
+    return Response.json({id:'creative-test',status:'completed',service_tier:'default',model:ASTRA,
+      output:[{type:'message',content:[{type:'output_text',text:'Example headline'}]}],
+      usage:{input_tokens:100,output_tokens:7,input_tokens_details:{cached_tokens:0,cache_write_tokens:0}}})
+  }) as typeof fetch,{get:name=>config[name]})
+  const creative=await creativeEndpoint(workRequest())
+  assertEquals(creative.status,200,JSON.stringify(await creative.json()))
+  assertEquals(settled,true)
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })
 
