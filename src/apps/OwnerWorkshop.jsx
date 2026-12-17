@@ -17,6 +17,38 @@ function Rows({items,go,empty='Nothing to review here.'}){
  <span><small>{e.scope}{e.at?' · '+showTime(e.at):''}</small><b>{e.title}</b><small>{e.note}</small></span>
  <span><em data-warn={e.level<2}>{e.tag}</em> →</span></button>):<p>{empty}</p>
 }
+function Engineering(){
+ const {activeOrganizationId:org}=useOrganization()
+ const [result,set]=useState(null)
+ const [open,toggle]=useState(false)
+ useEffect(()=>{
+  if(!org||!open)return
+  const abort=new AbortController()
+  async function read(){
+   try{
+    const {error,data}=await supabase.rpc('anka_people',{p_org:org}).abortSignal(abort.signal)
+    if(error||!data)throw Error()
+    const links=data.links.filter(l=>l.kind==='task'&&l.source==='diversify'&&l.remote)
+    const rows=data.work.flatMap(w=>{
+     const link=links.find(l=>l.target===w.id)
+     if(!link)return []
+     const age=Date.parse(data.at)-Date.parse(link.observed)
+     return [{id:w.id,title:w.name+' / '+w.label,observed:link.observed,status:age>=0&&age<1200000&&typeof link.state?.status==='string'?link.state.status:'Verify status'}]
+    })
+    if(!abort.signal.aborted)set({org,rows})
+   }catch{if(!abort.signal.aborted)set({org,error:true})}
+  }
+  read()
+  const timer=setInterval(read,60000)
+  return ()=>{abort.abort();clearInterval(timer)}
+ },[org,open])
+ return <section className="rounded-xl border p-4 my-4 text-left" aria-label="Engineering">
+ <div className="ow-between"><button type="button" aria-expanded={open} onClick={()=>{set(null);toggle(!open)}}>Diversify · Linked tasks {open?'−':'+'}</button>
+ <a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Open engineering ↗</a></div>
+ {open&&<div className="pt-3 text-sm">{!result||result.org!==org?'Checking linked tasks…':result.error?'Task sync unavailable. Check Diversify directly.':!result.rows.length?'No confirmed engineering links.':result.rows.map(r=><div className="py-2 border-t" key={r.id}><b>{r.title}</b><p>{r.status} · {r.observed?new Date(r.observed).toLocaleString():'No update'}</p></div>)}
+ <small>Task status only. Release and acceptance are reviewed in Diversify.</small></div>}
+ </section>
+}
 function Home({s,go,name,issues}){
  const lead=s.decisions[0]
  return <div className="ow-home">
@@ -27,6 +59,7 @@ function Home({s,go,name,issues}){
  <div><small>{lead?lead.scope+'   /   '+lead.tag:issues.length?'Partial briefing':'All Anka'}</small>
  <h3>{lead?<button onClick={()=>go(lead.target)}>{lead.title}</button>:'Your daily briefing'}</h3><p>{lead?.note||'Review the available records across Sales and Sphere.'}</p></div>
  <button className="ow-action" onClick={()=>go({type:'Decisions'})}>Brief me　→</button></div>
+ <Engineering/>
  <h3>Also on your desk</h3>
  <Rows items={[s.events.find(e=>e.tag==='Meeting'&&Date.parse(e.at)>Date.now()),s.decisions.find(e=>e.scope!==lead?.scope),...s.decisions.slice(1,4)].filter((x,i,a)=>x&&JSON.stringify(x.target)!==JSON.stringify(lead?.target)&&a.findIndex(y=>JSON.stringify(y?.target)===JSON.stringify(x.target))===i).slice(0,3)} go={go} empty="No other priorities flagged."/>
  <button className="ow-ask" onClick={()=>go({type:'Decisions'},true)}>Ask Anka across Sales and Sphere… <b>↑</b></button>
