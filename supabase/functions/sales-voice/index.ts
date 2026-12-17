@@ -1,3 +1,4 @@
+import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { rejectOAuthClients } from '../_shared/oauthBoundary.ts'
 
@@ -76,8 +77,8 @@ Deno.serve(rejectOAuthClients(async req=>{
  const {data:route}=await client.rpc('sales_voice_route',{company,target})
  const destination=route?.destination
  if(!destination||!app||!key||!env('TELNYX_PUBLIC_KEY')||!env('TELNYX_SIP_USER')||!env('TELNYX_CREDENTIAL_ID')||!env('TELNYX_FROM'))return unavailable()
- // Pilot is limited to Texas area codes. A +1 prefix alone also includes international destinations.
- if(!/^\+1(210|214|254|281|325|346|361|409|430|432|469|512|621|682|713|726|737|806|817|830|832|903|915|936|940|945|956|972|979)\d{7}$/.test(destination))return unavailable()
+ const phone=parsePhoneNumberFromString(destination)
+ if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
  if(op==='token'){
   return reply({token:await api('telephony_credentials/'+encodeURIComponent(env('TELNYX_CREDENTIAL_ID'))+'/token',{}),destination})
  }

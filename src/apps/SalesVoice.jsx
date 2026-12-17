@@ -58,10 +58,10 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
    signal.removeEventListener('abort',abort)
    if(job.requested)run('stop').catch(()=>{})
    try{job.call?.hangup()}catch{ /* Already ended */ }
-   job.client?.disconnect()
+   try{job.client?.disconnect()}catch{ /* Already disconnected */ }
    show(typeof message==='string'?message:'Call ended')
    lock(false);mute(false)
-   if(job.dialing)onChange()
+   if(job.dialing)onChange?.()
   }
   const abort=()=>end('Contact changed · call stopped')
   job.end=end
@@ -130,13 +130,13 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
     }catch{end('Could not start phone. Check history before retrying.')}
    })
    await client.connect()
-  }catch{end('Check microphone access, Texas phone number and Telnyx setup.')}
+  }catch{end('Check microphone access, US phone number and Telnyx setup.')}
  }
  return <Phone.Provider value={{request,busy,open:()=>open(true)}}>
  {children}
  <audio autoPlay ref={audio}/>
  {visible&&<aside className="sales-desk-card" style={{position:'fixed',right:16,bottom:16,zIndex:1500,maxWidth:'90vw',background:'var(--panel,#202331)',color:'white',padding:16}}>
- <strong>Telnyx</strong><p role="status">{status||'Use Call on a Texas contact.'}</p>
+ <strong>Telnyx</strong><p role="status">{status||'Use Call on a US contact.'}</p>
  {busy?<><button onClick={()=>{
   const call=active.current?.call
   if(!call)return
