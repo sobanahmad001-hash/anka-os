@@ -270,7 +270,7 @@ export default function ProjectEngagementWorkspace() {
       <ProjectWorkMembers key={navigationOwner+'-roles'} project={project.id}/>
       {settings}
     </section>}
-          {tab==='project-chat'&&<ProjectSharedChat unified key={navigationOwner} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel="project" selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}}/>}
+          {tab==='project-chat'&&<ProjectSharedChat unified guided={includeJourney} key={navigationOwner} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel="project" selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}}/>}
           {tab==='branding-work'&&branch==='marketing'&&<ProjectCreativeLibrary recordsOnly workspace={workspace} actorId={user.id} signal={requestSignal}/>}
           {tab === 'overview' && <><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
           {tab === 'services' && <ServicesAndScope workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} scopeRevision={scopeRevision} requestSignal={requestSignal} onChanged={load} onAccessError={handleOrganizationAccessError} onOpen={selectTab} onNavigationBusyChange={reportNavigationBusy} />}

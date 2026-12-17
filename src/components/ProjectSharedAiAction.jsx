@@ -10,7 +10,7 @@ import {integrations} from '../data/integrationRepository.js'
 import {createProjectSharedAi} from '../data/projectSharedAi.js'
 import {brandingRequestPrefix,brandingQuestion,readBrandInputs} from '../data/brandWorkspace.js'
 const execute=createProjectSharedAi(supabase)
-export default function ProjectSharedAiAction({scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,onWorkshopCommand,unified=false,workTarget}){
+export default function ProjectSharedAiAction({guide,scope,actorId,input={},signal,onAnswer,initialPrompt='',requestKey='',requestLabel='',composer=false,brandContext,prepareBody,onBusyChange,onDirtyChange,onWorkshopAction,onWorkshopCommand,unified=false,workTarget}){
  const key=['anka:shared-ai:v1',actorId,scope.organizationId,scope.projectId,scope.channel,requestKey||input.page_id||input.card_id||'answer',input.kind==='page_research'?input.locale:''].join(':')
  const stored=useMemo(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}},[key])
  const [text,setText]=useState(brandingQuestion(stored?.body||'')||initialPrompt),[model,setModel]=useState(stored?.modelId||''),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -85,7 +85,11 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
     }
    }
    if(prepareBody&&!pending.current)request.body=await prepareBody(request.body)
-   if(unified&&!pending.current){request.workshopChannel=branding?'branding':'project';request.workTarget=workTarget||null}
+   if(guide?.status&&!branding&&!pending.current&&intent?.panel==='progress'){
+    const context='\n\nProject Work status · '+guide.status
+    if(request.body.length+context.length<=1500)request.body+=context
+  }
+  if(unified&&!pending.current){request.workshopChannel=branding?'branding':'project';request.workTarget=workTarget||null}
    sessionStorage.setItem(key,JSON.stringify(request));pending.current=request
    const answer=await execute(request.workshopChannel?{...scope,channel:request.workshopChannel}:scope,request,{signal})
    if(!alive.current||signal?.aborted)return
@@ -95,11 +99,13 @@ export default function ProjectSharedAiAction({scope,actorId,input={},signal,onA
    sessionStorage.removeItem(key);pending.current=null;setText('');setDocument(null);setExcerpt('')
   }catch(e){if(alive.current)setError(e.message)}finally{lock.current=false;if(alive.current)setBusy(false)}
  }
+ const intent=guide&&!pending.current&&!document&&guide.interpret(text)
  const suggestion=onWorkshopAction&&suggestedWorkshopAction(text)
  if(composer)return <form className="shared-ai-composer" aria-label="Ask Anka" onSubmit={e=>{e.preventDefault();send()}}>
   {branding&&<div><label>Homepage source document<input type="file" accept=".docx,.pdf,.txt,.md" disabled={busy||Boolean(pending.current)} onChange={e=>attach(e.target.files?.[0])}/></label>
     {reading&&<p role="status">Reading document…</p>}{document&&<label>Source passage to share with project members and the AI provider on Send ({document.name}, {document.text.length} characters extracted)<textarea value={excerpt} maxLength={3000} disabled={busy||Boolean(pending.current)} onChange={e=>setExcerpt(e.target.value)}/></label>}</div>}
-  {suggestion&&<button type="button" className="workspace-button" disabled={busy||Boolean(pending.current)} onClick={()=>onWorkshopAction(suggestion.panel)}>{suggestion.label}</button>}
+  {intent&&<button type="button" className="workspace-button" disabled={busy} onClick={()=>guide.review(intent)}>{intent.panel==='progress'?'Show next steps':'Review project action'}</button>}
+  {suggestion&&!intent&&<button type="button" className="workspace-button" disabled={busy||Boolean(pending.current)} onClick={()=>onWorkshopAction(suggestion.panel)}>{suggestion.label}</button>}
   <textarea aria-label="Message Anka" placeholder={branding?'Ask about the brand, research a website, or request mood board or logo options…':'Message Anka…'} disabled={busy||Boolean(pending.current)} maxLength={1500} value={text} onChange={e=>{setText(e.target.value);try{sessionStorage.setItem(key,JSON.stringify({body:e.target.value,modelId:model}))}catch{setError('Draft recovery unavailable')}}}/>
   <div>{branding?<small>{modelStatus==='loading'?'Checking model access…':modelStatus==='error'?'Model availability unknown':models.length?(models.find(m=>m.id===model)?.label.endsWith('gpt-6.3-astra')?'GPT-6.3 Astra':'GPT-6.1 Sol'):'Astra or Sol connection required'}</small>:models.length===1?<small aria-label="AI model">{models[0].label}</small>:<select aria-label="AI model" disabled={busy||Boolean(pending.current)} value={model} onChange={e=>{setModel(e.target.value);if(!pending.current)try{sessionStorage.setItem(key,JSON.stringify({body:text,modelId:e.target.value}))}catch{setError('Draft recovery unavailable')}}}><option value="">Choose model</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}
   <button type="submit" disabled={reading||busy||(!pending.current&&(!model||!text.trim()))}>{busy?'Sending…':pending.current?(branding?'Check original reply':'Retry request'):'Send to AI'}</button>{branding&&pending.current&&<button type="button" disabled={busy} onClick={()=>{sessionStorage.removeItem(key);pending.current=null;setText('');setError('The original request was not resent. Its saved message remains in this conversation.')}}>Start a separate message</button>}</div>{error&&<p role="alert">{error}</p>}</form>

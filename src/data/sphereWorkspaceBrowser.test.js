@@ -42,6 +42,7 @@ import './components/osDeliveryPresentation.css'
 import Sidebar from './components/Sidebar.jsx'
 import SharedProjectWork from './components/SharedProjectWork.jsx'
 import MyWork from './apps/MyWork.jsx'
+import GuidedWorkspace from './components/GuidedWorkspace.jsx'
 import ManagerSetup from './components/ManagerSetup.jsx'
 import './apps/teamWorkspace.css'
 import './components/teamWorkshop.css'
@@ -113,6 +114,19 @@ async function check(){
     if(picker.scrollWidth>picker.clientWidth+1 || picker.lastChild.offsetTop<picker.firstChild.offsetTop+picker.firstChild.offsetHeight ||
        picker.lastChild.firstChild.scrollWidth>picker.lastChild.firstChild.clientWidth+1)throw Error('Mobile assignment clipped')
   }
+  const host=document.createElement('div')
+  team.appendChild(host)
+  const guide=createRoot(host)
+  guide.render(<GuidedWorkspace id="a">{({review})=><button id="request" onClick={()=>review({panel:'goal'})}>Review goal</button>}</GuidedWorkspace>)
+  for(let i=0;i<30&&!count('.gw-list');i++)await wait()
+  if(!count('.gw-list')||!host.textContent.includes('Project goal'))throw Error('Missing guided pipeline')
+  document.querySelector('#request').click()
+  await wait()
+  if(!host.querySelector('.mf-body')||!host.querySelector('.gw-visible'))throw Error('Chat did not open review')
+  for(const node of host.querySelectorAll('.gw-grid,.gw-panel,.mf-body')){
+    if(node.scrollWidth>node.clientWidth+1)throw Error('Pipeline overflow '+node.className)
+  }
+  guide.unmount()
   delete team.dataset.workshopTheme
   if(getComputedStyle(document.body).overflowY!=='hidden')throw Error('Host scroll lock lost')
   document.body.removeAttribute('class')

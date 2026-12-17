@@ -1,3 +1,4 @@
+import GuidedWorkspace from './GuidedWorkspace.jsx'
 import {saveWorkshopReply} from '../data/workshopCardDraft.js'; import {supabase} from '../lib/supabase.js'; import {workshopConversation} from '../data/workshopConversation.js'
 import {suggestedWorkshopAction} from '../data/workshopAction.js'
 import WorkshopContentTools from './WorkshopContentTools.jsx'
@@ -26,9 +27,12 @@ import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 
 export default function ProjectSharedChat(props){
  if(props.creativeMode)return <ProjectCreativeLibrary key={props.workspace.project.id} workspace={props.workspace} actorId={props.actorId} signal={props.signal}/>
+ if(props.unified&&props.guided)return <GuidedWorkspace key={props.workspace.project.id} id={props.workspace.project.id} owner refresh={props.onRefresh}>
+  {guide=><SharedProjectConversation {...props} guide={guide}/>}
+ </GuidedWorkspace>
  return <SharedProjectConversation {...props}/>
 }
-function SharedProjectConversation({unified=false,workspace,actorId,channel='project',creativeMode=false,signal,onRefresh,onChannel,onBusy,onDirty,selection,repository:channelRepository=projectSharedChat}) {
+function SharedProjectConversation({guide,unified=false,workspace,actorId,channel='project',creativeMode=false,signal,onRefresh,onChannel,onBusy,onDirty,selection,repository:channelRepository=projectSharedChat}) {
  const repository=useMemo(()=>unified?workshopConversation(channelRepository):channelRepository,[unified,channelRepository])
  const scope=useMemo(()=>({organizationId:workspace.project.organization_id,projectId:workspace.project.id,channel}),[workspace.project.organization_id,workspace.project.id,channel])
  const recovery=useMemo(()=>projectChatRecovery(globalThis.sessionStorage,actorId,scope),[actorId,scope])
@@ -130,7 +134,7 @@ function SharedProjectConversation({unified=false,workspace,actorId,channel='pro
   })}
   </div>
   {(branding||unified)&&imageReply&&<section aria-label="Create a Branding image"><BrandingChatImage key={scope.projectId+imageReply.id} workspace={workspace} actorId={actorId} reply={imageReply}/><button type="button" className="workspace-button" onClick={()=>setImageReply(null)}>Close image workspace</button></section>}
-  <ProjectSharedAiAction workTarget={workTarget} onWorkshopCommand={unified?openCommand:undefined} unified={unified} onWorkshopAction={channel==='project'?panel=>setToolRequest({panel}):undefined} onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={async(answer,input,target)=>{await reload();if(!target||!unified||signal?.aborted)return;try{await saveWorkshopReply(supabase,scope,target,answer);setDraftNotice("Draft saved and verified on "+target.title)}catch(e){setDraftNotice("Reply kept in Workshop. Could not confirm the draft on "+target.title+". "+e.message)}}}/>
+  <ProjectSharedAiAction guide={guide} workTarget={workTarget} onWorkshopCommand={unified?openCommand:undefined} unified={unified} onWorkshopAction={channel==='project'?panel=>setToolRequest({panel}):undefined} onBusyChange={setAiBusy} onDirtyChange={setAiDirty} requestKey={creativeMode?'marketing-creative':''} composer brandContext={brandContext} key={scope.organizationId+scope.projectId+channel+(creativeMode?':creative':'')} scope={scope} actorId={actorId} signal={signal} onAnswer={async(answer,input,target)=>{await reload();if(!target||!unified||signal?.aborted)return;try{await saveWorkshopReply(supabase,scope,target,answer);setDraftNotice("Draft saved and verified on "+target.title)}catch(e){setDraftNotice("Reply kept in Workshop. Could not confirm the draft on "+target.title+". "+e.message)}}}/>
   {branding&&creativeMode&&<ProjectCreativeLibrary key={scope.projectId} workspace={workspace} actorId={actorId} signal={signal}/>}
   <details className="shared-chat-options"><summary>{branding?'Conversation options':'Conversation tools'}</summary>
   {selection?.cardId&&!selected&&<p role="alert">The selected card is unavailable in this project. No card conversation was created.</p>}

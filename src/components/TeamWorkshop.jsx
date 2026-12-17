@@ -1,3 +1,5 @@
+import GuidedWorkspace from './GuidedWorkspace.jsx'
+const PlainChat=({children})=>children
 import {useEffect,useRef,useState} from 'react'
 import {queueState} from '../data/teamNavigation.js'
 import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
@@ -147,6 +149,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
  function resume(t){
   if(!['workshop_'+mode,...mode==='design'?[]:['research_'+mode]].includes(t.kind))return
   set(t.kind.split('_')[0]);chat(t)}
+ const Desk=manager&&id&&panel!=='research'?GuidedWorkspace:PlainChat
  const overview=id?queueSummary(rows,id):null
  return <div className={'ws-home'+(panel?' ws-working':'')}>
   <div className="ws-bar"><span>{role} Workshop</span>
@@ -157,9 +160,10 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
    <button className="ws-back" onClick={()=>go('')}>← Today</button>
    {topic&&<><div className="tw-line"><h1>{panel==='research'?'Website research':'Private project chat'}</h1>
     <button className={button} onClick={()=>go(panel)}>＋ New</button></div>
+    <Desk key={id} id={id} refresh={refresh} openWork={c=>open([mode,id,c.kind,c.id].join('/'))} release={()=>navigate('Operations')}>
     <WorkTools.Provider value={{mode,topic:true,refresh,openWork:c=>open([mode,id,c.kind,c.id].join('/')),release:()=>navigate('Operations'),research:panel==='research',overview,seed:topic.seed,remember:()=>inProgress.setValue({kind:topic.kind,id:topic.id}),updated:()=>update(x=>x+1)}}>
      <TeamCollaboration key={topic.kind+topic.id} projectId={id} sourceId={topic.id} kind={topic.kind}/>
-    </WorkTools.Provider></>}
+    </WorkTools.Provider></Desk></>}
    {panel==='media'&&media}
    {panel==='draft'&&manager&&(project?.lanes.includes('content')?
      <PageGroup key={'draft/'+id} mode="studio" {...{rows,id,open}}/>:<p role="status">Content access is required on this project.</p>)}

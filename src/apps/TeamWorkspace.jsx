@@ -1,3 +1,7 @@
+import GuidedWorkspace from '../components/GuidedWorkspace.jsx'
+const PlainDesk=({children})=>children
+const mainViews=['Today','Work chat','Projects','Review','Results']
+const managerLabels={'Work chat':'Workshop',Review:'Approvals',Results:'Performance'}
 import MyHR from '../components/MyHR.jsx'
 import TeamWorkshop from '../components/TeamWorkshop.jsx'
 import {focusOf,contextText,workshopReference} from '../data/teamWorkshop.js'
@@ -526,12 +530,15 @@ function Workspace({projects,mode,actor,refresh}) {
             <option value="">{manager?'All assigned projects':'All my projects'}</option>
             {assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
           </select>
+  const guided=manager&&(active?.project||fallback||project)
+  const Desk=guided?GuidedWorkspace:PlainDesk
+  const menu=manager?[...mainViews.filter(v=>nav.includes(v)),...nav.filter(v=>!mainViews.includes(v))]:nav
   const isWorkshop=view==='Today'||view==='Work chat'
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
     <button className="ws-collapse" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?'☰':'◧'}</button>
-    <nav aria-label="Workspace" className={'tw-nav'+(more?' tw-expanded':'')}>
-      {nav.map(v=><button key={v} className={['Today','Work chat',manager?'Review':views[mode][0]].includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
-        {mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
+    <nav aria-label="Workspace" className={'tw-nav'+(manager?' gw-menu':'')+(more?' tw-expanded':'')}>
+      {menu.map(v=><button key={v} className={(manager?mainViews:['Today','Work chat',views[mode][0]]).includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
+        {manager&&managerLabels[v]?managerLabels[v]:mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
       <button className="tw-more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less ↑':'More ↓'}</button>
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
         {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>view==='Work chat'?changeProject(p.project_id):today(p.project_id)}>
@@ -540,9 +547,10 @@ function Workspace({projects,mode,actor,refresh}) {
     <div className="tw-main">
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
        <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk}
-        media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<>
+        media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk key={guided?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
+        openWork={c=>openDesk([mode,guided.project_id,c.kind,c.id].join('/'))} release={()=>{choose(guided.project_id);navigate('Operations')}}>
         <div className="tw-line tw-chat-heading">
-         <h1 className="workspace-title">{mode==='design'?'Workshop':'Work chat'}</h1>
+         <h1 className="workspace-title">{manager||mode==='design'?'Workshop':'Work chat'}</h1>
          <select className={button} aria-label="Work chat project" value={scope} onChange={e=>changeProject(e.target.value)}>
           <option value="">All my projects</option>{assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
          </select>
@@ -567,7 +575,7 @@ function Workspace({projects,mode,actor,refresh}) {
          </section>
         </div>
         {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
-      </>:row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
+      </Desk>:row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{titles[view]||view}</h1>
           {!directoryView&&projectPicker}

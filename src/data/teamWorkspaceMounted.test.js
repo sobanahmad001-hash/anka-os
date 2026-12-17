@@ -34,6 +34,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   }}
   const modules={
     '../data/teamWorkshop.js':workshop,
+    '../components/GuidedWorkspace.jsx':({children})=>createElement('section',{'aria-label':'Guided project work'},children),
     '../components/TeamWorkshop.jsx':({open,rows})=>createElement('button',{onClick:()=>open(rows[0].key)},'Start today'),
     './SalesDelivery.jsx':{Inbox:()=>null},
     '../hooks/workTools.js':{WorkTools:React.createContext({}),FileRecovery:React.createContext(null)},
@@ -110,11 +111,11 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.match(env.container.textContent,/Test designer/)
   await click('Carousel visuals')
   assert.match(env.container.textContent,/p\/project_task\/post/)
-  await click('Work chat')
+  await click('Workshop')
   assert.match(env.container.textContent,/p\/project_task\/post/)
   await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)
-  await click('Review')
+  await click('Approvals')
   await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)
   // The first plan and the editor both start at revision zero. Neither should
@@ -129,7 +130,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   }
   wide=false
   await render('phone')
-  await click('Work chat')
+  await click('Workshop')
   assert.match(env.container.textContent,/p\/project_task\/post/)
   const thread=()=>elements(env.container,'aside').find(n=>props(n)['aria-label']==='Work conversation')
   assert.equal(props(thread()).hidden,false)
@@ -144,7 +145,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   projects=[{...projects[0],cards:[]}]
   await act(async()=>poll())
   assert.doesNotMatch(env.container.textContent,/p\/project_task\/post/)
-  await click('Work chat')
+  await click('Workshop')
   assert.match(env.container.textContent,/p\/workshop_manager\//)
   user.app_metadata={workspace_scope:'design',marketing_manager:true,sphere_sales_switch:true}
   denied=403
