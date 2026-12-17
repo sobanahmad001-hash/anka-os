@@ -18,26 +18,33 @@ const link=(file,id,version)=>'https://www.figma.com/design/'+file+'?node-id='+i
 function Brand({source,brand,save}){
  const {catalog,file_key,file_version}=source
  const options=catalog.frames.filter(f=>f.kind==='brand'&&!f.nested&&/^\d+:\d+$/.test(f.id))
- const current=brand?.file_key===file_key&&brand?.source_revision===source.revision
- const changed=brand&&(!current||brand.file_version!==file_version)
+ const sameFile=brand?.file_key===file_key&&brand?.source_revision===source.revision
+ const changed=brand&&(!sameFile||!brand.current)
+ const differences=changed&&sameFile&&brand.frame_hashes
+  ?brand.frames.filter(id=>brand.frame_hashes[id]!==catalog.brand_hashes?.[id]):[]
  function approve(event){
   event.preventDefault()
   const fields=new FormData(event.currentTarget)
   save('brand',{guide:fields.get('guide'),frames:fields.getAll('frame'),previous:brand?.version||0})
  }
  return <details className="sd-section">
-  <summary>Brand guidelines · {changed?'Source changed, review required':brand?'Approved v'+brand.version:'Awaiting approval'}</summary>
-  {current&&<p className="whitespace-pre-wrap"><strong>Approved guidance · v{brand.version}</strong><br/>{brand.guide}</p>}
+  <summary>Brand guidelines · {changed?'Review required':brand?'Approved v'+brand.version:'Awaiting approval'}</summary>
+  {changed&&(!sameFile?<p>The connected Figma source changed. Check the brand frames again.</p>
+   :differences.length?<ul>{differences.map(id=><li key={id}>
+    {catalog.brand_hashes?.[id]?`${options.find(f=>f.id===id)?.name||id} changed`:`Frame ${id} is missing or could not be verified`}
+    {' · '}<a target="_blank" rel="noreferrer" href={link(file_key,id,brand.file_version)}>View approved version</a>
+   </li>)}</ul>:<p>Sphere could not verify the previously approved frames. Refresh Figma or review the sources again.</p>)}
+  {sameFile&&<p className="whitespace-pre-wrap"><strong>{changed?'Previously approved':'Approved'} guidance · v{brand.version}</strong><br/>{brand.guide}</p>}
   <p>Detected fonts · {catalog.fonts.join(', ')||'None detected'}</p>
   <div className="sd-line">{catalog.colors.map(c=><span key={c}><i style={{backgroundColor:c}}/>{c}</span>)}</div>
   <details><summary>Text from brand frames</summary>{catalog.notes.map((n,i)=><p key={i}>{n}</p>)}</details>
   <form onSubmit={approve}>
    <p>Select the governing sources. Check fonts and colours against the original before approving.</p>
-   {options.map(f=><div key={f.id} className="sd-line"><label><input type="checkbox" name="frame" value={f.id} defaultChecked={current&&brand.frames.includes(f.id)}/> {f.name}</label>
+   {options.map(f=><div key={f.id} className="sd-line"><label><input type="checkbox" name="frame" value={f.id} defaultChecked={sameFile&&brand.frames.includes(f.id)}/> {f.name}</label>
    <a target="_blank" rel="noreferrer" href={link(file_key,f.id,file_version)}>Inspect {f.id} ↗</a></div>)}
    {!options.length&&<p>Label the Figma frames Brand guidelines, Typography, Logo or Moodboard and refresh.</p>}
    <label>Approved usage, typography, voice, positioning and exclusions<textarea rows={7} name="guide" required maxLength={6000}
-     defaultValue={current?brand.guide:''} placeholder="State the approved fonts, colours, logo rules, audience and tone. Include any channel-specific exceptions."/></label>
+     defaultValue={sameFile?brand.guide:''} placeholder="State the approved fonts, colours, logo rules, audience and tone. Include any channel-specific exceptions."/></label>
    <label><input type="checkbox" required/> I reviewed these sources and resolved conflicting guidance.</label>
    <button className={button} disabled={!options.length}>Approve brand version {(brand?.version||0)+1}</button>
   </form>
@@ -134,7 +141,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
  function save(action,input){run(action,{generation:source?.generation,version:source?.file_version,revision:source?.revision,...input})}
  if(brandOnly)return source?<div className="sd-desk">
   <fieldset disabled={busy}><Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/></fieldset>
-  <Artwork key={id} project={id} manage revision={data.brand?.version}/>
+  <Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  </div>:null
  return <section aria-label="Website delivery" className="sd-desk workspace-card">
@@ -159,7 +166,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    <div className="sd-line"><span>Figma · {data.file?'Last scan '+stamp(source?.checked):'No file'}</span>
     {data.file&&<button className={button} onClick={()=>run('scan')}>Scan Figma now</button>}</div>
    {source&&<Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/>}
-   {source&&<Artwork key={id} project={id} manage revision={data.brand?.version}/>}
+   {source&&<Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}
    {data.pages.map((page,i)=><Page key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
