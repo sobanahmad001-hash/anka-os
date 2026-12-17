@@ -5,7 +5,8 @@ import {createPublicationInspection} from '../_shared/websitePublicationInspecti
 import {projectAccessToken,figmaProjectFetch,projectFigmaFileKey} from '../_shared/projectFigmaAuthorization.ts'
 import {googleAccessToken} from '../_shared/googleOAuthTokens.ts'
 import {fetchBatch} from '../project-search-console/provider.ts'
-import {indexDesign,matchPages} from '../_shared/sphereDesignIndex.js'
+import {matchPages} from '../_shared/sphereDesignIndex.js'
+import {indexBrandSources} from '../_shared/sphereBrandSources.js'
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers})
@@ -29,13 +30,18 @@ async function scan(admin:any,job:any,override?:string){
  const key=grant.data.secret_name
  if(key&&(override||!/^ANKA_FIGMA_[A-Z0-9_]+$/.test(key)||!env(key)))throw Error()
  const get=key?fetch:figmaProjectFetch(target,fetch,stale=>projectAccessToken(admin,{p_org:org,p_project:project,p_actor:actor,p_file:file,p_connection:connection},env,stale))
- const response=await get('https://api.figma.com/v1/files/'+target+(override?'?depth=1':''),{headers:{'X-Figma-Token':key?env(key)!:'project-oauth'},redirect:'error',signal:AbortSignal.timeout(45000)})
- if(!response.ok)throw Error()
- const data=await response.json()
- if(data.document?.type!=='DOCUMENT'||!data.version||typeof data.name!=='string')throw Error()
+ async function readFile(params:Record<string,string>){
+  const response=await get('https://api.figma.com/v1/files/'+target+'?'+new URLSearchParams(params),{headers:{'X-Figma-Token':key?env(key)!:'project-oauth'},redirect:'error',signal:AbortSignal.timeout(45000)})
+  if(!response.ok)throw Error()
+  const data=await response.json()
+  if(data.document?.type!=='DOCUMENT'||!data.version||typeof data.name!=='string')throw Error()
+  return data
+ }
+ const data=await readFile(override?{depth:'1'}:{geometry:'paths'})
  if(override)return data.name
- const catalog=indexDesign(data.document)
- const matches=Object.fromEntries(matchPages(pages||[],catalog.frames).filter(m=>!m.issues.length).map(m=>[m.id,{desktop:m.desktop,mobile:m.mobile,version:data.version}]))
+ const catalog=await indexBrandSources(data,job,readFile)
+ const pairs:{id:string;desktop:string;mobile:string;issues:string[]}[]=matchPages(pages||[],catalog.frames)
+ const matches=Object.fromEntries(pairs.filter(m=>!m.issues.length).map(m=>[m.id,{desktop:m.desktop,mobile:m.mobile,version:data.version}]))
  await rpc(admin,'sphere_save_index',{o:org,p:project,a:actor,rev:revision,file_id:file,ver:data.version,idx:{...catalog,matches},prior:generation})
 }
 async function sync(admin:any){
@@ -95,7 +101,7 @@ async function handle(req:Request){
    return reply({connected:true})
   }
   if(body.action!=='scan'||!settings.file||info.file!==settings.file.file_key)return reply({error:'Select a Figma file first.'},409)
-  await scan(admin,{org:o,project:p,actor:a,file:info.file,connection:settings.file.id,revision:settings.revision,pages:info.pages,generation:info.source?.generation||0})
+  await scan(admin,{org:o,project:p,actor:a,file:info.file,connection:settings.file.id,revision:settings.revision,pages:info.pages,brand:info.brand,generation:info.source?.generation||0})
   return reply({indexed:true})
  }catch{return reply({error:'Could not verify this project or its provider. Refresh the connection and retry.'},409)}
 }

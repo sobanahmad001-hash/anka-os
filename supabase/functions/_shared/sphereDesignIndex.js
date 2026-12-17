@@ -40,7 +40,7 @@ export function matchPages(pages,frames,pins={}){
  for(const group of used.values())if(group.length>1)for(const [row,mode] of group){row[mode]='';row.issues.push(mode+' used twice')}
  return results
 }
-export function indexDesign(document){
+export function indexDesign(document,onBrandFrame){
  const frames=[],fonts=new Set(),colors=new Set(),notes=new Set()
  function visit(n,page,section,depth,inside){
   const frame=n.type==='FRAME',name=String(n.name||'').slice(0,200)
@@ -49,6 +49,7 @@ export function indexDesign(document){
   const isBrand=inside||frameKind(f)==='brand'
   if(frame&&(depth===0||device.test(words(name))||(!inside&&isBrand))){
    if(isBrand||frameKind(f)==='website')frames.push({...f,kind:isBrand?'brand':'website'})
+   if(isBrand)onBrandFrame?.(n)
   }
   if(isBrand){
    if(n.style?.fontFamily)fonts.add(n.style.fontFamily)
