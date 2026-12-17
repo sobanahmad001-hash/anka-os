@@ -9,6 +9,14 @@ export function observe(html,url){
   if(!found.some(x=>x.kind===kind))found.push({kind,proof})
  }
  const cleaned=html.replace(/<!--[\s\S]*?(?:-->|$)/g,' ').replace(/<(script|style|template|noscript|svg)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi,' ')
+ // Embedded and icon-only provider links may not have a text label.
+ // A lead form can collect a request without confirming an appointment.
+ for(const tag of cleaned.matchAll(/<(a|iframe)\b([^>]{1,4096})>/gi)){
+  const attr=tag[1].toLowerCase()==='a'?/\shref\s*=\s*["']([^"']{1,450})["']/i:/\ssrc\s*=\s*["']([^"']{1,450})["']/i
+  const href=tag[2].match(attr)?.[1]?.trim()||''
+  if(/^https:\/\/book\.housecallpro\.com\/(?:lead-form|book)\//i.test(href))
+   add('scheduler',/\/lead-form\//i.test(href)?'Housecall Pro service request form':'Housecall Pro booking link')
+ }
  for(const m of cleaned.matchAll(/<a\b([^>]{1,4096})>([\s\S]{1,3500}?)<\/a\s*>/gi)){
   const href=decode(m[1].match(/\shref\s*=\s*["']([^"']{1,450})["']/i)?.[1]||'').trim()
   const label=decode(m[2].replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim()

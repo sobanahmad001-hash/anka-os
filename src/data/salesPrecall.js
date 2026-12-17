@@ -5,7 +5,7 @@ import {contactReply} from './salesCallAssistant.js'
 const plays={
  rating:['The website displays a review score','Reviews & reporting','I noticed the rating shown on your site. How do you keep recent feedback visible when someone is deciding who to call?','Which reviews best reflect the work you want more of?'],
  hours:['The site promotes fast service','Website call conversion','I noticed you advertise rapid service. What happens when a homeowner reaches out after hours?','Who picks up urgent requests when the office is closed?'],
- scheduler:['Online scheduling link','Booking and follow-up','I saw a scheduling link on your site. Does it confirm an appointment or start a request?','How do you follow up on unfinished bookings?'],
+ scheduler:['Online service request link','Booking and follow-up','I saw a service request link on your site. Does it confirm an appointment or start a request?','How do you follow up on unfinished bookings?'],
  service:['Dedicated service links','Local SEO','I saw the service options on your website. Which type of job would you like more of this month?','Which neighborhoods are a priority for that work?'],
  area:['Location pages linked from the website','Local SEO','I saw links to your service areas. Which area brings in your best jobs right now?','Where would you like to expand next?'],
  testimonial:['Review heading and quoted text','Website trust and reviews','I noticed the customer feedback section. Which recent project best shows what sets you apart?','How do you collect feedback once work is complete?'],
@@ -97,7 +97,7 @@ export function prepareBrief(row,audit,scan,deep){
  if(!first)return finish(result)
  const both=first.kind==='booking'&&checks.find(c=>c.kind==='scheduler'&&c.url===first.url)
  const [angle,service,question,follow]=both
-  ?['Two ways to request service','Booking and follow-up','I saw both a contact page and a scheduling link. Which one turns more inquiries into confirmed jobs?','How do you follow up on requests that don’t turn into bookings?']
+  ?['Two ways to request service','Booking and follow-up',both.proof==='Housecall Pro service request form'?'I saw your contact page and Housecall Pro form. How do you track which requests turn into booked jobs?':'I saw both a contact page and a scheduling link. Which one turns more inquiries into confirmed jobs?','How do you follow up on requests that don’t turn into bookings?']
   :plays[first.kind]
  const callback=row.task?.category==='promise'
  return finish({...result,angle,service,quote:both?first.proof+' · '+both.proof:first.proof,url:first.url,date:first.date,label:'Website observation',

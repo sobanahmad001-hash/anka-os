@@ -48,5 +48,7 @@ test('separate scheduling and contact routes do not imply a missing booking opti
  assert.equal(observe('170+ Google Reviews',url).found.some(x=>x.kind==='rating'),false)
  const b=prepareBrief(row,null,{report:{pages:[page],checks}})
  assert.match(b.opener,/both a contact page and a scheduling link/)
- assert.match(b.quote,/housecallpro/)
+ assert.match(b.quote,/Housecall Pro/)
+ const frame=observe('<iframe src="https://book.housecallpro.com/lead-form/fixture"></iframe>',url)
+ assert.equal(frame.found[0].proof,'Housecall Pro service request form')
 })
