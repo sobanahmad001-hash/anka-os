@@ -1,5 +1,4 @@
 import {useEffect,useState} from 'react'
-import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase'
 import {coverage,fresh} from '../data/peopleCoverage'
 import {hrUrl} from './MyHR'
@@ -56,7 +55,7 @@ export default function AnkaPeople({org,openTeam}){
   {data===undefined&&<p role="status">Checking account links…</p>}
   {data&&<>
    <nav className="flex flex-wrap gap-4 underline">
-    <button onClick={openTeam}>Manage OS access</button><Link to="/sphere/portfolio">Project Work</Link><Link to="/sphere/sales">Sales</Link>
+    <button onClick={openTeam}>Manage OS access</button><a href="/sphere/portfolio">Project Work</a><a href="/sphere/sales">Sales</a>
     <a href={hrUrl} target="_blank" rel="noreferrer">HRM ↗</a><a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Diversify ↗</a>
    </nav>
    <div className="grid gap-3 md:grid-cols-3">
