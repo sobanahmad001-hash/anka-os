@@ -174,3 +174,9 @@
   .team-workspace .tw-nav>button,.tw-thread-bar button {font-size:.78rem;padding-inline:.22rem}
   .tw-nav button span {padding-inline:.2rem}
 }
+.tw-project-thread {max-width:47rem;margin:1.25rem auto;min-width:0}
+.tw-project-thread h2 {font-weight:650;margin-bottom:.65rem;overflow-wrap:anywhere}
+@media(max-width:1049px) {
+  .team-workspace .tw-chat-list.has-project-chat {display:flex;flex-direction:column-reverse}
+  .team-workspace .tw-chat-list.has-project-chat>section {width:100%}
+}

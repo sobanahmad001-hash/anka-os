@@ -12,7 +12,7 @@ import TeamOverview from '../components/TeamOverview.jsx'
 import TeamViews from '../components/TeamViews.jsx'
 import {WorkTools} from '../hooks/workTools.js'
 import {clearWorkingDrafts} from '../hooks/useWorkingDraft.js'
-import {linkedWork,updateLink,queueState} from '../data/teamNavigation.js'
+import {defaultConversation,linkedWork,updateLink,queueState} from '../data/teamNavigation.js'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
@@ -315,6 +315,19 @@ function WorkChatDelivery({project,actor,rows,select}){
   </section>
 }
 
+function ProjectConversation({actor,mode,project,overview}){
+  const id=project.project_id
+  const slot='project-chat/'+id
+  const [source]=useState(()=>queueState(actor,mode,slot).source||crypto.randomUUID())
+  useEffect(()=>{queueState(actor,mode,slot,{source})},[actor,mode,slot,source])
+  return <div className="tw-project-thread">
+    <h2>{project.project_name} · Private project chat</h2>
+    <WorkTools.Provider value={{mode,topic:true,overview}}>
+      <TeamCollaboration projectId={id} kind={'workshop_'+mode} sourceId={source}/>
+    </WorkTools.Provider>
+  </div>
+}
+
 function Workspace({projects,mode,actor,refresh}) {
   const [link]=useState(linkedWork)
   const [returnProject]=useState(()=>{
@@ -328,9 +341,11 @@ function Workspace({projects,mode,actor,refresh}) {
   const [more,setMore]=useState(false)
   const [collapsed,collapse]=useState(false)
   const [saved]=useState(()=>queueState(actor,mode,screen))
+  const [browsing,browse]=useState(false)
+  const [privateProject,pinProject]=useState('')
   const [key,pick]=useState(link.mode===mode?link.key:'')
   const [scope,choose]=useState(returnProject|| (saved.scope&&(!key||key.split('/')[1]===saved.scope)?saved.scope:''))
-  const [query,search]=useState(saved.query||'')
+  const [query,search]=useState(screen==='Work chat'?'':saved.query||'')
   const [filter,narrow]=useState(saved.filter||'')
   const [calendar,setCalendar]=useState(saved.calendar||{})
   const scroll=useRef(saved.scroll||0)
@@ -357,8 +372,8 @@ function Workspace({projects,mode,actor,refresh}) {
       if(target.mode&&target.mode!==mode)return
       const page=['Today','Work chat',...views[mode]].includes(target.screen)?target.screen:'Today'
       const state=queueState(actor,mode,page)
-      launch('');show(page);pick(target.key||'');choose(target.key&&state.scope!==target.key.split('/')[1]?'':state.scope||'')
-      search(state.query||'');narrow(state.filter||'');setCalendar(state.calendar||{})
+      pinProject('');browse(false);launch('');show(page);pick(target.key||'');choose(target.key&&state.scope!==target.key.split('/')[1]?'':state.scope||'')
+      search(page==='Work chat'?'':state.query||'');narrow(state.filter||'');setCalendar(state.calendar||{})
       scroll.current=state.scroll||0
     }
     window.addEventListener('popstate',restore)
@@ -372,9 +387,9 @@ function Workspace({projects,mode,actor,refresh}) {
   },[key,view])
   function select(id){
     if(!key&&id)scroll.current=window.scrollY||0
-    pick(id);updateLink(mode,view,id)
+    pinProject('');browse(!id&&view==='Work chat');pick(id);updateLink(mode,view,id)
   }
-  function navigate(v){setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  function navigate(v){pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
   function today(id,action=''){
     navigate('Today');choose(id);launch(action)
   }
@@ -384,10 +399,29 @@ function Workspace({projects,mode,actor,refresh}) {
     launch('');choose(id.split('/')[1]);show(screen);search('');narrow('');pick(id);updateLink(mode,screen,id)
   }
   const chatRows=rows.filter(r=>!r.legacy&&!r.direct&&(!r.inventory||mode==='manager')&&(!r.done||r.key===key))
-  const active=chatRows.find(r=>r.key===key)
+  const chatSlot='last-chat/'+(scope||'all')
+  const opening=view==='Work chat'&&!browsing&&!key&&(!query||!!privateProject)
+  const active=chatRows.find(r=>r.key===key) ||
+    (opening&&!privateProject?defaultConversation(chatRows,queueState(actor,mode,chatSlot).key):undefined)
+  const activeKey=active?.key
+  // Pin the first choice. A refresh or queue reorder must never move a draft
+  // into another assignment. A stale deep link must stay unavailable.
+  useEffect(()=>{
+    if(view!=='Work chat'||!activeKey)return
+    queueState(actor,mode,chatSlot,{key:activeKey})
+    if(!key){
+      pick(activeKey)
+      updateLink(mode,view,activeKey,true)
+    }
+  },[actor,mode,view,key,chatSlot,activeKey])
+  const fallback=opening&&!active?(privateProject?scoped.find(p=>p.project_id===privateProject):scoped[0]):null
+  const fallbackId=fallback?.project_id
+  useEffect(()=>{
+    if(fallbackId&&!privateProject)pinProject(fallbackId)
+  },[fallbackId,privateProject])
   const matches=chatRows.filter(r=>query==='Writer needed'?r.assignment:
     [r.card.title,r.project.project_name,r.status,r.owner].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
-  const projectRows=rows.filter(r=>r.project===(view==='Work chat'?active:row)?.project&&!r.done&&!r.inventory&&!r.legacy)
+  const projectRows=rows.filter(r=>r.project===((view==='Work chat'?active:row)?.project||fallback)&&!r.done&&!r.inventory&&!r.legacy)
   const overview=manager?{active:projectRows.length,overdue:projectRows.filter(r=>r.late).length,
     review:projectRows.filter(r=>r.review).length,blocked:projectRows.filter(r=>r.blocked).length,
     priorities:projectRows.slice(0,6).map(r=>[r.card.title,r.status,r.owner,r.target])}:null
@@ -415,7 +449,7 @@ function Workspace({projects,mode,actor,refresh}) {
         {mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
       <button className="tw-more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less ↑':'More ↓'}</button>
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
-        {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>today(p.project_id)}>
+        {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>view==='Work chat'?changeProject(p.project_id):today(p.project_id)}>
          <span>{p.project_name.slice(0,1)}</span>{p.project_name}</button>)}</div>}
     </nav>
     <div className="tw-main">
@@ -428,19 +462,22 @@ function Workspace({projects,mode,actor,refresh}) {
           <option value="">All my projects</option>{assigned.map(p=><option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
          </select>
         </div>
-        {!active&&project&&<button className="tw-new-chat" onClick={()=>today(scope,'workshop')}>＋ New project chat</button>}
-        <div className={'tw-chat-list'+(active?' has-active':'')}>
+        {project&&<button className="tw-new-chat" onClick={()=>today(scope,'workshop')}>＋ New project chat</button>}
+        <div className={'tw-chat-list'+(active?' has-active':fallback?' has-project-chat':'')}>
          <section aria-label="Pending assignments">
           <input aria-label="Find an assignment" placeholder="Find an assignment" type="search" value={query} onChange={e=>search(e.target.value)}/>
           {matches.map(r=>
-            <button className="tw-pick" key={r.key} aria-pressed={r===active} onClick={()=>select(r.key)}>
+            <button className="tw-pick" key={r.key} title={r.card.title+' · '+r.status} aria-pressed={r===active} onClick={()=>select(r.key)}>
              <small>{r.project.project_name}{r.owner?' · '+r.owner:''}</small><strong>{r.card.title}</strong>
              <span className={r.late?'tw-late':''}>{r.status}{r.target?' · '+date(r.target):''}</span>
             </button>)}
+          {(active||fallback)&&query&&!matches.length&&<p role="status">No matching assignments.</p>}
          </section>
          <section>{active?<WorkDetail key={active.key} desk row={active} mode={mode} actor={actor} overview={overview} refresh={refresh}
           back={()=>today(scope)} assignments={()=>select('')} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
-          <>{(key||!matches.length)&&<p role="status">{key?'Assignment unavailable. Select another item.':query?'No matching assignments.':project?'No pending work.':'No pending work. Choose a project to start a chat.'}</p>}
+          <>{fallback&&<ProjectConversation key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview}/>}
+          {browsing&&!query&&<button className="tw-new-chat" onClick={()=>browse(false)}>Return to chat</button>}
+          {!fallback&&(key||!matches.length||privateProject)&&<p role="status">{key||privateProject?'Conversation unavailable. Select another item.':query?'No matching assignments.':project?'No pending work.':'No pending work. Choose a project to start a chat.'}</p>}
           {mode==='design'&&project&&<Workshop key={project.project_id} project={project} actor={actor}/>}</>}
          </section>
         </div>

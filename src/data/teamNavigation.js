@@ -23,3 +23,13 @@ export function queueState(actor,mode,screen,data){
   }catch{/* tab storage disabled */}
   return {}
 }
+
+// The queue is already ranked by urgency and permissions. A remembered key is
+// only a preference within the current actor, role, scope and live queue.
+export function defaultConversation(rows,previous) {
+  const pending=rows.filter(r=>!r.inventory&&!r.direct&&!r.legacy&&!r.done)
+  return pending.find(r=>r.key===previous) ||
+    pending.find(r=>r.actionable&&!r.dependency&&!r.blocked) ||
+    pending.find(r=>!r.dependency&&!r.blocked) ||
+    pending.find(r=>r.project.intake==='plan') || pending[0]
+}
