@@ -35,3 +35,13 @@ test('uploads preserve audience, retry partial progress and skip a closed thread
  await send('post')
  assert.ok(calls.slice(-2).every(path=>path.startsWith('project/actor/post/')))
 })
+
+test('analysis binds the sample set without embedding file bytes into draft signatures',async()=>{
+ const {prepareAnalysis}=await import('./workshopFiles.js')
+ const selected=addFiles([],[new File(['private content'],'draft.txt')])
+ const result=await prepareAnalysis(selected,()=>true)
+ assert.deepEqual(result.videos,[])
+ assert.match(result.digest,/^[a-f0-9]{64}$/)
+ assert.ok(!JSON.stringify(result).includes('private content'))
+ await assert.rejects(prepareAnalysis([{file:{size:10485761}}],()=>true),/10 MB total/)
+})

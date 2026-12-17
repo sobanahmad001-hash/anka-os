@@ -44,3 +44,61 @@ export async function downloadFile(client,{path,name}){
  link.href=url;link.download=name;link.click()
  setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
+
+// Decode locally so the provider receives only the labelled, silent frames.
+// Keep media bytes out of draft storage and the database request signature.
+function waitForMedia(video,event,start){
+ return new Promise((resolve,reject)=>{
+  const done=ok=>{
+   clearTimeout(timer)
+   video.removeEventListener(event,ready)
+   video.removeEventListener('error',failed)
+   if(ok)resolve()
+   else reject(Error('This browser could not decode the clip. Try an MP4 or WebM that plays on this device.'))
+  }
+  const ready=()=>done(true),failed=()=>done(false)
+  const timer=setTimeout(failed,10000)
+  video.addEventListener(event,ready)
+  video.addEventListener('error',failed)
+  try{start()}catch{failed()}
+ })
+}
+
+async function sampleVideo(file,active){
+ const video=document.createElement('video'),canvas=document.createElement('canvas')
+ const url=URL.createObjectURL(file)
+ try{
+  video.muted=true;video.playsInline=true;video.preload='auto'
+  await waitForMedia(video,'loadedmetadata',()=>{video.src=url})
+  const {duration,videoWidth,videoHeight}=video
+  if(!Number.isFinite(duration)||duration<=0||!videoWidth||!videoHeight)throw Error('Choose a video with a finite duration and visible frames.')
+  const scale=Math.min(1,640/Math.max(videoWidth,videoHeight))
+  canvas.width=Math.max(1,Math.round(videoWidth*scale));canvas.height=Math.max(1,Math.round(videoHeight*scale))
+  const ctx=canvas.getContext('2d')
+  const frames=[],count=Math.min(6,Math.max(1,Math.ceil(duration*2)))
+  for(let i=0;i<count;i++){
+   if(!active())throw Error('Chat closed.')
+   const time=duration*(i+.5)/count
+   await waitForMedia(video,'seeked',()=>{video.currentTime=time})
+   ctx.drawImage(video,0,0,canvas.width,canvas.height)
+   const image=canvas.toDataURL('image/jpeg',.78)
+   if(!image.startsWith('data:image/jpeg;base64,')||image.length>300000)throw Error('Could not prepare this video. Try a smaller clip.')
+   frames.push({time:Number(time.toFixed(3)),image})
+  }
+  return frames
+ }finally{
+  video.removeAttribute('src');video.load();URL.revokeObjectURL(url)
+ }
+}
+
+export async function prepareAnalysis(files,active){
+ if(files.reduce((sum,item)=>sum+item.file.size,0)>10485760)throw Error('Analyze up to 10 MB total per message. Split the files or turn off analysis.')
+ const videos=[]
+ for(const [index,{file,contentType}] of files.entries()){
+  if(contentType.startsWith('video/'))videos.push({index,frames:await sampleVideo(file,active)})
+ }
+ const encoded=JSON.stringify(videos)
+ if(encoded.length>3000000)throw Error('Send these clips separately to analyze them.')
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(encoded))
+ return {videos,digest:Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
+}
