@@ -24,7 +24,7 @@ export function pipeline(s){
  const identity=d[3]&&s.brand!=='changed'&&d[3].brand===s.brand
  const refs=identity&&d[4]&&d[5]&&s.active.models?.length&&s.active.models.every(id=>s.referenceState?.[id]&&d[5].models?.[id]===s.referenceState[id])
  const pages=s.cards.filter(c=>c.kind==='page')
- const batches=refs&&pages.length&&pages.every(c=>c.delivery?.package&&d[6]?.[c.id]?.package===c.delivery.package&&d[6]?.[c.id]?.source===c.delivery.source)
+ const batches=refs&&!s.releaseHolds?.length&&pages.length&&pages.every(c=>c.delivery?.package&&d[6]?.[c.id]?.package===c.delivery.package&&d[6]?.[c.id]?.source===c.delivery.source)
  const list=[
    ['Project goal',s.draft?.answers?.goal?.trim(),'goal'],
    ['Discovery',saved,'goal'],
@@ -35,9 +35,27 @@ export function pipeline(s){
  ]
  const next=list.findIndex(([,done])=>!done)
  const current=list[next]
- const blocked=s.cards.filter(c=>c.dependency||c.visualWait||c.changes||c.delivery?.hold)
+ const blocked=s.cards.filter(c=>c.dependency||c.visualWait||c.changes||c.delivery?.hold||s.releaseHolds?.includes(c.id))
  return {active,saved,proposal,blocked,web,stages:list.map(([label],i)=>({label,status:next===-1||i<next?'Complete':i===next?'Next':'Waiting'})),
   next:current?.[2]||'work',label:current?.[2]==='review'?(proposal?'Review '+proposal.plan.items.length+(proposal.plan.items.length===1?' assignment':' assignments'):s.catalog.plans.length||s.services.length?'Review existing scope':'Build execution plan'):current?'Review '+current[0].toLowerCase():'Review ongoing work'}
+}
+
+// Keep the assignment's next action separate from its downstream design gate.
+export function managerGuidance(s,kind,id){
+ const page=kind==='page'&&s.cards.find(c=>c.kind===kind&&c.id===id)
+ const references=s.active.models||[]
+ const stale=s.decisions[5]&&references.filter(key=>!s.referenceState?.[key]||s.referenceState[key]!==s.decisions[5].models?.[key])
+ const missing=(stale||[]).map(key=>s.cards.find(c=>c.kind==='page'&&c.id===key)||{id:key,title:'Reference page',unavailable:true})
+ const holds=(s.releaseHolds||[]).map(key=>s.cards.find(c=>c.kind==='page'&&c.id===key)?.title||'Website page')
+ let action=''
+ if(page){
+   if(page.dependency)action='Waiting for '+page.dependency
+   else if(!page.ready||page.changes==='copy')action='Review the copy, SEO and design brief, then submit the copy for approval.'
+   else if(!page.copy&&!page.approved)action='Review the submitted copy.'
+   else if(!page.approved)action='Copy approved. Check the linked design for this version.'
+   if(page.visualWait&&!page.dependency)action+=' Design is waiting for '+page.visualWait+'.'
+ }
+ return {page,action,missing,holds}
 }
 
 export function proposedReferences(plan){

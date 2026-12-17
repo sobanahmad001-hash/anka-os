@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {fromAnswer,pipeline,planPrompt,proposedReferences,readyPlan,starterPlan} from '../data/managerFlow.js'
+import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
+import {fromAnswer,managerGuidance,pipeline,planPrompt,proposedReferences,readyPlan,starterPlan} from '../data/managerFlow.js'
 import {planInput} from '../data/managerSetup.js'
 import {discoveryGaps,proposedPlan,schedule} from '../data/sphereProduction.js'
 import ServicePlanner,{PlanPreview} from './ServicePlanner.jsx'
@@ -12,7 +13,7 @@ const button='workspace-button',primary=button+' workspace-button-primary'
 const panels={goal:'Goal & Discovery',review:'Execution plan',progress:'Progress',work:'Assignments',decide:'Approvals',batch:'Page batches',policy:'Order & exceptions',release:'Release'}
 async function rpc(name,id,action,input={}){
  const {data,error}=await supabase.rpc(name,{p_project:id,p_action:action,p_input:input})
- if(error)throw Error(error.message)
+ if(error)throw Error(error.code==='42501'||error.message==='insufficient_privilege'?'Manager access could not be verified. Check that this account is in Sphere and assigned to the project, then retry.':error.message)
  return data
 }
 
@@ -54,7 +55,7 @@ function Assignments({s,submit,openWork,request}){
  </>
 }
 
-export default function ManagerFlow({id,refresh,openWork,command,expanded=false,release}){
+export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,expanded=false,release}){
  const [s,set]=useState(),[d,draft]=useState(),[plan,update]=useState(),[refs,reference]=useState([])
  const [panel,tab]=useState(''),[request,ask]=useState(''),[message,say]=useState(''),[error,fail]=useState('')
  const [dirty,mark]=useState(false),[busy,spin]=useState(false),[changed,notify]=useState(false)
@@ -152,6 +153,7 @@ export default function ManagerFlow({id,refresh,openWork,command,expanded=false,
  const canStart=!active&&!existing&&proposal?.version===s.revision&&proposal?.goal===s.draft.answers?.goal&&!proposal?.recovered
  const goal=s.draft.answers?.goal
  const held=blocked.filter(c=>c.dependency||c.visualWait)
+ const {action,missing,holds}=managerGuidance(s,kind,sourceId)
  const changingPlan=['edit','preview'].includes(panel)
  function navigate(p){
    if(dirty&&!(changingPlan&&['edit','preview'].includes(p))){
@@ -165,6 +167,22 @@ export default function ManagerFlow({id,refresh,openWork,command,expanded=false,
   <fieldset disabled={busy} className="sp-body">
    <div className="mf-head"><strong>{s.name} · {active?'Active':'Setup'}</strong><small>v{s.revision} · {s.decisions.workflow?.mode||'enforced'}</small>
      <button type="button" className="ms-link" onClick={()=>submit('refresh',{},dirty?'Discard unsaved changes and refresh?':'')}>Refresh</button></div>
+   {active&&<div className="mf-live">
+    <strong>Live progress · M1 approved</strong>
+    {action&&<p>{action}</p>}
+    {missing.map(c=><div key={c.id}>
+     <p><strong>M5 needs review · {c.title}</strong> · {s.referenceState?.[c.id]?'Reference updated. Review M5 again.':c.copy?'Copy approved. The current version still needs design approval.':'Check the current copy and design approvals.'}</p>
+     {openWork&&!c.unavailable&&c.id!==sourceId&&<button type="button" className={button} onClick={()=>openWork(c)}>Open {c.title} work</button>}
+     {c.copy&&!s.referenceState?.[c.id]&&<details><summary>Reuse an existing Figma design</summary>
+      <p>The owner can check both original frames against approved copy and submit the design for review. A manager then reviews it before approving M5 again.</p>
+      <a className="ms-link" href={pageWorkspacePath(id,c.id,'design')} target="_blank" rel="noreferrer">Open page design · owner account</a>
+     </details>}
+    </div>)}
+    {holds.length>0&&<details><summary>WordPress release on hold · {holds.join(', ')}</summary>
+      <p>Check the original request in retained publication and rollback history. Recover its outcome before attempting another publication.</p>
+      {release&&<button type="button" className={button} onClick={release}>Open release checks</button>}
+    </details>}
+   </div>}
    <div className="mf-goal">{goal||'Set a goal for this project'} {goal&&<small>· {s.draft.status.goal}</small>}</div>
    <div className="mf-head">
     <button className={primary} type="button" onClick={()=>navigate(next)}>{label}</button>
