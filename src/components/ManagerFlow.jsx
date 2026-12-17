@@ -170,6 +170,11 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
    {active&&<div className="mf-live">
     <strong>Live progress · M1 approved</strong>
     {action&&<p>{action}</p>}
+    {s.decisions[3]&&(s.brand==='changed'||s.decisions[3].brand!==s.brand)&&<div>
+      <strong>M3 needs review · visual identity</strong>
+      <p>{s.brand==='changed'?'The Figma source no longer matches the approved guide. Check the brand frames in Operations and approve the current guide. ':''}Review M3 again, then revisit the sitemap and reference designs.</p>
+      {release&&<button className={button} type="button" onClick={release}>Open project operations</button>}
+    </div>}
     {missing.map(c=><div key={c.id}>
      <p><strong>M5 needs review · {c.title}</strong> · {s.referenceState?.[c.id]?'Reference updated. Review M5 again.':c.copy?'Copy approved. The current version still needs design approval.':'Check the current copy and design approvals.'}</p>
      {openWork&&!c.unavailable&&c.id!==sourceId&&<button type="button" className={button} onClick={()=>openWork(c)}>Open {c.title} work</button>}

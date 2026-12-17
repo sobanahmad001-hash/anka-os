@@ -118,6 +118,11 @@ test('even with no delivery record, stale reference approval and WordPress holds
  const result=flow.managerGuidance(s,'page','current')
  assert.deepEqual(result.missing.map(c=>c.title),['Homepage'])
  assert.deepEqual(result.holds,['Homepage'])
+ const held=structuredClone(s)
+ held.brand='changed'
+ held.cards[2].dependency='M3 · Review current visual identity'
+ assert.match(flow.managerGuidance(held,'page','current').action,/Waiting for M3/)
+ assert.doesNotMatch(flow.managerGuidance(held,'page','current').action,/submit the copy/)
  assert.match(result.action,/submit the copy for approval/)
  assert.match(result.action,/Design is waiting for M5/)
  assert.equal(flow.managerGuidance(s,'page','foreign').action,'')

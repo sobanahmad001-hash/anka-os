@@ -62,3 +62,20 @@ begin
 $add$);
 end;$holds$;
 notify pgrst,'reload schema';
+
+-- Use current reference versions for new private manager chat turns too.
+-- Do not treat a recorded M5 as current after its copy or design was replaced.
+do $context$
+declare
+ f text:=pg_get_functiondef('private.sphere_manager_context(uuid)'::regprocedure);
+ anchor text:=$target$when l.active->'tracks'?'website' and not l.decisions?'5' then 'M5 · Review reference designs'$target$;
+begin
+ if strpos(f,'M5 · Reference approval is outdated')>0 then return;end if;
+ if cardinality(string_to_array(f,anchor))<>2 then raise exception 'Manager context changed';end if;
+ execute replace(f,anchor,anchor||$stale$
+ when l.active->'tracks'?'website' and
+  (l.decisions#>'{5,models}' is distinct from private.production_models(p,l.active->'models')
+   or not coalesce(private.production_models(p,l.active->'models') ?& array(select jsonb_array_elements_text(l.active->'models')),false))
+ then 'M5 · Reference approval is outdated. Review the current reference copy and linked designs, then reapprove M5 before page batches. Writing can continue where the assignment has no dependency. Hold other page designs until M5.'
+$stale$);
+end;$context$;
