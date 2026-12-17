@@ -1,3 +1,4 @@
+import {SalesAudio} from './SalesVoice.jsx'
 import {callMetrics} from '../data/salesWork.js'
 import {useEffect, useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -68,9 +69,9 @@ export default function SalesManagerDashboard({org,revision,managerId,view='toda
       {view==='recordings'&&<section className="sales-desk-card"><h2>Call recordings</h2>
         <p>{active?.name||'Whole team'} · {calls.filter(c=>c.media).length} recordings across {calls.length} calls in this period</p>
         {!calls.length&&<p>Calls appear here once logged. Choose a longer period to check earlier calls.</p>}
-        {calls.map(e=><div key={e.id} className="sales-manager-event"><strong>{e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media?<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>:<small>No linked audio received</small>}</div>)}
+        {calls.map(e=><div key={e.id} className="sales-manager-event"><strong>{e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media?<SalesAudio key={e.media} src={e.media}/>:<small>No linked audio received</small>}</div>)}
       </section>}
-      {(view==='activity'||(view==='today'&&active))&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active?.name||'Whole team'} · Activity</h2>{active&&<button onClick={()=>select('')}>{view==='today'?'Close':'Show all'}</button>}</header>{events.length?events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media&&<audio style={{maxWidth:'100%'}} controls preload="none" src={e.media}/>}</p>):<p>No activity in this period.</p>}</section>}
+      {(view==='activity'||(view==='today'&&active))&&<section className="sales-desk-card" aria-live="polite"><header><h2>{active?.name||'Whole team'} · Activity</h2>{active&&<button onClick={()=>select('')}>{view==='today'?'Close':'Show all'}</button>}</header>{events.length?events.map(e=><p className="sales-manager-event" key={e.kind+e.id}><strong>{e.kind} · {e.name} · {e.agent}</strong><small>{new Date(e.time).toLocaleString()}</small><span>{e.text}</span>{e.media&&<SalesAudio key={e.media} src={e.media}/>}</p>):<p>No activity in this period.</p>}</section>}
     </>}
   </section>
 }

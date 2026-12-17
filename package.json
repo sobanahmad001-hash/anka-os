@@ -17,6 +17,7 @@
   "dependencies": {
     "@higgsfield/client": "0.2.6",
     "@supabase/supabase-js": "^2.99.1",
+    "@telnyx/webrtc": "2.29.0",
     "@xmldom/xmldom": "0.9.12",
     "fflate": "0.8.3",
     "gifenc": "^1.0.3",

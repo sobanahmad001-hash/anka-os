@@ -1,0 +1,150 @@
+import {useEffect,useRef,useState} from 'react'
+import {supabase} from '../lib/supabase'
+
+async function voice(body){
+ const {data,error}=await supabase.functions.invoke('sales-voice',{body})
+ if(error||!data)throw Error('Voice service unavailable')
+ return data
+}
+export function SalesAudio({src}){
+ const [link,setLink]=useState(''),[message,setMessage]=useState('Load recording')
+ if(!src.startsWith('telnyx:'))return <audio controls preload="none" style={{maxWidth:'100%'}} src={src}/>
+ if(link)return <audio controls autoPlay style={{maxWidth:'100%'}} src={link} onError={()=>{setLink('');setMessage('Reload recording')}}/>
+ return <button type="button" onClick={async()=>{
+  setMessage('Loading…')
+  try{setLink((await voice({op:'media',id:src.slice(7)})).link)}
+  catch{setMessage('Recording unavailable · retry')}
+ }}>{message}</button>
+}
+export function VoiceOwner({org}){
+ const [info,setInfo]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ useEffect(()=>{
+  let live=true
+  supabase.rpc('sales_voice_owner',{company:org}).then(({data})=>{if(live)setInfo(data)})
+  return ()=>{live=false}
+ },[org])
+ if(!info)return null
+ async function change(record_calls){
+  setBusy(true)
+  const {data}=await supabase.rpc('sales_voice_owner',{company:org,record_calls})
+  if(data)setInfo(data)
+  setError(data?'':'Could not update. Refresh and retry.')
+  setBusy(false)
+ }
+ return <details><summary>Owner · Telnyx {info.enabled?'active':'inactive'} · ${Number(info.usd).toFixed(4)} confirmed · Recording {info.recording?'on':'off'}</summary>
+ <p>This month (UTC) · {info.calls} customer attempts · {info.pending} awaiting full cost. Includes browser and customer legs reported by Telnyx. The $5 bundle, taxes and separate fees are excluded.</p>
+ <p>Recording starts on answer for future Telnyx calls when enabled. Confirm disclosure and consent arrangements before enabling.</p>
+ <button disabled={busy} onClick={()=>change(!info.recording)}>{info.recording?'Disable':'Enable'} recording</button>
+ <button disabled={busy} onClick={()=>change(null)}>Refresh charges</button> {error}
+ {info.recent?.map(c=><p key={c.started}>{new Date(c.started).toLocaleString()} · Browser ${c.agent_cost??'pending'} · Customer {c.dialed?c.customer_cost??'pending':'—'}</p>)}
+ </details>
+}
+
+export default function VoicePilot({Phone,org,children,onChange,fallback}){
+ const active=useRef(null),audio=useRef(null)
+ const [status,show]=useState(''),[busy,lock]=useState(false),[muted,mute]=useState(false)
+ const [visible,open]=useState(false)
+ useEffect(()=>()=>active.current?.end('Disconnected'),[])
+ async function request(target,signal){
+  if(active.current||signal.aborted)return
+  const job={id:crypto.randomUUID(),target,company:org}
+  const run=op=>voice({...job,op})
+  const current=()=>active.current===job
+  function end(message='Call ended'){
+   if(!current())return
+   active.current=null
+   clearTimeout(job.timeout)
+   clearInterval(job.poll)
+   signal.removeEventListener('abort',abort)
+   if(job.requested)run('stop').catch(()=>{})
+   try{job.call?.hangup()}catch{ /* Already ended */ }
+   job.client?.disconnect()
+   show(typeof message==='string'?message:'Call ended')
+   lock(false);mute(false)
+   if(job.dialing)onChange()
+  }
+  const abort=()=>end('Contact changed · call stopped')
+  job.end=end
+  active.current=job
+  signal.addEventListener('abort',abort)
+  lock(true);show('Checking contact and microphone…');open(true)
+  job.timeout=setTimeout(()=>end('Connection timed out. Check history before retrying.'),55000)
+  async function answer(){
+   if(!current()||job.call||!job.session)return
+   const call=job.incoming?.find(c=>c.telnyxIDs?.telnyxSessionId===job.session)
+   if(!call)return
+   job.call=call
+   try{await call.answer()}catch{end('Microphone unavailable')}
+  }
+  async function connected(){
+   if(!current()||job.dialing||signal.aborted)return
+   job.dialing=true
+   show('Calling '+job.number)
+   try{
+    const data=await run('dial')
+    if(!current()){run('stop').catch(()=>{});return}
+    clearTimeout(job.timeout)
+    show('Ringing '+job.number+(data.recording?' · Recording on answer':''))
+    job.poll=setInterval(async()=>{
+     if(job.checking)return
+     job.checking=true
+     try{
+      const state=await run('status')
+      if(!current())return
+      if(state.ended)end()
+      else if(state.answered)show('Connected '+job.number+(state.recording?' · Recording':''))
+     }catch{if(current())show('Status unavailable · end call if disconnected')}
+     finally{job.checking=false}
+    },4000)
+   }catch{end('Call unconfirmed. Check history before retrying.')}
+  }
+  try{
+   const [{TelnyxRTC},{token,destination}]=await Promise.all([import('@telnyx/webrtc'),run('token')])
+   if(!current())return
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+   stream.getTracks().forEach(t=>t.stop())
+   if(!current())return
+   job.number=destination
+   const client=job.client=new TelnyxRTC({login_token:token})
+   client.remoteElement=audio.current
+   client.on('telnyx.error',()=>end('Phone connection failed. Check history before retrying.'))
+   client.on('telnyx.notification',({type,call})=>{
+    if(!current()||type!=='callUpdate'||!call)return
+    if(call.state==='ringing'&&call.direction==='inbound'){
+     job.incoming=[...(job.incoming||[]),call]
+     answer()
+    }
+    if(call!==job.call)return
+    if(call.state==='active')connected()
+    if(['hangup','destroy','purge'].includes(call.state))end()
+   })
+   client.on('telnyx.ready',async()=>{
+    if(!current()||job.requested)return
+    job.requested=true
+    show('Connecting audio…')
+    try{
+     const {session}=await run('reserve')
+     if(!current()){run('stop').catch(()=>{});return}
+     job.session=session
+     answer()
+    }catch{end('Could not start phone. Check history before retrying.')}
+   })
+   await client.connect()
+  }catch{end('Check microphone access, Texas phone number and Telnyx setup.')}
+ }
+ return <Phone.Provider value={{request,busy,open:()=>open(true)}}>
+ {children}
+ <audio autoPlay ref={audio}/>
+ {visible&&<aside className="sales-desk-card" style={{position:'fixed',right:16,bottom:16,zIndex:1500,maxWidth:'90vw',background:'var(--panel,#202331)',color:'white',padding:16}}>
+ <strong>Telnyx</strong><p role="status">{status||'Use Call on a Texas contact.'}</p>
+ {busy?<><button onClick={()=>{
+  const call=active.current?.call
+  if(!call)return
+  if(muted)call.unmuteAudio()
+  else call.muteAudio()
+  mute(!muted)
+ }}>{muted?'Unmute':'Mute'}</button> <button onClick={()=>active.current?.end()}>End call</button></>:<>
+ <button onClick={fallback}>Use CallHippo for this session</button> <button onClick={()=>open(false)}>Close</button></>}
+ </aside>}
+ </Phone.Provider>
+}
