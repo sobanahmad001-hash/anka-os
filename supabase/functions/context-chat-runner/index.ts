@@ -172,7 +172,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       throw fail('Current team membership is required', 403)
     }
     const source = await one(admin.from('department_chat_messages')
-      .select('id,conversation_id,organization_id,owner_id,author_id,role,status,sequence,project_stage_context')
+      .select('id,conversation_id,organization_id,owner_id,author_id,role,body,status,sequence,project_stage_context')
       .eq('id', messageId).eq('organization_id', organizationId)
       .eq('owner_id', user.id).maybeSingle(), 'Owner message')
     if (source.author_id !== user.id || source.role !== 'user' || source.status !== 'completed') {
@@ -363,6 +363,8 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     buildN7TextRequest({provider,model_id:configuration.model_id},'preflight',prompt,dispatchRequestId,await sha256(user.id),turnInstruction)
 
     const astra=provider==='openai'&&configuration.model_id===ASTRA
+    // Classify only this saved message. Never infer effort from older turns or appended documents.
+    if(astra && typeof source.body!=='string')throw fail('The saved message is unavailable for routing.',409)
     const route=astra?sphereRoute(String(source.body),{research,design:pageDesign,analysis:!!binding,branding:sharedExecution?.channel==='branding'}):null
     const price = astra?sphereRate(env.get(pricingEnv.openai),ASTRA,env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON')):selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
       new Date(), provider, env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
