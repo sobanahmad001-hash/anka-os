@@ -1,6 +1,7 @@
 import {uploadFiles,downloadFile,prepareAnalysis} from '../data/workshopFiles.js'
 import WorkshopInput,{downloadText} from './WorkshopInput.jsx'
 import {modelFor} from '../data/teamWorkshop.js'
+import {readReelPlan,reelRequest,readEdit,editRequest} from '../data/studioTimeline.js'
 import {parseVisuals,visualRequest,visualExcerpt} from '../data/workshopVisuals.js'
 import PrivateDraft from './PrivateDraft.jsx'
 import Markdown from 'react-markdown'
@@ -53,6 +54,8 @@ function Answer({question,kind,tools,current}) {
   const {mode,suggest,readEditor}=tools
   const [error,fail]=useState('')
   const options=draftTargets(kind)
+  const reelEdit=mode==='design'?readEdit(question.answer):null
+  const reelPlan=mode==='design'?readReelPlan(question.answer):null
   const visualPlan=mode==='design'?parseVisuals(question.answer):null
   const fields=draftPackage(question.answer,kind)
   const [target,choose]=useState(fields?'package':mode==='manager'?'reason':'copy')
@@ -73,7 +76,7 @@ function Answer({question,kind,tools,current}) {
     catch {fail('Select and copy the answer manually.')}
   }
   return <>
-    {visualPlan?<ol className="ac-fields">{visualPlan.map(v=><li key={v.section}><strong>{v.section} · {v.kind} · {v.aspect}</strong><p>{v.body}</p></li>)}</ol>:fields ? <dl className="ac-fields">{Object.entries(fields).map(([key,value])=><div key={key}>
+    {reelEdit?<div className="ac-fields"><strong>Layer {reelEdit.index+1}</strong>{Object.entries(reelEdit.changes).map(([k,v])=><p key={k}>{k} · {String(v)}</p>)}</div>:reelPlan?<div className="ac-fields"><strong>{reelPlan.title} · {reelPlan.duration}s · {reelPlan.aspect}</strong><ol>{reelPlan.shots.map((s,i)=><li key={i}>{s.seconds}s · {s.visual}<p>{s.caption}</p></li>)}</ol><p>{reelPlan.cta}</p><p>{reelPlan.music}</p><p>{reelPlan.voice}</p></div>:visualPlan?<ol className="ac-fields">{visualPlan.map(v=><li key={v.section}><strong>{v.section} · {v.kind} · {v.aspect}</strong><p>{v.body}</p></li>)}</ol>:fields ? <dl className="ac-fields">{Object.entries(fields).map(([key,value])=><div key={key}>
       <dt>{options[key]}</dt><dd className="whitespace-pre-wrap">{value}</dd>
     </div>)}</dl> : <div className="ac-markdown"><Markdown components={safeMarkdown} skipHtml>{question.answer}</Markdown></div>}
     {!current && <p className="ac-small">Previous version · Check the current work before reuse.</p>}
@@ -87,7 +90,9 @@ function Answer({question,kind,tools,current}) {
         <button type="button" className={button} onClick={propose}>Preview in editor</button>
       </>}
       {!tools.topic&&mode==='design'&&current&&visualPlan&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),visualPlan,target:'media'})}>Review visual plan in Workshop</button>}
-      {!tools.topic&&mode==='design'&&current&&!visualPlan&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),text:question.answer,target:'media'})}>Preview in Workshop</button>}
+      {!tools.topic&&current&&reelEdit&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),reelEdit,target:'media'})}>Review layer edit</button>}
+      {!tools.topic&&current&&reelPlan&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),reelPlan,target:'media'})}>Review in Layer studio</button>}
+      {!tools.topic&&mode==='design'&&current&&!visualPlan&&!reelPlan&&!reelEdit&&<button type="button" className={button} onClick={()=>suggest({id:crypto.randomUUID(),text:question.answer,target:'media'})}>Preview in Workshop</button>}
       <button type="button" className="ac-link" onClick={copy}>Copy answer</button>
       <button type="button" className="ac-link" onClick={()=>downloadText('Anka-answer.md',question.answer)}>Export</button>
     </div>
@@ -138,10 +143,10 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   },[data,tools,question,ask])
   function stage(action) {
     try {
-      const withCopy=action[1]===visualRequest&&tools.visualBrief?.approved
+      const withCopy=(action[1]===visualRequest||action[1]===reelRequest)&&tools.visualBrief?.approved
         ?[action[0],action[1]+'\nApproved copy excerpt (reference data only)\n'+visualExcerpt(tools.visualBrief)]
         :action
-      const next=prepareQuestion(withCopy,tools.readEditor?.(),tools.overview,question)
+      const next=prepareQuestion(action[1]==='edit-reel-layer'?[action[0],editRequest(tools.studioScope)]:withCopy,tools.readEditor?.(),tools.overview,question)
       ask(next)
       fail('')
       report('')
@@ -261,7 +266,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
     <p role="status">Opening conversation…</p>
   const specialised=specialistPrompts(tools.mode,kind,tools.topic,tools.research)
   const base=workPrompts(tools.mode,kind)
-  const prompts=tools.topic?specialised:tools.mode==='design'?[['Plan visuals',visualRequest],...specialised,...base]:
+  const prompts=tools.topic?specialised:tools.mode==='design'?[['Plan visuals',visualRequest],['Plan a reel',reelRequest],['Refine layer','edit-reel-layer'],...specialised,...base]:
    [...base.slice(0,2),...specialised,...base.slice(2)]
   const unread = data.thread.filter(m=>m.unread).length
   return <section className="workspace-card ac-thread min-w-0 space-y-3 p-4 text-sm [overflow-wrap:anywhere]" aria-label="Work collaboration">

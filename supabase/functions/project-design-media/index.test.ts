@@ -264,6 +264,24 @@ Deno.test('reel save rejects local, duplicate, out-of-bounds or untrusted frame 
   equal(run.rpcInputs, [{p_actor:actor,p_input:body}])
 })
 
+Deno.test('studio recipes validate every layer and retained source before the project RPC', async()=>{
+  const original={...frame,duration_ms:1000,fit:'contain',caption:''}
+  const l={kind:'media',from:0,to:10,trim:0,x:50,y:50,size:100,x2:50,y2:50,size2:100,volume:0,opacity:100,
+    animation:'fade',mask:'rounded',fit:'cover',text:'Scene',ref:original.output_id,color:'#ffffff',fill:'none'}
+  const studio={version:1,aspect:'9:16',duration:10,background:'#102329',layers:[l]}
+  const body={action:'save_reel',project_id,request_id:id(),title:'Studio',frames:[{studio,sources:[original]}]}
+  const run=setup({id:body.request_id},{paid:false})
+  equal((await run.post(body)).data,{id:body.request_id})
+  for(const change of [{ref:'https://invalid'},{from:-1},{volume:150},{url:'https://invalid'}]){
+    const frames=[{studio:{...studio,layers:[{...l,...change}]},sources:[original]}]
+    equal((await run.post({...body,frames})).status,400)
+  }
+  for(const sources of [[],[{...original,checksum:'bad'}],[{...original,signed_url:'https://invalid'}]]){
+    equal((await run.post({...body,frames:[{studio,sources}]})).status,400)
+  }
+  equal(run.rpcInputs,[{p_actor:actor,p_input:body}])
+})
+
 Deno.test('provider errors are sanitized and never cause automatic resubmission', async () => {
   const run = setup(approved(), {failure:true})
   const result = await run.post(generate)

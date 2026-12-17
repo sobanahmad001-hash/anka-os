@@ -1,3 +1,4 @@
+import {validEnvelope} from '../_shared/reelStudio.js'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { ATTACHMENT_LIMITS, inspectDepartmentChatAttachment } from '../_shared/departmentChatAttachments.ts'
 import { imageOutput } from '../_shared/designImageOutput.ts'
@@ -86,7 +87,8 @@ function validBody(body: Json) {
     case 'save_reel':
       return only('request_id', 'title', 'frames') && uuid(body.request_id) &&
         typeof body.title === 'string' && body.title.trim().length > 0 &&
-        body.title.length <= 180 && validFrames(body.frames)
+        body.title.length <= 180 && (validFrames(body.frames) || (validEnvelope(body.frames) &&
+          (!body.frames[0].sources.length || validFrames(body.frames[0].sources))))
     case 'quote':
     case 'generate':
       return only('operation_id', 'kind', 'aspect', 'prompt', ...(body.action === 'generate' ? ['cost_microusd'] : []),
@@ -110,7 +112,7 @@ async function readBody(req: Request) {
     text += decoder.decode(part, {stream: true})
   }
   const parsed = JSON.parse(text + decoder.decode())
-  if (size > 16384 && parsed?.action !== 'attach') return null
+  if (size > 16384 && parsed?.action !== 'attach' && !(size<=40960 && parsed?.action==='save_reel' && parsed.frames?.[0]?.studio)) return null
   return validBody(parsed) ? parsed : null
 }
 

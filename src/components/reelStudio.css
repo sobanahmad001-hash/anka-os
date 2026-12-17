@@ -1,0 +1,48 @@
+.designer-workshop .rs{--rs-stroke:color-mix(in srgb,currentColor 17%,transparent);--rs-tint:color-mix(in srgb,#4eb8a2 10%,transparent);container-type:inline-size;min-width:0;max-width:100%;margin-block:14px;padding:14px;border:1px solid var(--rs-stroke);border-radius:16px;overflow-wrap:anywhere}
+.rs *{box-sizing:border-box}
+.rs .rs-head,.rs .rs-actions,.rs .rs-player,.rs .rs-callout,.rs .rs-ticks{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rs .rs-head{margin:6px 0 12px}
+.rs .rs-head>:first-child{margin-right:auto}
+.rs h3{margin:0;font-size:18px;letter-spacing:-.02em}
+.rs small,.rs .rs-hint{font-size:12px;line-height:1.45;opacity:.82}
+.rs .rs-callout,.rs .rs-hint{background:var(--rs-tint);border-radius:10px;padding:10px}
+.designer-workshop .rs fieldset{padding:0;margin:0;border:0;min-width:0;display:block}
+.designer-workshop .rs button,.rs-result a{width:auto;margin:0;min-height:33px;padding:6px 11px;font-size:13px;border:1px solid var(--rs-stroke);border-radius:9px;color:inherit;cursor:pointer;background:transparent;line-height:1.25}
+.designer-workshop .rs button:not(:disabled):hover,.designer-workshop .rs button[aria-pressed=true]{background:var(--rs-tint);border-color:#4eb8a2}
+.designer-workshop .rs button.rs-primary,.rs .rs-result a,.designer-workshop .rs button.rs-primary:not(:disabled):hover{background:#8ae5cd;border-color:#8ae5cd;color:#092a25;font-weight:700}
+.designer-workshop .rs button:disabled{opacity:.45;cursor:default}
+.rs .rs-setup,.rs .rs-grid,.rs .rs-stage{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rs .rs-setup{grid-template-columns:minmax(0,1fr) 100px 88px 66px}
+.rs .rs-stage{grid-template-columns:minmax(0,1fr) minmax(255px,35%);gap:14px;margin:12px 0}
+.rs .rs-actions{margin-block:10px}
+.rs .rs-monitor{display:grid;place-items:center;background:#090e11;border-radius:12px;overflow:hidden;min-height:225px;padding:10px}
+.designer-workshop .rs canvas{display:block;max-width:100%;width:auto;max-height:min(57vh,510px);height:auto}
+.rs .rs-player{margin:9px 0;flex-wrap:nowrap}
+.rs .rs-player button{flex:none;white-space:nowrap}
+.rs .rs-player input{flex:1}
+.rs .rs-player output{font-size:12px;min-width:38px;font-variant-numeric:tabular-nums}
+.rs .rs-inspector{border:1px solid var(--rs-stroke);padding:10px;border-radius:12px;max-height:540px;overflow:auto;scrollbar-width:thin}
+.designer-workshop .rs label{display:grid;align-content:start;gap:4px;font-size:12px;min-width:0;margin:5px 0}
+.designer-workshop .rs :is(select,input,textarea){font:inherit;color:inherit;padding:7px;width:100%;min-width:0;max-width:100%;min-height:32px;border-radius:8px;border:1px solid var(--rs-stroke);background:var(--rs-tint)}
+.designer-workshop .rs input[type=range]{padding:0;accent-color:#44b398;min-height:20px;margin:0}
+.designer-workshop .rs input[type=color]{padding:2px}
+.rs .rs-timeline{max-height:395px;overflow:auto;scrollbar-width:thin;margin-bottom:12px}
+.rs .rs-row{display:grid;grid-template-columns:105px minmax(0,1fr);align-items:center;gap:8px;margin-bottom:4px}
+.rs .rs-ticks{justify-content:space-between;flex-wrap:nowrap}
+.rs .rs-track{height:33px;position:relative;border-radius:6px;background:repeating-linear-gradient(90deg,var(--rs-stroke) 0 1px,transparent 1px 25%),var(--rs-tint)}
+.designer-workshop .rs .rs-row button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:12px;padding:5px}
+.designer-workshop .rs .rs-track button{position:absolute;touch-action:none;cursor:grab;background:#24615c;color:white;border:1px solid #5e9894;border-radius:6px}
+.designer-workshop .rs .rs-track button:is([data-kind=text],[data-kind=cta]){background:#514a83;border-color:#9389c4}
+.designer-workshop .rs .rs-track button:is([data-kind=music],[data-kind=voice]){background:#774b27;border-color:#d59357}
+.designer-workshop .rs .rs-track button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #bcfbe9}
+.rs .rs-track i{position:absolute;top:-2px;bottom:-2px;width:2px;background:#ff8668;pointer-events:none}
+.rs .rs-result{display:grid;justify-items:center;gap:12px;margin-top:12px}
+.rs .rs-result video{width:auto;max-width:100%;max-height:420px}
+@container(max-width:675px){
+ .rs .rs-stage{grid-template-columns:minmax(0,1fr)}
+ .rs .rs-setup{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rs .rs-row{grid-template-columns:86px minmax(0,1fr)}
+ .rs .rs-player{gap:4px}
+ .designer-workshop .rs .rs-player button{padding:5px 7px}
+ .designer-workshop .rs canvas{max-height:42vh}
+}

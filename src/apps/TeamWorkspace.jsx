@@ -147,7 +147,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
       preview?.querySelector('button')?.focus({preventScroll:true})
     })
   }
-  const tools={visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+  const tools={studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
     readEditor:()=>editor.current?.(),suggest,row,mode,overview}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
