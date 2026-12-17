@@ -51,6 +51,10 @@ function Assignment({item,index,source,plan,edit,remove}) {
         </select></label>
         {!item.page_id&&<label>URL path<input required maxLength={120} placeholder="services/home-security" {...field('slug')}/></label>}
       </>}
+      {item.type==='task'&&<label>Production stage<select {...field('gate')}>
+        <option value="">After plan approval</option><option value="identity">Identity · after M2</option>
+        <option value="research">Research · after M3 unless authorized early</option>
+      </select></label>}
       <label>Assignment title<input required maxLength={160} readOnly={Boolean(item.page_id)} {...field('title')}/></label>
       <label>Work deadline<input type="date" required {...field('due')}/></label>
       {item.type==='activity'&&<>
@@ -104,6 +108,7 @@ export function PlanPreview({plan,source}) {
         {item.event_date&&' · Activity '+item.event_date}</p>
       <p>{item.type==='page'?(item.page_id?'Use existing page':'Create page · '+item.slug)+' · Copy and SEO':'Prepare brief and copy'}
         {item.needs_design?' → Design':''} → Review by {source.reviewers?.find(m=>m.id===item.review_owner)?.name||'you'} → {item.type==='page'?'Implementation and QA':item.type==='activity'&&source.type!=='internal'&&item.channel==='social'?'Delivery checks':item.channel==='email'?'Sales approval and Reach delivery':'Acceptance'}</p>
+      {item.gate&&<p>{item.gate==='identity'?'After M2 · brand direction':'Research · follows project order'}</p>}
       <p className="ms-copy">{item.brief}</p>
       {item.type==='activity'&&<p>{[item.destination,item.conversion_event,item.tracking_link,item.review_date].filter(Boolean).join(' · ')}</p>}
     </li>)}</ol>
@@ -133,7 +138,7 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
       <p>{previous.renewal==='pause'?'Paused · ':''}Proposed period · {period.start} to {period.end} · {period.count} items</p>
       <button type="button" className="workspace-button" onClick={()=>change(preparePeriod(previous,source))}>Prepare next period</button>
     </div>}
-    <Staff staff={staff} roster={roster} save={saveStaff}/>
+    {saveStaff&&<Staff staff={staff} roster={roster} save={saveStaff}/>}
     <form className="ms-stack" onSubmit={e=>{e.preventDefault();const reason=checkPlan(plan,source);if(reason)warn(reason);else review()}}>
       <div className="ms-fields">
         <label>Objective and acceptance criteria<textarea rows={3} maxLength={4000} required {...field('objectives')}/></label>
@@ -157,7 +162,7 @@ export default function ServicePlanner({project,plan,source,staff,roster,saveSta
         <p>{suggested.length} new items · {suggested.slice(0,4).map(i=>i.title).join(' · ')}</p>
         {suggested.length+plan.items.length>50&&<p>Split the plan into groups of at most 50.</p>}
         <button type="button" className="workspace-button" disabled={!suggested.length||suggested.length+plan.items.length>50||source.services?.find(x=>x.id===service)?.available===false}
-          onClick={()=>{edit({items:[...plan.items,...suggested]});editPaths('')}}>Add proposed work to review</button>
+          onClick={()=>{edit({items:[...plan.items,...suggested.map(i=>i.service==='creative'&&i.title==='Visual identity'?{...i,gate:'identity'}:i)]});editPaths('')}}>Add proposed work to review</button>
       </details>
       <div className="ms-services">{Object.entries(starters).map(([id,item])=>
         <button type="button" key={id} disabled={plan.items.length>=50||source.services?.find(s=>s.id===id)?.available===false} onClick={()=>{change(addStarter(plan,id,project));warn('')}}>

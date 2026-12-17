@@ -8,7 +8,7 @@ import {supabase} from '../lib/supabase'
 import {WorkTools} from '../hooks/workTools.js'
 import TeamCollaboration from './TeamCollaboration.jsx'
 import TeamHandoffs from './TeamHandoffs.jsx'
-import SphereProduction from './SphereProduction.jsx'
+import ManagerFlow from './ManagerFlow.jsx'
 import './teamWorkshop.css'
 
 async function call(name,args){
@@ -157,14 +157,14 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
    <button className="ws-back" onClick={()=>go('')}>← Today</button>
    {topic&&<><div className="tw-line"><h1>{panel==='research'?'Website research':'Private project chat'}</h1>
     <button className={button} onClick={()=>go(panel)}>＋ New</button></div>
-    <WorkTools.Provider value={{mode,topic:true,research:panel==='research',overview,seed:topic.seed,remember:()=>inProgress.setValue({kind:topic.kind,id:topic.id}),updated:()=>update(x=>x+1)}}>
+    <WorkTools.Provider value={{mode,topic:true,refresh,openWork:c=>open([mode,id,c.kind,c.id].join('/')),release:()=>navigate('Operations'),research:panel==='research',overview,seed:topic.seed,remember:()=>inProgress.setValue({kind:topic.kind,id:topic.id}),updated:()=>update(x=>x+1)}}>
      <TeamCollaboration key={topic.kind+topic.id} projectId={id} sourceId={topic.id} kind={topic.kind}/>
     </WorkTools.Provider></>}
    {panel==='media'&&media}
    {panel==='draft'&&manager&&(project?.lanes.includes('content')?
      <PageGroup key={'draft/'+id} mode="studio" {...{rows,id,open}}/>:<p role="status">Content access is required on this project.</p>)}
    {panel==='group'&&<PageGroup {...{mode,rows,id,open}}/>}
-   {panel==='plan'&&manager&&<SphereProduction id={id} team expanded refresh={refresh} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
+   {panel==='plan'&&manager&&<ManagerFlow id={id} expanded refresh={refresh} release={()=>navigate('Operations')} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
   </div>:<div className="ws-start">
    <svg width="38" height="38" viewBox="0 0 40 40" className="ws-spark" aria-hidden="true">{Array.from({length:12},(_,i)=><path key={i} d="M20 3V14" transform={'rotate('+i*30+' 20 20)'} stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/>)}</svg>
    {manager&&<div className="ws-tabs" role="group" aria-label="Manager view">
@@ -173,7 +173,8 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
    </div>}
    <h1>{intake?(project.intake==='discovery'?'Start with project discovery':'Review the execution plan'):title}</h1>
    <p>{items.filter(r=>r.actionable).length} ready for you　·　{items.filter(r=>r.blocked).length} blocked　·　{items.filter(r=>r.late).length} overdue</p>
-   <div className="ws-actions">{options.map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
+   {manager&&id&&<ManagerFlow key={id} id={id} refresh={refresh} release={()=>navigate('Operations')} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
+   <div className="ws-actions">{options.filter(([key])=>!id||key!=='plan').map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
    {!assigned.length&&<p>No assigned projects yet. {manager?'Open Projects to check project setup.':'Ask a manager to check your project access.'}</p>}
    {intent&&<div className="ws-panel"><h2>Choose a project for {options.find(o=>o[0]===intent)?.[1]}</h2>
     <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,manager&&['group','draft'].includes(intent)&&['discovery','plan'].includes(p.intake)?'plan':intent)}>{p.project_name}</button>)}

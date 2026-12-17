@@ -1,4 +1,6 @@
 import {uploadFiles,downloadFile,prepareAnalysis} from '../data/workshopFiles.js'
+import ManagerFlow from './ManagerFlow.jsx'
+import {managerIntent} from '../data/managerFlow.js'
 import WorkshopInput,{downloadText} from './WorkshopInput.jsx'
 import {modelFor} from '../data/teamWorkshop.js'
 import {readReelPlan,reelRequest,readEdit,editRequest} from '../data/studioTimeline.js'
@@ -162,6 +164,13 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const questionDraft=useWorkingDraft(threadKey+(tools.topic?'/topic':'/private'),'',revision||'')
   const commentDraft=useWorkingDraft(threadKey+(tools.topic?'/unused':'/shared'),'',revision||'')
   const {value:question,setValue:ask}=questionDraft
+  const [command,review]=useState(null)
+  const manager=tools.mode==='manager'&&!tools.research
+  const intent=manager&&tab===0&&!privateFiles.length?managerIntent(question):null
+  function openAction(){
+    if(!intent||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession)return
+    review({...intent})
+  }
   const {value:comment,setValue:write}=commentDraft
   const [progress,report]=useState('')
   const [filter,find]=useState('')
@@ -236,6 +245,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   async function send(event,recover) {
     event?.preventDefault()
     if (lock.current || !data) return
+    if(intent&&!recover&&event?.nativeEvent?.submitter?.dataset?.action!=='ask'){openAction();return}
     if (tab===1 && mention && !data.participants.some(p=>p.id===mention)) {
       fail('The mentioned teammate is no longer available. Select another person or remove the mention.')
       return
@@ -325,7 +335,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
         onClick={()=>{select(index);fail('')}}>{label}{index===1&&unread>0?' ('+unread+')':''}</button>)}
     </div>}
     {tab===0 && <>
-      {discovery&&<div className="sp-inset">
+      {manager?<ManagerFlow id={projectId} command={command} openWork={tools.openWork} release={tools.release} refresh={()=>{refresh();tools.refresh?.()}}/>:discovery&&<div className="sp-inset">
         <strong>{discovery.saved?'Discovery saved · v'+discovery.revision:'Discovery not saved'}</strong>
         <p>{discovery.plan_approved?'Execution plan approved':'Execution plan awaiting approval'} · {discovery.next}</p>
         {!!discovery.missing?.length&&<p>Still needed · {discovery.missing.join(', ')}</p>}
@@ -355,7 +365,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
             onClick={()=>stage(action)}>{action[0]}</button>)}</details>}
         </div>}
         <WorkshopInput key="private" analyze={analyze} setAnalyze={tools.research?undefined:setAnalyze} files={privateFiles} setFiles={files=>{offer(null);setPrivateFiles(files)}} value={question} edit={ask} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>
-         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder={analyzing?'Optional · What should Anka check?':tools.research?'Describe the public topic and market…':tools.topic?'Explore an idea in this project…':'Ask about this assignment…'} maxLength={4000} disabled={busy||questionDraft.locked}
+         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder={analyzing?'Optional · What should Anka check?':tools.research?'Describe the public topic and market…':manager?'Try “Build an execution plan”, “What’s blocking this project?” or “Approve M2”…':tools.topic?'Explore an idea in this project…':'Ask about this assignment…'} maxLength={4000} disabled={busy||questionDraft.locked}
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing)send(e)}}
           value={question} onChange={e=>ask(e.target.value)}/>
         </WorkshopInput>
@@ -364,7 +374,8 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
         <DraftNote draft={questionDraft}/>
         {data.models.length ? <>
           <p className="ac-small">{activeModel==='gpt-6.3-astra'?'GPT-6.3 Astra · ':activeModel==='gpt-6.1-sol'?'GPT-6.1 Sol · ':''}{tools.research?modelId?'Web search and AI charges apply.':'Website research is unavailable for this project.':'Your request goes to OpenAI. Project charges apply.'} · Ctrl / ⌘ + Enter</p>
-          <button type="submit" className={button+' ac-send'} disabled={(!question.trim()&&!analyzing)||!modelId||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{busy?'Checking…':analyzing?'Analyze files':tools.research?'Search the web':'Ask Anka'}</button>
+          {intent&&<button type="submit" className={button} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>Review project action</button>}
+          <button type="submit" data-action="ask" className={button+' ac-send'} disabled={(!question.trim()&&!analyzing)||!modelId||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{busy?'Checking…':analyzing?'Analyze files':tools.research?'Search the web':'Ask Anka'}</button>
           {progress&&<p role="status">{progress}</p>}
         </> : <p>No verified model available for this team.</p>}
       </form>

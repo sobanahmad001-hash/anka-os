@@ -157,7 +157,7 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,assignments}) {
+function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -201,7 +201,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
     })
   }
   const tools={studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
-    readEditor:()=>editor.current?.(),suggest,row,mode,overview}
+    readEditor:()=>editor.current?.(),suggest,row,mode,overview,refresh,openWork,release}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
   const [canvas,display]=useState('Work')
@@ -290,7 +290,7 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
       {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. Reopen to compare your working draft with the latest version. <button className={button} onClick={reopen}>Reopen & compare</button></p>}
       <div hidden={desk&&canvas==='Brief'}>
-      {mode==='manager'&&['discovery','plan'].includes(project.intake)&&<SphereProduction key={projectId} id={projectId} team refresh={refresh}/>}
+      {!desk&&mode==='manager'&&['discovery','plan'].includes(project.intake)&&<SphereProduction key={projectId} id={projectId} team refresh={refresh}/>}
       {project.lanes.includes('manager')&&project.intake!=='discovery'&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       {card.brief&&!design&&<p className="tw-note whitespace-pre-wrap">{card.brief}</p>}
       {row.dependency?<p role="status" className="tw-note">Waiting for {row.dependency.title} · {row.dependency.owner||'Manager'}</p>:
@@ -398,14 +398,14 @@ function DesignOverview({projects,rows,open,plan,operations}){
   </section>
 }
 
-function ProjectConversation({actor,mode,project,overview}){
+function ProjectConversation({actor,mode,project,overview,refresh,openWork,release}){
   const id=project.project_id
   const slot='project-chat/'+id
   const [source]=useState(()=>queueState(actor,mode,slot).source||crypto.randomUUID())
   useEffect(()=>{queueState(actor,mode,slot,{source})},[actor,mode,slot,source])
   return <div className="tw-project-thread">
     <h2>{project.project_name} · Private project chat</h2>
-    <WorkTools.Provider value={{mode,topic:true,overview}}>
+    <WorkTools.Provider value={{mode,topic:true,overview,refresh,openWork,release}}>
       <TeamCollaboration projectId={id} kind={'workshop_'+mode} sourceId={source}/>
     </WorkTools.Provider>
   </div>
@@ -556,9 +556,9 @@ function Workspace({projects,mode,actor,refresh}) {
             </button>)}
           {(active||fallback)&&query&&!matches.length&&<p role="status">No matching assignments.</p>}
          </section>
-         <section>{active?<WorkDetail key={active.key} desk row={active} mode={mode} actor={actor} overview={overview} refresh={refresh}
+         <section>{active?<WorkDetail key={active.key} desk row={active} openWork={c=>openWork(active.project.project_id,c)} release={()=>{choose(active.project.project_id);navigate('Operations')}} mode={mode} actor={actor} overview={overview} refresh={refresh}
           back={()=>today(scope)} assignments={()=>select('')} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
-          <>{fallback&&<ProjectConversation key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview}/>}
+          <>{fallback&&<ProjectConversation key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview} refresh={refresh} openWork={c=>openWork(fallback.project_id,c)} release={()=>{choose(fallback.project_id);navigate('Operations')}}/>}
           {browsing&&!query&&<button className="tw-new-chat" onClick={()=>browse(false)}>Return to chat</button>}
           {!fallback&&(key||!matches.length||privateProject)&&<p role="status">{key||privateProject?'Conversation unavailable. Select another item.':query?'No matching assignments.':project?'No pending work.':'No pending work. Choose a project to start a chat.'}</p>}
           {mode==='design'&&project&&<Workshop key={project.project_id} project={project} actor={actor}/>}</>}
