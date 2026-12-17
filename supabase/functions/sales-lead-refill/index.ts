@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {startApify,readApify} from '../sales-hunter/apify.js'
 
@@ -29,4 +30,4 @@ export async function refill(req: Request) {
   return new Response(null,{status:result.error?409:204})
  } catch {return new Response(null,{status:409})}
 }
-Deno.serve(refill)
+Deno.serve(rejectOAuthClients(refill))
