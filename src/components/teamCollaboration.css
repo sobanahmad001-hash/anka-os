@@ -37,3 +37,4 @@
 .ws-attachment button {min-height:2.2rem;color:var(--anka-violet)}
 .ws-attachment button:last-child {min-width:2.2rem;font-size:1.2rem}
 .ws-download {display:block;max-width:100%;text-align:left;color:var(--anka-violet)}
+.ws-analysis {display:flex;align-items:center;gap:.5rem;min-height:40px;font-weight:600;cursor:pointer}.ws-analysis input {accent-color:var(--anka-violet);width:1.1rem;height:1.1rem}

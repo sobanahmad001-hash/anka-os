@@ -1,3 +1,4 @@
+import {analysisInstruction,workshopCeiling,workshopInput,workshopRequest} from './workshopAnalysis.ts'
 import {pageDesignRequest,pageDesignAudit,pageDesignCeiling,PAGE_DESIGN_INSTRUCTION} from '../_shared/websitePageDesign.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {brandResearchTarget,BRAND_RESEARCH_INSTRUCTION,researchRequest,researchResult,researchCeiling,RESEARCH_INSTRUCTION} from '../_shared/websitePageResearch.ts'
@@ -147,10 +148,14 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     const { data: { user }, error: authError } = await userClient.auth.getUser()
     if (authError || !user) throw fail('Authentication required', 401)
     const raw = await request.text()
-    if (raw.length > 64000) throw fail('Request is too large', 400)
+    if (raw.length > (teamOnly ? 3004096 : 64000)) throw fail('Request is too large', 400)
     let body: Json
     try { body = object(JSON.parse(raw)) } catch { throw fail('Valid JSON is required', 400) }
-    if (!body.design_brief && raw.length > 4096) throw fail('Request is too large', 400)
+    if (teamOnly&&Array.isArray(body.workshop_samples)) {
+      const envelope={...body}
+      delete envelope.workshop_samples
+      if(JSON.stringify(envelope).length>4096)throw fail('Request is too large',400)
+    } else if (!body.design_brief && raw.length > 4096) throw fail('Request is too large', 400)
     if (teamOnly || user.app_metadata?.workspace_scope === 'design') {
       if (!teamOnly || !body.team_work || typeof body.team_work !== 'object' || Array.isArray(body.team_work) ||
           !body.team_work.kind || !body.team_work.source_id || body.design_brief !== undefined || body.include_canonical_context) {
@@ -348,25 +353,41 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     const pageDesign=sharedExecution?.input?.kind==='page_design'
     if(pageDesign&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website design.',409)
     if(research&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website research.',409)
-    const turnInstruction=pageDesign?PAGE_DESIGN_INSTRUCTION:brandSite?BRAND_RESEARCH_INSTRUCTION:research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
+    const binding=teamWork&&sharedExecution?.analysis
+    if(binding&&(!teamOnly||research||pageDesign||provider!=='openai'||configuration.model_id!=='gpt-6.1-sol')){
+      throw fail('File analysis requires a verified private Workshop message.',403)
+    }
+    if(!binding&&body.workshop_samples!==undefined)throw fail('Attachment analysis was not requested for this message.',409)
+    const turnInstruction=binding?analysisInstruction:pageDesign?PAGE_DESIGN_INSTRUCTION:brandSite?BRAND_RESEARCH_INSTRUCTION:research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
     buildN7TextRequest({provider,model_id:configuration.model_id},'preflight',prompt,dispatchRequestId,await sha256(user.id),turnInstruction)
 
     const price = selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
       new Date(), provider, env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
     let maxCost = await contextChatSpendReservationCeiling(admin, organizationId, user.id, conversation,
       configuration.id, prompt, price)
-    if(research||pageDesign){
-      maxCost=Math.max(maxCost,pageDesign?pageDesignCeiling(price,prompt):researchCeiling(price))
+    const credential = env.get(connection.secret_name)
+    if (!credential) throw fail('Verified connection credential is unavailable', 503)
+    const analysis=binding?await workshopInput(binding,body.workshop_samples,conversation.project_id,user.id,prompt,async path=>{
+      const {data,error}=await userClient.storage.from('sphere-workshop-files').download(path)
+      return error?null:data
+    }):null
+    if(analysis){
+      const countedRequest=buildN7TextRequest({provider,model_id:configuration.model_id},credential,prompt,dispatchRequestId,await sha256(user.id),turnInstruction,'routine')
+      maxCost=Math.max(maxCost,await workshopCeiling(fetcher,countedRequest,analysis.input,price))
+    }
+    if(research||pageDesign||analysis){
+      if(!analysis)maxCost=Math.max(maxCost,pageDesign?pageDesignCeiling(price,prompt):researchCeiling(price))
       const policy=object(await rpc(admin,'read_project_chat_spend_policy',{p_org:organizationId,p_actor:user.id,p_model:configuration.id,p_conversation:conversation.id,p_project:null}))
       if(policy.mode!=='usage_only'){
         const allowance=object(await rpc(admin,'read_project_chat_allowance',{p_org:organizationId,p_actor:user.id,p_conversation:conversation.id,p_model:configuration.id,p_cost:maxCost}))
-        if(allowance.status!=='available'||allowance.remaining_microusd<maxCost)throw fail('Website research needs an allowance covering its search and token reservation.',409)
+        if(allowance.status!=='available'||allowance.remaining_microusd<maxCost)throw fail(analysis?'The remaining project allowance cannot cover file analysis.':'Website research needs an allowance covering its search and token reservation.',409)
       }
     }
-    const credential = env.get(connection.secret_name)
-    if (!credential) throw fail('Verified connection credential is unavailable', 503)
-    if (teamWork && (provider !== 'openai' || (await readWork()).prompt !== prompt)) {
-      throw fail('Reopen this work before asking again', 409)
+    if(teamWork){
+      const current=await readWork()
+      if(provider!=='openai'||current.prompt!==prompt||JSON.stringify(current.analysis)!==JSON.stringify(sharedExecution?.analysis)){
+        throw fail('Reopen this work before asking again',409)
+      }
     }
     const reservation = object(await rpc(admin, 'reserve_context_chat_budget', {
       p_organization_id: organizationId, p_conversation_id: conversation.id,
@@ -374,7 +395,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       p_actor_id: user.id, p_max_cost_microusd: maxCost,
     }))
     if (reservation.status !== 'reserved') throw fail('Conversation cost requires reconciliation')
-    const promptSha = await sha256(prompt)
+    const promptSha = await sha256(analysis?JSON.stringify([prompt,binding]):prompt)
     const claim = object(await rpc(admin, 'claim_context_chat_dispatch', {
       p_organization_id: organizationId, p_message_id: messageId, p_actor_id: user.id,
       p_dispatch_request_id: dispatchRequestId, p_prompt_sha256: promptSha,
@@ -397,6 +418,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     let providerRequest = buildN7TextRequest({ provider, model_id: configuration.model_id },
       credential, prompt, claimId, await sha256(user.id), turnInstruction,
       conversation.context_kind === 'department_private' ? 'substantive' : 'routine')
+    if(analysis)providerRequest=workshopRequest(providerRequest,analysis.input)
     if(research)providerRequest=researchRequest(providerRequest,configuration.model_id,brandSite)
     if(pageDesign)providerRequest=pageDesignRequest(providerRequest)
     const response = await fetcher(providerRequest.url, {
@@ -437,6 +459,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...bootstrap.manifest,
       ...stageContext.manifest,
       ...briefAudit.manifest,
+      ...(analysis?{workshop_analysis:analysis.evidence}:{}),
       ...(researchEvidence?{website_research:researchEvidence,search_cost_microusd:searchCost,search_pricing_source:'https://developers.openai.com/api/docs/pricing',search_pricing_verified_at:'2026-12-02'}:{}),
       source_kind: sharedExecution ? 'shared_project_channel' : 'private_context_conversation', context_kind: conversation.context_kind,
       ...(sharedExecution ? {shared_request_id:sharedExecution.request_id,shared_channel:sharedExecution.channel} : {}),

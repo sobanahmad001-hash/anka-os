@@ -8,8 +8,8 @@ export function downloadText(name,body){
  setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
-// File selections stay local until Send. Only explicitly inserted text enters the prompt.
-export default function WorkshopInput({value,edit,disabled,children,files,setFiles,shared=false}){
+// File selections stay local until Send.
+export default function WorkshopInput({value,edit,disabled,children,files,setFiles,shared=false,analyze,setAnalyze}){
  const [notice,tell]=useState(''),[listening,show]=useState(false)
  const reader=useRef(null),mounted=useRef(false),latest=useRef({value,disabled,edit})
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -52,7 +52,13 @@ export default function WorkshopInput({value,edit,disabled,children,files,setFil
    {/\.(txt|md|csv)$/i.test(file.name)&&<button type="button" disabled={disabled} onClick={()=>attach(file)}>Insert text</button>}
    <button type="button" disabled={disabled} aria-label={'Remove '+file.name} onClick={()=>{setFiles(files.filter(f=>f.id!==id));tell('')}}>×</button>
   </div>)}
-  {!!files.length&&<p className="ac-small">{shared?'Shared with this assignment’s team on send.':'Saved privately on send. Anka only reads the text in your message.'} Unsent files clear when you leave.</p>}
+  {!!files.length&&<>
+   {setAnalyze&&<label className="ws-analysis"><input type="checkbox" checked={analyze} disabled={disabled} onChange={e=>setAnalyze(e.target.checked)}/> Analyze with Anka</label>}
+   <p className="ac-small">{shared?'Shared with this assignment’s team on send.':setAnalyze&&analyze?
+    'Sends files to OpenAI on submit · 10 MB total.':'Saved privately. Only your text goes to AI.'}
+    {setAnalyze&&analyze&&files.some(f=>f.contentType.startsWith('video/'))?' Videos use up to six frames each, without audio.':''}
+    {' '}Unsent files clear when you leave.</p>
+  </>}
   {children}
   <div className="tw-line"><label className="ws-file">＋ Attach<input aria-label="Attach files" title="Up to 3 files, 10 MB each" disabled={disabled} type="file" multiple accept={acceptedFiles} onChange={e=>{stage(e.target.files);e.target.value=''}}/></label>
    {Recognition&&<button type="button" disabled={disabled} onClick={listen}>{listening?'Stop':'Dictate'}</button>}

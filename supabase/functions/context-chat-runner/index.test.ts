@@ -1,3 +1,6 @@
+import {workshopInput,workshopCeiling,workshopRequest,analysisInstruction} from './workshopAnalysis.ts'
+import {sha256} from '../_shared/googleOAuthTokens.ts'
+
 import { GoTrueClient } from 'npm:@supabase/auth-js@2.112.4'
 import { assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@1.0.14'
 import { chatEndpoint, handleRequest, requireOpenAiCanonicalContextChoice, requirePrivateChatPaidExecution, requirePrivateConversationAccess } from './index.ts'
@@ -5,6 +8,8 @@ import { buildPrivateConversationPrompt, canonicalOpenAiContext } from '../_shar
 
 Deno.test('ordinary project Send grounds two fresh unscoped chats through user readers and fails closed on unavailable scope', async () => {
  const id='ee000000-0000-4000-8000-000000000001', chatA='ee000000-0000-4000-8000-000000000002', chatB='ee000000-0000-4000-8000-000000000003'
+ const privatePath=id+'/'+id+'/prepare/'+chatA
+ const fileBinding={digest:await sha256('[]'),files:[{path:privatePath,name:'Sample.jpg',bytes:3}]}
  const oldFetch=globalThis.fetch,oldGet=Deno.env.get,oldRefresh=GoTrueClient.prototype.startAutoRefresh
  GoTrueClient.prototype.startAutoRefresh=async()=>{}
  const rate={provider:'openai',model_id:'verified',verified_at:new Date().toISOString(),source_url:'https://developers.openai.com/api/docs/pricing',input_usd_per_million:1,cached_input_usd_per_million:1,cache_write_usd_per_million:null,output_usd_per_million:1}
@@ -19,6 +24,10 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    const path=url.pathname,args=init?.body?JSON.parse(String(init.body)):{},authorization=new Headers(init?.headers).get('authorization')||''
    reads.push({path,select:url.searchParams.get('select')||'',authorization})
    let data:unknown
+   if(path.endsWith('/sphere-workshop-files/'+privatePath)){
+    assertEquals(authorization,workAuth)
+    return new Response(new Uint8Array([255,216,255]))
+   }
    if(path==='/auth/v1/user')data={id}
    else if(path.endsWith('/organization_memberships'))data={status:'active',member_kind:'team',role:'system_owner'}
    else if(path.endsWith('/department_chat_messages')){
@@ -32,7 +41,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     assertEquals(args.p_input,{message_id:id})
     assertEquals([args.p_project,args.p_source,args.p_kind],[id,chatA,'page'])
     if(scenario==='shared_work_revoked')return Response.json({message:'Revoked'},{status:403})
-    data={request_id:id,project_id:id,channel:'team_work',prompt:'Only the assigned page brief',model_configuration_id:id,dispatch_request_id:id}
+    data={...(scenario==='shared_analysis'?{analysis:fileBinding}:{}),request_id:id,project_id:id,channel:'team_work',prompt:'Only the assigned page brief',model_configuration_id:id,dispatch_request_id:id}
    }
    else if(path.endsWith('/read_project_shared_ai_execution')){
     assertEquals(authorization,'Bearer offline');assertEquals(args.p_message,id)
@@ -51,7 +60,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
     const configured=['configured','stale','null_current'].includes(scenario)
     data={organization_id:id,project_id:id,engagement_id:scenario==='foreign_plan'?chatB:id,state:configured?'available':'unconfigured',plan_id:configured?id:null,groups:configured?[{id,publication_id:id,configuration_id:id,configuration_current:scenario==='stale'?false:scenario==='null_current'?null:true,steps:[{key:'brief'}]}]:[],bindings:configured?[{phase:'branding.brief',group_id:id,publication_id:id,step_key:'brief'}]:[]}
    }
-   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:'verified',revoked_at:null}
+   else if(path.endsWith('/context_chat_organization_models'))data={id,organization_id:id,connector_connection_id:id,model_id:scenario==='shared_analysis'?'gpt-6.1-sol':'verified',revoked_at:null}
    else if(path.endsWith('/integration_connections'))data={id,organization_id:id,provider:'openai',status:'verified',archived_at:null,secret_name:'ANKA_OPENAI_TEST'}
    else if(path.endsWith('/project_document_message_sources'))data=[]
    else if(path.endsWith('/append_context_chat_audited_reply')){if(!settled)return new Response(JSON.stringify({message:'No audit'}),{status:400,headers:{'content-type':'application/json'}});data={id,body:'Synthetic answer'}}
@@ -59,7 +68,7 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
    else if(path.endsWith('/read_project_chat_spend_policy'))data={mode:'usage_only'}
    else if(path.endsWith('/reserve_context_chat_budget')){reservations++;data={status:'reserved',reservation_id:id}}
    else if(path.endsWith('/claim_context_chat_dispatch'))data={status:'claimed',claim_id:id,model_configuration_id:id}
-   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);if(scenario==='shared'||scenario==='shared_work'){assertEquals(args.context_manifest.source_kind,'shared_project_channel');assertEquals(args.context_manifest.shared_request_id,id);assertEquals(args.context_manifest.project_setup_bootstrap,undefined)}else assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
+   else if(path.endsWith('/ai_runs')){assertEquals(args.context_manifest.canonical_context_included,false);if(scenario.startsWith('shared')){assertEquals(args.context_manifest.source_kind,'shared_project_channel');assertEquals(args.context_manifest.shared_request_id,id);assertEquals(args.context_manifest.project_setup_bootstrap,undefined)}else assertEquals(args.context_manifest.project_setup_bootstrap.project_id,id);data={id}}
    else if(path.endsWith('/reconcile_context_chat_budget')){assertEquals(args.p_outcome,'settled');settled=true;data={status:'settled'}}
    else throw Error('Unexpected '+path)
    return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}})
@@ -93,9 +102,9 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   assertEquals((await handleRequest(sharedRequest(),fetcher,{get:name=>config[name]})).status>=400,true)
   assertEquals(providers,beforeShared+1)
   const endpoint=chatEndpoint(fetcher,{get:name=>config[name]})
-  const workRequest=(recover_only=false)=>new Request('https://example.test',{method:'POST',headers:{Authorization:workAuth},body:JSON.stringify({
+  const workRequest=(recover_only=false,analyze=false)=>new Request('https://example.test',{method:'POST',headers:{Authorization:workAuth},body:JSON.stringify({
     organization_id:id,message_id:id,model_configuration_id:id,dispatch_request_id:id,recover_only,
-    team_work:{kind:'page',source_id:chatA,prompt:'Injected prompt'},
+    ...(analyze?{workshop_samples:[]}:{}),team_work:{kind:'page',source_id:chatA,prompt:'Injected prompt'},
   })})
   scenario='shared_work';settled=false
   const generic=sharedRequest()
@@ -109,6 +118,23 @@ Deno.test('ordinary project Send grounds two fresh unscoped chats through user r
   scenario='shared_work_revoked'
   assertEquals((await endpoint(workRequest(true))).status>=400,true)
   assertEquals(providers,beforeShared+2)
+  scenario='shared_analysis';settled=false
+  const model='gpt-6.1-sol'
+  config.N6_OPENAI_APPROVED_MODELS_PRICING_JSON=JSON.stringify([{...rate,model_id:model,cache_write_usd_per_million:1}])
+  const urls:string[]=[]
+  const analysisEndpoint=chatEndpoint((async(input,init)=>{
+   urls.push(String(input))
+   const request=JSON.parse(String(init?.body))
+   assertEquals(request.input[0].content[2],{type:'input_image',image_url:'data:image/jpeg;base64,/9j/',detail:'high'})
+   if(String(input).endsWith('/input_tokens'))return Response.json({input_tokens:12000})
+   return Response.json({id:'test-response',status:'completed',service_tier:'default',model,
+     output:[{type:'message',content:[{type:'output_text',text:'Image findings'}]}],
+     usage:{input_tokens:12000,output_tokens:10,input_tokens_details:{cached_tokens:0,cache_write_tokens:0}}})
+  }) as typeof fetch,{get:name=>config[name]})
+  const analyzed=await analysisEndpoint(workRequest(false,true))
+  assertEquals(analyzed.status,200,JSON.stringify(await analyzed.json()))
+  assertEquals((await analysisEndpoint(workRequest(true))).status,200)
+  assertEquals(urls,['https://api.openai.com/v1/responses/input_tokens','https://api.openai.com/v1/responses'])
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
 })
 
@@ -463,4 +489,34 @@ Deno.test('private Design saves a validated draft and recovers without another p
   const recovered=await (await handleRequest(request({recover_only:true}),fetcher,{get:name=>config[name]})).json()
   assertEquals(recovered.design_brief.status,'saved');assertEquals(providers,1);assertEquals(versions,1)
  }finally{await new Promise(r=>setTimeout(r,20));globalThis.fetch=oldFetch;Deno.env.get=oldGet;GoTrueClient.prototype.startAutoRefresh=oldRefresh}
+})
+
+Deno.test('Workshop sends only authorized attachments and bounded silent frames to one private response',async()=>{
+ const samples=[{index:2,frames:[{time:0.25,image:'data:image/jpeg;base64,/9j/2Q=='}]}]
+ const files=['document.pdf','photo.jpg','clip.webm'].map(name=>({path:'project/actor/prepare/'+crypto.randomUUID(),bytes:5,name}))
+ const binding={files,digest:await sha256(JSON.stringify(samples))}
+ const reads:string[]=[]
+ const read=async(path:string)=>{reads.push(path);return new Blob(['12345'])}
+ const {input,evidence}=await workshopInput(binding,samples,'project','actor','My review',read)
+ assertEquals(reads,files.slice(0,2).map(f=>f.path))
+ assertEquals(input[0].content.map(i=>i.type),['input_text','input_text','input_file','input_text','input_image','input_text','input_image'])
+ assertEquals(JSON.stringify(input).includes('actor/'),false)
+ assertEquals(JSON.stringify(evidence).includes('base64'),false)
+ const opts={model:'gpt-6.1-sol',instructions:analysisInstruction,tools:[],input:'My review',max_output_tokens:1024,store:false}
+ const req={url:'https://api.openai.com/v1/responses',init:{body:JSON.stringify(opts)}}
+ const cost={model_id:opts.model,verified_at:'',source_url:'',input_usd_per_million:2,cached_input_usd_per_million:1,cache_write_usd_per_million:3,output_usd_per_million:5}
+ const provider=JSON.parse(String(workshopRequest(req,input).init.body))
+ assertEquals(provider,{...opts,input})
+ const count=(tokens:number)=>(async(url,init)=>{
+  assertEquals(url,req.url+'/input_tokens')
+  assertEquals(JSON.parse(String(init?.body)),{model:opts.model,instructions:opts.instructions,tools:[],input:provider.input})
+  return Response.json({input_tokens:tokens})
+ }) as typeof fetch
+ assertEquals(await workshopCeiling(count(12000),req,input,cost),(12000+4096)*3+1024*5)
+ await assertRejects(()=>workshopCeiling(count(48001),req,input,cost))
+ await assertRejects(()=>workshopInput(binding,[],'project','actor','',read))
+ await assertRejects(()=>workshopInput(binding,samples,'other','actor','',read))
+ await assertRejects(()=>workshopInput(binding,samples,'project','other','',read))
+ await assertRejects(()=>workshopInput(binding,samples,'project','actor','',async()=>null))
+ assertEquals(reads.length,2)
 })
