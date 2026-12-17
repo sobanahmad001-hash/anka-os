@@ -106,8 +106,10 @@ export default function ManagerFlow({id,kind,sourceId,refresh,openWork,command,e
      }catch{if(live)notify(true)}
    }
    const timer=window.setInterval(check,60000)
+   const changedDelivery=e=>{if(e.detail===id)check()}
+   window.addEventListener('sphere-delivery-updated',changedDelivery)
    window.addEventListener('focus',check)
-   return ()=>{live=false;alive.current=false;window.clearInterval(timer);window.removeEventListener('focus',check)}
+   return ()=>{live=false;alive.current=false;window.clearInterval(timer);window.removeEventListener('focus',check);window.removeEventListener('sphere-delivery-updated',changedDelivery)}
  },[id])
  useEffect(()=>{
    if(!dirty)return

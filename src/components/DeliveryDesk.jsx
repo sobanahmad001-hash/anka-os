@@ -50,7 +50,7 @@ function Brand({source,brand,save}){
   </form>
  </details>
 }
-function Page({choice,page,match,source,save,project,open,owner}){
+function Page({focused,choice,page,match,source,save,project,open,owner}){
  const frames=source?.catalog.frames.filter(f=>f.kind==='website')||[]
  const pin=source?.pins[page.id]
  const stale=!!pin&&(pin.version!==source.file_version||choice?.status==='unmatched')
@@ -70,11 +70,11 @@ function Page({choice,page,match,source,save,project,open,owner}){
  }
  const ref=useRef(null)
  useEffect(()=>{
-  if(window.location.hash==='#delivery-'+page.id&&ref.current){
+  if((focused||window.location.hash==='#delivery-'+page.id)&&ref.current){
    ref.current.open=true
    ref.current.scrollIntoView({block:'start'})
   }
- },[page.id])
+ },[page.id,focused])
  return <details className="sd-section" ref={ref} id={'delivery-'+page.id}>
   <summary>{page.title} · {step}</summary>
   {d&&<div className="sd-progress" aria-label="Current page progress">{[
@@ -93,6 +93,7 @@ function Page({choice,page,match,source,save,project,open,owner}){
     <label>Page brief<textarea name="brief" required maxLength={6000} defaultValue={page.brief} placeholder="Audience, offer, evidence, structure, links and call to action"/></label>
     <button className={button}>Save plan to Website</button>
   </form>}
+  {focused&&page.mode==='undecided'&&!page.revision&&<p>Ask the owner to confirm the search plan in Website → Keywords for this imported page.</p>}
   {source&&<>
    <p>{suggested?'Latest scan suggests desktop '+suggested.desktop+' and mobile '+suggested.mobile+'. Review both before confirming.':stale?'The previous selection needs review. Choose both designs from this scan.':match.issues.join(' · ')|| (pin?'Confirmed by manager':'Matched automatically')}</p>
    <details open={stale||match.issues.length>0||undefined}><summary>Check or change frame selection</summary>
@@ -116,7 +117,7 @@ function Page({choice,page,match,source,save,project,open,owner}){
   {owner&&<div className="sd-line">{['keywords','content','design','onpage','technical','wordpress'].map(area=><a key={area} href={pageWorkspacePath(project,page.id,area)}>{area}</a>)}</div>}
  </details>
 }
-export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,brandOnly=false}){
+export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,refresh,brandOnly=false}){
  const [data,set]=useState(null),[busy,spin]=useState(false),[error,fail]=useState(''),[notice,report]=useState('')
  const [locked,lock]=useState(false)
  const active=useRef(false),pending=useRef(false)
@@ -172,7 +173,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    {source&&<Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}
-   {data.pages.map((page,i)=><Page choice={data.frame_choices?.[page.id]} key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
+   {data.pages.map((page,i)=><Page focused={page.id===focusPage} choice={data.frame_choices?.[page.id]} key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
    <p>Review desktop and mobile layouts, links, forms, canonical URL, indexing and schema in the draft before authorizing release.</p>
   </fieldset>}
  </section>

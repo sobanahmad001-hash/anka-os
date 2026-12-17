@@ -428,6 +428,7 @@ function Workspace({projects,mode,actor,refresh}) {
   const [initial,launch]=useState('')
   const [homeKey,resetHome]=useState(0)
   const [more,setMore]=useState(false)
+  const [focusPage,pointTo]=useState('')
   const [collapsed,collapse]=useState(false)
   const [saved]=useState(()=>queueState(actor,mode,screen))
   const [browsing,browse]=useState(false)
@@ -478,7 +479,10 @@ function Workspace({projects,mode,actor,refresh}) {
     if(!key&&id)scroll.current=window.scrollY||0
     pinProject('');browse(!id&&view==='Work chat');pick(id);updateLink(mode,view,id)
   }
-  function navigate(v){pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  function inspectPage(id,page){
+    choose(id);navigate('Operations');pointTo(page)
+  }
+  function navigate(v){pointTo('');pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
   function today(id,action=''){
     navigate('Today');choose(id);launch(action)
   }
@@ -546,9 +550,9 @@ function Workspace({projects,mode,actor,refresh}) {
     </nav>
     <div className="tw-main">
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
-       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk}
+       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk} inspectPage={inspectPage}
         media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk key={guided?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
-        openWork={c=>openDesk([mode,guided.project_id,c.kind,c.id].join('/'))} release={()=>{choose(guided.project_id);navigate('Operations')}}>
+        openWork={(c,area)=>['brand','keywords','wordpress'].includes(area)?inspectPage(guided.project_id,c?.id):openDesk([mode,guided.project_id,c.kind,c.id].join('/'))} release={()=>{choose(guided.project_id);navigate('Operations')}}>
         <div className="tw-line tw-chat-heading">
          <h1 className="workspace-title">{manager||mode==='design'?'Workshop':'Work chat'}</h1>
          <select className={button} aria-label="Work chat project" value={scope} onChange={e=>changeProject(e.target.value)}>
@@ -599,7 +603,7 @@ function Workspace({projects,mode,actor,refresh}) {
           </section>)}</div>}
         {manager&&operations&&project&&<SphereProduction key={'production'+scope} id={scope} team refresh={refresh}
           openWork={c=>openWork(scope,c)}/>}
-        {manager&&operations&&project&&<DeliveryDesk key={scope} id={scope} name={project.project_name} actor={actor}
+        {manager&&operations&&project&&<DeliveryDesk key={scope} id={scope} focusPage={focusPage} name={project.project_name} actor={actor}
           open={id=>{
             const item=rows.find(r=>r.kind==='page'&&r.sourceId===id&&r.project.project_id===scope&&!r.legacy&&!r.direct)
             if(!item)return false

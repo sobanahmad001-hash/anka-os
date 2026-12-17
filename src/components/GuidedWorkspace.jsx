@@ -38,7 +38,7 @@ function Pipeline({s,card,select,review,refresh,busy,openWork,release,owner,comm
  const request=command?.panel==='progress'&&command?.request
  return <>
   <header><strong>{s.name}</strong><button type="button" disabled={busy} onClick={refresh}>{busy?'Checking…':'Refresh'}</button></header>
-  <details><summary>How to use this Workshop</summary>
+  <details open={!s.decisions[1]&&!s.draft?.answers?.goal||undefined}><summary>How to use this Workshop</summary>
    <p>Choose a project, then pick an assignment. Select any stage to see its requirements. Ask “What’s next?” or “Why is this page blocked?” in chat.</p>
    <p>Review opens a proposal. Check the project and version before saving. Publishing needs separate authorization.</p>
    {!owner&&<p>Try “Move this deadline to Friday” or “Add three service pages”.</p>}
@@ -51,8 +51,9 @@ function Pipeline({s,card,select,review,refresh,busy,openWork,release,owner,comm
   {step?<div className="gw-next">
    <small>{step.status==='Next'?'Up next':step.status} · {step.panel==='work'?'Team':'Manager / owner'}</small>
    <strong>{title(step)}</strong><p>{step.detail}</p>
-   {step.needs.map(c=><button type="button" key={key(c)} onClick={()=>select(c)}>Check {c.title} →</button>)}
-   {step.milestone==='3'&&s.brand==='changed'&&<button type="button" onClick={owner?()=>openWork():release}>Check brand source</button>}
+   {step.needs.map(c=><button type="button" key={key(c)} onClick={()=>step.milestone==='4'?openWork(c,'keywords'):select(c)}>{step.milestone==='4'?'Set search plan · ':step.milestone==='5'&&s.referenceState?.[c.id]?'Recheck changed reference · ':'Check '}{c.title} →</button>)}
+   {step.milestone==='5'&&step.needs.some(c=>c.copy&&!s.referenceState?.[c.id])&&<p>Copy is approved. The owner can check and submit existing Figma frames in Page design. Review the linked design before M5.</p>}
+   {step.milestone==='3'&&s.brand==='changed'&&<button type="button" onClick={owner?()=>openWork():()=>openWork(null,'brand')}>Check brand source</button>}
    {step.status==='Waiting'&&next?<button type="button" onClick={()=>inspect('')}>First · {title(next)}</button>:
    <button type="button" className="gw-primary" onClick={()=>review({panel:step.panel,milestone:step.milestone})}>{actions[step.panel]}</button>}
    {focus&&step!==next&&<button type="button" onClick={()=>inspect('')}>Back to current step</button>}
@@ -71,11 +72,12 @@ function Pipeline({s,card,select,review,refresh,busy,openWork,release,owner,comm
   {card&&<section className="gw-item">
    <strong>{card.title}</strong><small>{writer||'Shared / unassigned'} · {card.due||'No deadline'} · {card.priority||'normal'}</small>
    <p>{selected&&selected!==item?selected.detail:advice}</p>
+   {card.dependency&&item&&<p>Once cleared · {item.detail}</p>}
    {card.visualWait&&card.visualWait!==advice&&<p>Design waits for {card.visualWait}</p>}
    <button className="gw-primary" type="button" onClick={()=>selected?.area==='batch'||selected?.area==='release'?review({panel:selected.area}):openWork(card,selected?.area)}>Open {selected?.label||'assignment'} →</button>
    {card.dependency&&next&&<button type="button" onClick={()=>review({panel:next.panel,milestone:next.milestone})}>Review {title(next)}</button>}
    <Steps list={items} inspect={x=>show(x.label)}/>
-   <button type="button" onClick={()=>review({panel:'work',request:'Review this assignment'})}>Owner & deadline</button>
+   <button type="button" onClick={()=>review({panel:'work',request:'Review this assignment',target:card})}>Owner & deadline</button>
   </section>}
   <details><summary>Project controls</summary>
    {Object.entries({...actions,...(!owner?{edit:'Add work',policy:'Order & exceptions'}:{})}).filter(([p])=>!['release','batch'].includes(p)||project.some(x=>x.panel===p)).map(([panel,label])=>
@@ -98,19 +100,21 @@ export default function GuidedWorkspace({id,kind,sourceId,children,owner=false,r
    if(owner)launch(c?.kind==='page'?pageWorkspacePath(id,c.id,area):path+(c?'&pipelineCard='+encodeURIComponent(key(c)):''))
    else {toggle(false);openWork(c,area)}
  }
- const checks=owner?()=>launch(guide?.holds[0]?pageWorkspacePath(id,guide.holds[0].id,'wordpress'):path+'&pipelineService=website&websiteView=pages'):release
+ const checks=()=>guide?.holds[0]?open(guide.holds[0],'wordpress'):owner?launch(path+'&pipelineService=website&websiteView=pages'):release()
  function select(c){
    pick({source:sourceId,value:key(c)})
    requestAnimationFrame(()=>panel.current?.querySelector('.gw-item')?.scrollIntoView?.({block:'nearest'}))
  }
  function review(intent){
    if(!intent)return
-   const match=s&&requestedCard(s,intent.request,card)
+   const match=s&&requestedCard(s,intent.request,intent.target||active||card)
    if(match)pick({source:sourceId,value:key(match)})
    toggle(true);setCommand({...intent})
    requestAnimationFrame(()=>{if(panel.current){panel.current.scrollTop=0;panel.current.focus({preventScroll:true});panel.current.scrollIntoView?.({block:'nearest'})}})
  }
- const api={id,review,status:guide?.summary,interpret:managerIntent}
+ // Inspecting another item in the rail must not change the private conversation's target.
+ const context=s&&journey(s,owner?null:active||(!sourceId?card:null))
+ const api={id,review,status:context?.summary,interpret:managerIntent}
  const label=guide?.next?title(guide.next):s?'Review progress':'Project pipeline'
  return <GuideContext.Provider value={api}>
   <div className="gw-shell"><div className="gw-grid">
