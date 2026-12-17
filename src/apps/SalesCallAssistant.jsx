@@ -89,7 +89,7 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
   const q=value.trim()
   if(!q||!ready||inFlight.current.has(key))return
   inFlight.current.add(key)
-  let intent=researchIntent(q,contact,mode)
+  let intent=researchIntent(q,row,mode)
   if(intent.kind==='find'&&b?.scan?.report?.discovered)intent={kind:'provided',origin:b.scan.report.discovered}
   change({prompt:'',asking:q,action:intent.kind==='web'||intent.kind==='find'?'Searching the web…':intent.kind==='local'?'Checking evidence…':'Reading website…'})
   let result

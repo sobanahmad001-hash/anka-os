@@ -78,6 +78,7 @@ Deno.serve(rejectOAuthClients(async req=>{
    report.checks=findings(pages,report.pages||[])
    if(pilotNote)report.pilotNote=pilotNote
    if(lead.inferred&&report.site)report.discovered=report.site
+   report.meeting_scan=!!lead.meeting
    report.version=4
    report.checked=new Date().toISOString()
   }

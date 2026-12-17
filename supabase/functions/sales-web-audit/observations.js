@@ -19,6 +19,8 @@ export function observe(html,url){
      if(/\b(?:ac repair|air conditioning|heating|furnace|maintenance|hvac|heat pump|duct cleaning|installation|home valuation|property management)\b/i.test(label))serviceLinks.add(label)
      if(/\/(?:service-areas?|locations?|areas-we-serve|cities)\/[a-z0-9-]+/i.test(dest.pathname))locations.add(dest.pathname)
     }
+    if(dest.protocol==='https:'&&/^(?:book\.housecallpro\.com|book\.servicetitan\.com)$/i.test(dest.hostname)&&/^(?:request service|schedule|book)\b/i.test(label))
+     add('scheduler',label+' → '+dest.hostname)
     if(/^https:$/.test(dest.protocol)&&/^(book|schedule)(?: (?:now|online|an appointment|service))?$/i.test(label)&&/book|schedule|appointment|housecallpro|servicetitan/i.test(dest.hostname+dest.pathname)&&!dest.hash)
      add('scheduler',label+' → '+dest.hostname+dest.pathname.slice(0,90))
    }catch{/* Malformed links are ignored. */}
@@ -39,7 +41,7 @@ export function observe(html,url){
    }catch{ /* invalid links are not evidence of a broken booking process */ }
   }
  }
- const text=cleaned.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ const text=decode(cleaned.replace(/<[^>]*>/g,' ')).replace(/&(?:middot|bull);/gi,'·').replace(/\s+/g,' ')
  const form=text.match(/\b(?:request (?:a |an )?(?:service|quote|estimate)|get (?:a |an )?(?:free )?estimate)\b/i)
  if(form&&/<form\b/i.test(cleaned))add('form',form[0]+' · form on page')
  const reviews=text.match(/\b(?:read (?:our |customer )?reviews|customer (?:raves|reviews|testimonials)|what our customers say|google reviews)\b/i)
@@ -47,7 +49,7 @@ export function observe(html,url){
  const local=text.match(/\b(?:cities we serve|service areas|areas we serve|communities we serve|neighborhood guides)\b/i)
  if(local)add('local',local[0])
  // Report what this page shows. A page sample cannot prove site-wide absence.
- const rating=text.match(/\b[1-5](?:\.\d)?\s*(?:out of 5|stars?|★|\/\s*5)?\s*[-·|/,() ]{0,12}(?:from |based on )?\d[\d,]{0,6}\+?\s+(?:Google |customer )?reviews\b/i)
+ const rating=text.match(/\b[1-5](?:\.\d)?(?![\d.])\s*(?:out of 5|stars?|★|\/\s*5)?\s*[-·•|/,() ]{0,12}(?:from |based on )?\d[\d,]{0,6}\+?\s+(?:Google |customer )?reviews\b/i)
  if(rating)add('rating',rating[0])
  if(/<(?:blockquote|q)\b/i.test(cleaned)&&reviews)add('testimonial','Review heading and quoted text on the same page')
  if(serviceLinks.size)add('service',Array.from(serviceLinks).slice(0,3).join(' · '))

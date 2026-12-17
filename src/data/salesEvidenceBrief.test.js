@@ -40,3 +40,13 @@ test('standard search declines an over-budget or expired catalog',()=>{
  assert.equal(routineSearchCeiling({...rate,cache_write_usd_per_million:2},now),null)
  assert.equal(routineSearchCeiling(rate,Date.parse('2027-02-01')),null)
 })
+
+test('separate scheduling and contact routes do not imply a missing booking option',()=>{
+ const markup='<a href="/contact-us/">Request Service</a><a href="https://book.housecallpro.com/book/fixture">Request service from Fixture</a>4.8 out of 5 &middot; 170+ Google Reviews'
+ const checks=findings([{...page,...observe(markup,url)}],[page])
+ assert.equal(checks.find(c=>c.kind==='rating').proof,'4.8 out of 5 · 170+ Google Reviews')
+ assert.equal(observe('170+ Google Reviews',url).found.some(x=>x.kind==='rating'),false)
+ const b=prepareBrief(row,null,{report:{pages:[page],checks}})
+ assert.match(b.opener,/both a contact page and a scheduling link/)
+ assert.match(b.quote,/housecallpro/)
+})

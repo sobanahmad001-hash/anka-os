@@ -95,9 +95,12 @@ export function prepareBrief(row,audit,scan,deep){
  }
  const first=checks[0]
  if(!first)return finish(result)
- const [angle,service,question,follow]=plays[first.kind]
+ const both=first.kind==='booking'&&checks.find(c=>c.kind==='scheduler'&&c.url===first.url)
+ const [angle,service,question,follow]=both
+  ?['Two ways to request service','Booking and follow-up','I saw both a contact page and a scheduling link. Which one turns more inquiries into confirmed jobs?','How do you follow up on requests that don’t turn into bookings?']
+  :plays[first.kind]
  const callback=row.task?.category==='promise'
- return finish({...result,angle,service,quote:first.proof,url:first.url,date:first.date,label:'Website observation',
+ return finish({...result,angle,service,quote:both?first.proof+' · '+both.proof:first.proof,url:first.url,date:first.date,label:'Website observation',
   opener:callback?base.opener:question,follow:callback?question:follow,
   busy:first.kind==='digit'?'Of course. Could I email you the two numbers so you can check them later?':busy})
 }
