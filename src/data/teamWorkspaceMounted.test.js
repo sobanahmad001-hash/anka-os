@@ -34,6 +34,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   }}
   const modules={
     '../data/teamWorkshop.js':workshop,
+    '../components/DesignerWorkspace.jsx':({children,designProject})=>createElement('section',{'aria-label':'Designer guide'},designProject.project_name,children),
     '../components/GuidedWorkspace.jsx':({children})=>createElement('section',{'aria-label':'Guided project work'},children),
     '../components/TeamWorkshop.jsx':({open,rows})=>createElement('button',{onClick:()=>open(rows[0].key)},'Start today'),
     './SalesDelivery.jsx':{Inbox:()=>null},

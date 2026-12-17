@@ -166,8 +166,12 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const {value:question,setValue:ask}=questionDraft
   const [command,review]=useState(null)
   const manager=tools.mode==='manager'&&!tools.research
-  const guide=manager&&tools.guide?.id===projectId?tools.guide:null
-  const intent=manager&&tab===0&&!privateFiles.length?managerIntent(question):null
+  const guide=(manager||tools.mode==='design'&&tools.guide?.designer)&&tools.guide?.id===projectId?tools.guide:null
+  const intent=tab===0&&!privateFiles.length?(guide?.designer?guide.interpret(question):manager?managerIntent(question):null):null
+  useEffect(()=>{
+    const request=tools.designRequest
+    if(request?.key&&request.key===tools.row?.key)select(request.area==='Feedback'?1:0)
+  },[tools.designRequest,tools.row?.key])
   function openAction(){
     if(!intent||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession)return
     if(guide)guide.review(intent)
@@ -375,15 +379,15 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
             onClick={()=>stage(action)}>{action[0]}</button>)}</details>}
         </div>}
         <WorkshopInput key="private" analyze={analyze} setAnalyze={tools.research?undefined:setAnalyze} files={privateFiles} setFiles={files=>{offer(null);setPrivateFiles(files)}} value={question} edit={ask} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>
-         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder={analyzing?'Optional · What should Anka check?':tools.research?'Describe the public topic and market…':manager?'Try “Build an execution plan”, “What’s blocking this project?” or “Approve M2”…':tools.topic?'Explore an idea in this project…':'Ask about this assignment…'} maxLength={4000} disabled={busy||questionDraft.locked}
+         <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder={analyzing?'Optional · What should Anka check?':tools.research?'Describe the public topic and market…':guide?.designer?'Try “What’s next?”, “Open the brief” or “Show feedback”…':manager?'Try “Build an execution plan”, “What’s blocking this project?” or “Approve M2”…':tools.topic?'Explore an idea in this project…':'Ask about this assignment…'} maxLength={4000} disabled={busy||questionDraft.locked}
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing)send(e)}}
           value={question} onChange={e=>ask(e.target.value)}/>
         </WorkshopInput>
         {analyzing&&!modelId&&<p role="alert">File analysis needs verified Astra or Sol access. Turn off analysis to send text only.</p>}
         {questionDraft.remote&&<PrivateDraft draft={questionDraft}/>}
         <DraftNote draft={questionDraft}/>
-          {intent&&<button type="submit" className={button} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{intent.panel==='progress'?'Show next steps':'Review project action'}</button>}
-        {guide&&!intent&&!privateFiles.length&&question.trim()&&question.length<=600&&<button type="button" className={button} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession} onClick={()=>guide.review({panel:'interpret',request:question.trim()})}>Find a project action</button>}
+          {intent&&<button type="submit" className={button} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{guide?.designer?intent.patch?'Review Figma links':({Progress:'Show next steps',Feedback:'Open discussion',Brief:'Open design brief',Work:'Open design',Media:'Open media',Submit:'Check submission'})[intent.area]:intent.panel==='progress'?'Show next steps':'Review project action'}</button>}
+        {manager&&guide&&!intent&&!privateFiles.length&&question.trim()&&question.length<=600&&<button type="button" className={button} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession} onClick={()=>guide.review({panel:'interpret',request:question.trim()})}>Find a project action</button>}
         {data.models.length ? <>
           <p className="ac-small">{activeModel==='gpt-6.3-astra'?'GPT-6.3 Astra · ':activeModel==='gpt-6.1-sol'?'GPT-6.1 Sol · ':''}{tools.research?modelId?'Web search and AI charges apply.':'Website research is unavailable for this project.':'Your request goes to OpenAI. Project charges apply.'} · Ctrl / ⌘ + Enter</p>
           <button type="submit" data-action="ask" className={button+' ac-send'} disabled={(!question.trim()&&!analyzing)||!modelId||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{busy?'Checking…':analyzing?'Analyze files':tools.research?'Search the web':'Ask Anka'}</button>

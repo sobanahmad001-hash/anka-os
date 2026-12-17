@@ -42,6 +42,7 @@ import './components/osDeliveryPresentation.css'
 import Sidebar from './components/Sidebar.jsx'
 import SharedProjectWork from './components/SharedProjectWork.jsx'
 import MyWork from './apps/MyWork.jsx'
+import DesignerWorkspace from './components/DesignerWorkspace.jsx'
 import GuidedWorkspace from './components/GuidedWorkspace.jsx'
 import ManagerSetup from './components/ManagerSetup.jsx'
 import './apps/teamWorkspace.css'
@@ -126,6 +127,27 @@ async function check(){
   for(const node of host.querySelectorAll('.gw-grid,.gw-panel,.mf-body')){
     if(node.scrollWidth>node.clientWidth+1)throw Error('Pipeline overflow '+node.className)
   }
+  const designerProject={project_id:'a',project_name:'Site',intake:'active',designs:[],design_progress:{revision:5,website:true,approved:3}}
+  const page={design:true,key:'design/a/project_task/x',project:designerProject,kind:'page',card:{title:'Design · Long homepage title for a responsive layout',id:'x'},dependency:{title:'Review M4',owner:'Manager'}}
+  const social={design:true,key:'design/a/project_task/y',project:designerProject,kind:'engagement_work_item',card:{title:'Social post',id:'y'},actionable:true}
+  let opened
+  guide.render(<DesignerWorkspace designProject={designerProject} designRows={[page,social]} activeDesign={page} openDesign={(r,x)=>{opened=[r.key,x.area]}}>
+    {api=><button id="design-query" onClick={()=>api.review(api.interpret("What's next?"))}>Ask about progress</button>}
+  </DesignerWorkspace>)
+  await wait()
+  host.querySelector('#design-query').click()
+  await wait()
+  if(!host.querySelector('.gw-visible')||!host.textContent.includes('Waiting for Manager')||!host.textContent.includes('M4 · Search strategy'))throw Error('Design gate unavailable')
+  for(const node of host.querySelectorAll('.gw-grid,.gw-panel,.gw-item,.gw-list')){
+    if(node.scrollWidth>node.clientWidth+1)throw Error('Design guide overflow '+node.className)
+  }
+  const available=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('Ready now'))
+  available.click()
+  if(opened?.[0]!==social.key||opened[1]!=='Brief')throw Error('Wrong design handoff')
+  const second={...designerProject,project_id:'b',project_name:'Other brand',design_progress:{approved:2,website:false}}
+  guide.render(<DesignerWorkspace key="b" designProject={second} designRows={[page,social]}>Chat</DesignerWorkspace>)
+  await wait()
+  if(host.textContent.includes('Social post')||host.textContent.includes('homepage title')||!host.textContent.includes('No design assignments'))throw Error('Stale project guide')
   guide.unmount()
   delete team.dataset.workshopTheme
   if(getComputedStyle(document.body).overflowY!=='hidden')throw Error('Host scroll lock lost')
