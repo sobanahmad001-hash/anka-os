@@ -1,6 +1,6 @@
 import MyHR from '../components/MyHR.jsx'
 import TeamWorkshop from '../components/TeamWorkshop.jsx'
-import {focusOf,contextText} from '../data/teamWorkshop.js'
+import {focusOf,contextText,workshopReference} from '../data/teamWorkshop.js'
 import SphereProduction from '../components/SphereProduction.jsx'
 import DeliveryDesk from '../components/DeliveryDesk.jsx'
 import {Inbox} from './SalesDelivery.jsx'
@@ -162,11 +162,11 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
   useEffect(()=>{
-    if(!desk)return
+    if(!desk&&mode!=='design')return
     const update=e=>{if(e.detail===row.project.project_id)recheck(v=>v+1)}
     window.addEventListener('sphere-delivery-updated',update)
     return ()=>window.removeEventListener('sphere-delivery-updated',update)
-  },[desk,row.project.project_id])
+  },[desk,mode,row.project.project_id])
   const projectId=row.project.project_id
   useEffect(()=>{
     if(row.direct||row.legacy||(!desk&&mode!=='design'))return
@@ -177,10 +177,12 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
     return ()=>{current=false}
   },[projectId,row.kind,row.sourceId,row.direct,row.legacy,desk,contextRevision,mode,row.card.revision,row.card.copy_number,row.card.design_number])
   const page=context?.page,brand=context?.brand
-  const frames=context?.frames?.desktop&&context.frames.mobile&&Object.fromEntries(['desktop','mobile'].map(device=>[device,
-    'https://www.figma.com/design/'+context.file+'?node-id='+context.frames[device].replace(':','-')+'&version-id='+encodeURIComponent(context.version)]))
+  const suggestionPair=context?.frame_choice?.status==='review'?context.frame_choice:null
+  const sourcePair=suggestionPair||context?.frames
+  const frames=sourcePair?.desktop&&sourcePair.mobile&&Object.fromEntries(['desktop','mobile'].map(device=>[device,
+    'https://www.figma.com/design/'+context.file+'?node-id='+sourcePair[device].replace(':','-')+'&version-id='+encodeURIComponent(context.version)]))
   const [stage,guide]=focusOf(row,mode)
-  const reference=[row.card.title,stage,guide,row.card.brief,contextText(context)].filter(Boolean).join('\n')
+  const reference=[row.card.title,stage,guide,context?.frame_choice?workshopReference(row.card.brief):row.card.brief,contextText(context)].filter(Boolean).join('\n')
   const [visualBrief,setVisualBrief]=useState(null)
   const [suggestion,setSuggestion]=useState(null)
   const editor=useRef(null)
@@ -277,12 +279,12 @@ function WorkDetail({row,actor,back,refresh,mode,nextReview,overview,desk=false,
       {desk&&<section className="tw-brief" hidden={canvas!=='Brief'}>
         {contextError?<p role="alert">Project context unavailable. Check your assignment before continuing.</p>:context?<><p className="whitespace-pre-wrap">{reference}</p>
         <div className="sd-links">{brand?.frames?.map((id,i)=><a key={id} target="_blank" rel="noreferrer" href={'https://www.figma.com/design/'+brand.file_key+'?node-id='+id.replace(':','-')+'&version-id='+encodeURIComponent(brand.file_version)}>Brand source {i+1} ↗</a>)}
-        {frames&&Object.entries(frames).map(([device,url])=><a key={device} target="_blank" rel="noreferrer" href={url}>{device} ↗</a>)}</div>
+        {frames&&Object.entries(frames).map(([device,url])=><a key={device} target="_blank" rel="noreferrer" href={url}>{suggestionPair?'Suggested ':''}{device} ↗</a>)}</div>
         {page&&!frames&&<p>Frame selection needs a manager check.</p>}</>:<p>Opening project context…</p>}
         <button className={button} onClick={()=>recheck(v=>v+1)}>Refresh brief</button>
       </section>}
       {desk&&contextError&&canvas!=='Brief'&&<p role="alert">Project context unavailable. Check Brief before continuing.</p>}
-      {desk&&context?.stale&&<p role="alert">Figma guidance changed. Verify the design source before continuing.</p>}
+      {desk&&context?.stale&&<p role="alert">Review the approved brand frames before continuing.</p>}
       {calendar&&<div className="tw-delivery-info">
         {card.calendar_date&&<span>{card.public_activity===false?'Activity date':'Publication target'} · {date(card.calendar_date)}</span>}
         {card.deliveries?.map(d=><span key={d.destination}>{d.destination} · {d.state}{d.due?' · '+new Date(d.due).toLocaleString():''}</span>)}

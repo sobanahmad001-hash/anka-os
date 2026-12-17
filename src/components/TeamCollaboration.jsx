@@ -81,7 +81,7 @@ function Answer({question,kind,tools,current}) {
     {reelEdit?<div className="ac-fields"><strong>Layer {reelEdit.index+1}</strong>{Object.entries(reelEdit.changes).map(([k,v])=><p key={k}>{k} · {String(v)}</p>)}</div>:reelPlan?<div className="ac-fields"><strong>{reelPlan.title} · {reelPlan.duration}s · {reelPlan.aspect}</strong><ol>{reelPlan.shots.map((s,i)=><li key={i}>{s.seconds}s · {s.visual}<p>{s.caption}</p></li>)}</ol><p>{reelPlan.cta}</p><p>{reelPlan.music}</p><p>{reelPlan.voice}</p></div>:visualPlan?<ol className="ac-fields">{visualPlan.map(v=><li key={v.section}><strong>{v.section} · {v.kind} · {v.aspect}</strong><p>{v.body}</p></li>)}</ol>:fields ? <dl className="ac-fields">{Object.entries(fields).map(([key,value])=><div key={key}>
       <dt>{options[key]}</dt><dd className="whitespace-pre-wrap">{value}</dd>
     </div>)}</dl> : <div className="ac-markdown"><Markdown components={safeMarkdown} skipHtml>{question.answer}</Markdown></div>}
-    {!current && <p className="ac-small">Previous version · Check the current work before reuse.</p>}
+    {!current && <p className="ac-small">Previous version · Check the latest scan and project work before reuse.</p>}
     <div className="ac-controls">
       {canEdit && current && <>
         <select className={field} aria-label="Preview answer in" value={target} onChange={e=>{choose(e.target.value);fail('')}}>
@@ -227,9 +227,11 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
     refresh()
     const poll = setInterval(()=>{if (!document.hidden) refresh()},20000)
     const onFocus = ()=>refresh()
+    const onScan=e=>{if(e.detail===projectId)refresh()}
+    window.addEventListener('sphere-delivery-updated',onScan)
     window.addEventListener('focus',onFocus)
-    return ()=>{alive.current=false;clearInterval(poll);window.removeEventListener('focus',onFocus)}
-  },[refresh,revision])
+    return ()=>{alive.current=false;clearInterval(poll);window.removeEventListener('focus',onFocus);window.removeEventListener('sphere-delivery-updated',onScan)}
+  },[refresh,revision,projectId])
   useEffect(()=>{
     if (tab !== 1 || !data?.thread.some(m=>m.unread) || document.hidden) return
     const last = data.thread.at(-1).id
@@ -341,6 +343,12 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
         {!!discovery.missing?.length&&<p>Still needed · {discovery.missing.join(', ')}</p>}
         <small>Chat can read saved Discovery. Save edits in the production plan. Chat replies stay private.</small>
       </div>}
+      {!!data.figma_scan?.pages?.length&&<details className="sp-inset">
+        <summary>Figma · Latest scan <Time value={data.figma_scan.scanned}/></summary>
+        {data.figma_scan.pages.map((f,i)=><p key={i}><strong>{f.page||data.title}</strong> · {f.status==='confirmed'?'Manager selected':f.status==='automatic'?'Automatic match':f.status==='review'?'Suggested pair · Confirm in Website delivery':'Manager selection needed'}
+          {f.desktop&&f.mobile&&<span> · Desktop {f.desktop} · Mobile {f.mobile}</span>}</p>)}
+        {data.figma_scan.partial&&<small>Showing part of this project. Open a page assignment for its specific design.</small>}
+      </details>}
       {tools.topic?<p className="ac-small"><strong>Private to you</strong> · {tools.research?'Each web search uses only your reviewed public query. Exclude internal details. Check citations and dates.':'Uses approved project guidance and your previous turn. Managers also use the project queue and saved Discovery excerpts. Ideas stay private until shared.'}</p>:<p className="ac-small"><strong>Private to you</strong> · Uses the saved brief, brand, latest review, design status and previous reply. Anka can review your attachments. Approvals stay with your team.</p>}
       {tools.desk&&!tools.reference&&<p className="ac-small">Project context unavailable.</p>}
       {!!data.questions.length&&<div className="tw-line"><input className={field} type="search" aria-label="Search recent replies" placeholder="Search recent replies" value={filter} onChange={e=>find(e.target.value)}/>

@@ -50,11 +50,12 @@ function Brand({source,brand,save}){
   </form>
  </details>
 }
-function Page({page,match,source,save,project,open,owner}){
+function Page({choice,page,match,source,save,project,open,owner}){
  const frames=source?.catalog.frames.filter(f=>f.kind==='website')||[]
  const pin=source?.pins[page.id]
- const stale=pin&&pin.version!==source.file_version
- const [pair,select]=useState({desktop:match?.desktop||'',mobile:match?.mobile||''})
+ const stale=!!pin&&(pin.version!==source.file_version||choice?.status==='unmatched')
+ const suggested=choice?.status==='review'?choice:null
+ const [pair,select]=useState({desktop:suggested?.desktop||(!stale&&match?.desktop)||'',mobile:suggested?.mobile||(!stale&&match?.mobile)||''})
  const [query,search]=useState('')
  const missing=[page.mode==='undecided'?'Search intent':null,!page.brief?'Brief':null,!page.seo?'SEO metadata':null,!page.audit?'Audit':null].filter(Boolean)
  const release=page.release?.outcome
@@ -93,8 +94,10 @@ function Page({page,match,source,save,project,open,owner}){
     <button className={button}>Save plan to Website</button>
   </form>}
   {source&&<>
-   <p>{stale?'Previously selected frames changed. Verify both designs.':match.issues.join(' · ')|| (pin?'Confirmed by manager':'Matched automatically')}</p>
+   <p>{suggested?'Latest scan suggests desktop '+suggested.desktop+' and mobile '+suggested.mobile+'. Review both before confirming.':stale?'The previous selection needs review. Choose both designs from this scan.':match.issues.join(' · ')|| (pin?'Confirmed by manager':'Matched automatically')}</p>
    <details open={stale||match.issues.length>0||undefined}><summary>Check or change frame selection</summary>
+    {stale&&<p>Previously selected · {pin.desktop} / {pin.mobile} {['desktop','mobile'].every(k=>frames.some(f=>f.id===pin[k]))&&<button type="button" className={button} onClick={()=>select({desktop:pin.desktop,mobile:pin.mobile})}>Review previous pair</button>}</p>}
+    {suggested&&<button type="button" className={button} onClick={()=>select({desktop:suggested.desktop,mobile:suggested.mobile})}>Review suggested pair</button>}
     <input type="search" placeholder="Filter website frames" aria-label="Filter website frames" value={query} onChange={e=>search(e.target.value)}/>
     {['desktop','mobile'].map(mode=><label key={mode}>{mode}
      <select value={pair[mode]} onChange={e=>select({...pair,[mode]:e.target.value})}><option value="">Choose a design</option>
@@ -123,7 +126,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
   try{
    if(action==='scan'){
     const r=await supabase.functions.invoke('sphere-website',{body:{action,project_id:id}})
-    if(r.error)throw Error('Figma read failed. Check file access or retry after the rate limit resets.')
+    if(r.error)throw Error('The scan did not finish. The last saved scan is still shown. Refresh status before retrying.')
    }
    const result=await supabase.rpc('sphere_delivery',{p_project:id,p_action:action==='scan'?'read':action,p_input:input})
    if(result.error||result.data?.project!==id)throw Error(result.error?.message||'The project changed. Refresh the workspace.')
@@ -169,7 +172,7 @@ export default function DeliveryDesk({id,name,actor,owner=false,open,refresh,bra
    {source&&<Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}
-   {data.pages.map((page,i)=><Page key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
+   {data.pages.map((page,i)=><Page choice={data.frame_choices?.[page.id]} key={[id,page.id,page.revision,source?.generation].join('/')} {...{page,source,save,open,owner}} match={matches[i]} project={id}/>)}
    <p>Review desktop and mobile layouts, links, forms, canonical URL, indexing and schema in the draft before authorizing release.</p>
   </fieldset>}
  </section>
