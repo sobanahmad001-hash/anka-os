@@ -55,9 +55,9 @@ export default function WorkshopInput({value,edit,disabled,children,files,setFil
   {!!files.length&&<>
    {setAnalyze&&<label className="ws-analysis"><input type="checkbox" checked={analyze} disabled={disabled} onChange={e=>setAnalyze(e.target.checked)}/> Analyze with Anka</label>}
    <p className="ac-small">{shared?'Shared with this assignment’s team on send.':setAnalyze&&analyze?
-    'Sends files to OpenAI on submit · 10 MB total.':'Saved privately. Only your text goes to AI.'}
+    'Sends files to OpenAI on submit · 10 MB total.':'Saved privately when you send. Only your text goes to AI.'}
     {setAnalyze&&analyze&&files.some(f=>f.contentType.startsWith('video/'))?' Videos use up to six frames each, without audio.':''}
-    {' '}Unsent files clear when you leave.</p>
+    {' '}Files upload when you send. Reloading or signing out clears your selection.</p>
   </>}
   {children}
   <div className="tw-line"><label className="ws-file">＋ Attach<input aria-label="Attach files" title="Up to 3 files, 10 MB each" disabled={disabled} type="file" multiple accept={acceptedFiles} onChange={e=>{stage(e.target.files);e.target.value=''}}/></label>

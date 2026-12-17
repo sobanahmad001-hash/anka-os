@@ -20,17 +20,23 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
     designs:[{kind:'project_task',id:'task',source_kind:'page',source_id:'home',title:'Design the page',assignee:user.id}],
     cards:[{kind:'project_task',id:'post',title:'January post',assignee:user.id}]}
   let projects=[project]
-  const supabase={rpc(name,args){
+  let denied=0,remote='sales',switches=0
+  const supabase={auth:{async getUser(){return {data:{user:{...user,app_metadata:{...user.app_metadata,workspace_scope:remote}}}}}},rpc(name,args){
+    if(name==='sphere_manager_workspace'){
+      assert.deepEqual(args,{p_workspace:'design'})
+      switches++;remote='design';denied=0
+      return Promise.resolve({data:'design'})
+    }
     if(name==='sphere_card_context')return Promise.resolve({data:{brand:{version:1,guide:'Pilot typography',frames:[]},
       ...(args.p_kind==='page'?{page:{title:'Design the page',targets:[],mode:'undecided'},file:'Example',version:'2',frames:{desktop:'1:1',mobile:'1:2'}}:{})}})
     assert.equal(name,'my_team_queue')
-    return {abortSignal:async()=>({data:projects})}
+    return {abortSignal:async()=>denied?{status:denied,error:{code:denied===403?'42501':'OTHER'}}:{data:projects}}
   }}
   const modules={
     '../data/teamWorkshop.js':workshop,
     '../components/TeamWorkshop.jsx':({open,rows})=>createElement('button',{onClick:()=>open(rows[0].key)},'Start today'),
     './SalesDelivery.jsx':{Inbox:()=>null},
-    '../hooks/workTools.js':{WorkTools:React.createContext({})},
+    '../hooks/workTools.js':{WorkTools:React.createContext({}),FileRecovery:React.createContext(null)},
     '../data/teamNavigation.js':navigation,
     '../hooks/useWorkingDraft.js':{clearWorkingDrafts(){}},
     '../components/LegacySource.jsx':()=>'Original record',
@@ -129,6 +135,30 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.doesNotMatch(env.container.textContent,/p\/project_task\/post/)
   await click('Work chat')
   assert.match(env.container.textContent,/p\/workshop_manager\//)
+  user.app_metadata={workspace_scope:'design',marketing_manager:true,sphere_sales_switch:true}
+  denied=403
+  await render('cross-device')
+  assert.match(env.container.textContent,/This account is using Sales/)
+  assert.doesNotMatch(env.container.textContent,/p\/workshop_manager\//)
+  assert.equal(switches,0)
+  env.window.confirm=()=>false
+  await click('Return to Sphere')
+  assert.equal(switches,0)
+  env.window.confirm=()=>true
+  await click('Return to Sphere')
+  assert.equal(switches,1)
+  assert.doesNotMatch(env.container.textContent,/This account is using Sales/)
+  denied=403
+  await act(async()=>poll())
+  assert.match(env.container.textContent,/Check your Sphere access/)
+  assert.doesNotMatch(env.container.textContent,/Return to Sphere/)
+  denied=401
+  await act(async()=>poll())
+  assert.match(env.container.textContent,/session expired/)
+  denied=500
+  await act(async()=>poll())
+  assert.match(env.container.textContent,/Check your connection/)
+  assert.equal(switches,1)
 })
 
 test('chat respects the current queue, last pending selection and readiness',()=>{
