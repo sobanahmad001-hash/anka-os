@@ -28,6 +28,7 @@ import {
 import { stableJson } from '../_shared/approvedArtifactContext.ts'
 import { validateMarketingArtifact } from '../marketing-studio/index.ts'
 import { dispatchWorkshopAnswer } from './workshopAnswerTransport.ts'
+import { ASTRA, sphereRate, sphereCeiling } from '../_shared/sphereAstra.ts'
 import { conservativePipelineCeiling, selectFreshPipelineRate } from '../_shared/n6PipelineCost.ts'
 import type { WorkshopAnswerRoute } from './workshopAnswerTransport.ts'
 import { namedKey, sha256 } from '../_shared/googleOAuthTokens.ts'
@@ -1540,6 +1541,10 @@ export function freshChatPriceAvailable(provider: string, modelId: string, readE
   const key = CHAT_PRICING_ENV[provider]
   if (!key) return false
   try {
+    if (provider === 'openai' && modelId === ASTRA) {
+      sphereRate(readEnv(key), modelId, readEnv('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
+      return true
+    }
     selectFreshPipelineRate(readEnv(key), modelId, new Date(), provider as 'openai' | 'anthropic' | 'google_gemini',
       readEnv('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
     return true
@@ -1606,11 +1611,14 @@ export async function projectChatAllowanceReadiness(admin: Client, organizationI
   if (connectionError || !connection || !CHAT_PRICING_ENV[connection.provider]) {
     throw Object.assign(new Error('Scoped text allowance pricing is unavailable'), { status: 503 })
   }
-  const price = selectFreshPipelineRate(readEnv(CHAT_PRICING_ENV[connection.provider]), model.model_id,
+  const astra = connection.provider === 'openai' && model.model_id === ASTRA
+  const price = astra ? sphereRate(readEnv(CHAT_PRICING_ENV.openai), ASTRA, readEnv('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
+    : selectFreshPipelineRate(readEnv(CHAT_PRICING_ENV[connection.provider]), model.model_id,
     new Date(), connection.provider, readEnv('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
   // Advisory preflight requires room for the largest supported turn. Actual
   // reservation rechecks the same SQL predicate with its exact verified ceiling.
-  const maximumTurn = conservativePipelineCeiling('x'.repeat(24000), price)
+  const maximumTurn = Math.max(conservativePipelineCeiling('x'.repeat(24000), price),
+    astra ? sphereCeiling(price, 24000 + 4096, 16384) : 0)
   const { data, error } = await admin.rpc(conversationId ? 'read_project_chat_allowance' : 'read_new_project_chat_allowance', {
     p_org: organizationId, p_actor: actorId,
     ...(conversationId ? {p_conversation:conversationId} : {p_project:projectId}),

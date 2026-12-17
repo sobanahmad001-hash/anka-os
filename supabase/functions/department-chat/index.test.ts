@@ -1830,6 +1830,11 @@ Deno.test('atomic first Send reports only confirmed no-reservation errors as saf
 Deno.test('readiness uses the same supplemental validation and preserves legacy isolation', () => {
  const row = { provider: 'openai', model_id: 'gpt-6-luna', verified_at: new Date().toISOString(), source_url: 'https://developers.openai.com/api/docs/pricing', input_usd_per_million: 1, cached_input_usd_per_million: 1, cache_write_usd_per_million: 1, output_usd_per_million: 1 }
  const base = JSON.stringify([{ ...row, model_id: 'gpt-4.1' }])
+ const astra = { ...row, model_id: 'gpt-6.3-astra' }
+ for (const [verified_at, expected] of [[astra.verified_at,true],['2000-01-01',false]] as const) {
+   const get = (name:string) => name === 'N6_OPENAI_MODEL_PRICING_JSON' ? base : JSON.stringify([{...astra,verified_at}])
+   assertEquals(freshChatPriceAvailable('openai',astra.model_id,get),expected)
+ }
  for (const [supplement, expected] of [[JSON.stringify([row]), true], ['{', false], [JSON.stringify([{ ...row, model_id: 'alias' }]), false]] as const) {
    const get = (name: string) => name === 'N6_OPENAI_MODEL_PRICING_JSON' ? base : supplement
    assertEquals(freshChatPriceAvailable('openai', row.model_id, get), expected)
