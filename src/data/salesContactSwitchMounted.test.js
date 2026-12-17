@@ -36,6 +36,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
+      if (name === 'sales_voice_route') return {data:null}
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}

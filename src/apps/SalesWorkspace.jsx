@@ -133,7 +133,7 @@ export default function SalesWorkspace() {
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
 
-  return <SalesPhone key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
+  return <SalesPhone org={access==='rep'?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
     {dialLead&&['admin','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call opens the phone here. Open dialer checks your session without calling.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
     <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1><MyHR/></div>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}

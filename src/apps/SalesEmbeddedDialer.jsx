@@ -1,3 +1,4 @@
+import VoicePilot from './SalesVoice.jsx'
 import {createContext, useContext, useLayoutEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {callInFrame, checkedPhone, embeddedCall, dialerPage, fallbackPage, listenForReceipt} from '../data/salesEmbeddedDialer.js'
@@ -6,7 +7,21 @@ import './salesEmbeddedDialer.css'
 const Phone = createContext(null)
 
 // One phone per signed-in Sales workspace, independent of the selected record.
-export default function SalesPhone({children}) {
+export default function SalesPhone({children,org,onChange}) {
+  const [pilot,setPilot]=useState(org?null:false)
+  useLayoutEffect(()=>{
+    let live=true
+    if(org)supabase.rpc('sales_voice_route',{company:org}).then(({data})=>{
+      if(live)setPilot(data?.provider==='Telnyx')
+    }).catch(()=>{if(live)setPilot(false)})
+    return ()=>{live=false}
+  },[org])
+  if(pilot===null)return <p>Loading phone…</p>
+  if(pilot)return <VoicePilot Phone={Phone} org={org} onChange={onChange} fallback={()=>setPilot(false)}>{children}</VoicePilot>
+  return <HippoPhone>{children}</HippoPhone>
+}
+
+function HippoPhone({children}) {
   const frame = useRef(null), loaded = useRef(false), active = useRef(null)
   const [panel, show] = useState('off')
   const [busy, setBusy] = useState(false)

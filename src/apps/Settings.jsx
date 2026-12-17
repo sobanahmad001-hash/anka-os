@@ -1,3 +1,4 @@
+import {VoiceOwner} from './SalesVoice.jsx'
 import DesignMediaSpendingSettings from '../components/DesignMediaSpendingSettings.jsx'
 import DesignMediaPricingSettings from '../components/DesignMediaPricingSettings.jsx'
 import { connectionSaveErrorMessage } from '../data/integrationSave.js'
@@ -366,6 +367,7 @@ export default function Settings() {
         {error && <div className="rounded-xl border border-[var(--anka-danger)] bg-[var(--anka-danger-soft)] px-4 py-3 text-sm text-[var(--anka-danger)]">{error}</div>}
         {message && <div className="rounded-xl border border-[var(--anka-success)] bg-[var(--anka-success-soft)] px-4 py-3 text-sm text-[var(--anka-success)]">{message}</div>}
 
+        {activeOrganizationId && <VoiceOwner key={activeOrganizationId} org={activeOrganizationId} />}
         <details className="workspace-card p-5" id="workspace-model-controls"><summary className="font-semibold">Models, usage & advanced configuration</summary><div className="mt-5 space-y-5">
         <ContentCustomFieldSettings />
         <DepartmentChatModelAllowlist

@@ -165,11 +165,11 @@ async function mount(t, reply, rows = [], testReply = null) {
   const server=await createServer({server:{middlewareMode:true},appType:'custom',logLevel:'silent',resolve:{alias:{'react-router-dom':'/src/data/__settings_router_stub.js'}},plugins:[{name:'save-stubs',enforce:'pre',resolveId(id){
     if(id.endsWith('OrganizationContext.jsx'))return '/save-org'
     if(id.endsWith('integrationRepository.js'))return '/save-repo'
-    if(['ContentCustomFieldSettings.jsx','DepartmentChatModelAllowlist.jsx','PipelineAiTextRouteSettings.jsx','DesignMediaPricingSettings.jsx','DesignMediaSpendingSettings.jsx'].some(n=>id.endsWith(n)))return '/save-child'
+    if(['SalesVoice.jsx','ContentCustomFieldSettings.jsx','DepartmentChatModelAllowlist.jsx','PipelineAiTextRouteSettings.jsx','DesignMediaPricingSettings.jsx','DesignMediaSpendingSettings.jsx'].some(n=>id.endsWith(n)))return '/save-child'
     if(id==='react-router-dom')return '/save-router'
   },load(id){
     if(id==='/save-org')return `export const useOrganization=()=>({activeOrganizationId:globalThis.__saveHarness.org,activeMembership:{role:'system_owner'},scopeRevision:1})`
-    if(id==='/save-child')return 'export default function Child(){return null}'
+    if(id==='/save-child')return 'export default function Child(){return null} export const VoiceOwner=Child'
     if(id==='/save-router')return 'const p=new URLSearchParams(); export const useSearchParams=()=>[p,()=>{}]'
     if(id==='/save-repo')return `import {saveConnectionMetadata} from '/src/data/integrationSave.js';export const integrations={listForOrganization:async(_org,_department,options)=>{globalThis.__saveHarness.listOptions=options;globalThis.__saveHarness.listCalls++;return {connections:globalThis.__saveHarness.rows,can_manage:true}},listBrands:async()=>[],listModelAllowlist:async()=>({organization_id:globalThis.__saveHarness.org,connections:[],can_manage:true}),saveOrganizationTextConnection:(org,body)=>saveConnectionMetadata(async p=>{globalThis.__saveHarness.calls.push(p);return globalThis.__saveHarness.reply(p)}, {...body,organization_id:org,organization_only:true,department_ids:[]}),testForOrganization:async(org,id)=>{globalThis.__saveHarness.testCalls++;return globalThis.__saveHarness.testReply(org,id)},save:()=>{throw Error('Wrong save path')}}`
   }}]})

@@ -1,3 +1,4 @@
+import {VoiceOwner} from './SalesVoice.jsx'
 import {meetingBrief,prepareBrief} from '../data/salesPrecall.js'
 import {invoke} from '../data/salesCalendar.js'
 import Calendar,{WorkshopDay,BookingTimes,GoogleMeeting} from './SalesCalendar.jsx'
@@ -37,7 +38,10 @@ function BookingFields({m,board,row,bind,org,update}){
 function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onChange}){
  const [mail,setMail]=useState('closed')
  const canEmail=!manager&&actor===row.owner_id
- const [draft,setDraft]=useState(cache.draft||{})
+ const latest=[...(row.provider_calls||[])].sort((a,b)=>Date.parse(b.time)-Date.parse(a.time))[0]
+ const suggested=latest?.summary?.startsWith('Telnyx ·')?latest.id:''
+ const [savedDraft,setDraft]=useState(cache.draft||{})
+ const draft={provider:suggested,...savedDraft}
  function update(values){cache.draft={...draft,...values};setDraft(cache.draft)}
  function bind(name,fallback=''){
   return {name,value:draft[name]??fallback,onChange:e=>{
@@ -224,6 +228,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  if(calendar)return <section className="sales-desk-card sw">{notices}<Calendar {...{org,actor,manager,rows,meetings,onOpen,onChange,now}} back={()=>onCalendar?onCalendar(false):viewCalendar(false)}/></section>
  return <section className="sales-desk-card sw">{notices}
  {!tasksOnly&&<WorkshopDay {...{rows,ready,manager,meetings,board,onOpen,now,actor}} openCalendar={()=>onCalendar?onCalendar(true):viewCalendar(true)}/>}
+ {manager&&!tasksOnly&&<VoiceOwner key={org} org={org}/>}
  {manager&&!tasksOnly&&<details><summary>Team performance, revenue &amp; lead operations</summary><TeamOverview board={board} now={now} onLeads={onLeads||(()=>showPool(true))}/></details>}
  {manager&&!tasksOnly&&board.review_access&&<button onClick={onLeads||(()=>showPool(true))}>Lead operations · {board.stock?.review||0} to review →</button>}
  <h2>{manager?'Team work queue':'My work queue'}</h2>
@@ -296,7 +301,7 @@ function ResearchOverview({board}){
   const list=rows.filter(t=>t.owner_id===a.id)
   return <p key={a.id}><b>{a.label}</b> · {list.length} assigned · {list.filter(t=>t.details?.phone&&!t.blocker&&!t.declined).length} with unrestricted phone · {list.filter(sourced).length} with sourced brief</p>
  })}
- <p>CallHippo · {r.recordings} linked recordings · {r.recaps} saved summaries</p>
+ <p>Calls · {r.recordings} linked recordings · {r.recaps} saved summaries</p>
  </details></section>
 }
 
@@ -323,6 +328,6 @@ function TeamOverview({board,now,onLeads}){
  <div className="so-table" role="region" tabIndex={0} aria-label="Agent performance"><table>
  <thead><tr>{['Agent','Assigned','Ready','Due tasks','Calls','Connected','Interested','Booked','Held','Won'].map(h=><th key={h}>{h}</th>)}</tr></thead>
  <tbody>{agents.map(a=><tr key={a.id}><th>{a.label}</th>{['assigned','ready','due','calls','connected','interested','booked','held','won'].map(k=><td key={k}>{a[k]}</td>)}</tr>)}</tbody></table></div>
- <details><summary>How these figures work</summary><small>Active contacts only. Outbound calls include manual logs. Connections require a completed CallHippo call with positive duration. Interested counts distinct contacts per caller. Bookings count accepted, uncancelled requests by booking agent. Wins use the deal owner and recorded deal value. Won value is not a payment receipt.</small></details>
+ <details><summary>How these figures work</summary><small>Active contacts only. Outbound calls include manual logs. Connections require a completed provider call with positive duration. Interested counts distinct contacts per caller. Bookings count accepted, uncancelled requests by booking agent. Wins use the deal owner and recorded deal value. Won value is not a payment receipt.</small></details>
  </section>
 }

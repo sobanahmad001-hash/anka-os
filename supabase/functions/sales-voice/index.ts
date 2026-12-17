@@ -1,0 +1,105 @@
+import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
+import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
+import { rejectOAuthClients } from '../_shared/oauthBoundary.ts'
+
+const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Cache-Control':'no-store'}
+const reply=(data:unknown,status=200)=>Response.json(data,{headers,status})
+const env=(name:string)=>Deno.env.get(name)||''
+const url=env('SUPABASE_URL'), app=env('TELNYX_APP_ID'), key=env('TELNYX_API_KEY')
+const bytes=(str:string)=>Uint8Array.from(atob(str),c=>c.charCodeAt(0))
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const unavailable=()=>reply({error:'Phone unavailable'},403)
+async function api(path:string,body?:object){
+ const res=await fetch('https://api.telnyx.com/v2/'+path,{
+  method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+  body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'
+ })
+ if(!res.ok) throw Error('Provider error')
+ if(path.endsWith('/token'))return (await res.text()).trim()
+ return (await res.json()).data
+}
+async function stop(control:string){
+ if(control) await api('calls/'+encodeURIComponent(control)+'/actions/hangup',{command_id:crypto.randomUUID()})
+}
+async function verified(req:Request,raw:string){
+ const time=req.headers.get('telnyx-timestamp')||''
+ if(!/^\d{10}$/.test(time)||Math.abs(Date.now()/1000-Number(time))>300)return false
+ const pub=await crypto.subtle.importKey('raw',bytes(env('TELNYX_PUBLIC_KEY')),'Ed25519',false,['verify'])
+ return crypto.subtle.verify('Ed25519',pub,bytes(req.headers.get('telnyx-signature-ed25519')||''),new TextEncoder().encode(time+'|'+raw))
+}
+Deno.serve(rejectOAuthClients(async req=>{
+ if(req.method==='OPTIONS')return new Response(null,{headers})
+ if(req.method!=='POST')return unavailable()
+ try{
+ const raw=await req.text()
+ if(raw.length>100000)return unavailable()
+ const admin=createClient(url,env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false}})
+ async function service(op:string,p:object){
+  const {data,error}=await admin.rpc('sales_voice_service',{op,p})
+  if(error)throw Error('Call state unavailable')
+  return data
+ }
+ if(req.headers.has('telnyx-signature-ed25519')){
+  if(!app||!await verified(req,raw))return unavailable()
+  const {event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
+  if(String(x.connection_id)!==app || !x.client_state)return reply({})
+  const [id,leg]=atob(x.client_state).split(':')
+  if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
+  if(event==='call.cost'&&(x.status==='error'||!/^\d+(\.\d+)?$/.test(String(x.total_cost))))return reply({})
+  const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id})
+  if(v?.stopped&&['call.initiated','call.answered'].includes(event))await stop(x.call_control_id).catch(()=>{})
+  if(v&&event==='call.hangup')await stop(leg==='agent'?v.customer_leg:v.agent_leg).catch(()=>{})
+  return reply({})
+ }
+ const Authorization=req.headers.get('Authorization')||''
+ if(!Authorization.startsWith('Bearer '))return unavailable()
+ const client=createClient(url,env('SUPABASE_ANON_KEY'),{global:{headers:{Authorization}},auth:{persistSession:false}})
+ const {data:{user}}=await client.auth.getUser(Authorization.slice(7))
+ if(!user)return unavailable()
+ const {op,company,target,id}=JSON.parse(raw)
+ const agent=user.id
+ if(!uuid.test(id))return unavailable()
+ if(op==='media'){
+  const {data:allowed}=await client.rpc('sales_can_play_recording',{activity:id})
+  if(allowed!==true)return unavailable()
+  const media=await service('media',{id})
+  if(!uuid.test(media))return unavailable()
+  const link=(await api('recordings/'+media)).download_urls?.mp3
+  return link?.startsWith('https://')?reply({link}):unavailable()
+ }
+ if(op==='stop'||op==='status'){
+  const v=await service(op,{id,agent})
+  if(!v)return unavailable()
+  if(op==='stop')await Promise.allSettled([stop(v.customer_leg),stop(v.agent_leg)])
+  return reply({ended:!!v.stopped,answered:!!v.answered,recording:v.recording})
+ }
+ if(!['token','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
+ const {data:route}=await client.rpc('sales_voice_route',{company,target})
+ const destination=route?.destination
+ if(!destination||!app||!key||!env('TELNYX_PUBLIC_KEY')||!env('TELNYX_SIP_USER')||!env('TELNYX_CREDENTIAL_ID')||!env('TELNYX_FROM'))return unavailable()
+ const phone=parsePhoneNumberFromString(destination)
+ if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
+ if(op==='token'){
+  return reply({token:await api('telephony_credentials/'+encodeURIComponent(env('TELNYX_CREDENTIAL_ID'))+'/token',{}),destination})
+ }
+ const v=await service(op,{id,agent,target,company,destination})
+ if(!v||v.stopped)return unavailable()
+ const customer=op==='dial',leg=customer?'customer':'agent'
+ try{
+  const call=await api('calls',{
+   connection_id:app,from:env('TELNYX_FROM'),to:customer?v.destination:'sip:'+env('TELNYX_SIP_USER')+'@sip.telnyx.com',
+   timeout_secs:customer?35:20,client_state:btoa(id+':'+leg),command_id:customer?crypto.randomUUID():id,
+   webhook_url:url+'/functions/v1/sales-voice',
+   ...(customer?{link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:{}),
+   ...(customer&&v.recording?{record:'record-from-answer',record_channels:'dual',record_format:'mp3'}:{})
+  })
+  const current=await service('event',{id,leg,control:call.call_control_id,event:'created',time:new Date().toISOString()})
+  if(!current||current.stopped){await stop(call.call_control_id);return unavailable()}
+  return reply({session:call.call_session_id,recording:current.recording})
+ }catch{
+  await service('failed',{id})
+  await stop(v.agent_leg).catch(()=>{})
+  return reply({error:'Could not confirm call. Check history before retrying.'},502)
+ }
+ }catch{return reply({error:'Voice service unavailable'},503)}
+}))

@@ -107,6 +107,7 @@
         "npm:@higgsfield/client@0.2.6",
         "npm:@supabase/supabase-js@^2.99.1",
         "npm:@tailwindcss/vite@^4.1.8",
+        "npm:@telnyx/webrtc@2.29.0",
         "npm:@types/pngjs@6.0.5",
         "npm:@types/react-dom@^19.2.3",
         "npm:@types/react@^19.2.14",
