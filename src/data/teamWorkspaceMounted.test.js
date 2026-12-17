@@ -61,6 +61,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   await click('My Queue')
   assert.match(env.container.textContent,/My Design Queue/)
   await click('Workshop')
+  assert.match(env.container.textContent,/p\/page\/home/)
   await click('Design the page')
   await click('Brief')
   assert.match(env.container.textContent,/Pilot typography/)
@@ -71,6 +72,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.doesNotMatch(env.container.textContent,/Delivery controls/)
   await act(async()=>props(elements(env.container,'select')[0]).onChange({target:{value:'studio'}}))
   await click('Work chat')
+  assert.match(env.container.textContent,/p\/project_task\/post/)
   assert.doesNotMatch(env.container.textContent,/desktop ↗/)
   await click('January post')
   assert.match(env.container.textContent,/Editing post/)
@@ -86,6 +88,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   projects=[{...project,lanes:['manager','content','marketing'],cards:[{...project.cards[0],ready:true,revision:0}]}]
   await act(async()=>poll())
   await click('Work chat')
+  assert.match(env.container.textContent,/p\/project_task\/post/)
   await click('January post')
   assert.match(env.container.textContent,/Assignment & deadline/)
   await click('Review')
@@ -104,7 +107,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   wide=false
   await render('phone')
   await click('Work chat')
-  await click('January post')
+  assert.match(env.container.textContent,/p\/project_task\/post/)
   const thread=()=>elements(env.container,'aside').find(n=>props(n)['aria-label']==='Work conversation')
   assert.equal(props(thread()).hidden,false)
   await click('Review work')
@@ -113,4 +116,22 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.equal(props(thread()).hidden,false)
   await click('← Assignments')
   assert.equal(thread(),undefined)
+  await click('January post')
+  assert.equal(props(thread()).hidden,false)
+  projects=[{...projects[0],cards:[]}]
+  await act(async()=>poll())
+  assert.doesNotMatch(env.container.textContent,/p\/project_task\/post/)
+  await click('Work chat')
+  assert.match(env.container.textContent,/p\/workshop_manager\//)
+})
+
+test('chat respects the current queue, last pending selection and readiness',()=>{
+ const item={key:'one',project:{intake:'plan'},blocked:true,dependency:{title:'M1'}}
+ const ready={key:'two',project:{intake:'active'},actionable:true}
+ const other={key:'three',project:{intake:'active'},actionable:true}
+ assert.equal(navigation.defaultConversation([item,ready,other]).key,'two')
+ assert.equal(navigation.defaultConversation([item,ready,other],'three').key,'three')
+ assert.equal(navigation.defaultConversation([item],'lost').key,'one')
+ assert.equal(navigation.defaultConversation([{...ready,done:true},other],'two').key,'three')
+ assert.equal(navigation.defaultConversation(['direct','inventory','legacy','done'].map(k=>({...ready,[k]:true}))),undefined)
 })
