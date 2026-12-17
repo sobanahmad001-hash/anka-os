@@ -69,3 +69,11 @@ export function capacityNotice(minutes,now=Date.now()){
  return {minutes,retryAt,reason:'Sol Flex is busy. This search cost $0.00. Choose “Recheck this business” after '+
   new Date(retryAt).toISOString().replace('T',' ').slice(0,19)+' UTC. Nothing will retry automatically.'}
 }
+
+// Price the full search context before choosing a route. No second provider call.
+export function routineSearchCeiling(rate,now=Date.now()){
+ if(rate?.model_id!=='gpt-6-luna'||now>Date.parse('2027-01-10T23:59:59Z'))return null
+ const input=Math.max(rate.input_usd_per_million,rate.cached_input_usd_per_million,rate.cache_write_usd_per_million||0)
+ const ceiling=Math.ceil((131072+8192)*input+640*rate.output_usd_per_million+tool)
+ return Number.isSafeInteger(ceiling)&&ceiling>tool&&ceiling<=250000?ceiling:null
+}

@@ -10,7 +10,7 @@ const included=[
 ]
 export const extras='Optional only · Google Ads and Local Services Ads management (ad spend separate), AEO/GEO, additional location pages in packs of five and seasonal email reactivation.'
 const focus={
- digit:0,different:0,booking:0,form:0,local:1,maps:2,social:3,reviews:4
+ digit:0,different:0,booking:0,form:0,local:1,maps:2,social:3,reviews:4,rating:4,testimonial:4,hours:0,scheduler:0,area:1,service:1
 }
 export function hvacPlan(checks){
  return included.map(([name,scope,ask],i)=>({name,scope,ask,source:checks.find(c=>focus[c.kind]===i)}))

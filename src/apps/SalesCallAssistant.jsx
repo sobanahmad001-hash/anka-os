@@ -19,6 +19,7 @@ const status={
 }
 function researchReply(data){
  const r=data.report||{},answer=r.answer
+ if(status[data.outcome]&&!r.flexWait)return {answer:status[data.outcome]}
  if(r.unconfirmed)return {answer:'Possible websites only. I could not match a phone or street address to this contact. Check the links before using them. Nothing was added to the brief.',sources:r.links?.slice(0,4)}
  if(answer)return {answer:answer.text+'\nWeb research · verify before quoting.',sources:answer.sources}
  if(r.owner&&(!r.question||/\b(owner|owns)\b/i.test(r.question)))return {answer:r.owner.name+' · confirm their role before using it.\n'+r.owner.quote,sources:[r.owner.url]}
@@ -127,7 +128,7 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
      const question=intent.kind==='find'?discoveryQuestion:intent.question||q
      const deep=await webCheck({contact:key,action:'run',method:'search',question})
      result=researchReply(deep)
-     if(deep.report?.discovered){
+     if(deep.report?.discovered&&['complete','review'].includes(deep.outcome)){
       const match=siteReply(deep)
       result=deep.report.answer?{answer:match.answer+'\n\n'+result.answer,sources:[...new Set([...match.sources,...result.sources])]}:match
      }
@@ -156,7 +157,7 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
  {m.sources?.map((u,n)=><a key={n} href={u} rel="noreferrer" target="_blank">{new URL(u).hostname} ↗ </a>)}</div>)}
  {thread.asking&&<><p className="ac-me">{thread.asking}</p><small>{thread.action}</small></>}<div ref={end}/></div></div>
  <footer>
- {contact&&<div className="ac-prompts">{[b?.site?'Check website':'Find website','Show proof','Who owns it?','Check reviews',...(b?.plan?['Our services']:[])].map(q=><button type="button" key={q} disabled={!ready||!!thread.asking} onClick={()=>ask(q)}>{q}</button>)}<button type="button" className="ac-web" disabled={!ready||!!thread.asking} onClick={()=>ask(thread.prompt.trim()||'Search web for a sourced pre-call audit of this business, including its website, local listings, reviews and social presence.','web')}>Search web ↗</button></div>}
+ {contact&&<div className="ac-prompts">{[b?.site?'Check website':'Find website','Show proof','Talking points','Meeting prep'].map(q=><button type="button" key={q} disabled={!ready||!!thread.asking} onClick={()=>ask(q)}>{q}</button>)}<button type="button" className="ac-web" disabled={!ready||!!thread.asking} onClick={()=>ask(thread.prompt.trim()||'Search web for a sourced pre-call audit of this business, including its website, local listings, reviews and social presence.','web')}>Search web ↗</button></div>}
  <form onSubmit={e=>{e.preventDefault();ask(thread.prompt)}}><input ref={input} aria-label="Message Sales Assistant" placeholder={contact?'Ask about this contact':'Enter a public domain'} maxLength={600} value={thread.prompt} onChange={e=>change({prompt:e.target.value})}/><button disabled={!ready||!!thread.asking||!thread.prompt.trim()}>Send ↑</button></form>
  <small>Website checks are free. Finding sites and searching the web use team credit. Keep notes private.</small>
  <details key={key}><summary>Call notes</summary><textarea value={thread.notes} maxLength={6000} placeholder="Private working notes" onChange={e=>change({notes:e.target.value,saveMessage:''})}/>

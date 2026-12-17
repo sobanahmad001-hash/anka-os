@@ -108,19 +108,27 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  {d.category&&<span>{d.category}</span>}</div>
  {row.task&&<div className="cb-due"><b>{row.task.category==='promise'?'Promised callback':row.task.title}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
  <div className="cb-guide">
- <div className="cb-meta"><span>Pre-call audit</span><span>{b.label}</span></div>
+ <div className="cb-meta"><span>Pre-call audit</span><span>{b.audit.status}</span></div>
  <p className="so-angle">{b.angle}</p>
+ {b.audit.strength&&<small>{b.audit.strength}</small>}
  {scan===undefined&&b.site&&<small role="status">Checking the website…</small>}
  {scan?.outcome==='pending'&&<small role="status">Website check in progress</small>}
  {scan&&scan.outcome!=='pending'&&!scan.report?.pages?.length&&<small>No fresh website match. Confirm details before quoting.</small>}
  {b.quote&&<div className="so-evidence"><Source url={b.url}>{b.quote}</Source> {b.date}</div>}
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
  <h3>Opening line</h3><blockquote>“{b.opener}”</blockquote>
+ <details><summary>Two backup questions</summary>
+ {b.audit.backups.map(q=><p key={q}>{q}</p>)}</details>
  <div className="cb-ask"><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-ask-anka',{detail:row.id}))}>Ask Anka ↗</button>
  {!row.blocker&&!row.declined&&<button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-website-request',{detail:row.id}))}>{d.website||d.company_website||b.site?'Check website':'Find website'}</button>}
  <small>{scan?.started?'Checked '+stamp(scan.started):b.site?'Website research':'No website on file'}</small></div>
  <details><summary>Full audit &amp; talking points</summary>
- {b.checks.slice(1).map(x=><p key={x.kind}><b>{x.title}</b><br/><Source url={x.url}>{x.proof}</Source> · {x.date}</p>)}
+ <div className="cb-grid">{b.audit.areas.map(({name,item,ask})=><div key={name}>
+ <b>{name}</b>
+ {item?<p><Source url={item.url}>{item.proof}</Source> <small>{item.date}</small></p>:<small>Needs confirmation</small>}
+ <p>{ask}</p></div>)}</div>
+ <small>Links show what appeared on the pages checked. Confirm live listings, profile activity and search performance separately.</small>
+ {b.checks.slice(1).filter(c=>!b.audit.areas.some(a=>a.item===c)).map(x=><p key={x.kind}><b>{x.title}</b><br/><Source url={x.url}>{x.proof}</Source> · {x.date}</p>)}
  {b.plan&&<div className="cb-marketing"><h3>HVAC · Growth &amp; Marketing</h3>
  {b.plan.map(x=><div key={x.name}><b>{x.name}</b>
  {x.source?<p><Source url={x.source.url}>{x.source.proof}</Source> · {x.source.date}</p>:<small> · Ask on the call</small>}
@@ -129,7 +137,7 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  <h3>If they’re busy</h3><p>{b.busy}</p>
  {b.follow&&<h3>Next question</h3>}
  {b.follow&&<p>{b.follow}</p>}
- {report.signals?.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}
+ {!report.refresh_failed&&report.signals?.map(s=><p key={s.label}><Source url={s.url}>{s.label}</Source> · {s.quote}</p>)}
  {deep?.report?.answer&&<><h3>Last web answer · verify before quoting</h3><p>{deep.report.answer.text}</p>
  {deep.report.answer.sources.map(u=><p key={u}><Source url={u}>{new URL(u).hostname}</Source> · {stamp(deep.started)}</p>)}</>}
  {scan?.report?.pages?.map(p=><p key={p.url}><Source url={p.url}>{new URL(p.url).pathname}</Source> · {p.basis} · {p.date}</p>)}

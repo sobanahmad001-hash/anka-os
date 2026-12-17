@@ -13,8 +13,8 @@ export async function webCheck(body){
 const jobs=new Map()
 export function prepareSite(actor,row,refresh=false){
  const d=row.details||{}
- const key=JSON.stringify([actor,row.id,d.company_website,d.website,d.main_phone,d.phone,d.company_name,d.company,d.city,d.address])
- if(!actor||row.blocker||row.declined||!(d.company_website||d.website))return Promise.resolve(null)
+ const key=JSON.stringify([actor,row.id,d.company_website,d.website,row.intel?.report?.site,d.main_phone,d.phone,d.company_name,d.company,d.city,d.address])
+ if(!actor||row.blocker||row.declined||!(d.company_website||d.website||row.intel?.report?.site))return Promise.resolve(null)
  const old=jobs.get(key)
  if(old&&(!old.done||(!refresh&&old.expires>Date.now())))return old.job
  const item={done:false}

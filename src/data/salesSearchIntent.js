@@ -5,7 +5,7 @@ export function researchIntent(question,contact,mode='auto'){
  const q=question.trim()
  const token=q.match(/(?:^|\s|\()((?:https?:\/\/)?(?:[a-z\d-]+\.)+[a-z]{2,}(?:\/[^\s]*)?)(?=[\s.,!?)]|$)/i)?.[1]
  const url=link(token?.replace(/[.,!?)]+$/,''))
- const saved=link(contact?.details?.company_website)||link(contact?.details?.website)
+ const saved=link(contact?.details?.company_website)||link(contact?.details?.website)||link(contact?.intel?.report?.site)
  if(mode!=='web'&&url){
   const host=s=>new URL(s).hostname.toLowerCase().replace(/^www\./,'')
   if(saved&&host(saved)===host(url))return {kind:'site'}

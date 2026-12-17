@@ -4,6 +4,7 @@ const digits=s=>s.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
 const decode=s=>s.replace(/&(?:nbsp|#160);/gi,' ').replace(/&#(x[0-9a-f]{1,4}|\d{1,5});/gi,(_,v)=>String.fromCharCode(/^x/i.test(v)?parseInt(v.slice(1),16):Number(v)))
 export function observe(html,url){
  const found=[]
+ const serviceLinks=new Set(),locations=new Set()
  function add(kind,proof){
   if(!found.some(x=>x.kind===kind))found.push({kind,proof})
  }
@@ -11,6 +12,17 @@ export function observe(html,url){
  for(const m of cleaned.matchAll(/<a\b([^>]{1,4096})>([\s\S]{1,3500}?)<\/a\s*>/gi)){
   const href=decode(m[1].match(/\shref\s*=\s*["']([^"']{1,450})["']/i)?.[1]||'').trim()
   const label=decode(m[2].replace(/<[^>]+>/g,'')).replace(/\s+/g,' ').trim()
+  if(href&&label.length<85){
+   try{
+    const dest=new URL(href,url)
+    if(dest.origin===new URL(url).origin && dest.pathname!=='/' && !dest.hash && !dest.search){
+     if(/\b(?:ac repair|air conditioning|heating|furnace|maintenance|hvac|heat pump|duct cleaning|installation|home valuation|property management)\b/i.test(label))serviceLinks.add(label)
+     if(/\/(?:service-areas?|locations?|areas-we-serve|cities)\/[a-z0-9-]+/i.test(dest.pathname))locations.add(dest.pathname)
+    }
+    if(/^https:$/.test(dest.protocol)&&/^(book|schedule)(?: (?:now|online|an appointment|service))?$/i.test(label)&&/book|schedule|appointment|housecallpro|servicetitan/i.test(dest.hostname+dest.pathname)&&!dest.hash)
+     add('scheduler',label+' → '+dest.hostname+dest.pathname.slice(0,90))
+   }catch{/* Malformed links are ignored. */}
+  }
   const phone=label.match(/^(?:call(?: us)?(?: at)?[: ]*)?(\+?1?[\d ()+.-]{10,24})$/i)?.[1]
   if(phone&&digits(phone).length===10&&/^tel:\+?[\d ()-]{5,24}$/i.test(href)){
    const target=digits(href)
@@ -34,6 +46,15 @@ export function observe(html,url){
  if(reviews)add('reviews',reviews[0])
  const local=text.match(/\b(?:cities we serve|service areas|areas we serve|communities we serve|neighborhood guides)\b/i)
  if(local)add('local',local[0])
+ // Report what this page shows. A page sample cannot prove site-wide absence.
+ const rating=text.match(/\b[1-5](?:\.\d)?\s*(?:out of 5|stars?|★|\/\s*5)?\s*[-·|/,() ]{0,12}(?:from |based on )?\d[\d,]{0,6}\+?\s+(?:Google |customer )?reviews\b/i)
+ if(rating)add('rating',rating[0])
+ if(/<(?:blockquote|q)\b/i.test(cleaned)&&reviews)add('testimonial','Review heading and quoted text on the same page')
+ if(serviceLinks.size)add('service',Array.from(serviceLinks).slice(0,3).join(' · '))
+ if(locations.size)add('area',Array.from(locations).slice(0,2).join(' · ').slice(0,165))
+ const hours=text.match(/\b(?:24\/7 (?:emergency )?(?:repair|service|support|availability)|24.hour emergency service|same.day service)\b/i)
+ if(hours&&!/\b(?:no|not|without|never|discontinued)\b/i.test(text.slice(Math.max(0,hours.index-42),hours.index)))add('hours',hours[0])
+ for(const item of found)item.proof=item.proof.slice(0,185)
  return {cleaned,found}
 }
 
@@ -46,7 +67,7 @@ export function findings(pages,matched){
    if(!seen.has(item.kind))seen.set(item.kind,{...source,...item})
   }
  }
- return ['digit','different','booking','form','reviews','local','maps','social'].flatMap(k=>seen.get(k)||[])
+ return ['digit','different','booking','rating','hours','scheduler','service','area','form','testimonial','reviews','local','maps','social'].flatMap(k=>seen.get(k)||[])
 }
 
 // Only display citations actually returned by the search tool. Treat as leads for review.
