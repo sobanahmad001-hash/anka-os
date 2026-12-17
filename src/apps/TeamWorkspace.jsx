@@ -11,7 +11,7 @@ import TeamHandoffs from '../components/TeamHandoffs.jsx'
 import SphereDeliveryEvidence from '../components/SphereDeliveryEvidence.jsx'
 import TeamOverview from '../components/TeamOverview.jsx'
 import TeamViews from '../components/TeamViews.jsx'
-import {WorkTools} from '../hooks/workTools.js'
+import {WorkTools,FileRecovery} from '../hooks/workTools.js'
 import {clearWorkingDrafts} from '../hooks/useWorkingDraft.js'
 import {defaultConversation,linkedWork,updateLink,queueState} from '../data/teamNavigation.js'
 import {useCallback, useEffect, useRef, useState} from 'react'
@@ -32,7 +32,51 @@ const date=value=>value && new Date(value.length===10?value+'T12:00:00':value).t
 const versionLabel=card=>[card.copy_number&&'Copy v'+card.copy_number,card.design_number&&'Design v'+card.design_number].filter(Boolean).join(' · ')
 const openLabel={manager:'Overview',studio:'My Day',design:'My Queue'}
 
-function usePortfolio(){
+// Inspect the server's current account scope only after an access failure.
+// A cached design token can remain valid in an old tab after a Sales switch.
+async function accountScope(id){
+  const {data,error}=await supabase.auth.getUser()
+  const meta=data?.user?.app_metadata
+  if(error||data?.user?.id!==id||!meta?.sphere_sales_switch||meta.marketing_manager!==true)return null
+  return meta.workspace_scope
+}
+
+function QueueRecovery({reason,user,refresh,signOut}){
+  const [busy,setBusy]=useState(false)
+  const [failed,setFailed]=useState(false)
+  const lock=useRef(false)
+  const sales=reason==='sales'
+  async function resume(){
+    if(lock.current||!sales||!window.confirm('Return this account to Sphere? Other devices using this account will also switch when they refresh.'))return
+    lock.current=true;setBusy(true);setFailed(false)
+    try{
+      const current=await accountScope(user.id)
+      if(current==='sales'){
+        const {data,error}=await supabase.rpc('sphere_manager_workspace',{p_workspace:'design'})
+        if(error||data!=='design')throw Error()
+      }else if(current!=='design')throw Error()
+      // This tab already holds the Sphere role. Check access with the real
+      // queue again instead of reloading the page and dropping staged files.
+      refresh()
+    }catch{setFailed(true)}
+    finally{lock.current=false;setBusy(false)}
+  }
+  return <section className="workspace-card tw-recovery" aria-label="Assignment recovery">
+    <h2>{sales?'This account is using Sales':reason==='access'?'Check your Sphere access':reason==='expired'?'Your session expired':'Assignments are unavailable'}</h2>
+    <p role="alert">{sales?'Switching workspaces affects every device signed in to this account. Return to Sphere to reopen your assignments.':
+      reason==='access'?'Sphere could not confirm your assignment access. Check again or sign out and sign back in.':
+      reason==='expired'?'Sign in again to reopen your work.':'Check your connection and try again. You can keep this tab open.'}</p>
+    {failed&&<p role="alert">Could not switch workspaces. Check again or sign out and sign back in.</p>}
+    <div className="tw-line">
+      {sales&&<button className={button} disabled={busy} onClick={resume}>{busy?'Returning…':'Return to Sphere'}</button>}
+      <button className={button} disabled={busy} onClick={refresh}>Check again</button>
+      <button className={button} disabled={busy} onClick={signOut}>Sign out</button>
+    </div>
+    <p className="tw-recovery-note">Check the conversation for your last message before resending. Reloading the page or signing out clears unsent file selections.</p>
+  </section>
+}
+
+function usePortfolio(user){
   const [result,set]=useState(null)
   const [revision,refresh]=useState(0)
   useEffect(()=>{
@@ -42,11 +86,19 @@ function usePortfolio(){
       if(pending) return
       pending=true
       try{
-        const {data,error}=await supabase.rpc('my_team_queue').abortSignal(controller.signal)
-        if(error||!Array.isArray(data)) throw new Error()
-        if(live) set({projects:data})
+        const {data,error,status}=await supabase.rpc('my_team_queue').abortSignal(controller.signal)
+        if(!live)return
+        if(status===403||error?.code==='42501'){
+          set({error:'access'})
+          if(user.app_metadata?.sphere_sales_switch&&user.app_metadata?.marketing_manager===true){
+            const scope=await accountScope(user.id).catch(()=>null)
+            if(live&&scope==='sales')set({error:'sales'})
+          }
+        }else if(status===401||error?.code==='PGRST301')set({error:'expired'})
+        else if(error||!Array.isArray(data))set({error:'unavailable'})
+        else set({projects:data})
       }catch{
-        if(live) set({error:true})
+        if(live)set({error:'unavailable'})
       }finally{pending=false}
     }
     load()
@@ -54,7 +106,7 @@ function usePortfolio(){
     window.addEventListener('focus',check)
     const timer=window.setInterval(check,45000)
     return ()=>{live=false;controller.abort();window.removeEventListener('focus',check);window.clearInterval(timer)}
-  },[revision])
+  },[revision,user.id,user.app_metadata?.sphere_sales_switch,user.app_metadata?.marketing_manager])
   return [result,()=>refresh(n=>n+1)]
 }
 
@@ -547,7 +599,9 @@ export default function TeamWorkspace({switcher}={}){
 }
 
 function TeamSession({switcher,user,signOut}){
-  const [result,refresh]=usePortfolio()
+  const [result,refresh]=usePortfolio(user)
+  const [selections]=useState(()=>new Map())
+  function leave(){selections.clear();clearWorkingDrafts(user.id);signOut()}
   const [choice,choose]=useState(()=>linkedWork().mode||'')
   useEffect(()=>{
     const restore=()=>choose(linkedWork().mode||'')
@@ -573,14 +627,16 @@ function TeamSession({switcher,user,signOut}){
       </select>}
       <button className="workspace-button tw-menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?'Close':'Menu'}</button>
       <div className={'tw-account'+(menu?' tw-expanded':'')}>
-      {switcher}
+      {result?.error!=='sales'&&switcher}
       <button className={button} aria-label="Switch colour theme" onClick={swapTheme}>{dark?'Light':'Dark'}</button>
       <MyHR/><button className={button} onClick={refresh}>Refresh</button>
-      <button className={button} onClick={()=>{clearWorkingDrafts(user.id);signOut()}}>Sign out</button>
+      <button className={button} onClick={leave}>Sign out</button>
       </div>
     </header>
-    {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<p role="alert" className="p-6">Unable to load your assignments. Refresh to try again.</p>:
+    <FileRecovery.Provider value={selections}>
+    {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<QueueRecovery reason={result.error} user={user} refresh={refresh} signOut={leave}/>:
      !mode?<p className="p-6">No active project assignments.</p>:
        <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id}/>}
+    </FileRecovery.Provider>
   </main>
 }

@@ -7,9 +7,9 @@ import PrivateDraft from './PrivateDraft.jsx'
 import Markdown from 'react-markdown'
 import {draftPackage,draftTargets,prepareQuestion,workPrompts,specialistPrompts} from '../data/teamAssistant.js'
 import {useWorkingDraft} from '../hooks/useWorkingDraft.js'
-import {useWorkTools} from '../hooks/workTools.js'
+import {FileRecovery,useWorkTools} from '../hooks/workTools.js'
 import './teamCollaboration.css'
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useContext,useCallback, useEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
 import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
@@ -127,6 +127,37 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const uploaded=useRef(new Set())
   const tools=useWorkTools()
   const threadKey=[projectId,kind,sourceId,tools.mode].join('/')
+  const selections=useContext(FileRecovery)
+  const selectionKey=JSON.stringify([actor,threadKey,!!tools.topic])
+  const [recoverable,offer]=useState(()=>{
+    const entry=selections?.get(selectionKey)
+    if(!entry||entry.expires<=Date.now()){selections?.delete(selectionKey);return null}
+    return entry
+  })
+  // Preserve the selection over a queue remount. Never auto-attach a file
+  // to a different message, team discussion or private analysis request.
+  useEffect(()=>{
+    if(!selections)return
+    if(!privateFiles.length&&!teamFiles.length){
+      if(!recoverable)selections.delete(selectionKey)
+      return
+    }
+    selections.delete(selectionKey)
+    if(selections.size>=3)selections.delete(selections.keys().next().value)
+    selections.set(selectionKey,{privateFiles,teamFiles,analyze,uploaded:uploaded.current,expires:Date.now()+900000})
+  },[selections,selectionKey,privateFiles,teamFiles,analyze,recoverable])
+  function recoverFiles(restore){
+    if(!recoverable)return
+    selections?.delete(selectionKey)
+    if(restore&&recoverable.expires>Date.now()){
+      uploaded.current=recoverable.uploaded
+      setPrivateFiles(recoverable.privateFiles)
+      setTeamFiles(recoverable.teamFiles)
+      setAnalyze(recoverable.analyze)
+      select(recoverable.privateFiles.length?0:1)
+    }else if(restore)fail('The file selection expired. Choose the files again.')
+    offer(null)
+  }
   const composer=useRef(null)
   const questionDraft=useWorkingDraft(threadKey+(tools.topic?'/topic':'/private'),'',revision||'')
   const commentDraft=useWorkingDraft(threadKey+(tools.topic?'/unused':'/shared'),'',revision||'')
@@ -239,7 +270,16 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
         const id=signature===pending.value?.signature?pending.value.id:crypto.randomUUID()
         pending.setValue({signature,id})
         const result = await call(action,{...input,id})
-        if (!alive.current) return
+        if (!alive.current) {
+          // A late acknowledgement must not offer an already saved upload again.
+          const entry=selections?.get(selectionKey)
+          if(entry&&selected.length&&entry[tab===0?'privateFiles':'teamFiles']===selected){
+            if(tab===0)entry.privateFiles=[]
+            else entry.teamFiles=[]
+            if(!entry.privateFiles.length&&!entry.teamFiles.length)selections.delete(selectionKey)
+          }
+          return
+        }
         pending.clear()
         for(const file of files)uploaded.current.delete(file.path)
         if(tab===0){setPrivateFiles([]);setAnalyze(true)}
@@ -271,6 +311,11 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const unread = data.thread.filter(m=>m.unread).length
   return <section className="workspace-card ac-thread min-w-0 space-y-3 p-4 text-sm [overflow-wrap:anywhere]" aria-label="Work collaboration">
     <p className="text-xs opacity-75">{[data.project||tools.row?.project.project_name,data.title||tools.row?.card.title,summary(data.stamp)].filter(Boolean).join(' / ')}</p>
+    {recoverable&&<div className="tw-file-recovery" role="status">
+      <p>You selected files in this chat. Check the last message before sending again.</p>
+      <button type="button" disabled={busy} className={button} onClick={()=>recoverFiles(true)}>Restore file selection</button>{' '}
+      <button type="button" disabled={busy} className={button} onClick={()=>recoverFiles(false)}>Discard selection</button>
+    </div>}
     {!tools.topic&&<div className="ac-tabs" role="group" aria-label="Collaboration">
       {tabs.map((label,index)=><button type="button" key={label} disabled={busy} aria-pressed={tab===index}
         className="ac-tab"
@@ -300,7 +345,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
           {prompts.length>3&&<details><summary>More tools</summary>{prompts.slice(3).map(action=><button type="button" key={action[0]} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}
             onClick={()=>stage(action)}>{action[0]}</button>)}</details>}
         </div>}
-        <WorkshopInput key="private" analyze={analyze} setAnalyze={tools.research?undefined:setAnalyze} files={privateFiles} setFiles={setPrivateFiles} value={question} edit={ask} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>
+        <WorkshopInput key="private" analyze={analyze} setAnalyze={tools.research?undefined:setAnalyze} files={privateFiles} setFiles={files=>{offer(null);setPrivateFiles(files)}} value={question} edit={ask} disabled={busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>
          <textarea className={field} rows={4} ref={composer} aria-label="Ask Anka about this work" placeholder={analyzing?'Optional · What should Anka check?':tools.research?'Describe the public topic and market…':tools.topic?'Explore an idea in this project…':'Ask about this assignment…'} maxLength={4000} disabled={busy||questionDraft.locked}
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing)send(e)}}
           value={question} onChange={e=>ask(e.target.value)}/>
@@ -333,7 +378,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
           <option value="">Mention a teammate</option>
           {mention&&!data.participants.some(p=>p.id===mention)&&<option value={mention}>Unavailable teammate</option>}{data.participants.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>}
-        <WorkshopInput key="team" shared files={teamFiles} setFiles={setTeamFiles} value={comment} edit={write} disabled={busy||commentDraft.locked||commentDraft.conflict||commentDraft.otherSession}>
+        <WorkshopInput key="team" shared files={teamFiles} setFiles={files=>{offer(null);setTeamFiles(files)}} value={comment} edit={write} disabled={busy||commentDraft.locked||commentDraft.conflict||commentDraft.otherSession}>
         <textarea aria-label="Team message" placeholder="Write a team message…" className={field} maxLength={4000} value={comment} disabled={busy||commentDraft.locked} rows={3} onChange={e=>write(e.target.value)}/>
         </WorkshopInput>
         {commentDraft.remote&&<PrivateDraft draft={commentDraft}/>}

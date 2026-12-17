@@ -46,8 +46,10 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
     detail.questions[0].answer='Saved answer'
   }}
   const proposals=[]
-  const modules={react:React,'../data/workshopFiles.js':workshopFiles,'../data/teamWorkshop.js':workshop,'./WorkshopInput.jsx':({children})=>children,'../data/studioTimeline.js':studio,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
-    '../hooks/workTools.js':{useWorkTools:()=>({mode:'studio',suggest:p=>proposals.push(p),readEditor:()=>({selection:'A snippet',editable:true})})},
+  const selections=new Map()
+  let input
+  const modules={react:React,'../data/workshopFiles.js':workshopFiles,'../data/teamWorkshop.js':workshop,'./WorkshopInput.jsx':props=>{input=props;return props.children},'../data/studioTimeline.js':studio,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
+    '../hooks/workTools.js':{FileRecovery:React.createContext(selections),useWorkTools:()=>({mode:'studio',suggest:p=>proposals.push(p),readEditor:()=>({selection:'A snippet',editable:true})})},
     '../hooks/useWorkingDraft.js':{useWorkingDraft:(_key,initial)=>{
       const [value,setValue]=React.useState(initial)
       return {value,setValue,clear:()=>setValue(initial)}
@@ -64,6 +66,18 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
   const send=()=>act(async()=>props(elements(env.container,'form')[0]).onSubmit({preventDefault(){}}))
   const render=sourceId=>act(async()=>root.render(createElement(mod.exports.default,{projectId:'p',kind:'page',sourceId})))
   await render('home')
+  const file={id:'file1',file:{name:'sample.docx',size:1024}}
+  await act(async()=>{input.setFiles([file]);input.setAnalyze(false)})
+  await render('other')
+  assert.doesNotMatch(env.container.textContent,/Restore file selection/)
+  await render('home')
+  assert.match(env.container.textContent,/Restore file selection/)
+  assert.deepEqual(input.files,[])
+  await click('Restore file selection')
+  assert.deepEqual(input.files,[file])
+  assert.equal(input.analyze,false)
+  await act(async()=>input.setFiles([]))
+  assert.equal(selections.size,0)
   await click('Improve selection')
   assert.match(props(elements(env.container,'textarea')[0]).value,/A snippet/)
   assert.equal(submissions.length,0)
