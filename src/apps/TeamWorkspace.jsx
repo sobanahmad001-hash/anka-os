@@ -17,7 +17,7 @@ import {defaultConversation,linkedWork,updateLink,queueState} from '../data/team
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {buildQueue, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
+import {buildQueue, managerDesignRows, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
 import {AddActivity, Brief, ProjectWorkMembers} from '../components/ProjectRoleWork.jsx'
 import {MarketingManagerProjects} from '../components/MarketingManagerProjects.jsx'
 import AssignedDesignCard from '../components/AssignedDesignCard.jsx'
@@ -316,6 +316,36 @@ function WorkChatDelivery({project,actor,rows,select}){
   </section>
 }
 
+function DesignOverview({projects,rows,open,plan,operations}){
+  return <section aria-label="Design work by project">
+    {!projects.length&&<p>No assigned projects.</p>}
+    {projects.map(p=>{
+      const items=managerDesignRows(p,rows)
+      const pipeline=p.pipeline
+      const upcoming=items.filter(x=>!x.done)
+      const source=pipeline?.brand_source
+      return <section key={p.project_id} className="workspace-card p-4 mb-4">
+        <div className="tw-line"><h2>{p.project_name}</h2>
+          <span>{upcoming.length} pending · {items.length-upcoming.length} completed or closed</span></div>
+        <p>{pipeline?.next||'Check the production plan for the next milestone.'}</p>
+        {pipeline&&<p className="workspace-description">{source==='changed'?'Figma guidance needs a refresh':
+          pipeline.figma_linked?source==='external'?'Figma linked · No approved Figma guide':'Figma guide · v'+source:'Figma file not linked'}</p>}
+        <div className="tw-line my-3">
+          <button className={button} onClick={()=>plan(p.project_id)}>Open production plan</button>
+          <button className={button} onClick={()=>operations(p.project_id)}>Figma and delivery</button>
+        </div>
+        {!items.length&&<p>No design assignments yet. After brand direction is approved, hand off the identity brief for logos, colours, typography and reusable assets.</p>}
+        {items.map(x=>{
+          const body=<><span><strong>{x.title}</strong><small>{x.who}</small></span>
+            <span>{x.state}</span><span>{x.due?'Due · '+date(x.due):'No deadline'}</span></>
+          return x.key?<button key={x.id} className="tw-row" onClick={()=>open(x.key)}>{body}</button>:
+            <div key={x.id} className="tw-row">{body}</div>
+        })}
+      </section>
+    })}
+  </section>
+}
+
 function ProjectConversation({actor,mode,project,overview}){
   const id=project.project_id
   const slot='project-chat/'+id
@@ -514,7 +544,9 @@ function Workspace({projects,mode,actor,refresh}) {
             show('Work chat');pick(item.key);search('');narrow('');updateLink(mode,'Work chat',item.key)
           }}/>}
         {manager&&(operations||view==='Results')&&<Operations key={scope+view} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
-        {!special&&!operations&&<>
+        {manager&&view==='Design queue'&&<DesignOverview projects={scoped} rows={rows} open={openDesk}
+          plan={id=>today(id,'plan')} operations={id=>{choose(id);navigate('Operations')}}/>}
+        {!special&&!operations&&view!=='Design queue'&&<>
           {manager&&view===openLabel[mode]&&<div className="tw-line">
            <button className={button} onClick={()=>{navigate('Work chat');search('Writer needed')}}>Assign writers · {rows.filter(r=>r.assignment&&!r.legacy&&!r.inventory).length}</button>
            <button className={button} onClick={()=>navigate('Operations')}>Website delivery & connections</button>
