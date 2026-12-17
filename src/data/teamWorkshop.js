@@ -30,7 +30,12 @@ export function queueSummary(rows,projectId){
 }
 export function modelFor(models=[],prompt='',research=false){
  const preferred=models.find(m=>m.label==='gpt-6.1-sol')
- if(research)return preferred?.id||''
+ const astra=models.find(m=>m.label==='gpt-6.3-astra')
+ if(research)return astra?.id||preferred?.id||''
+ // Classify only the request, never attached project or queue text.
+ const task=prompt.split(/\n(?:Reference data only|The following is reference data)/i)[0].trim()
+ const simple=/^(?:(?:please|can you|could you)\s+)?(?:summari[sz]e|summary\b|format\b|reformat\b|proofread\b|fix (?:typos|grammar|spelling)|check (?:spelling|grammar|formatting|links)|run (?:routine |basic )?(?:qa|quality checks)|list (?:my |the )?(?:tasks|deadlines|assignments)|triage this page for batch review|status update\b)/i.test(task)
+ if(astra)return simple&&preferred&&!/\b(?:create|develop|redesign|rewrite|propose|brainstorm)\b/i.test(task)?preferred.id:astra.id
  const small=models.find(m=>/mini|flash|nano/i.test(m.label))
  const complex=prompt.length>800||/strategy|research|review|audit|brief|compare|plan|package|analyse|analyze|campaign/i.test(prompt)
  return (complex?preferred||models.find(m=>m!==small):small)?.id||preferred?.id||models[0]?.id||''

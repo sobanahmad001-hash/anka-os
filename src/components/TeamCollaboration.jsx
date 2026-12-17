@@ -196,6 +196,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const scope = {kind, source_id:sourceId}
   const analyzing=tab===0&&!tools.research&&analyze&&privateFiles.length>0
   const modelId=modelFor(data?.models,question,tools.research||analyzing)
+  const activeModel=data?.models?.find(m=>m.id===modelId)?.label
   async function send(event,recover) {
     event?.preventDefault()
     if (lock.current || !data) return
@@ -299,11 +300,11 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing)send(e)}}
           value={question} onChange={e=>ask(e.target.value)}/>
         </WorkshopInput>
-        {analyzing&&!modelId&&<p role="alert">File analysis needs the verified Sol model. Turn off analysis to send text only.</p>}
+        {analyzing&&!modelId&&<p role="alert">File analysis needs verified Astra or Sol access. Turn off analysis to send text only.</p>}
         {questionDraft.remote&&<PrivateDraft draft={questionDraft}/>}
         <DraftNote draft={questionDraft}/>
         {data.models.length ? <>
-          <p className="ac-small">{tools.research?modelId?'Web search and AI charges apply.':'Website research is unavailable for this project.':'Your request goes to OpenAI. Project charges apply.'} · Ctrl / ⌘ + Enter</p>
+          <p className="ac-small">{activeModel==='gpt-6.3-astra'?'GPT-6.3 Astra · ':activeModel==='gpt-6.1-sol'?'GPT-6.1 Sol · ':''}{tools.research?modelId?'Web search and AI charges apply.':'Website research is unavailable for this project.':'Your request goes to OpenAI. Project charges apply.'} · Ctrl / ⌘ + Enter</p>
           <button type="submit" className={button+' ac-send'} disabled={(!question.trim()&&!analyzing)||!modelId||busy||questionDraft.locked||questionDraft.conflict||questionDraft.otherSession}>{busy?'Checking…':analyzing?'Analyze files':tools.research?'Search the web':'Ask Anka'}</button>
           {progress&&<p role="status">{progress}</p>}
         </> : <p>No verified model available for this team.</p>}

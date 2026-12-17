@@ -1,3 +1,4 @@
+import {ASTRA,creativeModel,sphereRate,sphereRoute,sphereCeiling,sphereRequest,effectiveRate} from '../_shared/sphereAstra.ts'
 import {analysisInstruction,workshopCeiling,workshopInput,workshopRequest} from './workshopAnalysis.ts'
 import {pageDesignRequest,pageDesignAudit,pageDesignCeiling,PAGE_DESIGN_INSTRUCTION} from '../_shared/websitePageDesign.ts'
 import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
@@ -348,23 +349,26 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       + stageContext.promptSuffix
       + (briefTurn ? '\nCURRENT UNAPPROVED DESIGN DRAFT JSON:\n'+briefTurn.snapshot : '')
     const brandSite=brandResearchTarget(sharedExecution)
-    if(sharedExecution?.channel==='branding'&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Branding requires the verified GPT-6.1 Sol connection.',409)
+    if(sharedExecution?.channel==='branding'&&(provider!=='openai'||!creativeModel(configuration.model_id)))throw fail('Branding requires the verified Astra or Sol connection.',409)
     const research=!!brandSite||sharedExecution?.input?.kind==='page_research'
     const pageDesign=sharedExecution?.input?.kind==='page_design'
-    if(pageDesign&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website design.',409)
-    if(research&&(provider!=='openai'||configuration.model_id!=='gpt-6.1-sol'))throw fail('Choose approved GPT-6.1 Sol for Website research.',409)
+    if(pageDesign&&(provider!=='openai'||!creativeModel(configuration.model_id)))throw fail('Choose approved Astra or Sol for Website design.',409)
+    if(research&&(provider!=='openai'||!creativeModel(configuration.model_id)))throw fail('Choose approved Astra or Sol for Website research.',409)
     const binding=teamWork&&sharedExecution?.analysis
-    if(binding&&(!teamOnly||research||pageDesign||provider!=='openai'||configuration.model_id!=='gpt-6.1-sol')){
+    if(binding&&(!teamOnly||research||pageDesign||provider!=='openai'||!creativeModel(configuration.model_id))){
       throw fail('File analysis requires a verified private Workshop message.',403)
     }
     if(!binding&&body.workshop_samples!==undefined)throw fail('Attachment analysis was not requested for this message.',409)
     const turnInstruction=binding?analysisInstruction:pageDesign?PAGE_DESIGN_INSTRUCTION:brandSite?BRAND_RESEARCH_INSTRUCTION:research?RESEARCH_INSTRUCTION:briefTurn?.instruction || instruction
     buildN7TextRequest({provider,model_id:configuration.model_id},'preflight',prompt,dispatchRequestId,await sha256(user.id),turnInstruction)
 
-    const price = selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
+    const astra=provider==='openai'&&configuration.model_id===ASTRA
+    const route=astra?sphereRoute(String(source.body),{research,design:pageDesign,analysis:!!binding,branding:sharedExecution?.channel==='branding'}):null
+    const price = astra?sphereRate(env.get(pricingEnv.openai),ASTRA,env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON')):selectFreshPipelineRate(env.get(pricingEnv[provider]), configuration.model_id,
       new Date(), provider, env.get('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
     let maxCost = await contextChatSpendReservationCeiling(admin, organizationId, user.id, conversation,
       configuration.id, prompt, price)
+    if(route)maxCost=Math.max(maxCost,sphereCeiling(price,new TextEncoder().encode(prompt+turnInstruction).length+4096,route.output))
     const credential = env.get(connection.secret_name)
     if (!credential) throw fail('Verified connection credential is unavailable', 503)
     const analysis=binding?await workshopInput(binding,body.workshop_samples,conversation.project_id,user.id,prompt,async path=>{
@@ -373,14 +377,15 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     }):null
     if(analysis){
       const countedRequest=buildN7TextRequest({provider,model_id:configuration.model_id},credential,prompt,dispatchRequestId,await sha256(user.id),turnInstruction,'routine')
-      maxCost=Math.max(maxCost,await workshopCeiling(fetcher,countedRequest,analysis.input,price))
+      maxCost=Math.max(maxCost,await workshopCeiling(fetcher,countedRequest,analysis.input,price,route?.output))
     }
-    if(research||pageDesign||analysis){
-      if(!analysis)maxCost=Math.max(maxCost,pageDesign?pageDesignCeiling(price,prompt):researchCeiling(price))
+    if(research||pageDesign||analysis||route&&conversation.context_kind==='project_team'){
+      if(pageDesign)maxCost=Math.max(maxCost,pageDesignCeiling(price,prompt)+(route?(route.output-12000)*price.output_usd_per_million:0))
+      if(research)maxCost=Math.max(maxCost,route?sphereCeiling(price,6*1048576,route.output)+60000:researchCeiling(price))
       const policy=object(await rpc(admin,'read_project_chat_spend_policy',{p_org:organizationId,p_actor:user.id,p_model:configuration.id,p_conversation:conversation.id,p_project:null}))
       if(policy.mode!=='usage_only'){
         const allowance=object(await rpc(admin,'read_project_chat_allowance',{p_org:organizationId,p_actor:user.id,p_conversation:conversation.id,p_model:configuration.id,p_cost:maxCost}))
-        if(allowance.status!=='available'||allowance.remaining_microusd<maxCost)throw fail(analysis?'The remaining project allowance cannot cover file analysis.':'Website research needs an allowance covering its search and token reservation.',409)
+        if((research||pageDesign||analysis||allowance.status!=='not_required')&&(allowance.status!=='available'||!Number.isSafeInteger(allowance.remaining_microusd)||allowance.remaining_microusd<maxCost))throw fail('The remaining project allowance cannot cover this response.',409)
       }
     }
     if(teamWork){
@@ -421,8 +426,9 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
     if(analysis)providerRequest=workshopRequest(providerRequest,analysis.input)
     if(research)providerRequest=researchRequest(providerRequest,configuration.model_id,brandSite)
     if(pageDesign)providerRequest=pageDesignRequest(providerRequest)
+    if(route)providerRequest=sphereRequest(providerRequest,route)
     const response = await fetcher(providerRequest.url, {
-      ...providerRequest.init, signal: AbortSignal.timeout(120000),
+      ...providerRequest.init, signal: AbortSignal.timeout(route?145000:120000),
     })
     const providerRequestId = (response.headers.get('x-request-id')
       || response.headers.get('request-id') || response.headers.get('x-goog-request-id') || '').slice(0, 160)
@@ -445,7 +451,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       validationPhase = 'model_match'
       if (normalized.actual_model_id !== configuration.model_id) throw new Error('Provider model changed')
       validationPhase = 'token_cost'
-      measuredCost = measuredPipelineTokenCost(normalized.usage, price)+searchCost
+      measuredCost = measuredPipelineTokenCost(normalized.usage, effectiveRate(price,normalized.usage.input_tokens))+searchCost
       validationPhase = 'reservation_ceiling'
       if (measuredCost > maxCost) throw new Error('Measured cost exceeds reservation')
     } catch {
@@ -459,6 +465,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       ...bootstrap.manifest,
       ...stageContext.manifest,
       ...briefAudit.manifest,
+      ...(route?{sphere_reasoning:route.effort,sphere_max_output:route.output}:{}),
       ...(analysis?{workshop_analysis:analysis.evidence}:{}),
       ...(researchEvidence?{website_research:researchEvidence,search_cost_microusd:searchCost,search_pricing_source:'https://developers.openai.com/api/docs/pricing',search_pricing_verified_at:'2026-12-02'}:{}),
       source_kind: sharedExecution ? 'shared_project_channel' : 'private_context_conversation', context_kind: conversation.context_kind,
@@ -470,7 +477,7 @@ export async function handleRequest(request: Request, fetcher: typeof fetch = fe
       dispatch_claim_id: claimId, connector_connection_id: connection.id,
       model_configuration_id: configuration.id, prompt_sha256: promptSha,
       provider_response_id: normalized.provider_response_id,
-      provider_request_id: providerRequestId || null, pricing: price,
+      provider_request_id: providerRequestId || null, pricing: effectiveRate(price,normalized.usage.input_tokens),
       pricing_basis: 'provider_tokens_times_verified_model_rate',
       usage_details: normalized.usage.input_tokens_details,
     }

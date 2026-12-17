@@ -11,7 +11,7 @@ export function brandResearchTarget(execution:Json|null) {
  return url
 }
 export function researchRequest(request:{url:string;init:RequestInit},model:string,brandSite:URL|null=null) {
- if(model!=='gpt-6.1-sol')throw Error('Website research requires the approved GPT-6.1 Sol model with live search support.')
+ if(!['gpt-6.1-sol','gpt-6.3-astra'].includes(model))throw Error('Website research needs approved Astra or Sol access.')
  const body=JSON.parse(String(request.init.body))
  return {...request,init:{...request.init,body:JSON.stringify({...body,...(brandSite?{input:brandSite.href}:{}),instructions:brandSite?BRAND_RESEARCH_INSTRUCTION:RESEARCH_INSTRUCTION,max_output_tokens:4096,
   tools:[{type:'web_search',external_web_access:true,search_context_size:'low',...(brandSite?{filters:{allowed_domains:[brandSite.hostname]}}:{})}],tool_choice:'required',max_tool_calls:6,

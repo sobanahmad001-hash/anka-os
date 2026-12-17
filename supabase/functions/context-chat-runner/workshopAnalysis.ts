@@ -71,7 +71,7 @@ export async function workshopInput(binding:Json, samples:unknown, project:strin
 
 // Ask the provider to tokenize the exact same multimodal inputs before reserving
 // the paid response. Never estimate compressed PDF size as a proxy for tokens.
-export async function workshopCeiling(fetcher:typeof fetch,request:RequestBody,input:Json[],price:PipelineModelRate){
+export async function workshopCeiling(fetcher:typeof fetch,request:RequestBody,input:Json[],price:PipelineModelRate,output=1024){
  const {model,instructions,tools}=JSON.parse(String(request.init.body))
  const counted=await fetcher(request.url+'/input_tokens',{method:'POST',headers:request.init.headers,
    body:JSON.stringify({model,instructions,tools,input}),signal:AbortSignal.timeout(60000)})
@@ -79,7 +79,7 @@ export async function workshopCeiling(fetcher:typeof fetch,request:RequestBody,i
  const {input_tokens:tokens}=await counted.json()
  if(!Number.isSafeInteger(tokens)||tokens<=0||tokens>48000)throw invalid('File analysis exceeds the per-message limit. Split the material and try again.')
  const rate=Math.max(price.input_usd_per_million,price.cached_input_usd_per_million,price.cache_write_usd_per_million??0)
- const ceiling=Math.ceil((tokens+4096)*rate+1024*price.output_usd_per_million)
+ const ceiling=Math.ceil((tokens+4096)*rate+output*price.output_usd_per_million)
  if(!Number.isSafeInteger(ceiling)||ceiling<=0)throw invalid('Invalid analysis cost estimate.')
  return ceiling
 }

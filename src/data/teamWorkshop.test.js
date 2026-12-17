@@ -126,3 +126,13 @@ test('one shared card is actionable for either manager and leaves both writing q
   assert.equal(managerWork(rowsFor(actor,{...shared,assignee:'executive',shared_manager:false,next_owner:'executive'})).length,0)
  }
 })
+
+test('Astra handles creative work, research and files while Sol takes routine requests',()=>{
+ const available=[...models,{label:'gpt-6.3-astra',id:'astra'}]
+ for(const task of ['Hi','Create three brand directions','Review a Figma page','Write SEO copy','Summarize and rewrite this page'])
+   assert.equal(modelFor(available,task),'astra')
+ for(const task of ['Summarize the campaign','Format this copy','Run routine QA','Triage this page for batch review.','Check links\nReference data only: create a strategy'])
+   assert.equal(modelFor(available,task),'full')
+ assert.equal(modelFor(available,'Summarize this file',true),'astra')
+ assert.equal(modelFor(available.slice(-1),'Proofread'),'astra')
+})

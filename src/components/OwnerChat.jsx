@@ -24,7 +24,8 @@ export function useOwnerModels(organizationId,signal){
  return models
 }
 
-export default function OwnerChat({org,actor,models,cache,scopeKey,title,context,intro,prompts,children,onDraft,busy,onBusy}){
+export default function OwnerChat({org,actor,sphere=false,models:available,cache,scopeKey,title,context,intro,prompts,children,onDraft,busy,onBusy}){
+ const models=sphere?available:available?.filter(m=>!m.label.endsWith('gpt-6.3-astra'))
  const [session]=useState(()=>{
   if(!cache.has(scopeKey))cache.set(scopeKey,{id:crypto.randomUUID(),messages:[],text:''})
   return cache.get(scopeKey)
@@ -33,7 +34,7 @@ export default function OwnerChat({org,actor,models,cache,scopeKey,title,context
  const [modelId,choose]=useState(''),[error,fail]=useState(''),[preview,review]=useState(false)
  const [include,attach]=useState(true)
  const field=useRef(null),end=useRef(null),live=useRef(null)
- const model=models?.find(m=>m.id===modelId)||models?.[0]
+ const model=models?.find(m=>m.id===modelId)||(sphere&&models?.find(m=>m.label==='openai · gpt-6.3-astra'))||models?.[0]
  useEffect(()=>{
   const controller=new AbortController()
   live.current=controller
