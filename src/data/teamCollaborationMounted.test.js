@@ -1,3 +1,4 @@
+import * as sharedWorkshop from './sharedWorkshop.js'
 import * as workshopFiles from './workshopFiles.js'
 import * as workshop from './teamWorkshop.js'
 import * as studio from './studioTimeline.js'
@@ -48,7 +49,7 @@ test('team work keeps chat scoped, recovers an interrupted AI response, and sepa
   const proposals=[]
   const selections=new Map()
   let input
-  const modules={react:React,'../data/workshopFiles.js':workshopFiles,'../data/teamWorkshop.js':workshop,'./WorkshopInput.jsx':props=>{input=props;return props.children},'../data/studioTimeline.js':studio,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
+  const modules={react:React,'../data/sharedWorkshop.js':sharedWorkshop,'../data/workshopFiles.js':workshopFiles,'../data/teamWorkshop.js':workshop,'./WorkshopInput.jsx':props=>{input=props;return props.children},'../data/studioTimeline.js':studio,'../data/workshopVisuals.js':visuals,'react-markdown':Markdown,'../data/teamAssistant.js':assistant,
     '../hooks/workTools.js':{FileRecovery:React.createContext(selections),useWorkTools:()=>({mode:'studio',suggest:p=>proposals.push(p),readEditor:()=>({selection:'A snippet',editable:true})})},
     '../hooks/useWorkingDraft.js':{useWorkingDraft:(_key,initial)=>{
       const [value,setValue]=React.useState(initial)

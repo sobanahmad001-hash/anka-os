@@ -1,3 +1,4 @@
+import SharedWorkshop from '../components/SharedWorkshop.jsx'
 import DesignerWorkspace from '../components/DesignerWorkspace.jsx'
 import GuidedWorkspace from '../components/GuidedWorkspace.jsx'
 const PlainDesk=({children})=>children
@@ -137,7 +138,7 @@ function WorkPlan({row,onSaved}) {
     }catch(error){setError(error.message)}finally{lock.current=false;setBusy(false)}
   }
   return <details className="workspace-card p-4 mt-4">
-    <summary>Assignment & deadline · {card.shared_manager?'Shared managers':card.owner_name||'Automatic'}</summary>
+    <summary data-workshop-action="Assign">Assignment & deadline · {card.shared_manager?'Shared managers':card.owner_name||'Automatic'}</summary>
     <form onSubmit={save}>
       <fieldset className="tw-plan" disabled={busy}>
         <label>Writer<select name="writer" defaultValue={card.assignee||''}>
@@ -162,7 +163,7 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function WorkDetail({row,actor,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
+function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -207,7 +208,48 @@ function WorkDetail({row,actor,designRequest,reportEvidence,clearDesign,back,ref
       preview?.querySelector('button')?.focus({preventScroll:true})
     })
   }
-  const tools={studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+  // Commands resolve within this mounted editor. Only the user's explicit
+  // action can invoke a control. Recheck readiness after every refresh.
+  function action(cmd){
+    const name=cmd.action
+    if(['Library','Inbox','Projects','My Work','Calendar','Create','WordPress'].includes(name))
+      return route(cmd,projectId,row)
+    if(name==='Media'&&(!row.design||row.dependency))return route(cmd,projectId,row)
+    if(name==='Preview'&&row.design)return route({action:'Library',selection:{project:projectId,kind:row.kind,id:row.sourceId}},projectId,row)
+    display(name==='Brief'||name==='Media'?name:'Work')
+    if(desk)showEditor(true)
+    else if(!wide)chatRef.current?.close()
+    window.requestAnimationFrame?.(()=>{
+      const pane=designPane.current
+      if(!pane)return
+      const target=pane.querySelector('[data-workshop-action="'+name+'"]')
+      const ready=target&&!target.matches(':disabled')&&initial===snapshot&&!target.closest('[hidden]')
+      if(ready&&['SEO','Preview','Work','Assign','Changes'].includes(name)){
+        if(!['Assign','Changes'].includes(name)||target.getAttribute('aria-expanded')!=='true'&&!target.parentElement.open)target.click()
+      }
+      const el=target||pane
+      el.scrollIntoView?.({block:'center'})
+      if(ready)el.focus({preventScroll:true})
+      if(['Save','Submit','Approve','Changes','Assign'].includes(name)&&!ready)
+        hint('Check the latest version, required fields and your role. This action is currently unavailable.')
+      else hint('')
+    })
+  }
+  function confirmation(name){
+    if(!['Save','Submit','Approve'].includes(name)||initial!==snapshot)return
+    const target=designPane.current?.querySelector('[data-workshop-action="'+name+'"]')
+    if(!target||target.matches(':disabled')||canvas!=='Work'||row.dependency)return
+    const label=target.textContent.trim()
+    const versions=[row.card.copy_number&&'Copy v'+row.card.copy_number,row.card.design_number&&'Design v'+row.card.design_number].filter(Boolean).join(' · ')
+    return {label,versions,run(){
+      const check=designPane.current?.querySelector('[data-workshop-action="'+name+'"]')
+      if(target!==check||check.matches(':disabled')||label!==check.textContent.trim())return false
+      check.click()
+      return true
+    }}
+  }
+  const [notice,hint]=useState('')
+  const tools={action,confirmation,studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
     readEditor:()=>editor.current?.(),suggest,row,mode,designRequest,overview,refresh,openWork,release}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
@@ -285,6 +327,7 @@ function WorkDetail({row,actor,designRequest,reportEvidence,clearDesign,back,ref
         {wide&&!desk&&<button className={button} onClick={()=>{queueState(actor,mode,'layout',{focus:!focus});setFocus(!focus)}}>{focus?'Show collaboration':'Focus mode'}</button>}
         {!wide&&<button className={button} aria-expanded={drawer} onClick={()=>open(true)}>Chat & activity {row.unread||''}</button>}
       </div>}
+      {notice&&<p role="status">{notice}</p>}
       <p className="workspace-eyebrow mt-3">{project.project_name}</p>
       <h1 className="workspace-title">{card.title}</h1>
       <div className="tw-line mt-3"><span className="tw-state">{status}</span>
@@ -419,14 +462,14 @@ function DesignOverview({projects,rows,open,plan,operations}){
   </section>
 }
 
-function ProjectConversation({actor,mode,project,overview,refresh,openWork,release}){
+function ProjectConversation({actor,mode,route,project,overview,refresh,openWork,release}){
   const id=project.project_id
   const slot='project-chat/'+id
   const [source]=useState(()=>queueState(actor,mode,slot).source||crypto.randomUUID())
   useEffect(()=>{queueState(actor,mode,slot,{source})},[actor,mode,slot,source])
   return <div className="tw-project-thread">
     <h2>{project.project_name} · Private project chat</h2>
-    <WorkTools.Provider value={{mode,topic:true,overview,refresh,openWork,release}}>
+    <WorkTools.Provider value={{mode,topic:true,overview,refresh,openWork,release,action:cmd=>route(cmd,id)}}>
       <TeamCollaboration projectId={id} kind={'workshop_'+mode} sourceId={source}/>
     </WorkTools.Provider>
   </div>
@@ -443,6 +486,7 @@ function Workspace({projects,mode,actor,refresh}) {
   const [initial,launch]=useState('')
   const [homeKey,resetHome]=useState(0)
   const [more,setMore]=useState(false)
+  const [shelf,showShelf]=useState(null)
   const [designRequest,requestDesign]=useState(),[evidence,reportEvidence]=useState()
   function openDesign(target,request){
     if(mode!=='design'||!target.design||!rows.some(r=>r.key===target.key))return
@@ -455,7 +499,8 @@ function Workspace({projects,mode,actor,refresh}) {
   const [browsing,browse]=useState(false)
   const [privateProject,pinProject]=useState('')
   const [key,pick]=useState(link.mode===mode?link.key:'')
-  const [scope,choose]=useState(returnProject|| (saved.scope&&(!key||key.split('/')[1]===saved.scope)?saved.scope:''))
+  const [scope,choose]=useState(returnProject|| (saved.scope&&(!key||key.split('/')[1]===saved.scope)?saved.scope:
+    !key&&screen==='Today'&&projectsFor(projects,mode).length===1?projectsFor(projects,mode)[0].project_id:''))
   const [query,search]=useState(screen==='Work chat'?'':saved.query||'')
   const [filter,narrow]=useState(saved.filter||'')
   const [calendar,setCalendar]=useState(saved.calendar||{})
@@ -481,6 +526,7 @@ function Workspace({projects,mode,actor,refresh}) {
     function restore(){
       const target=linkedWork()
       if(target.mode&&target.mode!==mode)return
+      showShelf(null)
       const page=['Today','Work chat',...views[mode]].includes(target.screen)?target.screen:'Today'
       const state=queueState(actor,mode,page)
       pinProject('');browse(false);launch('');show(page);pick(target.key||'');choose(target.key&&state.scope!==target.key.split('/')[1]?'':state.scope||'')
@@ -503,12 +549,12 @@ function Workspace({projects,mode,actor,refresh}) {
   function inspectPage(id,page){
     choose(id);navigate('Operations');pointTo(page)
   }
-  function navigate(v){pointTo('');pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  function navigate(v){showShelf(null);pointTo('');pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
   function today(id,action=''){
     navigate('Today');choose(id);launch(action)
   }
   function openDesk(id){
-    const item=rows.find(r=>r.key===id)
+    const item=rows.find(r=>r.key===id)||sharedRows.find(r=>r.key===id)
     const screen=item?.direct||item?.legacy?openLabel[mode]:'Work chat'
     launch('');choose(id.split('/')[1]);show(screen);search('');narrow('');pick(id);updateLink(mode,screen,id)
   }
@@ -563,12 +609,51 @@ function Workspace({projects,mode,actor,refresh}) {
     if(designRequest&&(view!=='Work chat'||designRequest.key!==activeKey))requestDesign(undefined)
   },[view,activeKey,designRequest])
   const menu=manager?[...mainViews.filter(v=>nav.includes(v)),...nav.filter(v=>!mainViews.includes(v))]:mode==='design'?['Today','Work chat',...nav.filter(v=>v!=='Today'&&v!=='Work chat')]:nav
+  const sharedRows=shelf?buildQueue(assigned,mode,actor):[]
+  function route(cmd,id,source){
+    const action=cmd.action
+    const p=assigned.find(x=>x.project_id===id)
+    if(['Library','Projects','Inbox'].includes(action)){
+      if(!assigned.length&&manager)return navigate('Projects')
+      const matches=cmd.query&&assigned.filter(x=>x.project_name.toLowerCase()===cmd.query.toLowerCase())
+      const match=matches?.length===1&&matches[0]
+      showShelf({...cmd,query:match?'':cmd.query,project:match?.project_id||id||'',key:crypto.randomUUID()})
+      return
+    }
+    if(!p&&action!=='My Work'){today('','pick');return}
+    if(action==='My Work'){today(id||'');return}
+    if(action==='Brief'||action==='SEO'||action==='Preview'||action==='Activity'||action==='Discussion'){
+      route({action:'Projects'},id);return
+    }
+    if(action==='WordPress'&&manager){inspectPage(id,source?.kind==='page'?source.sourceId:undefined);return}
+    if(action==='Media'&&mode==='design'){today(id,'media');return}
+    if(action==='Create'&&manager){today(id,'plan');return}
+    if((action==='Calendar'||action==='Create')&&nav.includes('Calendar')){
+      choose(id);navigate('Calendar');return
+    }
+    if(action==='Assign'&&manager){choose(id);navigate('Overview');narrow('assignment');return}
+    if(['Changes','Approve'].includes(action)&&manager){choose(id);navigate('Review');return}
+    if(['Save','Submit','Work'].includes(action)){choose(id);navigate('Work chat');browse(true);return}
+    route({action:'Projects',query:source?.card.title||cmd.query},id)
+  }
+  const current=(view==='Work chat'?active:row)
+  const selectedProject=project?.project_id||current?.project.project_id||fallback?.project_id||''
   const isWorkshop=view==='Today'||view==='Work chat'
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
     <button className="ws-collapse" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?'☰':'◧'}</button>
-    <nav aria-label="Workspace" className={'tw-nav'+(manager||mode==='design'?' gw-menu':'')+(more?' tw-expanded':'')}>
-      {menu.map(v=><button key={v} className={(manager?mainViews:mode==='design'?['Today','Work chat','My Queue','Projects']:['Today','Work chat',views[mode][0]]).includes(v)?'tw-primary':'tw-secondary'} aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
-        {manager&&managerLabels[v]?managerLabels[v]:mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
+    {shelf&&<SharedWorkshop key={shelf.key} request={shelf} assigned={assigned} rows={sharedRows} mode={mode} route={route} active={current}
+      close={()=>showShelf(null)} open={target=>{
+        showShelf(null)
+        if(current?.key!==target)openDesk(target)
+      }}/>}
+    <nav aria-label="Workspace" className={'tw-nav sw-nav' +(manager||mode==='design'?' gw-menu':'')+(more?' tw-expanded':'')}>
+      <button className="sw-new" onClick={()=>today(selectedProject||(assigned.length===1?assigned[0].project_id:''),selectedProject||assigned.length===1?'workshop':'pick')}>＋ New chat</button>
+      <button aria-current={view==='Today'?'page':undefined} onClick={()=>today(scope)}>My Work</button>
+      <button onClick={()=>route({action:'Projects'},'')}>Projects</button>
+      <button onClick={()=>route({action:'Library'},selectedProject)}>Library</button>
+      <button onClick={()=>route({action:'Inbox'},'')}>Inbox</button>
+      {menu.filter(v=>v!=='Today').map(v=><button key={v} className="tw-secondary" aria-current={view===v?'page':undefined} onClick={()=>navigate(v)}>
+        {v==='Projects'?(manager?'Project setup':'Project list'):v==='Assets'?'Linked designs':manager&&managerLabels[v]?managerLabels[v]:mode==='design'&&v==='Work chat'?'Workshop':v==='My Day'?'Assignments':v}{v==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}</button>)}
       <button className="tw-more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less ↑':'More ↓'}</button>
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
         {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>view==='Work chat'?changeProject(p.project_id):today(p.project_id)}>
@@ -576,7 +661,7 @@ function Workspace({projects,mode,actor,refresh}) {
     </nav>
     <div className="tw-main">
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
-       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial}} choose={today} open={openDesk} inspectPage={inspectPage} openDesign={openDesign}
+       <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial,route}} choose={today} open={openDesk} inspectPage={inspectPage} openDesign={openDesign}
         media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk {...designProps} key={guided?.project_id||designProject?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
         openWork={(c,area)=>['brand','keywords','wordpress'].includes(area)?inspectPage(guided.project_id,c?.id):openDesk([mode,guided.project_id,c.kind,c.id].join('/'))} release={()=>{choose(guided.project_id);navigate('Operations')}}>
         <div className="tw-line tw-chat-heading">
@@ -596,16 +681,16 @@ function Workspace({projects,mode,actor,refresh}) {
             </button>)}
           {(active||fallback)&&query&&!matches.length&&<p role="status">No matching assignments.</p>}
          </section>
-         <section>{active?<WorkDetail key={active.key} desk row={active} clearDesign={()=>requestDesign(undefined)} reportEvidence={reportEvidence} designRequest={designRequest?.key===active.key?designRequest:null} openWork={c=>openWork(active.project.project_id,c)} release={()=>{choose(active.project.project_id);navigate('Operations')}} mode={mode} actor={actor} overview={overview} refresh={refresh}
+         <section>{active?<WorkDetail route={route} key={active.key} desk row={active} clearDesign={()=>requestDesign(undefined)} reportEvidence={reportEvidence} designRequest={designRequest?.key===active.key?designRequest:null} openWork={c=>openWork(active.project.project_id,c)} release={()=>{choose(active.project.project_id);navigate('Operations')}} mode={mode} actor={actor} overview={overview} refresh={refresh}
           back={()=>today(scope)} assignments={()=>select('')} nextReview={manager&&chatRows.some(r=>r.review&&r!==active)?()=>select(chatRows.find(r=>r.review&&r!==active).key):undefined}/>:
-          <>{fallback&&<ProjectConversation key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview} refresh={refresh} openWork={c=>openWork(fallback.project_id,c)} release={()=>{choose(fallback.project_id);navigate('Operations')}}/>}
+          <>{fallback&&<ProjectConversation route={route} key={fallback.project_id} actor={actor} mode={mode} project={fallback} overview={overview} refresh={refresh} openWork={c=>openWork(fallback.project_id,c)} release={()=>{choose(fallback.project_id);navigate('Operations')}}/>}
           {browsing&&!query&&<button className="tw-new-chat" onClick={()=>browse(false)}>Return to chat</button>}
           {!fallback&&(key||!matches.length||privateProject)&&<p role="status">{key||privateProject?'Conversation unavailable. Select another item.':query?'No matching assignments.':project?'No pending work.':'No pending work. Choose a project to start a chat.'}</p>}
           {mode==='design'&&project&&<Workshop key={project.project_id} project={project} actor={actor}/>}</>}
          </section>
         </div>
         {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
-      </Desk>:row?<WorkDetail key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
+      </Desk>:row?<WorkDetail route={route} key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{titles[view]||view}</h1>
           {!directoryView&&projectPicker}

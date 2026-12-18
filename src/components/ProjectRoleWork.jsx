@@ -233,7 +233,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
       designNeeded&&!reviewable?'In design':'Ready for review':record.version?'Saved draft':'Ready to write'}</small></header>}
     {record.change_reason&&record.change_reason!==row?.card?.changes&&<p className="be-callout workspace-action-warning"><strong>Changes to {record.change_target}</strong> {record.change_reason}</p>}
     <div className="be-tabs be-row">
-      {tabs.length>1?tabs.map(name=><button type="button" key={name} aria-pressed={name===tab} onClick={()=>open(name)}>{name}</button>):<strong>Preview</strong>}
+      {tabs.length>1?tabs.map(name=><button type="button" key={name} data-workshop-action={name==='Copy'?'Work':name} aria-pressed={name===tab} onClick={()=>open(name)}>{name}</button>):<strong>Preview</strong>}
       <span role="status">{status}</span>
     </div>
     <fieldset className="be-body" disabled={busy}>
@@ -298,7 +298,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
           {designNeeded&&record.website_access&&record.task&&<p>To reassign an existing design, use the Marketing Manager workspace.</p>}
           {needsApproval&&!record.designer&&record.designers?.length===1&&<p>Approval sends the brief directly to {record.designers[0].name}.</p>}
           {designNeeded&&(!needsApproval||record.designer||record.designers?.length!==1)&&(!record.website_access||!record.task)&&<details open={!record.designer}>
-            <summary>{record.designer?'Reassign designer':'Assign designer'}</summary>
+            <summary data-workshop-action="Assign">{record.designer?'Reassign designer':'Assign designer'}</summary>
             <div className="be-row">
               <label>Assigned designer<select value={designer} onChange={e=>{setDesigner(e.target.value)}}>
                 <option value="">Select a designer</option>
@@ -325,14 +325,14 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
     </fieldset>
     {review&&reviewMode&&canReview?<fieldset disabled={busy} className="be-row be-footer">
       <small>{version}{designNeeded&&reviewable&&!needsApproval&&' · Design v'+design.number}</small>
-      <button className={button} aria-expanded={request} onClick={()=>request?showRequest(false):openFeedback()}>{request?'Close feedback':reason?'Continue feedback':'Request changes'}</button>
-      {canApprove&&!request&&<button className={primary} onClick={()=>{
+      <button className={button} data-workshop-action="Changes" aria-expanded={request} onClick={()=>request?showRequest(false):openFeedback()}>{request?'Close feedback':reason?'Continue feedback':'Request changes'}</button>
+      {canApprove&&!request&&<button data-workshop-action="Approve" className={primary} onClick={()=>{
         if(!reason.trim()||window.confirm('Approve this version and discard your unsent change request?'))act(needsApproval?'approve_copy':'review')
       }}>{approveTitle}</button>}
     </fieldset>:record.editable&&<fieldset disabled={busy||feedback.locked||draft.otherSession||feedback.otherSession||!editable||!form.copy?.trim()} className="be-row be-footer">
-      <button className={button} onClick={()=>act('save')}>Save draft</button>
+      <button className={button} data-workshop-action="Save" onClick={()=>act('save')}>Save draft</button>
       {review&&!dirty?<button type="button" className={primary} onClick={()=>open('Preview')}>Review saved version</button>:
-        <button className={primary} onClick={()=>act('submit')}>{form.needs_design?'Submit copy for approval':'Send for review'}</button>}
+        <button className={primary} data-workshop-action="Submit" onClick={()=>act('submit')}>{form.needs_design?'Submit copy for approval':'Send for review'}</button>}
     </fieldset>}
   </section>
 }

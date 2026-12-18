@@ -1,0 +1,55 @@
+.team-workspace .sw-dialog{margin:auto;padding:0 1.4rem 1.5rem;width:min(69rem,95vw);max-height:92dvh;max-width:100%;background:var(--anka-surface);color:var(--anka-ink);border:1px solid var(--anka-line);border-radius:1.2rem;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.sw-dialog::backdrop{background:rgba(10,24,22,.48)}
+.sw-heading,.sw-controls,.sw-links,.sw-files,.sw-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.sw-heading{position:sticky;top:0;z-index:2;padding:1rem 0;background:var(--anka-surface);border-bottom:1px solid var(--anka-line)}
+.sw-heading :is(h1,strong){margin-right:auto;font-size:1.17rem;letter-spacing:-.03em}
+.sw-controls{padding:1rem 0}
+.sw-controls input{flex:1 1 13rem;min-width:0}
+.sw-dialog :is(input,select),.sw-controls button:not(.ws-cta){border:1px solid var(--anka-line);border-radius:.65rem;padding:.66rem .9rem;background:var(--anka-surface)}
+.sw-dialog .sw-controls button[aria-pressed=true]{color:var(--anka-violet);background:var(--anka-violet-soft)}
+.sw-list h2,.sw-reference h2{font-size:1.15rem;margin:.5rem 0;letter-spacing:-.02em}
+.sw-item{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;gap:.7rem;border-bottom:1px solid var(--anka-line);padding:.9rem .6rem}
+.sw-item:hover,.sw-guidance{background:var(--anka-violet-soft)}
+.sw-guidance{padding:.8rem;border-radius:.75rem;margin:.75rem 0}
+.sw-guidance summary,.sw-item span:last-child,.sw-links a{color:var(--anka-violet);font-weight:650}
+.sw-item span:last-child{flex-shrink:0}
+.sw-item strong,.sw-item small{display:block;line-height:1.6}
+.sw-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.sw-pair.sw-single{display:block}
+.sw-reference p,.sw-guidance p,.sw-links,.sw-files{margin:.75rem 0;white-space:pre-line}
+.sw-reference dl>div{display:grid;grid-template-columns:7rem 1fr;margin:.5rem 0}
+.sw-reference dt{font-weight:600}
+.sw-copy{white-space:pre-wrap;padding:1.1rem;background:var(--anka-surface-raised);border-radius:.8rem;margin:1rem auto;line-height:1.7}
+.sw-links a{text-decoration:underline}
+.sw-actions button{font-weight:560;color:var(--anka-violet);padding:.45rem .6rem;border-radius:.6rem;background:var(--anka-violet-soft)}
+.team-workspace .tw-nav.sw-nav:not(.tw-expanded)>.tw-secondary{display:none}
+.team-workspace .tw-nav.sw-nav>button.tw-more{display:flex}
+.team-workspace .sw-nav>button.sw-new{background:var(--anka-focus);color:var(--anka-surface);font-weight:650}
+.sw-nav .ws-projects{margin-top:.65rem}
+.sw-group{padding:.75rem 1rem;text-align:left;font-size:.88rem;background:var(--anka-surface-raised);border-radius:.8rem;margin:.7rem 0}
+.team-workspace .sw-nav .ws-projects button{white-space:normal}
+.sw-nav .ws-projects small{font-size:.65rem}
+.team-workspace .ws-start{padding-top:clamp(1rem,3vh,2.25rem)}
+.team-workspace .ws-start .ws-idea{margin:.9rem 0 1rem}
+.team-workspace .ws-start>.ws-actions{margin:.8rem 0}
+.sw-preview{margin:1rem auto;white-space:pre-wrap;border:1px solid var(--anka-line);border-radius:.8rem;padding:1rem;line-height:1.7}
+@media(min-width:901px){
+ .sw-detail .sw-controls>button[aria-pressed]{display:none}
+ .sw-pair>*{min-width:0;max-height:calc(90dvh - 11rem);overflow:auto;padding:.5rem}
+}
+@media(max-width:900px){
+ .team-workspace .sw-dialog{width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:0 .85rem 2rem}
+ .sw-pair{display:block}
+ .sw-pair.sw-discussion:not(.sw-single)>.sw-reference,.sw-pair.sw-work>.ac-thread{display:none}
+ .sw-heading{padding:.6rem 0}
+ .sw-heading select{max-width:42%;flex:1}
+ .sw-heading strong{font-size:.9rem;max-width:32%}
+ .sw-heading .workspace-button,.sw-controls button{min-height:44px;padding:.55rem}
+ .sw-controls{gap:.3rem}
+ .team-workspace .tw-nav.sw-nav{display:flex;flex-flow:row wrap;justify-content:center;padding:.25rem .4rem;gap:.22rem;height:auto;min-height:0}
+ .team-workspace .tw-nav.sw-nav>button{font-size:.78rem;min-height:44px;padding:.4rem .32rem;flex:1 0 auto;justify-content:center}
+ .sw-nav .ws-projects{display:none}
+}
+.sw-command{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.7rem;background:var(--anka-violet-soft)}
+.sw-command small{flex-basis:100%}
+.sw-command button{background:var(--anka-surface)}
