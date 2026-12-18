@@ -475,7 +475,7 @@ function ProjectConversation({actor,mode,route,project,overview,refresh,openWork
   </div>
 }
 
-function Workspace({projects,mode,actor,refresh}) {
+function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   const [link]=useState(linkedWork)
   const [returnProject]=useState(()=>{
    if(mode!=='manager'||typeof window==='undefined')return ''
@@ -646,7 +646,7 @@ function Workspace({projects,mode,actor,refresh}) {
         showShelf(null)
         if(current?.key!==target)openDesk(target)
       }}/>}
-    <nav aria-label="Workspace" className={'tw-nav sw-nav' +(manager||mode==='design'?' gw-menu':'')+(more?' tw-expanded':'')}>
+    <nav aria-label="Workspace" onClick={e=>{if(mobileMenu&&e.target.closest('button'))closeMenu()}} className={'tw-nav sw-nav'+(mobileMenu?' sw-account-open':'') +(manager||mode==='design'?' gw-menu':'')+(more?' tw-expanded':'')}>
       <button className="sw-new" onClick={()=>today(selectedProject||(assigned.length===1?assigned[0].project_id:''),selectedProject||assigned.length===1?'workshop':'pick')}>＋ New chat</button>
       <button aria-current={view==='Today'?'page':undefined} onClick={()=>today(scope)}>My Work</button>
       <button onClick={()=>route({action:'Projects'},'')}>Projects</button>
@@ -793,7 +793,7 @@ function TeamSession({switcher,user,signOut}){
     <FileRecovery.Provider value={selections}>
     {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<QueueRecovery reason={result.error} user={user} refresh={refresh} signOut={leave}/>:
      !mode?<p className="p-6">No active project assignments.</p>:
-       <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id}/>}
+       <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id} mobileMenu={menu} closeMenu={()=>setMenu(false)}/>}
     </FileRecovery.Provider>
   </main>
 }

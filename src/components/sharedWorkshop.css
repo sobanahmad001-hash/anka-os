@@ -53,3 +53,10 @@
 .sw-command{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.7rem;background:var(--anka-violet-soft)}
 .sw-command small{flex-basis:100%}
 .sw-command button{background:var(--anka-surface)}
+
+/* On phones the account menu expands the secondary navigation as well. */
+@media(max-width:1049px){
+ .team-workspace .tw-nav.sw-nav>button.tw-more{display:none}
+ .team-workspace .tw-nav.sw-nav:not(.sw-account-open)>button.tw-secondary{display:none}
+ .team-workspace .tw-nav.sw-nav.sw-account-open>button.tw-secondary{display:flex}
+}

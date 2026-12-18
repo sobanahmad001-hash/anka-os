@@ -124,6 +124,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
  const grouped=mode==='manager'&&!mine?groupHolds(rows).filter(g=>g.rows.length>1):[]
  const waiting=new Set(grouped.flatMap(g=>g.rows))
  const items=(mine?managerWork(rows):attention(rows,mode)).filter(r=>!waiting.has(r))
+ const blockers=items.filter(r=>r.blocked).length+grouped.length
  const [more,expand]=useState(false)
  const manager=mode==='manager'
  const finished=manager?rows.filter(r=>!r.legacy&&!r.inventory&&(r.done||r.card.copy_approved||r.card.approved)):[]
@@ -182,7 +183,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
     <button type="button" aria-pressed={mine} onClick={()=>switchView(true)}>My Work</button>
    </div>}
    <h1>{intake?(project.intake==='discovery'?'Start with project discovery':'Review the execution plan'):title}</h1>
-   <p>{items.filter(r=>r.actionable).length} ready for you · {items.filter(r=>r.blocked).length+grouped.length} blockers · {items.filter(r=>r.late).length} overdue</p>
+   <p>{items.filter(r=>r.actionable).length} ready for you · {blockers} {blockers===1?'blocker':'blockers'} · {items.filter(r=>r.late).length} overdue</p>
    {id&&<form className="ws-idea" onSubmit={begin}>
      <textarea placeholder="Ask Anka, find assets or open a tool…" aria-label="Private project idea" rows={2} maxLength={4000} value={scratch.value} onChange={e=>scratch.setValue(e.target.value)}/>
      <div className="tw-line"><small>Private · {project.project_name}</small>
@@ -199,16 +200,20 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
      <Tasks items={g.rows} mode={mode} open={open}/>
     </details>)}
    {manager&&id&&<ManagerFlow key={id} id={id} refresh={refresh} release={()=>navigate('Operations')} openWork={c=>open([mode,id,c.kind,c.id].join('/'))}/>}
-   <details className="sw-group"><summary>Workshop tools</summary><div className="ws-actions">{options.filter(([key])=>!id||key!=='plan').map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div></details>
+   <details className="sw-group"><summary>Workshop tools</summary><div className="ws-actions">{options.filter(([key])=>!id||key!=='plan').map(([key,label])=><button type="button" key={key} onClick={()=>go(key)}>{label}</button>)}</div>
+    <div className="ws-shortcuts"><button onClick={()=>navigate('Work chat')}>Find an assignment ↗</button>
+    {mine?<><button onClick={()=>navigate('Content')}>Content ↗</button><button onClick={()=>navigate('Calendar')}>Content calendar ↗</button></>:manager?<><button onClick={()=>navigate('Review')}>Review inbox ↗</button><button onClick={()=>navigate('Results')}>Performance ↗</button><button onClick={()=>navigate('Operations')}>Release checks ↗</button></>
+    :<button onClick={()=>navigate(mode==='design'?'Assets':'Calendar')}>{mode==='design'?'Linked designs':'Content calendar'} ↗</button>}</div>
+   </details>
    {!assigned.length&&<p>No assigned projects yet. {manager?'Open Projects to check project setup.':'Ask a manager to check your project access.'}</p>}
    {intent&&<div className="ws-panel"><h2>Choose a project for {options.find(o=>o[0]===intent)?.[1]}</h2>
     <div className="ws-actions">{assigned.map(p=><button key={p.project_id} onClick={()=>choose(p.project_id,manager&&['group','draft'].includes(intent)&&['discovery','plan'].includes(p.intake)?'plan':intent)}>{p.project_name}</button>)}
     <button onClick={()=>request('')}>Cancel</button></div></div>}
    {manager&&!mine&&<p className="ws-summary">{items.filter(r=>r.review).length} awaiting review · {items.filter(r=>r.assignment).length} need an owner · {items.filter(r=>r.verification).length} need verification</p>}
-   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No pending personal or shared work.':'No queued actions. Select a project to develop ideas or check existing work.'}</p>}
+   {items.length?<Tasks items={more?items:items.slice(0,4)} open={open} mode={mode}/>:<p role="status">{mine?'No pending personal or shared work.':'No queued actions. Start an idea in chat or browse Project Work.'}</p>}
    {items.length>4&&<button className="ws-back" onClick={()=>expand(!more)}>{more?'Show less':'Show all '+items.length+' items'}</button>}
    {finished.length>0&&<details className="ws-panel">
-    <summary>Completed stages · {finished.length} records</summary>
+    <summary>Completed stages · {finished.length} {finished.length===1?'record':'records'}</summary>
     {finished.map(r=><button type="button" key={r.key} className="ws-task" onClick={()=>open(r.key)}>
       <span><small>{r.project.project_name}</small><strong>{r.card.title}</strong>
        <small>{r.done?'Completed':r.card.approved?'Approval complete':'Copy approved'} · {r.status}</small></span>
@@ -216,9 +221,7 @@ export default function TeamWorkshop({actor,mode,rows,project,assigned,choose,op
     </button>)}
    </details>}
    <TeamHandoffs rows={rows} mode={mode} select={open}/>
-   <details className="sw-group"><summary>More views</summary><div className="ws-shortcuts"><button onClick={()=>navigate('Work chat')}>Find an assignment ↗</button>
-    {mine?<><button onClick={()=>navigate('Content')}>Content ↗</button><button onClick={()=>navigate('Calendar')}>Content calendar ↗</button></>:manager?<><button onClick={()=>navigate('Review')}>Review inbox ↗</button><button onClick={()=>navigate('Results')}>Performance ↗</button><button onClick={()=>navigate('Operations')}>Release checks ↗</button></>
-    :<button onClick={()=>navigate(mode==='design'?'Assets':'Calendar')}>{mode==='design'?'Linked designs':'Content calendar'} ↗</button>}</div></details>
+
   </div>}
   {id&&(!panel||topic)&&<Conversations {...{id,mode,revision}} open={resume}/>}
  </div>
