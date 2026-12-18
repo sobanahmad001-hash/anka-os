@@ -204,14 +204,14 @@ function DesignEditor({matched,onEvidence,proposal,state,projectId,item,userId,s
           <WorkshopFilePicker projectId={projectId} onSelect={choose} reuse={!isPage}/>
         </div>
         {attachment&&<p role="status">{file?'Selected':'Reselect'} · {attachment} <button className={button} type="button" onClick={()=>choose(null)}>Remove pending file</button></p>}
-        <button className={button+(dirty?' cp-primary':'')} type="button" disabled={draft.locked||draft.otherSession||draft.conflict||Boolean(attachment&&!file)||(!dirty&&!changedCopy&&(!version||version.created_by===userId))} onClick={()=>run('save')}>Save draft</button>
+        <button className={button+(dirty?' cp-primary':'')} type="button" disabled={draft.locked||draft.otherSession||draft.conflict||Boolean(attachment&&!file)||(!dirty&&!changedCopy&&(!version||version.created_by===userId))} data-workshop-action="Save" onClick={()=>run('save')}>Save draft</button>
       </fieldset>
       {canSubmit&&<fieldset disabled={busy||dirty||draft.locked||draft.otherSession||draft.conflict} className="cp-bar">
         <label>Reviewer<select className={field} value={reviewer} onChange={e=>setReviewer(e.target.value)}>
           <option value="">Choose a reviewer</option>{(state.reviewers||[]).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
         </select></label>
         {!state.reviewers?.length&&<p>A project administrator needs to set up an eligible reviewer.</p>}
-        <button className={button+' cp-primary'} type="button" disabled={!reviewer} onClick={()=>run('submit')}>Submit for review</button>
+        <button className={button+' cp-primary'} type="button" disabled={!reviewer} data-workshop-action="Submit" onClick={()=>run('submit')}>Submit for review</button>
       </fieldset>}
     </>}
   </>
