@@ -11,6 +11,8 @@ const setup=[
  'create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);',
  migration('20261220170000_sphere_workshop_files'),
  file('sphere-workshop.sql'),file('sphere-workshop-files.sql'),
+ // Mirror the production timestamp missing in the original Project Work fixture.
+ "alter table private.work_content_versions add column if not exists created_at timestamptz default now();",
  `create table private.work_figma_files(project_id uuid primary key,connection_id uuid,file_key text,revision bigint);
  create table private.delivery_sources(project_id uuid,revision bigint,file_key text,file_version text,catalog jsonb,checked timestamptz,pins jsonb);
  create table private.delivery_brand(project_id uuid,source_revision bigint,file_key text,file_version text,frames jsonb,guide text,version integer);`,

@@ -2,6 +2,7 @@
 -- but no longer owns the linked task. The preceding tests left a private
 -- document and a shared file in the same project.
 update public.projects set name='HomeSentra' where id=md5('Joined')::uuid;
+update public.tasks set assigned_to=null where id=md5('creative')::uuid;
 update auth.users set raw_app_meta_data='{"workspace_scope":"design","marketing_manager":true}' where id=md5('mm_manager')::uuid;
 insert into private.marketing_manager_grants(organization_id,user_id,granted_by) values(md5('org')::uuid,md5('mm_manager')::uuid,md5('mm_owner')::uuid);
 insert into public.project_manager_bindings(user_id,organization_id,project_id) values(md5('mm_manager')::uuid,md5('org')::uuid,md5('Joined')::uuid);
@@ -51,7 +52,7 @@ reset role;
 delete from private.project_design_queue_members where user_id=md5('designer')::uuid;
 set local role anka_design_only;
 do $$begin
- if private.team_file_read(current_setting('fixture.path')) then raise exception 'Revoked artwork still visible';end if;
+ if exists(select from storage.objects where name=current_setting('fixture.path')) then raise exception 'Revoked artwork still visible';end if;
  begin perform public.team_work_collaboration(md5('Joined')::uuid,'page',md5('page')::uuid,'library');raise exception 'Revoked project';exception when insufficient_privilege then null;end;
 end;$$;
 reset role;
