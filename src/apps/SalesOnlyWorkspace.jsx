@@ -1,3 +1,4 @@
+import SalesCommunications from './SalesCommunications.jsx'
 import {SalesAudio} from './SalesVoice.jsx'
 import SalesPhone from './SalesEmbeddedDialer.jsx'
 import Deal,{DealList,Inquiries} from './SalesDelivery.jsx'
@@ -33,6 +34,7 @@ function CompanyResearch({details}){
 }
 const pageSize=30
 const icons={
+ communications:'M3 4h18v13H9l-6 4z M4 5l8 6 8-6',
  calendar:"M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7",
  deals:'M3 6h18v15H3z M8 6V3h8v3 M3 12h18',
  today:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -138,7 +140,7 @@ function SalesDesk({org}){
  const manager=role==='manager'
  const items=[
   ['today',manager?'Overview':'My Day'],['contacts',manager?'Contacts':'My contacts'],
-  ['calendar',manager?'Team calendar':'My calendar'],['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],
+  ['communications','Communications'],['calendar',manager?'Team calendar':'My calendar'],['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],
   ...(manager?[['recordings','Recordings'],['deals','Opportunities'],['team','Team'],['assign','Lead operations'],['emailCampaigns','Email campaigns']]:[])
  ]
  const current=view==='record'?'contacts':view
@@ -148,6 +150,7 @@ function SalesDesk({org}){
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
+ {view==='communications'&&<SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&['activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='emailCampaigns'&&<SalesEmailCampaigns org={org}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
@@ -170,6 +173,7 @@ function SalesDesk({org}){
  {view==='today'&&<button className="sales-link" onClick={()=>navigate('contacts')}>Open contact directory →</button>}
  </section>}{view==='contacts'&&<SalesContactDirectory org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}{selected&&view==='record'&&<article className="cb-record"><div className="cb-return"><button onClick={()=>navigate('today')}>← My queue</button><button onClick={()=>navigate('calendar')}>Calendar</button><button onClick={()=>navigate('contacts')}>Contact directory</button></div>
  <WorkBoard drafts={drafts.current} key={selected.id} org={org} actor={user.id} manager={manager} revision={revision} contact={selected} onOpen={openContact} onChange={()=>refresh(n=>n+1)}/>
+ <ContactHistory key={'history:'+selected.id} org={org} target={selected.id} revision={revision} manager={manager}/>
  <details className="sales-desk-card"><summary>Contact details, sources and activity</summary>
  <h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
@@ -177,3 +181,10 @@ function SalesDesk({org}){
  <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={view==='record'?selected:null} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section></SalesPhone>
 }
 
+function ContactHistory(props){
+ const [open,toggle]=useState(false)
+ return <details className="sales-desk-card" onToggle={e=>toggle(e.currentTarget.open)}>
+  <summary>Communications · Calls, transcripts and emails</summary>
+  {open&&<SalesCommunications {...props}/>}
+ </details>
+}

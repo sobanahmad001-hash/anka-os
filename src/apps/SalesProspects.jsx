@@ -159,6 +159,10 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  {fields.map(([key,title,attr])=><label key={key}>{title}<select value={filters[key]||''} onChange={e=>{clear();filter({...filters,[key]:e.target.value})}}><option value="">All</option>
  {[...new Set(rows.map(r=>r.person[attr]).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}</select></label>)}
  <label>Email status<select value={filters.email||''} onChange={e=>{clear();filter({...filters,email:e.target.value})}}><option value="">All</option><option value="verified">Verified</option><option value="unchecked">Unverified</option><option value="missing">Unavailable</option><option value="invalid">Failed verification</option></select></label>
+ <label>Google profile<select value={filters.google||''} onChange={e=>{clear();filter({...filters,google:e.target.value})}}>
+  <option value="">All</option><option value="low">Below 4 stars</option><option value="few">Under 10 reviews</option>
+  <option value="unknown">Rating unavailable</option><option value="unmatched">No match recorded · verify</option>
+ </select></label>
  <label>Find leads<input type="search" value={query} onChange={e=>{clear();setQuery(e.target.value)}}/></label></div>
  <p>{filtered.length} listings · {selected.length} selected</p>
  {waiting.length>0&&<p><b>{waiting.length} awaiting review in these results</b> · {waiting.filter(b=>b.channels.main).length} phones · {waiting.filter(b=>b.channels.address).length} emails · {waiting.filter(b=>b.channels.checked==='valid').length} verified · {waiting.filter(b=>b.listed).length} owners · {waiting.filter(b=>b.channels.ownerPhone).length} direct lines · {waiting.filter(b=>b.channels.ownerEmail).length} owner emails</p>}
@@ -188,6 +192,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  {filtered.slice(page*20,page*20+20).map(r=><div className="prospect-row" key={r.id}>
  <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
  <span className="so-status">{r.person.city} · {r.person.industry} · {r.restriction||r.intel?.state||"Not researched"}</span>
+ <small>Google · {r.person.listing_rating? r.person.listing_rating+' ★':'Rating unavailable'} · {r.person.listing_reviews!=null&&r.person.listing_reviews!==''?r.person.listing_reviews+' reviews':r.person.place_id?'Place ID saved':'Check listing'}</small>
  <ResearchPreview row={r}/>
  <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence} intel={r.intel}/>
  {(r.history||[]).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>

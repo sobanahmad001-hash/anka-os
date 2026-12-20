@@ -3,6 +3,7 @@ const aliases = {
  industry:[],category:['categoryname','category_name','primary_category'],listing_id:[],review_group:[],hold_reason:[],other_emails:[], license:['license_number','license_no','license_','contractor_license_number','contractor_license','tdlr_number'],
  licensee:['license_holder','licensee_name','license_holder_name','contractor_full_name'], license_status:['license_state_status'],
  permit:['permit_number','permit_id','permit_num','permit_no'],permit_date:['issue_date','issued_date','permit_issue_date'],
+ listing_rating:['totalscore','total_score','google_rating'],listing_reviews:['reviewscount','reviews_count','google_reviews'],
  place_id:['placeid','google_place_id'],website:['company_website','domain'], city:['business_city'], region:['state','state_code','business_state'], address:['business_address','street_address'],
  owner:['confirmed_owner','owner_name'], owner_source:['owner_source_url','owner_evidence_url'],
  main_phone:['phone','business_phone','company_phone','phoneunformatted','phone_number','contractor_phone'],
@@ -68,6 +69,13 @@ export function reviewMatch(row,channels,filters){
  const d=row.person
  if(filters.sector&&d.industry!==filters.sector)return false
  if(filters.city&&d.city!==filters.city)return false
+ const rating=Number(d.listing_rating), reviews=clean(d.listing_reviews)
+ const rated=rating>=1&&rating<=5
+ const counted=/^[0-9]+$/.test(reviews)
+ if(filters.google==='low'&&!(rated&&rating<4))return false
+ if(filters.google==='few'&&!(counted&&Number(reviews)<10))return false
+ if(filters.google==='unknown'&&rated)return false
+ if(filters.google==='unmatched'&&(clean(d.place_id)||rated||counted))return false
  switch(filters.email){
   case 'verified':return channels.checked==='valid'
   case 'missing':return !channels.address
