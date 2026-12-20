@@ -1,11 +1,14 @@
 import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
+import { finalSegment, transcriptionCommand } from './transcription.js'
 import { rejectOAuthClients } from '../_shared/oauthBoundary.ts'
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Cache-Control':'no-store'}
 const reply=(data:unknown,status=200)=>Response.json(data,{headers,status})
 const env=(name:string)=>Deno.env.get(name)||''
 const url=env('SUPABASE_URL'), app=env('TELNYX_APP_ID'), key=env('TELNYX_API_KEY')
+const configured=!!(app&&key&&env('TELNYX_PUBLIC_KEY')&&env('TELNYX_FROM')&&
+ (env('TELNYX_CONNECTION_ID')||env('TELNYX_CREDENTIAL_ID')))
 const bytes=(str:string)=>Uint8Array.from(atob(str),c=>c.charCodeAt(0))
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const unavailable=()=>reply({error:'Phone unavailable'},403)
@@ -29,6 +32,8 @@ async function verified(req:Request,raw:string){
 }
 Deno.serve(rejectOAuthClients(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{headers})
+ // Liveness and configuration only. Never expose credential identifiers.
+ if(req.method==='GET')return reply({configured})
  if(req.method!=='POST')return unavailable()
  try{
  const raw=await req.text()
@@ -39,12 +44,24 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(error)throw Error('Call state unavailable')
   return data
  }
+ async function transcript(op:string,p:object){
+  const {data,error}=await admin.rpc('sales_transcription_service',{op,p})
+  if(error)throw Error('Transcript unavailable')
+  return data
+ }
  if(req.headers.has('telnyx-signature-ed25519')){
   if(!app||!await verified(req,raw))return unavailable()
-  const {event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
+  const {id:event_id,event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
   if(String(x.connection_id)!==app || !x.client_state)return reply({})
   const [id,leg]=atob(x.client_state).split(':')
   if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
+  if(event==='call.transcription'){
+   const segment=finalSegment(x.transcription_data)
+   if(leg==='customer'&&uuid.test(event_id)&&segment&&time&&x.call_control_id){
+    await transcript('line',{id,control:x.call_control_id,event_id,time,...segment})
+   }
+   return reply({})
+  }
   if(event==='call.cost'&&(x.status==='error'||!/^\d+(\.\d+)?$/.test(String(x.total_cost))))return reply({})
   const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id})
   if(v?.stopped&&['call.initiated','call.answered'].includes(event))await stop(x.call_control_id).catch(()=>{})
@@ -56,9 +73,32 @@ Deno.serve(rejectOAuthClients(async req=>{
  const client=createClient(url,env('SUPABASE_ANON_KEY'),{global:{headers:{Authorization}},auth:{persistSession:false}})
  const {data:{user}}=await client.auth.getUser(Authorization.slice(7))
  if(!user)return unavailable()
- const {op,company,target,id}=JSON.parse(raw)
+ const {op,company,target,id,consent}=JSON.parse(raw)
  const agent=user.id
  if(!uuid.test(id))return unavailable()
+ if(op==='transcribe'||op==='end_transcription'){
+  if(!uuid.test(company)||!uuid.test(target))return unavailable()
+  const start=op==='transcribe'
+  if(start){
+   if(consent!==true)return unavailable()
+   const {data:route}=await client.rpc('sales_voice_route',{company,target})
+   if(!route?.destination)return unavailable()
+  }
+  const ctx={agent,id,company,target,consent:consent===true}
+  const state=await transcript(start?'start':'stop',ctx)
+  if(!state?.control)return unavailable()
+  const path='calls/'+encodeURIComponent(state.control)+'/actions/transcription_'
+  if(!start){
+   await api(path+'stop',{command_id:id})
+   return reply({transcribing:false})
+  }
+  await api(path+'start',transcriptionCommand(state.command))
+  if(!await transcript('confirmed',{...ctx,command:state.command})){
+   await api(path+'stop',{command_id:id}).catch(()=>{})
+   return unavailable()
+  }
+  return reply({transcribing:true})
+ }
  if(op==='media'){
   const {data:allowed}=await client.rpc('sales_can_play_recording',{activity:id})
   if(allowed!==true)return unavailable()
@@ -76,18 +116,42 @@ Deno.serve(rejectOAuthClients(async req=>{
  if(!['token','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
  const {data:route}=await client.rpc('sales_voice_route',{company,target})
  const destination=route?.destination
- if(!destination||!app||!key||!env('TELNYX_PUBLIC_KEY')||!env('TELNYX_SIP_USER')||!env('TELNYX_CREDENTIAL_ID')||!env('TELNYX_FROM'))return unavailable()
+ if(!destination||!configured)return unavailable()
  const phone=parsePhoneNumberFromString(destination)
  if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
+ async function endpoint(identity_id?:string,username?:string){
+  const {data,error}=await admin.rpc('sales_voice_endpoint',{company,who:agent,identity_id,username})
+  if(error||!data)throw Error('Voice access unavailable')
+  return data
+ }
+ let device=await endpoint()
+ if(op==='token'&&!device.credential){
+  let connection=env('TELNYX_CONNECTION_ID')
+  const original=env('TELNYX_CREDENTIAL_ID')
+  if(original&&(device.pilot||!connection)){
+   const prior=await api('telephony_credentials/'+encodeURIComponent(original))
+   connection=connection||prior?.resource_id?.match(/^connection:([0-9]+)$/)?.[1]
+   if(device.pilot&&!prior?.expired&&prior?.sip_username&&prior.id===original){
+    device=await endpoint(original,prior.sip_username)
+   }
+  }
+  if(!device.credential){
+   if(!connection||!/^\d+$/.test(connection))return unavailable()
+   const next=await api('telephony_credentials',{connection_id:connection,name:'Sales '+crypto.randomUUID()})
+   if(!next?.id||!next.sip_username)return unavailable()
+   device=await endpoint(next.id,next.sip_username)
+  }
+ }
+ if(!device.credential||!device.username)return unavailable()
  if(op==='token'){
-  return reply({token:await api('telephony_credentials/'+encodeURIComponent(env('TELNYX_CREDENTIAL_ID'))+'/token',{}),destination})
+  return reply({token:await api('telephony_credentials/'+encodeURIComponent(device.credential)+'/token',{}),destination})
  }
  const v=await service(op,{id,agent,target,company,destination})
  if(!v||v.stopped)return unavailable()
  const customer=op==='dial',leg=customer?'customer':'agent'
  try{
   const call=await api('calls',{
-   connection_id:app,from:env('TELNYX_FROM'),to:customer?v.destination:'sip:'+env('TELNYX_SIP_USER')+'@sip.telnyx.com',
+   connection_id:app,from:env('TELNYX_FROM'),to:customer?v.destination:'sip:'+device.username+'@sip.telnyx.com',
    timeout_secs:customer?35:20,client_state:btoa(id+':'+leg),command_id:customer?crypto.randomUUID():id,
    webhook_url:url+'/functions/v1/sales-voice',
    ...(customer?{link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:{}),

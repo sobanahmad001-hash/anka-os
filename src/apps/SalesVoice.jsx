@@ -44,11 +44,26 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
  const active=useRef(null),audio=useRef(null)
  const [status,show]=useState(''),[busy,lock]=useState(false),[muted,mute]=useState(false)
  const [visible,open]=useState(false)
+ const [speech,setSpeech]=useState('')
+ async function transcription(start){
+  const job=active.current
+  if(!job||job.pending||!job.connected)return
+  if(start&&!window.confirm('Has everyone agreed to live transcription and saving the text in Sales? Start only after consent.'))return
+  job.pending=true
+  setSpeech(start?'starting':'stopping')
+  try{
+   const result=await job.run(start?'transcribe':'end_transcription',start)
+   if(active.current===job)setSpeech(result.transcribing?'on':'off')
+  }catch{
+   if(active.current===job)setSpeech(start?'uncertain':'stopFailed')
+  }finally{job.pending=false}
+ }
  useEffect(()=>()=>active.current?.end('Disconnected'),[])
  async function request(target,signal){
   if(active.current||signal.aborted)return
   const job={id:crypto.randomUUID(),target,company:org}
-  const run=op=>voice({...job,op})
+  // Keep SDK objects, timers and dialer state out of JSON requests.
+  const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op,consent})
   const current=()=>active.current===job
   function end(message='Call ended'){
    if(!current())return
@@ -60,7 +75,7 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
    try{job.call?.hangup()}catch{ /* Already ended */ }
    try{job.client?.disconnect()}catch{ /* Already disconnected */ }
    show(typeof message==='string'?message:'Call ended')
-   lock(false);mute(false)
+   lock(false);mute(false);setSpeech('')
    if(job.dialing)onChange?.()
   }
   const abort=()=>end('Contact changed · call stopped')
@@ -92,7 +107,11 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
       const state=await run('status')
       if(!current())return
       if(state.ended)end()
-      else if(state.answered)show('Connected '+job.number+(state.recording?' · Recording':''))
+      else if(state.answered){
+       if(!job.connected&&!state.recording)setSpeech('ready')
+       job.connected=true
+       show('Connected '+job.number+(state.recording?' · Recording':' · Audio recording off'))
+      }
      }catch{if(current())show('Status unavailable · end call if disconnected')}
      finally{job.checking=false}
     },4000)
@@ -137,6 +156,15 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
  <audio autoPlay ref={audio}/>
  {visible&&<aside className="sales-desk-card" style={{position:'fixed',right:16,bottom:16,zIndex:1500,maxWidth:'90vw',background:'var(--panel,#202331)',color:'white',padding:16}}>
  <strong>Telnyx</strong><p role="status">{status||'Use Call on a US contact.'}</p>
+ {busy&&speech&&<div className="sales-transcription">
+  {speech==='ready'&&<button type="button" onClick={()=>transcription(true)}>Start transcript after consent</button>}
+  {speech==='on'&&<p role="status">Transcribing both sides</p>}
+  {speech==='off'&&<p role="status">Transcription stopped</p>}
+  {speech==='uncertain'&&<p role="alert">Start unconfirmed. Stop transcription or end the call.</p>}
+  {speech==='stopFailed'&&<p role="alert">Stop unconfirmed. End the call if consent was withdrawn.</p>}
+  {['starting','stopping'].includes(speech)&&<p role="status">Updating transcription…</p>}
+  {['on','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription(false)}>Stop transcription</button>}
+ </div>}
  {busy?<><button onClick={()=>{
   const call=active.current?.call
   if(!call)return
