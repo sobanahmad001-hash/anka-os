@@ -1,3 +1,4 @@
+import {serviceStarter} from '../data/servicePlanStarters.js'
 import {STAGE_ARTIFACT_TYPES} from '../data/pipelineStageContracts.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -41,6 +42,9 @@ function DefinitionEditor({ organizationId, catalog, services, membership, signa
     .filter(row => row.pipeline_template_version_id === publishedPreset?.pipeline_template_version_id)
     .map(row => services.find(service => service.id === row.service_id))
     .filter(service => service?.is_active)
+  const starter = eligibleServices.length === 1 &&
+    (catalog.selections || []).filter(row => row.pipeline_template_version_id === publishedPreset?.pipeline_template_version_id).length === 1
+    ? serviceStarter(eligibleServices[0]) : null
   const serviceById = new Map(eligibleServices.map(service => [service.id, service]))
 
   const refresh = useCallback(async () => {
@@ -190,6 +194,13 @@ function DefinitionEditor({ organizationId, catalog, services, membership, signa
           })}
         </select>
       </label>
+      {starter && !name && steps.length === 1 && JSON.stringify(steps[0]) === JSON.stringify(EMPTY_STEP()) &&
+        <button type="button" disabled={busy || Boolean(pendingRequest) || loading} onClick={() => {
+          if (!canEdit()) return
+          requestId.current = ''
+          setName(starter.preset.name + ' delivery and review')
+          setSteps(starter.steps)
+        }}>Prepare {starter.preset.name} steps for review</button>}
       <label className="block text-xs text-[var(--anka-muted)]">Execution version name
         <input aria-label="Execution version name" required maxLength={160} className={INPUT} value={name} onChange={event => { if(!canEdit())return;requestId.current = ''; setName(event.target.value) }} />
       </label>
