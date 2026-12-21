@@ -65,15 +65,15 @@ export default function SalesCommunications({org,target=null,onOpen,revision,man
   return ()=>{live=false;clearTimeout(timer)}
  },[org,target,term,channel,page,revision,retry])
  return <section className="sales-desk-card sc-feed" aria-label="Communication history">
-  <header><h2>{target?'Contact history':manager?'Team calls and email activity':'My calls and emails'}</h2>
+  <header><h2>{target?'Contact history':manager?'Team inbox':'My inbox'}</h2>
    <button onClick={()=>reload(n=>n+1)}>Refresh</button></header>
-  <p>{manager?'Private email bodies stay with the agent.':'Open a contact to call, send email or check for new replies.'}</p>
+  <p>{manager?'Private email bodies stay with the agent.':'Use Email on a contact to send or check replies. LinkedIn and WhatsApp are manual logs.'}</p>
   <div className="sc-controls">
-   {['','Call','Email'].map(c=><button key={c} aria-pressed={channel===c} onClick={()=>{filter(c);go(0)}}>{c?c==='Call'?'Calls':'Emails':'All'}</button>)}
+   {['','Incoming','Call','Email','LinkedIn','WhatsApp'].map(c=><button key={c} aria-pressed={channel===c} onClick={()=>{filter(c);go(0)}}>{c?c==='Call'?'Calls':'Emails':'All'}</button>)}
    {!target&&<input type="search" maxLength={100} placeholder="Find a contact or company" aria-label="Search communications" value={term} onChange={e=>{search(e.target.value);go(0)}}/>}
   </div>
   {rows===null?<p role="status">Loading history…</p>:rows===false?<p role="alert">History unavailable. Refresh to try again.</p>:
-   rows.length?rows.slice(0,25).map(a=><Entry key={a.id} item={a} org={org} onOpen={onOpen}/>):<p>No matching calls or emails.</p>}
+   rows.length?rows.slice(0,25).map(a=><Entry key={a.id} item={a} org={org} onOpen={onOpen}/>):<p>No matching communications.</p>}
   {(page>0||rows?.length>25)&&<footer>
    <button disabled={!page} onClick={()=>go(page-1)}>Newer</button>
    <span>Page {page+1}</span><button disabled={!(rows?.length>25)} onClick={()=>go(page+1)}>Older</button>

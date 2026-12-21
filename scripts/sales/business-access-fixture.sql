@@ -160,4 +160,5 @@ begin
 end $$;
 reset role;
 \ir customer-relationships.sql
+\ir pipeline-desk.sql
 rollback;

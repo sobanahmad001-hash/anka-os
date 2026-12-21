@@ -99,6 +99,12 @@ begin
  if op='complete' and (t.id is null or note is null) then raise exception 'Record the result first';end if;
  if outcome='Appointment booked' then raise exception 'Use the booking form';end if;
  if op='log' then kind=coalesce(p->>'kind','Note');end if;
+ if kind in ('LinkedIn','WhatsApp') then
+  if note is null or coalesce(p->>'direction','') not in ('incoming','outgoing')
+    or nullif(p->>'provider','') is not null then raise exception 'Record direction and a summary of the external message';end if;
+  note=kind||' · '||note;
+  kind='Note';
+ end if;
  if op='log' and nullif(p->>'provider','') is not null then
  if kind<>'Call' or outcome is null then raise exception 'Select Call and a business outcome';end if;
  perform public.sales_save_call_outcome(request_id,target,outcome,coalesce(note,''),due,(p->>'provider')::uuid);
@@ -121,7 +127,8 @@ begin
  if due is not null and (sales_private.sales_declined(target) or sales_private.sales_stopped(r.organization_id,target,r.details,'phone')) then raise exception 'Resolve contact restrictions first';end if;
  msg=coalesce(outcome,case when op='complete' then 'Completed · '||t.title end);
  if msg is null and note is null then raise exception 'Add a result or note';end if;
- meta=jsonb_strip_nulls(jsonb_build_object('outcome',outcome,'task_closed',t.id,'direction',case when kind='Call' then p->>'direction' end));
+ meta=jsonb_strip_nulls(jsonb_build_object('outcome',outcome,'task_closed',t.id,'direction',case when kind='Call' or p->>'kind' in ('LinkedIn','WhatsApp') then p->>'direction' end,
+ 'manual_channel',case when op='log' and p->>'kind' in ('LinkedIn','WhatsApp') then p->>'kind' end));
  if nullif(zone_name,'') is not null then
  if not exists(select from pg_catalog.pg_timezone_names where name=zone_name) then raise exception 'Check prospect time zone';end if;
  update public.sales_records set details=details||jsonb_build_object('prospect_zone',zone_name) where id=target;
@@ -162,8 +169,8 @@ begin
   if nullif(p->>'provider','') is not null then
    perform public.sales_save_call_outcome(request_id,target,'Meeting requested',coalesce(note,''),null,(p->>'provider')::uuid);
   else
-   insert into public.sales_activities(record_id,author_id,kind,occurred_at,summary,details)
-    values(target,actor,'Call',clock_timestamp(),concat_ws(' · ','Meeting requested',note),jsonb_build_object('outcome','Meeting requested','direction',p->>'direction','meeting_request',request_id));
+   insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details)
+    values(gen_random_uuid(),target,actor,'Call',clock_timestamp(),concat_ws(' · ','Meeting requested',note),jsonb_build_object('outcome','Meeting requested','direction',p->>'direction','meeting_request',request_id));
   end if;
  end if;
  insert into sales_private.sales_meetings(id,org,contact,booked_by,closer,starts,ends,zone,link,invite,problem,answer,next_step,business_pipeline)
@@ -203,7 +210,8 @@ begin
  meta=jsonb_build_object('meeting',m.id,'event',op,'booked_by',m.booked_by,'closer',m.closer);
  else raise exception 'Unknown action';end if;
  insert into public.sales_activities(id,record_id,author_id,kind,occurred_at,summary,details)
- values(request_id,target,actor,kind,clock_timestamp(),concat_ws(' · ',msg,note),meta);
+ values(request_id,target,actor,kind,clock_timestamp(),case when m.business_pipeline is not null and op in ('decision','request_handoff','qualify','held','missed','confirm')
+ then 'Business activity recorded' else concat_ws(' · ',msg,note) end,meta);
  if due is not null and op in ('complete','log','missed') then
  insert into public.sales_tasks(record_id,assignee_id,activity_id,title,due_at,work_type) values(target,dest,request_id,case when op='missed' then 'Recover missed meeting' else coalesce(next_label,'Follow up') end,due,case when op='missed' then 'task' else category end);
  end if;
@@ -241,19 +249,27 @@ begin
  when n.num is null then 'Check number' when n.n>1 then 'Shared number' end blocker,
  r.is_declined declined,sales_private.sales_stopped($1,r.id,r.details,'email') email_stop,
  (select a.occurred_at from public.sales_activities a where a.record_id=r.id order by occurred_at desc limit 1) last_touch,
- (select a.occurred_at from public.sales_activities a where a.record_id=r.id and a.kind='Email' and a.details->>'direction'='in' and not exists(select from public.sales_activities b where b.record_id=r.id and b.kind='Email' and b.occurred_at>a.occurred_at) order by occurred_at desc limit 1) reply,
+ w.at reply,w.channel reply_channel,
  coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'due_at',t.due_at,'assignee',t.assignee_id,
  'category',case when t.work_type='task' then sales_private.sales_category(sales_private.business_outcome(a.details)) else t.work_type end) order by t.due_at)
  from public.sales_tasks t left join public.sales_activities a on a.id=t.activity_id where t.record_id=r.id and t.completed_at is null),'[]') tasks,
- coalesce((select jsonb_agg(to_jsonb(m) order by m.starts desc) from sales_private.sales_meetings m where m.contact=r.id),'[]') meetings
- from checked r left join numbers n on n.num=sales_private.call_number(r.details->>'phone')
+ coalesce((select jsonb_agg(to_jsonb(m) order by m.starts desc) from sales_private.sales_meetings m where m.contact=r.id and m.org=r.organization_id
+ and (m.business_pipeline is null or (manager and sales_private.pipeline_manager($1,m.business_pipeline,actor))
+   or (not manager and actor in (m.booked_by,m.closer) and sales_private.pipeline_assigned($1,m.business_pipeline,r.id,actor)))),'[]') meetings
+ from checked r left join lateral sales_private.waiting_reply(r.id) w on true left join numbers n on n.num=sales_private.call_number(r.details->>'phone')
  where r.organization_id=$1 and r.kind='contact' and not r.archived and (manager or r.owner_id=actor) and (target is null or r.id=target))
  select jsonb_build_object('rows',coalesce(jsonb_agg(to_jsonb(rows)),'[]')) into result from rows;
  if target is not null then return result;end if;
  return result||jsonb_build_object(
  'businesses',(select coalesce(jsonb_agg(jsonb_build_object('id',bp.id,'name',bp.name,
-    'rights',sales_private.business_rights($1,bp.id,actor)) order by bp.name,bp.id),'[]'::jsonb)
-    from public.sales_pipelines bp where bp.organization_id=$1),
+    'rights',sales_private.business_rights($1,bp.id,actor),
+    'services',coalesce(cat.services,'{}'),'revision',coalesce(cat.revision,0),
+    'closers',(select coalesce(jsonb_agg(person),'[]') from (
+      select user_id person from sales_private.invitations where organization_id=$1
+      union select user_id from public.organization_memberships where organization_id=$1
+    ) candidates where sales_private.pipeline_manager($1,bp.id,person))) order by bp.name,bp.id),'[]'::jsonb)
+    from public.sales_pipelines bp left join sales_private.service_catalog cat on cat.pipeline=bp.id and cat.org=$1
+    where bp.organization_id=$1 and (not manager or sales_private.pipeline_manager($1,bp.id,actor))),
  'my_deals',case when not manager then (select jsonb_agg(jsonb_build_object('id',d.id,'owner',d.owner_id,'state',s.outcome))
     from public.sales_records d join public.sales_stages s on s.id=d.stage_id
     where d.organization_id=$1 and d.kind='deal' and not d.archived and d.owner_id=actor
@@ -279,6 +295,13 @@ begin
   'recaps',(select count(*) from public.sales_call_recordings cr join public.sales_activities ca on ca.id=cr.activity_id join public.sales_records rr on rr.id=ca.record_id where rr.organization_id=$1 and cr.analysis is not null))
   from sales_private.intel_batch b join sales_private.intel i on i.budget=b.id left join public.sales_research_runs a on a.id=i.ai_run
   where b.org=$1 group by b.id order by b.created desc limit 1) end,
+ 'reply_metrics',case when manager then (select jsonb_build_object('replied',count(*),
+    'average_minutes',round(avg(extract(epoch from (response.received-first_mail.occurred_at))/60)))
+    from sales_private.agent_mail first_mail join sales_private.agent_mailboxes box on box.id=first_mail.mailbox_id and box.org_id=$1
+    join lateral (select min(sent.occurred_at) received from sales_private.agent_mail sent where sent.mailbox_id=first_mail.mailbox_id
+     and sent.parent_id=first_mail.id and sent.contact_id=first_mail.contact_id and sent.direction='out' and sent.state='accepted') response
+     on response.received>=first_mail.occurred_at
+    where first_mail.direction='in' and first_mail.state='received') end,
  'alerts',(select jsonb_agg(z) from (select n.id,n.title,n.body,n.action_url,n.created_at from public.notifications n where n.organization_id=$1 and n.user_id=actor and n.archived_at is null and n.read_at is null and n.entity_type in ('sales_task','sales_late','sales_due','sales_meeting','sales_acceptance','sales_inquiry','sales_kickoff') and (manager or exists(select from public.sales_records r where r.id::text=split_part(n.action_url,'record=',2) and r.owner_id=actor and not r.archived and r.organization_id=$1)) order by n.created_at desc limit 50) z),
  'funnel',case when manager then (select jsonb_agg(z) from (select coalesce(nullif(trim(r.details->>'source'),''),r.details->>'acquisition_source','Unspecified') source,
  count(*) contacts,count(*) filter(where r.owner_id is not null) assigned,count(*) filter(where exists(select from sales_private.preparation p where p.contact=r.id and p.state='ready') or exists(select from sales_private.intel i where i.org=r.organization_id and i.state='ready' and i.fingerprint=sales_private.intel_key(r.details) and (i.subject=r.id or i.subject in(select pr.id from sales_private.prospects pr where pr.contact_id=r.id)))) prepared,count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and sales_private.business_outcome(a.details)='Interested')) interested,count(*) filter(where exists(select from public.sales_activities a where a.record_id=r.id and a.kind='Call' and a.details->>'direction' in ('out','outgoing'))) attempted,
@@ -301,7 +324,8 @@ begin
  count(*) filter(where processing_version=1 and pending_event->>'email' is null) missing_email,
  count(*) filter(where received_at<now()-interval '1 hour') aged from public.sales_callhippo_receipts where organization_id=$1 and activity_id is null group by outcome) s) end,
  'stock',case when manager then (select jsonb_object_agg(s.state,s.n) from (select state,count(*) n from sales_private.prospects where org_id=$1 group by state) s) end,
- 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'pipeline',s.pipeline_id,'review_requested',exists(select from sales_private.sales_meetings hm where hm.deal=d.id and hm.handoff_requested_at is not null),'name',d.name,'stage',s.name,'state',s.outcome,'amount',d.details->>'amount','currency',d.details->>'currency','origin',d.details->>'originating_rep','owner',d.owner_id,'milestone',d.details->>'decision','closed_at',d.details->>'closed_at','decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'accepted',exists(select from sales_private.delivery_intake i where i.deal=d.id and i.accepted_at is not null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=$1 and d.kind='deal' and not d.archived) end);
+ 'deals',case when manager then (select jsonb_agg(jsonb_build_object('id',d.id,'pipeline',s.pipeline_id,'qualified',exists(select from sales_private.sales_meetings mq where mq.deal=d.id and mq.state='held'
+   and mq.org=$1 and (mq.business_pipeline is null or mq.business_pipeline=s.pipeline_id)),'review_requested',exists(select from sales_private.sales_meetings hm where hm.deal=d.id and hm.handoff_requested_at is not null),'name',d.name,'stage',s.name,'state',s.outcome,'amount',d.details->>'amount','currency',d.details->>'currency','origin',d.details->>'originating_rep','owner',d.owner_id,'milestone',d.details->>'decision','closed_at',d.details->>'closed_at','decision',d.details->>'expected close date','due',(select min(t.due_at) from public.sales_tasks t where t.record_id=d.id and t.completed_at is null),'accepted',exists(select from sales_private.delivery_intake i where i.deal=d.id and i.accepted_at is not null),'handed',exists(select from public.sales_handoffs h where h.deal_id=d.id))) from public.sales_records d join public.sales_stages s on s.id=d.stage_id where d.organization_id=$1 and d.kind='deal' and not d.archived and sales_private.pipeline_manager($1,s.pipeline_id,actor)) end);
 end $function$
 ;
 revoke all on function public.sales_work_action(uuid,uuid,jsonb),public.sales_work_board(uuid,uuid) from public,anon;

@@ -1,3 +1,4 @@
+import * as desk from './salesDesk.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -38,6 +39,8 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
+      if(name==='sales_relationship_promises')return {data:1}
+      if(name==='sales_pipeline_desk')return {data:[]}
       if (name === 'sales_voice_route') return {data:null}
       if (name === 'sales_invited_role') return { data: 'rep' }
       if (name === 'sales_work_orgs') return {data:['org']}
@@ -95,6 +98,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     '../data/salesWork.js': work,
     '../data/salesBusiness.js': business,
     '../data/salesDay.js': day,
+    '../data/salesDesk.js':desk,
     '../data/salesPrecall.js': research,
     '../data/salesSearchIntent.js': intent,
     '../data/salesGrowth.js': growth,
@@ -121,11 +125,13 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   modules['../data/salesWork'] = work
   modules['../data/salesCalendar.js'] = loadComponent('./salesCalendar.js', resolve)
   modules['./SalesCalendar.jsx'] = loadComponent('../apps/SalesCalendar.jsx', resolve)
+  modules['./SalesCustomerRelationships.jsx']=loadComponent('../apps/SalesCustomerRelationships.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /My day/)
+  assert.match(env.container.textContent,/1 open promise/)
   assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
   const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open contact'))
   await act(async () => props(start).onClick())
@@ -225,6 +231,11 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
   assert.equal(screen,dialer())
   assert.equal(messages.length,0)
+  await click('Next task')
+  assert.match(env.container.textContent,/Check business promises/)
+  await click('Find website')
+  assert.equal(webCalls.at(-1).contact,'Bravo')
+  assert.match(env.container.textContent,/Bravo web result/)
   await click('Call')
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
   assert.equal(messages.length,1)
@@ -294,12 +305,17 @@ test('contact composer submits only on send and threads checked replies',async t
   }}}
   const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:name==='../data/salesDay.js'?day:{supabase:client})
   const contact={id:'contact',details:{email:'lead@example.org'}}
-  await act(async()=>root.render(React.createElement(ContactMailbox,{actor:'rep',contact,onActivity:()=>refreshed++})))
+  const draftCache={}
+  const open=key=>act(async()=>root.render(React.createElement(ContactMailbox,{key,actor:'rep',contact,draftCache,onActivity:()=>refreshed++})))
+  await open('initial')
   const find=(tag,title)=>descendants(env.container).find(n=>n.tagName===tag&&(!title||n.textContent===title))
   const edit=(tag,value)=>act(async()=>props(find(tag)).onChange({target:{value}}))
   const send=()=>act(async()=>props(find('FORM')).onSubmit({preventDefault(){}}))
   await edit('INPUT','Details')
   await edit('TEXTAREA','Plain text')
+  await open('restored')
+  assert.equal(props(find('TEXTAREA')).value,'Plain text')
+  assert.equal(props(find('INPUT')).value,'Details')
   assert.equal(sends.length,0)
   await send()
   assert.equal(sends.length,1)

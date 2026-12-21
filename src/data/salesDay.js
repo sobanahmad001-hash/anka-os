@@ -13,6 +13,7 @@ export function needsReview(row,task=row.task) {
 }
 
 export function defaultKind(row) {
+ if(row.reply&&['LinkedIn','WhatsApp'].includes(row.reply_channel))return row.reply_channel
  const {valid,restricted}=emailDetails(row)
  const phone=!row.blocker&&!row.declined&&String(row.details?.phone||'').trim()
  if(valid&&!restricted&&(row.reply||!phone))return 'Email'

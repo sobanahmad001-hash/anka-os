@@ -85,6 +85,12 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
   window.addEventListener('sales-website-request',checkWebsite)
   return ()=>window.removeEventListener('sales-website-request',checkWebsite)
  })
+ function nextStep(){
+  const next=(tasks||[]).filter(t=>!t.completed_at).sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))[0]
+  const answer=next?'Check the history before acting. '+next.title+(next.due_at?' · '+new Date(next.due_at).toLocaleString():''):
+   'No open contact task found. Check business promises and replies in My Day before starting outreach.'
+  change({messages:[...thread.messages,{q:'Next task',answer}].slice(-40)})
+ }
  async function ask(value,mode='auto'){
   const q=value.trim()
   if(!q||!ready||inFlight.current.has(key))return
@@ -152,15 +158,15 @@ export default function SalesCallAssistant({actorId,contact,activities,tasks,rea
  {balance&&<small>Team search · ${(balance.available/1e6).toFixed(2)} left</small>}</div>
  <div className="sales-assistant-body">
  {onSelect&&<details open={!contact}><summary>{contact?'Switch contact':'Open contact'}</summary><label>Current contact<select value={contact?.id||''} onChange={e=>onSelect(contacts.find(c=>c.id===e.target.value)||null)}><option value="">Choose a contact</option>{(contact&&!contacts.some(c=>c.id===contact.id)?[contact,...contacts]:contacts).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></details>}
- {!thread.messages.length&&!thread.asking&&<p className="ac-intro">{contact?'Ask a question, paste a website or use Search web with your question.':'Choose a contact or enter a company website.'}</p>}
+ {!thread.messages.length&&!thread.asking&&<p className="ac-intro">{contact?'Ask about the contact, next step or meeting. Use Search web for new evidence.':'Choose a contact or enter a company website.'}</p>}
  <div role="log" aria-live="polite">{thread.messages.map((m,i)=><div key={i}><p className="ac-me">{m.q}</p><p className="sales-assistant-answer">{m.answer}</p>
  {m.sources?.map((u,n)=><a key={n} href={u} rel="noreferrer" target="_blank">{new URL(u).hostname} ↗ </a>)}</div>)}
  {thread.asking&&<><p className="ac-me">{thread.asking}</p><small>{thread.action}</small></>}<div ref={end}/></div></div>
  <footer>
- {contact&&<div className="ac-prompts">{[b?.site?'Check website':'Find website','Show proof','Talking points','Check reviews','Meeting prep'].map(q=><button type="button" key={q} disabled={!ready||!!thread.asking} onClick={()=>ask(q)}>{q}</button>)}<button type="button" className="ac-web" disabled={!ready||!!thread.asking} onClick={()=>ask(thread.prompt.trim()||'Search web for a sourced pre-call audit of this business, including its website, local listings, reviews and social presence.','web')}>Search web ↗</button></div>}
+ {contact&&<div className="ac-prompts"><button type="button" disabled={!ready||!!thread.asking} onClick={nextStep}>Next task</button>{[b?.site?'Check website':'Find website','Show proof','Talking points','Check reviews','Meeting prep'].map(q=><button type="button" key={q} disabled={!ready||!!thread.asking} onClick={()=>ask(q)}>{q}</button>)}<button type="button" className="ac-web" disabled={!ready||!!thread.asking} onClick={()=>ask(thread.prompt.trim()||'Search web for a sourced pre-call audit of this business, including its website, local listings, reviews and social presence.','web')}>Search web ↗</button></div>}
  <form onSubmit={e=>{e.preventDefault();ask(thread.prompt)}}><input ref={input} aria-label="Message Sales Assistant" placeholder={contact?'Ask about this contact':'Enter a public domain'} maxLength={600} value={thread.prompt} onChange={e=>change({prompt:e.target.value})}/><button disabled={!ready||!!thread.asking||!thread.prompt.trim()}>Send ↑</button></form>
  <small>Website checks are free. Finding sites and searching the web use team credit. Keep notes private.</small>
- <details key={key}><summary>Call notes</summary><textarea value={thread.notes} maxLength={6000} placeholder="Private working notes" onChange={e=>change({notes:e.target.value,saveMessage:''})}/>
+ <details key={key}><summary>Working notes</summary><textarea value={thread.notes} maxLength={6000} placeholder="Private working notes" onChange={e=>change({notes:e.target.value,saveMessage:''})}/>
  {contact&&<button type="button" disabled={!thread.notes?.trim()||thread.saving} onClick={saveNote}>{thread.saving?'Saving…':'Save note to contact'}</button>}
  {thread.saveMessage&&<p role="status">{thread.saveMessage}</p>}</details>
  </footer></aside>}</>

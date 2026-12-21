@@ -95,7 +95,7 @@ begin
  ), page as (select * from matched order by due nulls last,name,id limit 25 offset page_num*25)
  select jsonb_build_object('total',(select count(*) from matched),'rows',coalesce((
   select jsonb_agg(to_jsonb(v)||jsonb_build_object('history',case when target is not null then (
-   select jsonb_agg(jsonb_build_object('at',e.saved,'op',e.payload->>'op','note',e.payload->>'note',
+   select jsonb_agg(jsonb_build_object('at',e.saved,'op',e.payload->>'op','channel',e.payload->>'channel','direction',e.payload->>'direction','note',e.payload->>'note',
       'due',e.payload->>'due','territory',e.payload->>'territory') order by e.revision desc)
    from sales_private.customer_events e where e.relationship=v.id
   ) end) order by v.due nulls last,v.name,v.id) from page v),'[]'::jsonb)) into result;
@@ -138,7 +138,7 @@ declare
  manages boolean; agent_id uuid; area text; deadline timestamptz;
 begin
  if request_id is null or message is null or length(message)>2000 or octet_length(body::text)>16000
-   or coalesce(op,'') not in ('assign','transfer','note','promise','resolve','hold','release')
+   or coalesce(op,'') not in ('assign','transfer','note','interaction','promise','resolve','hold','release')
  then raise invalid_parameter_value; end if;
  perform pg_advisory_xact_lock(hashtextextended(actor_id::text||request_id::text,0));
  select * into receipt from sales_private.customer_events e where e.actor=actor_id and e.request=request_id;
@@ -181,6 +181,9 @@ begin
    x.agent=agent_id;
    x.territory=area;
   end if;
+ elsif op='interaction' then
+  if coalesce(body->>'channel','') not in ('LinkedIn','WhatsApp','Call','Email','Meeting')
+    or coalesce(body->>'direction','') not in ('incoming','outgoing') then raise invalid_parameter_value;end if;
  elsif op='promise' then
   deadline=(body->>'due')::timestamptz;
   if x.hold or sales_private.sales_declined(c.id) or

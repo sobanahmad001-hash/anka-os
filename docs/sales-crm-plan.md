@@ -10,7 +10,7 @@ Calls, individual emails, LinkedIn, WhatsApp and meetings are ways to communicat
 
 ## Gap analysis and build order
 
-The draft covers My Day, permissions and a private relationship history for each business. Communication redesign, pipeline configuration and rollout remain planned. Each phase includes an acceptance check.
+The draft implements the six workstreams through release preparation. The proof column lists acceptance criteria, including checks still required with real identities on staging. Production activation is a separate decision.
 
 | Phase | What exists | Gap and action | Proof |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ Run the focused Sales tests, repository tests, lint and build before release. Ch
 
 ## Phase 2 implementation notes
 
-- Use the existing pipeline ID as the permission boundary. The owner configures separate pipelines and stages for each business. No pipeline is renamed or assigned during migration. Companies and relationships will receive their separate ownership model in Phase 3.
+- Use the existing pipeline ID as the permission boundary. The owner configures separate pipelines and stages for each business. No pipeline is renamed or assigned during migration. Contacts and companies retain their canonical IDs. Business relationship ownership is described below.
 - A system owner opens Sales settings → Business permissions. A delegated manager opens Team → Business permissions. Pick a pipeline, a team member and the required steps. Delegation is scoped, recorded and versioned. Managers cannot grant management rights. No extra role or job title is created.
 - Existing agents can book with a manager. Selecting discovery allows a manual meeting with the agent as closer on their own assigned contact. The saved meeting fixes the pipeline. Recording pricing enables qualification. Proposal, negotiation and closing decisions are separate. Handoff is a request for administrator review of a won deal. It does not create a delivery project. Google organizer privileges, outbound email, calling and contact restrictions remain independent.
 - An unlinked Sales account has no HR status. The editor identifies it. Additional rights require an explicit grant to an active signed-in account. Where People data is available, away, inactive, stale or uncertain employment status suspends elevated actions. Pausing, removing or changing Sales roles clears the saved grants. A revised permission is checked on the next operation even when the screen is stale.
@@ -44,6 +44,36 @@ Run the focused Sales tests, repository tests, lint and build before release. Ch
 - Each relationship uses the existing organization, contact ID, company link and pipeline ID. The assignment captures the agent’s active acquisition territory or explicitly shows that none is active. A change to that policy requires a new review to update the snapshot. The territory does not change acquisition rules or authorize discovery spend.
 - **Business relationships** appears in Contacts and My Day. A rep can search only their own relationships. The delegated manager sees the pipelines they manage. The projection includes the customer and company name, business, territory, restrictions and relationship work. It omits the contact ID, contact channels, source notes, other histories and request payloads. These histories have no direct client grants, AI retrieval or CSV export path.
 - One active promise per relationship keeps the original wording and deadline through transfers. Notes do not close it. Check subsequent activity and record a verified outcome before opening the next promise. My Day shows the open count and sorts promises first in this list. A hold pauses new relationship promises. Only a manager for the business or the owner can release the hold. Use the existing contact opt-out flow for provider stops.
-- Existing contact ownership, team visibility, tasks, communication history, meetings, provider controls and deal permissions stay on their existing paths. A relationship does not grant legacy contact access. No historical activity is classified into a business automatically. Phase 4 must check the selected business and channel consent before adding any send action. Verify legacy search, exports, links, agent AI and mailbox access with separate accounts on staging before rollout.
+- Existing contact ownership, team visibility, tasks, communication history, meetings, provider controls and deal permissions stay on their existing paths. A relationship does not grant legacy contact access. No historical activity is classified into a business automatically. Private relationship views support manual history only. They do not authorize sending or calling. Verify legacy search, exports, links, agent AI and mailbox access with separate accounts on staging before rollout.
 - Apply the customer relationships migration after both business migrations. Compare current intake, row import, duplicate merge and contact key definitions first. Test using the disposable permission fixture, then a staging copy. Rehearse a repeated import, rejected stale edit, one customer in two businesses, restricted history after transfer, conflicting merges and open promises. A merge that would combine two histories for the same business is blocked.
 - For rollback, disable these new reads and writes, preserve the two private tables and reconcile open promises before reverting the interface. Restore the previous import and intake functions and remove the archive trigger together only after reviewing the saved relationships. Do not drop customer history or silently turn scoped assignments into contact ownership.
+
+## Phase 4 · Agent workspace
+
+- Agents start in My Day. Inbox groups provider activity, recorded messages and individual mailbox controls where available. Leads shows assigned first contacts. Contacts retains the directory and private business histories. Deals appears for agents with pricing access. Calendar is independent. Staff deep links keep the record editor available.
+- A manual LinkedIn or WhatsApp entry records direction and evidence only. An incoming item remains in history after a response. The queue shows the oldest channel whose latest event is incoming. Only an accepted outbound mailbox message counts as an email response. The queue is per contact and channel, not a per-thread SLA.
+- Keep private business history separate from the general contact log. Calls and individual emails continue to require the original contact ownership and provider checks. The assistant can read the next contact task locally. It cannot close a promise. Working notes and unsent email text are kept in this session only. Verify the recipient before sending. Avoid switching away from an unsaved proposal.
+
+## Phase 5 · Qualification and delivery
+
+- The owner configures each pipeline's services and receiving manager. Validate open, won and lost stages first. Configured businesses require an approved service when qualifying. A manager requires delegation for that pipeline. Existing unconfigured pipelines retain legacy management access. Grant no rights by inference from a person's title.
+- Book a meeting against a business, record acceptance and attendance, then qualify with scope, currency and a decision date. The deal owner can save private proposal versions when authorized. A save never sends a message. Record actual delivery, negotiation, outcome and supporting evidence separately.
+- A won deal can request approval. An administrator reviews the request, links a project and submits the scope, documents, stakeholders and commitments to the configured eligible manager. Acceptance creates one kickoff task. Changing a catalog affects future submissions. Review packets already submitted to the previous recipient separately.
+
+## Phase 6 · Management and rollout
+
+Manager Overview separates overdue commitments from work with later activity. Review the 13 previously identified tasks against current history before escalation. The historical count is not a target. Leave uncertain promises open. Reports shows held meetings, pending acceptance, qualified deals, manual relationship entries, promises and delivery review for each managed business. Qualified amounts stay separate by currency. The email response average measures direct accepted replies only. Team and provider settings retain their existing access controls.
+
+1. Take a staging copy with test identities and outbound providers disabled. Save the current function definitions, policies, grants and application revision. Compare contact IDs, owners, open tasks, deal totals and provider limits before and after migration. Check for schema changes since the baseline.
+2. Apply the following files in order during a maintenance window. Keep the old application offline until all five succeed. The work board references helpers defined later in the sequence. Rebuild staging from the baseline if it has any intermediate draft migrations.
+
+   - `20261221200000_sales_business_access.sql`
+   - `20261221200100_sales_business_actions.sql`
+   - `20261221200200_sales_customer_ownership.sql`
+   - `20261221200300_sales_inbox.sql`
+   - `20261221200400_sales_pipeline_desk.sql`
+
+3. Run `scripts/sales/rollout-check.sql` with the migration role. Expect all six private tables protected, no new grants on first install, unchanged ownership and no unexplained routing exceptions. Review stale tasks individually inside the CRM. Refresh the API schema cache and verify the application revision. Keep migrations and application on matching revisions.
+4. On a fresh disposable PostgreSQL database, run `psql -X -v ON_ERROR_STOP=1 -f scripts/sales/permission-fixture.sql` and the CallHippo fixture from the repository root. The delivery test imports the existing function and uses a synthetic approved project. Run Sales tests, the full suite, lint and build. Never run disposable fixtures against a shared database.
+5. Pilot on staging with an owner, delegated manager and training agent. Test appointment-only in one business and full-cycle in another, role removal in an open session, two histories, duplicate imports, territory review, a held contact and a transferred promise. Verify the simulated research → Call → Outcome → Save & Next path, draft recovery, mailbox restrictions, calendar time zones, disabled providers, manager totals, approval and a single accepted kickoff. Check both screen sizes with the actual accounts.
+6. Stop rollout on unexpected exposure, duplicate work, lost drafts, missing commitments, owner drift or unexplained totals. Freeze writes and preserve private histories, open promises, version receipts and pending handoffs. Restore the matched prior application, functions (including the original work action, delivery, inbox, board, intake and import), triggers, policies and grants from the snapshot. Keep new data private and reconcile outstanding actions before reopening. Rehearse rollback on staging and obtain release approval before any production change.
