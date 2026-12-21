@@ -28,6 +28,7 @@ export default function Header({ sidebarCollapsed = false, onToggleSidebar }) {
     profileRole: profile?.role,
     showExecution,
     aiAssistance: featureFlags.aiAssistance,
+    deliveryOnly: activeEnv?.key === 'sphere',
   })
 
   // Close dropdown on outside click

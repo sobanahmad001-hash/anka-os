@@ -103,3 +103,8 @@
 }
 @media(max-width:380px){.ow>main>header nav span{display:none}.ow .ow-draft{padding:12px}.ow .ow-panel{padding:12px}.ow .ow-between{gap:6px}}
 .ow .ow-sun svg{display:block;width:44px;margin:auto;stroke:currentColor;stroke-width:3.5;stroke-linecap:round}.ow .ow-highlight h3 button{text-align:left}.ow .ow-highlight h3 button:hover{text-decoration:underline}
+
+.ow-quick {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem;text-align:left;margin:1.2rem 0}
+.ow-quick details {border:1px solid var(--anka-line,currentColor);border-radius:14px;padding:.85rem}
+.ow-quick summary {cursor:pointer;font-weight:600}
+.ow-quick button {display:block;text-align:left;padding:.6rem 0;overflow-wrap:anywhere}

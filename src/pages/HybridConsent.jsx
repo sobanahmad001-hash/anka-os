@@ -4,6 +4,35 @@ import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import {changeConnectionProject} from '../data/hybridConnection'
 
+function OperationalAccess({grant}){
+ const [state,set]=useState(undefined),[error,fail]=useState(''),[busy,wait]=useState(false)
+ const args={p_client:grant.client_id,p_project:grant.project_id}
+ useEffect(()=>{
+  let live=true
+  supabase.rpc('sphere_exchange_access',{p_client:grant.client_id,p_project:grant.project_id}).then(({error,data})=>{
+    if(live)set(error?'unavailable':data)
+  },()=>{if(live)set('unavailable')})
+  return ()=>{live=false}
+ },[grant.client_id,grant.project_id])
+ async function change(){
+  wait(true);fail('')
+  try{
+   const {data,error}=await supabase.rpc('sphere_exchange_access',{...args,p_enable:!state})
+   if(error)throw error
+   set(data)
+  }catch{fail('Could not confirm access. Reload to verify.')}
+  finally{wait(false)}
+ }
+ if(state===undefined||state==='unavailable')return null
+ return <div className="border rounded p-3 space-y-2">
+   <h3>Optional owner access · {grant.project_name}</h3>
+   <p>Share task titles, dates, assignment and review status, approved channel plans and their reported results for 30 days. {grant.can_save?'This also allows submitting proposed plans for review.':'Read only.'} No private conversations, approvals or publishing rights.</p>
+   {state&&<p>Expires {new Date(state).toLocaleString()}</p>}
+   <button type="button" disabled={busy} className="underline" onClick={change}>{state?'Stop sharing operations':'Allow operational access for 30 days'}</button>
+   {error&&<p role="alert">{error}</p>}
+ </div>
+}
+
 export default function HybridConsent(){
   const {user,loading}=useAuth(),location=useLocation()
   const authorizationId=new URLSearchParams(location.search).get('authorization_id')
@@ -70,6 +99,7 @@ export default function HybridConsent(){
       {grants.length>0&&<section className="space-y-3"><h2 className="text-lg">Your connections</h2>{grants.map(g=><div key={g.client_id} className="border border-slate-700 p-3 rounded space-y-3">
         <p>{g.client_name||'ChatGPT connection'}</p>
         <p>{g.revoked_at?`Disconnected · Previously shared ${g.project_name}`:`${g.project_name} · Read context${g.can_save?' and save drafts':''}`}</p>
+        {!g.revoked_at&&!editing&&<OperationalAccess key={g.client_id+g.project_id+g.can_save} grant={g}/>}
         {editing===g.client_id?<form className="space-y-3" onSubmit={e=>{e.preventDefault();updateConnection(g)}}>
           <label className="block">Shared project<select className="block w-full bg-slate-800 p-3 mt-2" value={nextProject} disabled={busy} onChange={e=>setNextProject(e.target.value)}><option value="">Choose a project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="flex gap-3"><input type="checkbox" checked={nextSave} disabled={busy} onChange={e=>setNextSave(e.target.checked)}/>Also allow saving supplied drafts to cards I can edit.</label>

@@ -15,7 +15,7 @@ test('shell preserves scoped routes, collapse state, mobile navigation and Escap
   const env = mountedEnvironment()
   const previous = { document: globalThis.document, window: globalThis.window, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT }
   Object.assign(globalThis, { document: env.document, window: env.window, IS_REACT_ACT_ENVIRONMENT: true })
-  let location = { pathname: '/sphere/design' }
+  let location = { pathname: '/sphere/my-work' }
   let profile = { role: 'member', full_name: 'Test User' }
   let membership = { organizationId: 'org-a', role: 'member', departmentId: 'design' }
   const navigated = []
@@ -62,7 +62,8 @@ test('shell preserves scoped routes, collapse state, mobile navigation and Escap
   assert.ok(!links().includes('/assistant'))
   showExecution = true
   await render()
-  assert.ok(links().includes('/sphere/design'))
+  assert.ok(!links().includes('/sphere/design'))
+  assert.ok(links().includes('/sphere/my-work'))
   assert.ok(!links().includes('/sphere/content'))
   assert.ok(!links().includes('/settings'))
   const originalLinks = links()
@@ -80,10 +81,11 @@ test('shell preserves scoped routes, collapse state, mobile navigation and Escap
   assert.equal(env.document.activeElement, mobileToggle)
   await click(mobileToggle)
   const mobileNav = elements(env.container, 'nav').find(node => props(node).id === 'workspace-mobile-navigation')
-  const design = elements(mobileNav, 'button').find(node => node.textContent === 'Design Workshop')
-  assert.equal(props(design)['aria-current'], 'page')
-  await click(design)
-  assert.equal(navigated.at(-1), '/sphere/design')
+  assert.doesNotMatch(mobileNav.textContent, /Workshop/)
+  const myWork = elements(mobileNav, 'button').find(node => node.textContent === 'My Work')
+  assert.equal(props(myWork)['aria-current'], 'page')
+  await click(myWork)
+  assert.equal(navigated.at(-1), '/sphere/my-work')
   assert.equal(props(mobileToggle)['aria-expanded'], false)
   const notificationToggle = button('Open notifications')
   await click(notificationToggle)
@@ -106,7 +108,8 @@ test('shell preserves scoped routes, collapse state, mobile navigation and Escap
   location = { pathname: '/sphere/workspace' }
   await render()
   assert.ok(links().includes('/settings'))
-  assert.ok(links().includes('/sphere/content'))
+  assert.ok(!links().includes('/sphere/content'))
+  assert.ok(links().includes('/sphere/delivery'))
   assert.ok(elements(env.container, 'button').some(node => node.textContent === 'Administration'))
 })
 

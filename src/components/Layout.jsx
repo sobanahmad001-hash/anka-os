@@ -32,7 +32,7 @@ export default function Layout() {
             <Outlet />
           </main>
         </div>
-        {showExecution && <AssistantFloat />}
+        {showExecution && (!pathname.startsWith('/sphere/')||pathname.startsWith('/sphere/sales')) && <AssistantFloat />}
         </>}
       </OrganizationGate>
     </div>

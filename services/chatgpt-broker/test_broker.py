@@ -95,3 +95,41 @@ class BrokerIsolation(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class OperationalScope(unittest.IsolatedAsyncioTestCase):
+    async def test_scope_and_receipt(self):
+        import httpx2 as httpx
+        import json
+        from fastmcp import Client
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        org, project, request = [str(uuid4()) for _ in range(3)]
+        args = dict(organization_id=org, project_id=project)
+        response = dict(**args, entries=[], private_chat_included=False)
+        calls = []
+
+        def receive(req):
+            calls.append((req.url.path, json.loads(req.content)))
+            return httpx.Response(200, json=response)
+
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings('http://127.0.0.1:55631', 'http://127.0.0.1:55621', 'synthetic-public-key',
+                'http://127.0.0.1:55621/functions/v1/hybrid-mcp', str(uuid4()),
+                secrets.token_urlsafe(48), Fernet.generate_key().decode(), directory,
+                ('http://127.0.0.1:55632/callback',), True)
+            server, _ = create_broker(settings, verifier=FakeVerifier(), http_transport=httpx.MockTransport(receive))
+            with patch('broker.get_access_token', return_value=SimpleNamespace(token='synthetic')):
+                async with Client(server) as client:
+                    result = await client.call_tool('project_work_snapshot', args)
+                    self.assertEqual(result.data['entries'], [])
+                    self.assertEqual(calls[-1], ('/rest/v1/rpc/sphere_work_snapshot', dict(p_project=project,p_org=org,p_offset=0)))
+                    response['private_chat_included'] = True
+                    self.assertTrue((await client.call_tool('project_work_snapshot', args, raise_on_error=False)).is_error)
+                    proposal = dict(**args, request_id=request, previous_revision=2, channel='website',
+                                    objective='Visits', activities='Plan page', indicator='Traffic', lead='Team')
+                    response = dict(**args, request_id=request, revision=3, status='proposed')
+                    self.assertEqual((await client.call_tool('propose_channel_plan', proposal)).data, response)
+                    self.assertEqual(calls[-1][0], '/rest/v1/rpc/sphere_propose_channel')
+                    response['project_id'] = str(uuid4())
+                    self.assertTrue((await client.call_tool('propose_channel_plan', proposal, raise_on_error=False)).is_error)

@@ -1,3 +1,4 @@
+import ChannelReview from '../components/ChannelReview.jsx'
 import SphereJourney from '../components/SphereJourney.jsx'
 import { legacyWorkEnabled, projectWorkTab } from '../config/sphereWork.js'
 import ProjectOverview from '../components/ProjectOverview.jsx'
@@ -53,7 +54,7 @@ import { architectureReviewLink } from '../data/projectArchitectureEditor.js'
 import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/workshopNavigation.js'
 
 const TABS = [
-  ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
+  ['strategy','Strategy'], ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
 ]
 const SPECIALIST_TABS = [['branding-work','Branding & Design'], ['website-work','Website'], ['marketing-work','Marketing']]
 const WORK_TABS = [['work', 'Project plan'], ...SPECIALIST_TABS, ['reviews','Reviews & delivery']]
@@ -91,13 +92,14 @@ export default function ProjectEngagementWorkspace() {
   const focusedRecord = parseWorkshopNavigation(searchParams).workRecord
   const allowLeavingCurrentView=()=>{if(navCurrent.current.owner!==navigationOwner)return false;if(navCurrent.current.busy)return false;return !navCurrent.current.dirty||Boolean(globalThis.confirm?.('Leave the current chat draft? Keep working to finish it first.'))}
   const selectTab = (id,resourceGroupId='') => {
-    if(id===tab && id!=='website-work' && (id!=='resources'||!resourceGroupId||resourceGroupId===searchParams.get('resourceGroupId')))return true
+    if(id===tab && id!=='marketing-work' && id!=='website-work' && (id!=='resources'||!resourceGroupId||resourceGroupId===searchParams.get('resourceGroupId')))return true
     if(navCurrent.current.owner===navigationOwner && navCurrent.current.busy)return false
     if(navCurrent.current.owner===navigationOwner && navCurrent.current.dirty && !globalThis.confirm?.('Leave the current chat draft? Keep working to finish it first.'))return false
     const next = new URLSearchParams(searchParams)
     next.set('tab', id)
     for(const key of ['channel','designBranch','guideView','brandView','websiteView','websiteSetup','pipelineCard'])next.delete(key)
     if(id==='website-work'){for(const key of ['websiteSetup','websiteInventory','pipelineCard','page','channel','cardKind','cardId'])next.delete(key);next.set('websiteView','structure');next.set('pipelineService','website')}
+    if(id==='marketing-work' && ['results','campaigns'].includes(resourceGroupId))next.set('marketingView',resourceGroupId)
     if(id==='marketing-work' && resourceGroupId==='calendar'){
       next.set('pipelineService','marketing')
       next.set('marketingView','calendar')
@@ -225,7 +227,7 @@ export default function ProjectEngagementWorkspace() {
   const architecture = tab === 'discussion' && !error && !loading ? architectureReviewLink(workspace) : null
   const showRetainerPlanning = identity.hasEngagement
     && (project.engagement_type === 'retainer' || workspace.engagement?.engagement_type === 'retainer')
-  const tabs = [['dashboard','Dashboard'],['work','Work'],['project-chat','Workshop'],['outputs','Assets'],['overview','Settings']]
+  const tabs = [['dashboard','Overview'],['strategy','Strategy'],['work','Work'],['outputs','Assets'],['overview','Settings']]
   const Navigation = tab === 'discussion' ? 'div' : Fragment
   const selectedPrimaryTab = tab==='discussion'?'project-chat':primaryTab(tab)
   const subTabs = tab === 'services' || tab === 'journey' ? SERVICES_TABS : selectedPrimaryTab === 'work' ? [...WORK_TABS, ...(showRetainerPlanning ? [['retainer-planning', 'Recurring Planning']] : [])] : selectedPrimaryTab === 'services' ? SERVICES_TABS : []
@@ -244,7 +246,7 @@ export default function ProjectEngagementWorkspace() {
 
         </div></details>}</>
   const websiteSection=tab==='project-chat'?null:websiteView(tab,searchParams)
-  const treeWorkspace = Boolean(websiteSection)|| (['work','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(brandingWorkspace||['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
+  const treeWorkspace = Boolean(websiteSection)|| (['work','strategy','project-chat','dashboard','outputs','overview','services','resources','marketing-work'].includes(tab)||(tab==='branding-work'&&(brandingWorkspace||['mood-board','logo-suite'].includes(focus.brandView)||groupFor(focus.brandView))))
   const hasTreeNavigation = treeWorkspace && (tab !== "work" || !["board","list","calendar"].includes(searchParams.get("workView")))
   const panel = <>
     {tab==='overview'&&<section className="workspace-card p-4 space-y-3" aria-label="Project setup">
@@ -270,6 +272,7 @@ export default function ProjectEngagementWorkspace() {
       <ProjectWorkMembers key={navigationOwner+'-roles'} project={project.id}/>
       {settings}
     </section>}
+          {tab==='strategy'&&<ChannelReview key={navigationOwner+searchParams.get('strategyChannel')} initial={searchParams.get('strategyChannel')} project={project.id}/>}
           {tab==='project-chat'&&<ProjectSharedChat unified guided={includeJourney} key={navigationOwner} workspace={workspace} actorId={user.id} signal={requestSignal} onBusy={reportNavigationBusy} onDirty={reportDraftDirty} onRefresh={load} channel="project" selection={{cardKind:searchParams.get('cardKind'),cardId:searchParams.get('cardId')}}/>}
           {tab==='branding-work'&&branch==='marketing'&&<ProjectCreativeLibrary recordsOnly workspace={workspace} actorId={user.id} signal={requestSignal}/>}
           {tab === 'overview' && <><details className="project-advanced"><summary>Project brief, scope & supporting context</summary><Overview workspace={workspace} onOpen={selectTab}/></details></>}
