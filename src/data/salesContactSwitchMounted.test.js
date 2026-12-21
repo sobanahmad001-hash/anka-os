@@ -350,3 +350,47 @@ test('business grant editor sends only the chosen scope and discards changes whe
   await act(async()=>props(nodes('FORM')[0]).onSubmit({preventDefault(){}}))
   assert.deepEqual(saved,[{org:'org',scope_id:'B',target:'rep',permissions:['discovery'],expected:3}])
 })
+
+test('a private relationship loses its old history on refresh and reuses the failed save receipt',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const calls=[]
+  let allowed=true
+  const client={async rpc(name,input){
+    if(name==='sales_relationships')return {data:{rows:allowed?[{
+      id:'relation',business:'A',revision:3,name:'Customer',territory:'West',
+      due:'2027-01-10T12:00:00Z',promise:'Confirm scope',
+      history:[{op:'note',note:'Private note',at:'2026-12-21T14:00:00Z'}]
+    }]:[],total:allowed?1:0}}
+    assert.equal(name,'sales_relationship_action')
+    calls.push(input)
+    if(calls.length===1)return {error:{code:'timeout'}}
+    return {data:'relation'}
+  }}
+  const Panel=loadComponent('../apps/SalesCustomerRelationships.jsx',name=>name==='react'?React:{supabase:client}).default
+  const nodes=tag=>descendants(env.container).filter(node=>node.tagName===tag)
+  const click=text=>act(async()=>props(nodes('BUTTON').find(n=>n.textContent===text)).onClick())
+  await act(async()=>root.render(React.createElement(Panel,{org:'org',manager:false})))
+  await act(async()=>props(nodes('DETAILS')[0]).onToggle({currentTarget:{open:true}}))
+  assert.match(env.container.textContent,/Confirm scope/)
+  await click('View history')
+  assert.match(env.container.textContent,/Private note/)
+  assert.doesNotMatch(env.container.textContent,/Change owner/)
+  await click('Add note')
+  await act(async()=>props(nodes('TEXTAREA')[0]).onChange({target:{value:'Still waiting'}}))
+  const save=()=>act(async()=>props(nodes('FORM')[0]).onSubmit({preventDefault(){}}))
+  await save()
+  assert.match(env.container.textContent,/Save not confirmed/)
+  await save()
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[0],calls[1])
+  assert.deepEqual(calls[0].body,{id:'relation',revision:3,op:'note',note:'Still waiting'})
+  assert.match(env.container.textContent,/Confirm scope/)
+  allowed=false
+  await click('Refresh relationships')
+  assert.match(env.container.textContent,/Relationship unavailable/)
+  assert.doesNotMatch(env.container.textContent,/Private note|Confirm scope/)
+})

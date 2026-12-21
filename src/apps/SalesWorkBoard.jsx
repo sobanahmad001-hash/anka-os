@@ -1,3 +1,4 @@
+import CustomerRelationships from './SalesCustomerRelationships.jsx'
 import {meetingAccess} from '../data/salesBusiness.js'
 import {agentDay,defaultKind,needsReview} from '../data/salesDay.js'
 import {VoiceOwner} from './SalesVoice.jsx'
@@ -246,6 +247,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
  if(calendar)return <section className="sales-desk-card sw">{notices}<Calendar {...{org,actor,manager,rows,meetings,onOpen,onChange,now}} back={()=>onCalendar?onCalendar(false):viewCalendar(false)}/></section>
  return <section className="sales-desk-card sw">{notices}
+ <CustomerRelationships day key={org+actor} {...{org,manager,revision}}/>
  {!tasksOnly&&<WorkshopDay {...{rows,ready,manager,meetings,board,onOpen,now,actor}} openCalendar={()=>onCalendar?onCalendar(true):viewCalendar(true)}/>}
  {manager&&!tasksOnly&&<VoiceOwner key={org} org={org}/>}
  {manager&&!tasksOnly&&<details><summary>Team performance, revenue &amp; lead operations</summary><TeamOverview board={board} now={now} onLeads={onLeads||(()=>showPool(true))}/></details>}

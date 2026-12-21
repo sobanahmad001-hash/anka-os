@@ -158,4 +158,6 @@ begin
   raise exception 'Agent viewed grant panel';
  exception when insufficient_privilege then null;end;
 end $$;
+reset role;
+\ir customer-relationships.sql
 rollback;
