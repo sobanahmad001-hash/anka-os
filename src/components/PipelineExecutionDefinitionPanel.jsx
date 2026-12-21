@@ -1,3 +1,4 @@
+import WorkflowApprovalHistory from './WorkflowApprovalHistory.jsx'
 import {serviceStarter} from '../data/servicePlanStarters.js'
 import {STAGE_ARTIFACT_TYPES} from '../data/pipelineStageContracts.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -130,13 +131,13 @@ function DefinitionEditor({ organizationId, catalog, services, membership, signa
     }
   }
 
-  async function act(action, definitionId) {
+  async function act(action, definitionId, departmentId = membership.departmentId) {
     if(!beginCommand())return
     setBusy(true); setError(''); setNotice('')
     try {
       if (action === 'approve') {
         await pipelineExecutionDefinitions.approve({
-          definitionId, departmentId: membership.departmentId,
+          definitionId, departmentId,
         }, { signal })
         setNotice('Exact execution definition approval recorded.')
       } else {
@@ -167,7 +168,7 @@ function DefinitionEditor({ organizationId, catalog, services, membership, signa
         {records.definitions.map(definition => {
           const published = records.publications.some(row => row.definition_id === definition.id)
           const departments = [...new Set(definition.steps.map(step => step.department_id))]
-          const signed = new Set(records.approvals.filter(row => row.definition_id === definition.id).map(row => row.department_id))
+          const history = records.approvals.filter(row => row.definition_id === definition.id)
           const preset = catalog.publications?.find(row => row.id === definition.preset_publication_id)
           const presetName = catalog.versions?.find(row => row.id === preset?.pipeline_template_version_id)?.name || 'Published preset'
           return <article key={definition.id} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] p-3 text-sm">
@@ -175,7 +176,10 @@ function DefinitionEditor({ organizationId, catalog, services, membership, signa
             <p className="mt-1 text-xs text-[var(--anka-muted)]">{presetName} · {definition.steps.length} ordered steps · {definition.steps_sha256.slice(0, 12)}</p>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-[var(--anka-ink)]">{definition.steps.map(step =>
               <li key={step.key}>{step.label} · {step.kind.replaceAll('_', ' ')} · {step.department_id}{step.depends_on.length ? ` · after ${step.depends_on.join(', ')}` : ''}</li>)}</ol>
-            {!published && <p className="mt-2 text-xs text-[var(--anka-muted)]">Head signoffs: {departments.map(department => `${department} ${signed.has(department) ? 'recorded' : 'pending'}`).join(' · ')}. Current roles are rechecked at publication.</p>}
+            <WorkflowApprovalHistory rows={history} departments={departments} version={definition.version_number}
+              published={published} busy={busy || Boolean(pendingRequest)}
+              ownerId={catalog.ownerId} ownerDepartments={role === 'system_owner' && catalog.ownerDepartments}
+              onApprove={dept => act('approve', definition.id, dept)} />
             {!published && <div className="mt-3 flex gap-2">
               {role === 'department_manager' && departments.includes(membership.departmentId) && <button type="button" disabled={busy || Boolean(pendingRequest)} onClick={() => act('approve', definition.id)} className="rounded-lg border border-violet-500/40 px-3 py-1.5 text-xs text-[var(--anka-accent)] disabled:opacity-40">Approve for {membership.departmentId}</button>}
               {canPublish && <button type="button" disabled={busy || Boolean(pendingRequest)} onClick={() => act('publish', definition.id)} className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs text-white disabled:opacity-40">Publish exact version</button>}
