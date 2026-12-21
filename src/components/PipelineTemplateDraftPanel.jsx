@@ -1,3 +1,4 @@
+import {serviceStarter} from '../data/servicePlanStarters.js'
 import { useState } from 'react'
 
 import { canApprovePipelineTemplateDepartment, canDraftPipelineTemplate, canPublishPipelineTemplate, pipelineVersionDepartments, seedPipelineDraft } from '../data/pipelineTemplateDrafts.js'
@@ -13,6 +14,10 @@ export default function PipelineTemplateDraftPanel({ catalog, services, membersh
   const published = new Set((catalog.publications || []).map(row => row.pipeline_template_version_id))
   const templateById = new Map((catalog.templates || []).map(row => [row.id, row]))
   const unavailable = form.serviceIds.filter(id => !services.some(service => service.id === id))
+
+  const starters = services.map(serviceStarter).filter(row => row &&
+    !(catalog.templates || []).some(template => template.slug === row.preset.slug))
+  const blank = !templateId && !form.slug && !form.name && !form.description && !form.changeSummary && !form.serviceIds.length
 
   function selectTemplate(id) {
     setTemplateId(id)
@@ -79,6 +84,15 @@ export default function PipelineTemplateDraftPanel({ catalog, services, membersh
     </div>}
     {canDraft && !loadError && <form onSubmit={submit} className="mt-6 space-y-4 border-t border-white/[0.07] pt-5">
       <div><h3 className="text-sm font-semibold">Create an immutable draft version</h3><p className="mt-1 text-xs text-slate-500">Choose a new preset or copy the latest visible version. Department approval and publication are separate governed actions on each version.</p></div>
+      {blank && starters.length > 0 && <label className="block text-xs">Start from an active service
+        <select className={INPUT} disabled={busy} value="" onChange={event => {
+          const row = starters.find(item => item.preset.serviceIds[0] === event.target.value)
+          if (row) setForm(current => ({...current, ...row.preset}))
+        }}>
+          <option value="">Choose a draft or enter details manually</option>
+          {starters.map(({preset}) => <option key={preset.serviceIds[0]} value={preset.serviceIds[0]}>{preset.name}</option>)}
+        </select>
+      </label>}
       <label className="block text-xs text-slate-400">Preset
         <select className={INPUT} value={templateId} onChange={event => selectTemplate(event.target.value)}>
           <option value="">New preset</option>

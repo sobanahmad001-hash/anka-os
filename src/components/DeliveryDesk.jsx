@@ -1,3 +1,4 @@
+import {deliverySource} from '../data/deliverySource.js'
 import DraftReview from './DraftReview.jsx'
 import SiteLibrary from './SiteLibrary.jsx'
 import {nextStep} from '../data/draftReview.js'
@@ -139,7 +140,7 @@ export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,r
   finally{pending.current=false;if(active.current)spin(false)}
  },[id,refresh])
  useEffect(()=>{active.current=true;run();return()=>{active.current=false}},[run])
- const source=data?.source
+ const source=deliverySource(data?.source)
  const project={id,name,organization_id:data?.org}
  const matches=source?matchPages(data.pages,source.catalog.frames,source.pins):[]
  function save(action,input){run(action,{generation:source?.generation,version:source?.file_version,revision:source?.revision,...input})}
@@ -167,7 +168,7 @@ export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,r
    <p>Search Console · {data.site||'No property'} · {data.import?data.import.rows+(data.import.rows===1?' page through ':' pages through ')+data.import.through:'No completed import'}</p>
    {data.binding&&<div className="sd-line"><span>{data.sync?.enabled?'Daily · '+data.sync.state:'Daily import paused'}</span>
     <button className={button} onClick={()=>run('tracking',{binding:data.binding,revision:data.revision,enabled:!data.sync?.enabled})}>{data.sync?.enabled?'Pause daily import':'Start daily import'}</button></div>}
-   <div className="sd-line"><span>Figma · {data.file?'Last scan '+stamp(source?.checked):'No file'}</span>
+   <div className="sd-line"><span>Figma · {source?'Last scan '+stamp(source.checked):data.file?'Scan required':'No file'}</span>
     {data.file&&<button className={button} onClick={()=>run('scan')}>Scan Figma now</button>}</div>
    {source&&<Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/>}
    {source&&<Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>}

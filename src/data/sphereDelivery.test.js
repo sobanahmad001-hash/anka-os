@@ -40,3 +40,12 @@ test('a manager site connection uses a pairing proof and cannot call publication
  await finishWordPressPair(client,{organizationId:id,projectId:id,engagementId:id,managerPair:true},{origin,projectId:id,mode:'production',expires:Date.now()+10000})
  assert.deepEqual(sent,['sphere-website','pair'])
 })
+
+test('an unscanned project keeps the connector available without inventing a frame selection', async () => {
+ const {deliverySource} = await import('./deliverySource.js')
+ for (const source of [null, {catalog:null, pins:null}, {catalog:{frames:null}}, {catalog:{frames:[]},pins:null}]) {
+  assert.equal(deliverySource(source), null)
+ }
+ const scan={catalog:{frames:[],colors:[],fonts:[],notes:[]},pins:{home:{desktop:'1:1',mobile:'1:2'}}}
+ assert.equal(deliverySource(scan),scan)
+})
