@@ -10,6 +10,7 @@ import * as briefs from './salesCallBrief.js'
 import * as intent from './salesSearchIntent.js'
 import * as growth from './salesGrowth.js'
 import * as research from './salesPrecall.js'
+import * as day from './salesDay.js'
 import * as work from './salesWork.js'
 
 const props = node => node[Object.keys(node).find(key => key.startsWith('__reactProps$'))] || {}
@@ -91,6 +92,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
     '../data/salesWork.js': work,
+    '../data/salesDay.js': day,
     '../data/salesPrecall.js': research,
     '../data/salesSearchIntent.js': intent,
     '../data/salesGrowth.js': growth,
@@ -123,7 +125,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /My day/)
   assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
-  const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open calling desk'))
+  const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open contact'))
   await act(async () => props(start).onClick())
   assert.match(env.container.textContent, /Alpha previous call/)
   assert.doesNotMatch(env.container.textContent, /Bravo previous call/)
@@ -244,6 +246,18 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await click('Meeting requested')
   assert.equal(value('problem'),'Call routing')
   assert.equal(screen,dialer())
+
+  // A successful call wrap-up can advance to a reply with no usable phone.
+  contacts.push({id:'Charlie',name:'Charlie',details:{email:'charlie@example.org'},
+    blocker:'Check number',reply:'2026-12-18T11:00:00Z'})
+  await click('No answer')
+  await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
+  assert.equal(calls[4].target,'Bravo')
+  assert.equal(calls[4].p.outcome,'No answer')
+  assert.match(env.container.textContent,/Charlie previous call/)
+  assert.equal(value('kind'),'Email')
+  assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
+  assert.equal(messages.length,1)
 })
 
 test('contact composer submits only on send and threads checked replies',async t=>{
@@ -276,7 +290,7 @@ test('contact composer submits only on send and threads checked replies',async t
     sends.push(body)
     return {data:{state:'accepted'}}
   }}}
-  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:{supabase:client})
+  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:name==='../data/salesDay.js'?day:{supabase:client})
   const contact={id:'contact',details:{email:'lead@example.org'}}
   await act(async()=>root.render(React.createElement(ContactMailbox,{actor:'rep',contact,onActivity:()=>refreshed++})))
   const find=(tag,title)=>descendants(env.container).find(n=>n.tagName===tag&&(!title||n.textContent===title))
