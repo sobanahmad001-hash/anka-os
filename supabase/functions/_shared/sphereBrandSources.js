@@ -51,3 +51,27 @@ export async function indexBrandSources(data,{file,revision,brand},readFile){
  }
  return catalog
 }
+
+// Large website files can exceed the edge worker budget before any frame is
+// indexed. Bootstrap top-level pages and sections without parsing vector paths.
+// A partial tree must never supply approval fingerprints or replace a prior scan.
+export async function readDesignIndex(job,readFile){
+ if(job.brand?.version||(job.generation&&job.indexDepth!==3)){
+  const data=await readFile({geometry:'paths'})
+  return {version:data.version,catalog:await indexBrandSources(data,job,readFile)}
+ }
+ const summary=await readFile({depth:'3'})
+ const catalog=indexDesign(summary.document)
+ const ids=catalog.frames.filter(f=>f.kind==='brand').map(f=>f.id)
+ if(!catalog.frames.length){
+  const data=await readFile({geometry:'paths'})
+  return {version:data.version,catalog:await indexBrandSources(data,job,readFile)}
+ }
+ const version=summary.version
+ if(!ids.length)return {version,catalog:{...catalog,index_depth:3,brand_hashes:{}}}
+ const detailed=await readFile({geometry:'paths',ids:ids.join(','),version})
+ if(detailed.version!==version)throw Error('Design changed during indexing')
+ const full=await indexBrandSources(detailed,job,readFile)
+ if(ids.some(id=>!full.brand_hashes[id]))throw Error('Incomplete brand sources')
+ return {version,catalog:{...full,index_depth:3,frames:[...catalog.frames.filter(f=>f.kind==='website'),...full.frames.filter(f=>f.kind==='brand')]}}
+}

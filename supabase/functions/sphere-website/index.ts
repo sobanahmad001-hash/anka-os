@@ -6,7 +6,7 @@ import {projectAccessToken,figmaProjectFetch,projectFigmaFileKey} from '../_shar
 import {googleAccessToken} from '../_shared/googleOAuthTokens.ts'
 import {fetchBatch} from '../project-search-console/provider.ts'
 import {matchPages} from '../_shared/sphereDesignIndex.js'
-import {indexBrandSources} from '../_shared/sphereBrandSources.js'
+import {readDesignIndex} from '../_shared/sphereBrandSources.js'
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers})
@@ -37,12 +37,11 @@ async function scan(admin:any,job:any,override?:string){
   if(data.document?.type!=='DOCUMENT'||!data.version||typeof data.name!=='string')throw Error()
   return data
  }
- const data=await readFile(override?{depth:'1'}:{geometry:'paths'})
- if(override)return data.name
- const catalog=await indexBrandSources(data,job,readFile)
+ if(override)return (await readFile({depth:'1'})).name
+ const {version,catalog}=await readDesignIndex(job,readFile)
  const pairs:{id:string;desktop:string;mobile:string;issues:string[]}[]=matchPages(pages||[],catalog.frames)
- const matches=Object.fromEntries(pairs.filter(m=>!m.issues.length).map(m=>[m.id,{desktop:m.desktop,mobile:m.mobile,version:data.version}]))
- await rpc(admin,'sphere_save_index',{o:org,p:project,a:actor,rev:revision,file_id:file,ver:data.version,idx:{...catalog,matches},prior:generation})
+ const matches=Object.fromEntries(pairs.filter(m=>!m.issues.length).map(m=>[m.id,{desktop:m.desktop,mobile:m.mobile,version}]))
+ await rpc(admin,'sphere_save_index',{o:org,p:project,a:actor,rev:revision,file_id:file,ver:version,idx:{...catalog,matches},prior:generation})
 }
 async function sync(admin:any){
  const job=await rpc(admin,'sphere_delivery_job')
@@ -101,7 +100,7 @@ async function handle(req:Request){
    return reply({connected:true})
   }
   if(body.action!=='scan'||!settings.file||info.file!==settings.file.file_key)return reply({error:'Select a Figma file first.'},409)
-  await scan(admin,{org:o,project:p,actor:a,file:info.file,connection:settings.file.id,revision:settings.revision,pages:info.pages,brand:info.brand,generation:info.source?.generation||0})
+  await scan(admin,{org:o,project:p,actor:a,file:info.file,connection:settings.file.id,revision:settings.revision,pages:info.pages,brand:info.brand,indexDepth:info.source?.catalog?.index_depth,generation:info.source?.generation||0})
   return reply({indexed:true})
  }catch{return reply({error:'Could not verify this project or its provider. Refresh the connection and retry.'},409)}
 }
