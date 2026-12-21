@@ -21,6 +21,7 @@ export default function Sidebar({ collapsed = false, compact = false }) {
     profileRole: profile?.role,
     showExecution,
     aiAssistance: featureFlags.aiAssistance,
+    deliveryOnly: activeEnv?.key === 'sphere',
   })
 
   const departmentBadgeColors = {

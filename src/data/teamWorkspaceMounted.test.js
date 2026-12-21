@@ -65,7 +65,24 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
   const props=n=>n[Object.keys(n).find(k=>k.startsWith('__reactProps$'))]
   const click=label=>act(async()=>props(elements(env.container,'button').find(b=>b.textContent.includes(label))).onClick())
-  const render=key=>act(async()=>root.render(createElement(mod.exports.default,{key})))
+  const render=(key,workshops=true)=>act(async()=>root.render(createElement(mod.exports.default,{key,workshops})))
+  await render('standard',false)
+  assert.doesNotMatch(env.container.textContent,/New chat|Start today|Work chat|Workshop/)
+  await click('Design the page')
+  assert.match(env.container.textContent,/Assigned design task/)
+  assert.match(env.container.textContent,/Copy AI brief/)
+  assert.doesNotMatch(env.container.textContent,/Workshop for this assignment/)
+  await click('Back to queue')
+  await act(async()=>props(elements(env.container,'select')[0]).onChange({target:{value:'studio'}}))
+  await click('January post')
+  assert.match(env.container.textContent,/Editing post/)
+  assert.match(env.container.textContent,/Delivery controls/)
+  projects=[]
+  await act(async()=>poll())
+  assert.doesNotMatch(env.container.textContent,/January post|Editing post|Delivery controls/)
+  projects=[project]
+  await act(async()=>root.render(null))
+
   await render('contributor')
   assert.match(env.container.textContent,/My HR/)
   assert.match(env.container.textContent,/My payslips/)

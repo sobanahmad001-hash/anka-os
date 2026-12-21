@@ -13,3 +13,13 @@ export async function changeConnectionProject(client, grant, projects, projectId
     throw new Error('The saved connection changed. Reload connection settings before trying again.')
   return data
 }
+
+export async function portfolioAccess(client,grant,mode=null) {
+  if(!grant?.client_id||!grant.organization_id||!grant.project_id||grant.revoked_at||
+    ![null,'off','read','drafts'].includes(mode)||(mode==='drafts'&&!grant.can_save))throw Error('Invalid connection scope.')
+  const {data,error}=await client.rpc('sphere_portfolio_access',{
+    p_client:grant.client_id,p_org:grant.organization_id,p_project:grant.project_id,p_mode:mode,
+  })
+  if(error||!['off','read','drafts'].includes(data)||(mode!==null&&data!==mode))throw Error('Unable to verify portfolio access.')
+  return data
+}

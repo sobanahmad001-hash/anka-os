@@ -188,3 +188,12 @@
 .team-workspace .tw-recovery .workspace-button,.team-workspace .tw-file-recovery .workspace-button{min-height:44px;margin:.15rem 0}
 .team-workspace .tw-recovery-note{font-size:.86rem;opacity:.78}
 .team-workspace .tw-file-recovery{padding:.75rem;border:1px solid currentColor;border-radius:.8rem}
+
+.team-workspace[data-core] .tw-nav.tw-core {height:auto;min-height:0;padding-top:1.1rem;align-self:start}
+.team-workspace[data-core] .tw-core button {min-height:44px;justify-content:space-between;text-align:left}
+.team-workspace[data-core] summary {cursor:pointer}
+.team-workspace[data-core] textarea {max-width:100%}
+@media(max-width:900px){
+ .team-workspace[data-core] .tw-nav.tw-core {display:flex;flex-flow:row nowrap;overflow-x:auto;gap:.3rem;padding:.5rem .8rem;border-bottom:1px solid var(--anka-line)}
+ .team-workspace[data-core] .tw-nav.tw-core button {padding:.55rem .8rem;flex:none;white-space:nowrap}
+}

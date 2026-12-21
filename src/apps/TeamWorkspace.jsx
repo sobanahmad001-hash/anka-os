@@ -1,3 +1,4 @@
+import ChannelReview from '../components/ChannelReview.jsx'
 import SharedWorkshop from '../components/SharedWorkshop.jsx'
 import DesignerWorkspace from '../components/DesignerWorkspace.jsx'
 import GuidedWorkspace from '../components/GuidedWorkspace.jsx'
@@ -163,7 +164,34 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
+function ExternalBrief({row,blocked}){
+  const [message,setMessage]=useState('')
+  const [excerpt,edit]=useState('')
+  const [checked,confirm]=useState(false)
+  // Never export discussion, raw context, files, contact details or internal links.
+  const text=['Prepare a draft for human review. Do not publish or send.',
+    'Assignment: '+row.card.title, row.target&&'Target date: '+row.target,
+    versionLabel(row.card),excerpt.trim()].filter(Boolean).join('\n')
+  async function copy(){
+    if(!checked||blocked)return
+    try{await navigator.clipboard.writeText(text);setMessage('Brief copied. No information was sent.')}
+    catch{setMessage('Clipboard unavailable. Select the preview and copy it manually.')}
+  }
+  return <details className="workspace-card mt-3 p-4">
+    <summary>Copy AI brief</summary>
+    {blocked?<p>Resolve the dependency or refresh the assignment before exporting.</p>:<>
+      <p>Use an approved account. Add only material cleared for sharing. Client details and conversations are excluded by default.</p>
+      <label>Approved instructions<textarea className="w-full border rounded p-2" rows={4} value={excerpt}
+        onChange={e=>{edit(e.target.value);confirm(false);setMessage('')}}/></label>
+      <pre className="whitespace-pre-wrap my-3">{text}</pre>
+      <label><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> I checked the title and text for permission to share.</label>
+      <div><button className={button} type="button" disabled={!checked} onClick={copy}>Copy reviewed text</button></div>
+      <p role="status">{message}</p>
+    </>}
+  </details>
+}
+
+function WorkDetail({workshops=true,row,actor,route,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -175,13 +203,13 @@ function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,ba
   },[desk,mode,row.project.project_id])
   const projectId=row.project.project_id
   useEffect(()=>{
-    if(row.direct||row.legacy||(!desk&&mode!=='design'))return
+    if(row.direct||row.legacy||(workshops&&!desk&&mode!=='design'))return
     let current=true
     setContext(null);failContext(false)
     supabase.rpc('sphere_card_context',{p_project:projectId,p_kind:row.kind,p_source:row.sourceId})
       .then(({data,error})=>{if(current){setContext(data);failContext(!!error)}}).catch(()=>{if(current)failContext(true)})
     return ()=>{current=false}
-  },[projectId,row.kind,row.sourceId,row.direct,row.legacy,desk,contextRevision,mode,row.card.revision,row.card.copy_number,row.card.design_number])
+  },[projectId,row.kind,row.sourceId,row.direct,row.legacy,desk,workshops,contextRevision,mode,row.card.revision,row.card.copy_number,row.card.design_number])
   const page=context?.page,brand=context?.brand
   const suggestionPair=context?.frame_choice?.status==='review'?context.frame_choice:null
   const sourcePair=suggestionPair||context?.frames
@@ -249,7 +277,7 @@ function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,ba
     }}
   }
   const [notice,hint]=useState('')
-  const tools={action,confirmation,studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+  const tools={workshops,action,confirmation,studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
     readEditor:()=>editor.current?.(),suggest,row,mode,designRequest,overview,refresh,openWork,release}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
@@ -338,6 +366,14 @@ function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,ba
         <p>{guide}</p>{!row.target&&<small>No deadline set</small>}</div>
         <div className="ws-tabs">{['Work','Brief',...(design&&!row.dependency?['Media']:[])].map(tab=>
          <button key={tab} aria-pressed={canvas===tab} onClick={()=>display(tab)}>{tab==='Work'?(design?'Figma & submission':mode==='manager'?'Review & edit':'Editor'):tab}</button>)}</div></>}
+      {!workshops&&<>
+        <ExternalBrief key={JSON.stringify([snapshot,card.title,row.target])} row={row} blocked={!!(!context||contextError||suggestionPair||row.dependency||row.blocked||context?.stale||initial!==snapshot)}/>
+        <details className="workspace-card p-4 mt-3"><summary>Project brief and design references</summary>
+        {contextError?<p role="alert">Project context unavailable.</p>:<p className="whitespace-pre-wrap">{reference}</p>}
+        {context?.stale?<p role="alert">Brand selection needs review.</p>:frames&&Object.entries(frames).map(([device,url])=>
+          <a className={button} key={device} target="_blank" rel="noreferrer" href={url}>{suggestionPair?'Suggested ':''}{device} ↗</a>)}
+        <button className={button} onClick={()=>recheck(v=>v+1)}>Refresh brief</button></details>
+      </>}
       {desk&&<section className="tw-brief" hidden={canvas!=='Brief'}>
         {contextError?<p role="alert">Project context unavailable. Check your assignment before continuing.</p>:context?<><p className="whitespace-pre-wrap">{reference}</p>
         <div className="sd-links">{brand?.frames?.map((id,i)=><a key={id} target="_blank" rel="noreferrer" href={'https://www.figma.com/design/'+brand.file_key+'?node-id='+id.replace(':','-')+'&version-id='+encodeURIComponent(brand.file_version)}>Brand source {i+1} ↗</a>)}
@@ -363,9 +399,9 @@ function WorkDetail({row,actor,route,designRequest,reportEvidence,clearDesign,ba
         {design?<><section hidden={desk&&canvas==='Media'} className="workspace-card mt-4 p-4"><details className="tw-assignment"><summary>Assignment brief</summary><p className="whitespace-pre-wrap">{card.brief}</p></details>
           <AssignedDesignCard onEvidence={reportEvidence} proposal={designRequest?.patch} onBrief={setVisualBrief} matched={frames} projectId={project.project_id} item={card} userId={actor} onSaved={onSaved}/>
         </section>
-        <details hidden={desk&&canvas!=='Media'} open={desk||suggestion?.target==='media'||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
+        {workshops&&<details hidden={desk&&canvas!=='Media'} open={desk||suggestion?.target==='media'||undefined} className="workspace-card mt-4 p-4"><summary>Workshop for this assignment</summary>
           <Workshop key={[actor,projectId,card.kind,card.id].join('/')} assignment={{card,brief:visualBrief,page,brand:context?.stale?null:brand,stale:context?.stale,changed:initial!==snapshot}} project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
-        </details></>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
+        </details>}</>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
         {mode==='manager'&&card.email_activity&&!design&&<EmailHandoff key={[card.id,card.revision,card.execution_state].join('/')} row={row} refresh={refresh}/>}
         {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
         {!design&&(kind==='page'||(calendar&&card.public_activity!==false&&card.item_type!=='task'))&&
@@ -475,14 +511,14 @@ function ProjectConversation({actor,mode,route,project,overview,refresh,openWork
   </div>
 }
 
-function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
+function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   const [link]=useState(linkedWork)
   const [returnProject]=useState(()=>{
    if(mode!=='manager'||typeof window==='undefined')return ''
    const url=window.location
    return url&&new URLSearchParams(url.search).has('connector')?url.pathname?.split('/projects/')[1]?.split('/')[0]||'':''
   })
-  const [screen,show]=useState(returnProject?'Operations':link.mode===mode&&['Today','Work chat',...views[mode]].includes(link.screen)?link.screen:'Today')
+  const [screen,show]=useState(returnProject?'Operations':link.mode===mode&&['Today','Work chat','Strategy','Calendar',...views[mode]].includes(link.screen)?link.screen:'Today')
   const [initial,launch]=useState('')
   const [homeKey,resetHome]=useState(0)
   const [more,setMore]=useState(false)
@@ -510,11 +546,13 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   const scoped=project?[project]:scope?[]:assigned
   const rows=buildQueue(scoped,mode,actor)
   const row=rows.find(r=>r.key===key)
-  const nav=['Today',...views[mode].slice(0,1),'Work chat',...views[mode].slice(1)].filter(v=>v!=='Workshop'&&(v!=='Content'||assigned.some(p=>p.lanes.includes('content'))))
-  const view=mode==='design'&&screen==='Workshop'?'Work chat':nav.includes(screen)?screen:nav[0]
+  const nav=['Today',...(!workshops?['Strategy',...(mode==='design'?['Calendar']:[])]:[]),...views[mode].slice(0,1),'Work chat',...views[mode].slice(1)].filter(v=>v!=='Workshop'&&(v!=='Content'||assigned.some(p=>p.lanes.includes('content'))))
+  const standardHome=openLabel[mode]
+  const classicView=mode==='design'&&screen==='Workshop'?'Work chat':nav.includes(screen)?screen:nav[0]
+  const view=!workshops&&['Today','Work chat','Workshop'].includes(classicView)?standardHome:classicView
   const manager=mode==='manager'
   const operations=manager&&view==='Operations'
-  const special=['Projects','Team','Workshop'].includes(view)
+  const special=['Projects','Strategy','Team','Workshop'].includes(view)
   const inbox=visibleQueue(rows,view,query,filter)
   const metrics=[
     ...(manager?[['review','To review']]:[]),
@@ -527,7 +565,7 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
       const target=linkedWork()
       if(target.mode&&target.mode!==mode)return
       showShelf(null)
-      const page=['Today','Work chat',...views[mode]].includes(target.screen)?target.screen:'Today'
+      const page=['Today','Work chat','Strategy','Calendar',...views[mode]].includes(target.screen)?target.screen:'Today'
       const state=queueState(actor,mode,page)
       pinProject('');browse(false);launch('');show(page);pick(target.key||'');choose(target.key&&state.scope!==target.key.split('/')[1]?'':state.scope||'')
       search(page==='Work chat'?'':state.query||'');narrow(state.filter||'');setCalendar(state.calendar||{})
@@ -555,7 +593,7 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   }
   function openDesk(id){
     const item=rows.find(r=>r.key===id)||sharedRows.find(r=>r.key===id)
-    const screen=item?.direct||item?.legacy?openLabel[mode]:'Work chat'
+    const screen=!workshops||item?.direct||item?.legacy?openLabel[mode]:'Work chat'
     launch('');choose(id.split('/')[1]);show(screen);search('');narrow('');pick(id);updateLink(mode,screen,id)
   }
   const chatRows=rows.filter(r=>!r.legacy&&!r.direct&&(!r.inventory||mode==='manager')&&(!r.done||r.key===key))
@@ -638,8 +676,11 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   }
   const current=(view==='Work chat'?active:row)
   const selectedProject=project?.project_id||current?.project.project_id||fallback?.project_id||''
-  const isWorkshop=view==='Today'||view==='Work chat'
+  const isWorkshop=workshops&&(view==='Today'||view==='Work chat')
+  const sections=[standardHome,'Projects','Strategy','Calendar','Assets',...(manager?['Review','Operations','Team','Results','Design queue','Inventory','Reconcile']:[])]
+  const labels={[standardHome]:'My Work',Review:'Reviews',Operations:'Website & planning',Results:'Performance'}
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
+    {workshops&&<>
     <button className="ws-collapse" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>{collapsed?'☰':'◧'}</button>
     {shelf&&<SharedWorkshop key={shelf.key} request={shelf} assigned={assigned} rows={sharedRows} mode={mode} route={route} active={current}
       close={()=>showShelf(null)} open={target=>{
@@ -658,8 +699,14 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
       {isWorkshop&&!!assigned.length&&<div className="ws-projects"><small>Projects</small>
         {assigned.map(p=><button key={p.project_id} aria-pressed={scope===p.project_id} onClick={()=>view==='Work chat'?changeProject(p.project_id):today(p.project_id)}>
          <span>{p.project_name.slice(0,1)}</span>{p.project_name}</button>)}</div>}
-    </nav>
+    </nav></>}
+    {!workshops&&<nav aria-label="Workspace" className="tw-nav tw-core">
+      {sections.map(name=><button key={name} aria-current={view===name?'page':undefined} onClick={()=>{navigate(name);closeMenu()}}>
+        {labels[name]||name}{name==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}
+      </button>)}
+    </nav>}
     <div className="tw-main">
+      {!workshops&&view==='Operations'&&project&&<p className="workspace-card p-4">Use the website library for approved layouts. For a new layout, attach the design pair and page brief in Work. Check the staging preview and QA before authorizing release.</p>}
       {view==='Today'?(scope&&!project?<button className={button} onClick={()=>today('')}>Project unavailable · Show all projects</button>:
        <TeamWorkshop key={[scope,initial,homeKey].join('/')} {...{actor,mode,rows,project,assigned,navigate,refresh,initial,route}} choose={today} open={openDesk} inspectPage={inspectPage} openDesign={openDesign}
         media={mode==='design'&&project?<Workshop project={project} actor={actor}/>:null}/>):view==='Work chat'?<Desk {...designProps} key={guided?.project_id||designProject?.project_id||mode} id={guided?.project_id} kind={active?.kind} sourceId={active?.sourceId} refresh={refresh}
@@ -690,9 +737,9 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
          </section>
         </div>
         {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
-      </Desk>:row?<WorkDetail route={route} key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
+      </Desk>:row?<WorkDetail workshops={workshops} route={route} key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
-          <h1 className="workspace-title">{titles[view]||view}</h1>
+          <h1 className="workspace-title">{!workshops&&labels[view]||titles[view]||view}</h1>
           {!directoryView&&projectPicker}
         </div>
         {key&&<p role="status">This assignment is no longer available here. <button className={button} onClick={()=>select('')}>Return to queue</button></p>}
@@ -705,10 +752,12 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
         {special&&<div className="tw-projects">{scoped.map(p=>
           <section key={p.project_id} className="workspace-card p-4">
             <h2>{p.project_name}</h2>
-            {view==='Workshop'?<Workshop project={p} actor={actor}/>:
+            {view==='Strategy'?(project?<ChannelReview key={p.project_id} project={p.project_id}/>:<button className={button} onClick={()=>choose(p.project_id)}>Review channel strategies</button>):view==='Workshop'?<Workshop project={p} actor={actor}/>:
               view==='Team'?<ProjectWorkMembers project={p.project_id}/>:<>
                 <p>{rows.filter(r=>r.project===p&&!r.done&&!r.inventory&&!r.legacy).length} active · {rows.filter(r=>r.project===p&&!r.inventory&&!r.legacy&&r.late).length} overdue</p>
                 <button className={button} onClick={()=>enterProject(p.project_id)}>Open work</button>
+                {!workshops&&<><button className={button} onClick={()=>{choose(p.project_id);navigate('Strategy')}}>Strategy & results</button>
+                <button className={button} onClick={()=>{choose(p.project_id);navigate('Calendar')}}>Calendar</button></>}
                 {manager&&<button className={button} onClick={()=>{choose(p.project_id);navigate('Operations')}}>Project operations</button>}
               </>}
           </section>)}</div>}
@@ -722,10 +771,10 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
           }}/>}
         {manager&&(operations||view==='Results')&&<Operations key={scope+view} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
         {manager&&view==='Design queue'&&<DesignOverview projects={scoped} rows={rows} open={openDesk}
-          plan={id=>today(id,'plan')} operations={id=>{choose(id);navigate('Operations')}}/>}
+          plan={id=>workshops?today(id,'plan'):(choose(id),navigate('Operations'))} operations={id=>{choose(id);navigate('Operations')}}/>}
         {!special&&!operations&&view!=='Design queue'&&<>
           {manager&&view===openLabel[mode]&&<div className="tw-line">
-           <button className={button} onClick={()=>{navigate('Work chat');search('Writer needed')}}>Assign writers · {rows.filter(r=>r.assignment&&!r.legacy&&!r.inventory).length}</button>
+           <button className={button} onClick={()=>{if(workshops){navigate('Work chat');search('Writer needed')}else{search('');narrow('assignment')}}}>Assign writers · {rows.filter(r=>r.assignment&&!r.legacy&&!r.inventory).length}</button>
            <button className={button} onClick={()=>navigate('Operations')}>Website delivery & connections</button>
           </div>}
           {view===openLabel[mode]&&<div className="tw-metrics">
@@ -750,12 +799,12 @@ function Workspace({projects,mode,actor,refresh,mobileMenu,closeMenu}) {
   </div>
 }
 
-export default function TeamWorkspace({switcher}={}){
+export default function TeamWorkspace({switcher,workshops=false}={}){
   const {user,signOut}=useAuth()
-  return <TeamSession key={user.id} {...{switcher,user,signOut}}/>
+  return <TeamSession key={user.id} {...{switcher,user,signOut,workshops}}/>
 }
 
-function TeamSession({switcher,user,signOut}){
+function TeamSession({switcher,user,signOut,workshops}){
   const [result,refresh]=usePortfolio(user)
   const [selections]=useState(()=>new Map())
   function leave(){selections.clear();clearWorkingDrafts(user.id);signOut()}
@@ -776,7 +825,7 @@ function TeamSession({switcher,user,signOut}){
     theme(!dark)
     try{localStorage.setItem('anka:workshop:theme',dark?'light':'dark')}catch{/* Session only */}
   }
-  return <main className="team-workspace" data-workshop-theme={dark?'dark':'light'}>
+  return <main className="team-workspace" data-core={!workshops||undefined} data-workshop-theme={dark?'dark':'light'}>
     <header className="tw-top">
       <strong>Anka <span>Sphere</span></strong>
       {modes.length===1?<span>{roles[mode]}</span>:modes.length>1&&<select className={button} aria-label="Workspace role" value={mode} onChange={e=>{choose(e.target.value);updateLink(e.target.value,'Today','')}}>
@@ -793,7 +842,7 @@ function TeamSession({switcher,user,signOut}){
     <FileRecovery.Provider value={selections}>
     {!result?<p role="status" className="p-6">Loading work…</p>:result.error?<QueueRecovery reason={result.error} user={user} refresh={refresh} signOut={leave}/>:
      !mode?<p className="p-6">No active project assignments.</p>:
-       <Workspace key={user.id+mode} {...{projects,mode,refresh}} actor={user.id} mobileMenu={menu} closeMenu={()=>setMenu(false)}/>}
+       <Workspace workshops={workshops} key={user.id+mode} {...{projects,mode,refresh}} actor={user.id} mobileMenu={menu} closeMenu={()=>setMenu(false)}/>}
     </FileRecovery.Provider>
   </main>
 }

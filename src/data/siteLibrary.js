@@ -72,3 +72,22 @@ export async function mediaVersions(file,approved){
     return files
   } finally {source.close()}
 }
+
+// Internal review packet. A page must be rechecked before importing even when
+// this object describes a current binding. No raw page body or destination keys.
+export function implementationBrief(page,layouts){
+ if(!page?.target||!page.approved||page.blocked||['reconcile','verification'].includes(page.state))return null
+ const binding=page.bound
+ const current=binding?.current&&binding.target===page.target
+ const theme=current&&layouts.find(l=>l.target===page.target&&l.family==='theme'&&l.id===binding.theme)
+ const layout=current&&layouts.find(l=>l.target===page.target&&l.family===binding.family&&l.id===binding.layout)
+ return {
+   title:page.title,path:page.path,scope:'Internal planning only. No release permission.',
+   request:theme&&layout?'Reuse approved layout':'Review design and propose a reusable layout before binding',
+   pattern:theme&&layout?{family:layout.family,revision:layout.revision,theme:theme.revision,binding:binding.revision}:null,
+   checks:['Open this page in Project Work and verify approved copy, SEO and the selected desktop and mobile Figma frames.',
+     'Keep the build on staging. Return the draft link, template version and screenshots to this assignment.',
+     'Test responsive layout, navigation, forms, accessibility and metadata. Record QA against this exact revision.',
+     'Resolve any changed selection and obtain separate publication approval.']
+ }
+}

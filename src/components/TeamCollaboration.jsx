@@ -124,7 +124,9 @@ export default function TeamCollaboration({projectId,kind,sourceId,revision}) {
 function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const [data,setData] = useState(null)
   const tools=useWorkTools()
-  const [tab,select] = useState(tools.initialTab||0)
+  const ai=tools.workshops!==false
+  const [chosen,select] = useState(ai?tools.initialTab||0:1)
+  const tab=!ai&&chosen===0?1:chosen
   const [privateFiles,setPrivateFiles]=useState([])
   const [teamFiles,setTeamFiles]=useState([])
   const [analyze,setAnalyze]=useState(true)
@@ -256,7 +258,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
   const activeModel=data?.models?.find(m=>m.id===modelId)?.label
   async function send(event,recover) {
     event?.preventDefault()
-    if (lock.current || !data) return
+    if (lock.current || !data || (!ai&&tab===0)) return
     if(shortcut&&!recover&&event?.nativeEvent?.submitter?.dataset?.action!=='ask'){
       if(questionDraft.locked||questionDraft.conflict||questionDraft.otherSession)return
       if(shortcut.action==='Discussion'&&!tools.topic)select(1)
@@ -352,7 +354,7 @@ function WorkThread({actor,projectId,kind,sourceId,revision}) {
       <button type="button" disabled={busy} className={button} onClick={()=>recoverFiles(false)}>Discard selection</button>
     </div>}
     {!tools.topic&&<div className="ac-tabs" role="group" aria-label="Collaboration">
-      {tabs.map((label,index)=><button type="button" key={label} disabled={busy} aria-pressed={tab===index}
+      {tabs.map((label,index)=>(ai||index>0)&&<button type="button" key={label} disabled={busy} aria-pressed={tab===index}
         className="ac-tab"
         onClick={()=>{select(index);fail('')}}>{label}{index===1&&unread>0?' ('+unread+')':''}</button>)}
     </div>}

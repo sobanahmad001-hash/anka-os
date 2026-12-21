@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {zipSync,strToU8} from 'fflate'
 import {supabase} from '../lib/supabase.js'
-import {layoutCandidates,layoutBatch,families,themeDefaults,layoutDefaults,impact,sitePreview,mediaVersions} from '../data/siteLibrary.js'
+import {implementationBrief,layoutCandidates,layoutBatch,families,themeDefaults,layoutDefaults,impact,sitePreview,mediaVersions} from '../data/siteLibrary.js'
 import plugin from '../../wordpress/anka-site-library/anka-site-library.php?raw'
 
 const btn='workspace-button'
@@ -203,6 +203,7 @@ function Library({project,refresh,initialPage=''}){
     }
   }
   const page=data?.pages.find(p=>p.id===id)||(!initialPage&&(data?.pages.find(p=>p.approved&&p.target&&!p.blocked)||data?.pages[0]))
+  const handoff=implementationBrief(page,data?.layouts||[])
   const scope=page&&{target:page.target,page:page.id,package:page.package}
   return <fieldset className="space-y-3 my-3" disabled={busy}>
     <p>Only private drafts are prepared here. Use the delivery checks for release decisions.</p>
@@ -218,6 +219,12 @@ function Library({project,refresh,initialPage=''}){
         </select>
       </label>}
       <p>{page.destination||'No verified destination'} · {page.state}</p>
+      {handoff&&<details key={page.id}>
+        <summary>Website development handoff</summary>
+        <p>{handoff.request}. Keep this file inside the project. Review the contents before sharing.</p>
+        <pre className="whitespace-pre-wrap break-words">{JSON.stringify(handoff,null,2)}</pre>
+        <button type="button" className={btn} onClick={()=>save('website-handoff.json',JSON.stringify(handoff,null,2),'application/json')}>Download internal brief</button>
+      </details>}
       {page.bound&&<p>{page.bound.family} · Binding v{page.bound.revision} · {page.bound.current?'Current':'Rebind after a source change'}</p>}
       {!page.target?<p>Connect and verify this page’s WordPress destination first.</p>:page.blocked||['reconcile','verification'].includes(page.state)?<p>Resolve the hold, pending delivery or client decision first.</p>:!page.approved?<p>Approve copy and any required design for this page first.</p>:<>
         <div className="flex gap-2">

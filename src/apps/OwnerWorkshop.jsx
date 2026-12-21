@@ -77,7 +77,25 @@ function ReviewPoint({brief,storage,partial}){
  }}>{data.previous?.at===brief.checked?'Reviewed on this device':'Mark snapshot reviewed'}</button>
  </div>
 }
-function Home({s,go,name,issues,storage}){
+function StrategyInbox({org}){
+ const [pending,set]=useState(null)
+ useEffect(()=>{
+   let active=true
+   async function review(){
+     try{
+       const {data,error}=await supabase.rpc('sphere_owner_reviews',{p_org:org})
+       if(active)set(error||!Array.isArray(data)?false:data)
+     }catch{if(active)set(false)}
+   }
+   review()
+   return ()=>{active=false}
+ },[org])
+ if(!pending)return <p role="status">{pending===false?'Strategy reviews unavailable. Open Projects to check.':'Checking strategy reviews…'}</p>
+ return <details><summary>Strategy reviews · {pending.length}</summary>
+   {pending.map(r=><p key={r.project_id+r.channel}><Link to={'/sphere/workspace/projects/'+r.project_id+'?tab=strategy&strategyChannel='+encodeURIComponent(r.channel)}>{r.name} · {r.channel} · v{r.revision}</Link></p>)}
+ </details>
+}
+function Home({s,go,name,issues,storage,org}){
  const lead=s.brief.rows[0]
  return <div className="ow-home">
  <div className="ow-sun" aria-hidden="true"><svg viewBox="-24 -24 48 48">{Array.from({length:12},(_,i)=><path key={i} d="M0 7V20" transform={'rotate('+30*i+')'}/>)}</svg></div>
@@ -88,10 +106,16 @@ function Home({s,go,name,issues,storage}){
  <h3>{lead?<button onClick={()=>go(lead.target)}>{lead.title}</button>:'Your daily briefing'}</h3><p>{lead?.note||'Review the available records across Sales and Sphere.'}</p></div>
  <button className="ow-action" onClick={()=>go({type:'Decisions'})}>Brief me　→</button></div>
  <ReviewPoint key={storage+s.brief.checked} brief={s.brief} storage={storage} partial={!!issues.length}/>
+ <StrategyInbox key={org+s.brief.checked} org={org}/>
  <Engineering/>
  {s.brief.rows.length>1&&<><h3>Next decisions</h3><Rows items={s.brief.rows.slice(1,3)} go={go}/></>}
  <p>{s.brief.independent} Sphere items have no current blocker for preparation. Release requires separate review.</p>
- <button className="ow-ask" onClick={()=>go({type:'Decisions'},true)}>Ask Anka across Sales and Sphere… <b>↑</b></button>
+ <div className="ow-quick">
+ {[[s.work.filter(w=>w.review),'Awaiting review'],[s.work.filter(w=>!w.done&&!w.r.writer),'No writer'],[s.work.filter(w=>w.overdue),'Overdue'],[s.work.filter(w=>w.held),'On hold']].map(([items,label])=>
+ <details key={label}><summary>{label} · {items.length}</summary>
+ {items.length===0?'No matches in loaded work':items.map(item=><button key={JSON.stringify(item.target)} onClick={()=>go(item.target)}>{item.p.name} · {item.r.title}</button>)}</details>)}
+ </div>
+ <div className="ow-between"><Link to="/sphere/portfolio">Projects</Link><Link to="/sphere/work-calendar">Calendar</Link><Link to="/sphere/reports">Reports</Link><Link to="/oauth/consent">ChatGPT access</Link><Link to="/settings#workspace-model-controls">Usage & spending</Link></div>
  </div>
 }
 function Directory({s,t,go}){
@@ -250,13 +274,13 @@ export default function OwnerWorkshop(){
  <main id="main-workspace">
  <header>
  <div className="ow-between"><button className="ow-mobile" onClick={()=>toggle(true)} aria-label="Open navigation">☰</button>
- <b>Owner Workshop</b><button className="ow-link" aria-label="Refresh workshop" disabled={loading||busy} onClick={refresh}>{loading?'Loading…':showTime(raw?.updated,'Asia/Karachi')+' PKT'+' ↻'}</button></div>
+ <b>Owner overview</b><button className="ow-link" aria-label="Refresh workshop" disabled={loading||busy} onClick={refresh}>{loading?'Loading…':showTime(raw?.updated,'Asia/Karachi')+' PKT'+' ↻'}</button></div>
  <nav aria-label="Business">{selections.map((l,i)=><button key={l} aria-pressed={scopeOf(t)===l} onClick={()=>go({type:i?l:'Decisions'})}>{l}</button>)}<Link to="/users?view=people">Anka People</Link><a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Diversify ↗</a><MyHR/></nav>
  </header>
  {!!raw?.issues.length&&<div className="ow-warning" role="alert">{raw.issues.join(' · ')}</div>}
  {!home&&<div className="ow-mobile ow-tabs">
  <button onClick={()=>go({type:'Today'})}>Today</button><button aria-pressed={chat} onClick={()=>ask(true)}>Chat</button><button aria-pressed={!chat} onClick={()=>ask(false)}>Work</button>
  </div>}
- {!s?<div role="status" className="ow-home">Checking Sales and Sphere…</div>:home?<Home storage={'anka:owner:review:'+org+':'+actor} s={s} go={go} name={profile?.full_name?.split(' ')[0]} issues={raw.issues}/>:<Desk key={key} {...{s,t,go,org,actor,refresh,models,cache,chat,busy,onBusy,pin,pinned}} issues={raw.issues}/>}
+ {!s?<div role="status" className="ow-home">Checking Sales and Sphere…</div>:home?<Home org={org} storage={'anka:owner:review:'+org+':'+actor} s={s} go={go} name={profile?.full_name?.split(' ')[0]} issues={raw.issues}/>:<Desk key={key} {...{s,t,go,org,actor,refresh,models,cache,chat,busy,onBusy,pin,pinned}} issues={raw.issues}/>}
  </main></div>
 }

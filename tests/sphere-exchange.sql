@@ -1,0 +1,22 @@
+select set_config('fixture.uid',md5('mm_owner')::uuid::text,true),set_config('fixture.role','authenticated',true);
+do $$declare p uuid:=md5('Joined')::uuid; o uuid:=md5('org')::uuid; c uuid:=gen_random_uuid(); r jsonb;
+begin
+ insert into private.hybrid_oauth_grants values(auth.uid(),c,p,o,now(),null);
+ perform set_config('fixture.role','hybrid_mcp',true);perform set_config('fixture.client',c::text,true);
+ begin perform public.sphere_work_snapshot(o,p); raise exception 'Unapproved access';exception when insufficient_privilege then null;end;
+ perform set_config('fixture.role','authenticated',true);perform set_config('fixture.client','',true);
+ perform public.sphere_exchange_access(c,p,true);
+ perform set_config('fixture.role','hybrid_mcp',true);perform set_config('fixture.client',c::text,true);
+ perform set_config('request.path','/rpc/sphere_work_snapshot',true);perform public.hybrid_oauth_api_guard();
+ r:=public.sphere_work_snapshot(o,p);
+ if r->>'private_chat_included'<>'false' or r#>>'{approved_strategies,0,body,objective}' is distinct from 'Grow' then raise exception 'Invalid snapshot';end if;
+ begin perform public.sphere_work_snapshot(o,gen_random_uuid()); raise exception 'Wrong project';exception when insufficient_privilege then null;end;
+ begin perform public.sphere_propose_channel(o,p,'seo',0,c,'{}');raise exception 'Read only';exception when insufficient_privilege then null;end;
+ update private.hybrid_oauth_grants set can_save=true;
+ r:=public.sphere_propose_channel(o,p,'seo',0,c,'{"lead":"Writer","indicator":"Traffic","objective":"Discoverability","activities":"Review pages"}');
+ if r->>'status' is distinct from 'proposed' then raise exception 'Missing proposal';end if;
+ perform public.sphere_propose_channel(o,p,'seo',0,c,'{"lead":"Writer","indicator":"Traffic","objective":"Discoverability","activities":"Review pages"}');
+ begin perform public.sphere_propose_channel(o,p,'seo',0,c,'{}');raise exception 'Invalid fields';exception when invalid_parameter_value then null;end;
+ update private.hybrid_oauth_grants set updated_at=now()+interval '1 second';
+ begin perform public.sphere_work_snapshot(o,p); raise exception 'Stale consent';exception when insufficient_privilege then null;end;
+end;$$;

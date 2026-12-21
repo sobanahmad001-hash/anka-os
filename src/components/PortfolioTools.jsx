@@ -18,7 +18,7 @@ function Connections({project}){
     return ()=>{live=false}
   },[project.project_id,revision])
   return <section className="workspace-card p-4">
-    <div className="tw-line"><h2>Destinations and Workshop</h2><button className={button} onClick={()=>refresh(n=>n+1)}>Check again</button></div>
+    <div className="tw-line"><h2>Publishing destinations</h2><button className={button} onClick={()=>refresh(n=>n+1)}>Check again</button></div>
     {!data?<p role="status">Checking access…</p>:data.error?<p role="alert">Unable to confirm connections.</p>:<>
       {!data.destinations.length&&<p>There are no publishing destinations. Internal work can continue.</p>}
       {data.destinations.map(d=><p key={d.provider+d.target}><b>{d.provider} · {d.label}</b> · {d.granted?'Publisher assigned':'Owner to grant publishing rights'}</p>)}
@@ -26,7 +26,7 @@ function Connections({project}){
       <h3>Unfinished media · last 30 days</h3>
       {!data.media.length&&<p>No outstanding project generations.</p>}
       {data.media.map(job=><p key={job.id}>{job.state.replaceAll('_',' ')} · {job.checks} checks · {new Date(job.since).toLocaleString()}
-       {job.attention&&<b> · Ask the assigned designer to inspect Workshop before trying again.</b>}</p>)}
+       {job.attention&&<b> · Review the existing generation before retrying.</b>}</p>)}
     </>}
   </section>
 }
@@ -47,6 +47,7 @@ export function OwnerTools({project}){
       read:'Read grant and session present. Confirm with a project read.',
       error:'Unable to verify the active session.',
     })[scope]||'Checking…'}</p>
+    <a className="workspace-button" href="/oauth/consent">Manage ChatGPT project access</a>
     <SiteHolds id={project.id}/>
     <AutoPrepare project={project}/>
   </section>
@@ -63,7 +64,7 @@ export function Operations({project,projects,chooseProject,refresh,results=false
     </button>)}</div>
   </section>
   if(results)return <OutcomeReview project={project} refresh={refresh}/>
-  const tools={Connections,'Recurring work':RecurringWork,'Draft automation':AutoPrepare,'Website library':SiteLibrary}
+  const tools={Connections,'Recurring work':RecurringWork,'Website library':SiteLibrary}
   const Panel=tools[tool]
   return <section className="pf-tools">
     <nav aria-label="Project operations">{Object.keys(tools).map(name=>

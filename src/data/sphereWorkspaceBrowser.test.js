@@ -9,7 +9,7 @@ import { build } from 'vite'
 
 // Compile the application styles and actual Work views. Only synthetic, local
 // records are available to the browser. Never use the developer's profile.
-const chrome = ['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(path=>existsSync(path))
+const chrome = [process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(path=>path&&existsSync(path))
 const fixture = `
 export const supabase={rpc:async(name,args)=>{
   if(name!=='sphere_manager_flow'||args.p_project!=='a'||args.p_action!=='read')throw Error('unexpected request')
@@ -94,7 +94,7 @@ async function check(){
   const select=document.querySelector('.s21-filters select')
   select.value='Website'
   select.dispatchEvent(new Event('change',{bubbles:true}))
-  await wait()
+  for(let i=0;i<40&&count('.s21-entry')!==2;i++)await wait()
   if(count('.s21-entry')!==2)throw Error('service filter')
   if(!document.querySelector('a[href*="cardKind=engagement_work_item&cardId=1"]'))throw Error('Workshop target')
   Array.from(document.querySelectorAll('[aria-label="My work views"] button')).find(b=>b.textContent==="Needs attention").click()
