@@ -124,7 +124,14 @@ class OperationalScope(unittest.IsolatedAsyncioTestCase):
                     result = await client.call_tool('project_work_snapshot', args)
                     self.assertEqual(result.data['entries'], [])
                     self.assertEqual(calls[-1], ('/rest/v1/rpc/sphere_work_snapshot', dict(p_project=project,p_org=org,p_offset=0)))
-                    response['private_chat_included'] = True
+                    response = dict(organization_id=org, projects=[dict(project_id=project, name='Pilot',
+                        pending_strategies=[], approved_results=[], open_records=1, overdue=1, earliest_due=None)],
+                        can_save_drafts=False, private_chat_included=False, next_after=None)
+                    self.assertEqual((await client.call_tool('sphere_portfolio', {})).data, response)
+                    self.assertEqual(calls[-1], ('/rest/v1/rpc/sphere_portfolio', {'p_after':None}))
+                    response['projects'][0]['private_notes']='restricted'
+                    self.assertTrue((await client.call_tool('sphere_portfolio', {}, raise_on_error=False)).is_error)
+                    response = dict(**args, entries=[], private_chat_included=True)
                     self.assertTrue((await client.call_tool('project_work_snapshot', args, raise_on_error=False)).is_error)
                     proposal = dict(**args, request_id=request, previous_revision=2, channel='website',
                                     objective='Visits', activities='Plan page', indicator='Traffic', lead='Team')

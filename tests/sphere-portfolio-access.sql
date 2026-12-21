@@ -1,0 +1,67 @@
+-- All identities, sessions and assignments here are synthetic.
+do $$
+declare p uuid:=md5('Joined')::uuid; o uuid:=md5('org')::uuid; other uuid:=md5('Empty')::uuid;
+ c uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); who uuid:=md5('mm_owner')::uuid; report jsonb;
+begin
+ perform set_config('fixture.role','authenticated',true);
+ perform set_config('fixture.client','',true);
+ insert into auth.sessions values(sid,who,c,null);
+ insert into auth.oauth_clients values(c,null);
+ insert into private.hybrid_oauth_grants values(who,c,p,o,now(),null,true);
+ perform set_config('fixture.session',sid::text,true);
+ perform set_config('fixture.role','hybrid_mcp',true);
+ perform set_config('fixture.client',c::text,true);
+ begin perform public.sphere_portfolio(); raise exception 'silent expansion';exception when insufficient_privilege then null;end;
+ begin perform public.hybrid_mcp_context(o,other);raise exception 'old context expanded';exception when insufficient_privilege then null;end;
+ perform public.hybrid_mcp_context(o,p);
+ perform set_config('fixture.role','authenticated',true);
+ perform set_config('fixture.client','',true);
+ perform public.sphere_portfolio_access(c,o,p,'read');
+ if public.sphere_context_status(other)<>'read' then raise exception 'access status';end if;
+ insert into public.projects(id,organization_id,name,status,owner_id) values(gen_random_uuid(),o,'After opt-in','planning',who),(gen_random_uuid(),gen_random_uuid(),'Other organization','planning',who);
+ insert into public.tasks(id,organization_id,project_id,status,title,due_date) values(gen_random_uuid(),o,other,'open','Private title',current_date-3);
+ perform set_config('fixture.role','hybrid_mcp',true);
+ perform set_config('fixture.client',c::text,true);
+ perform set_config('request.path','/rpc/sphere_portfolio',true);
+ perform public.hybrid_oauth_api_guard();
+ report:=public.sphere_portfolio();
+ if not (report->'projects' @> '[{"name":"After opt-in"},{"name":"Empty","overdue":1}]')
+ or report::text like '%Other organization%' or report::text like '%Private title%' then raise exception 'Incorrect summary %',report;end if;
+ perform public.hybrid_mcp_context(o,other);
+ perform public.sphere_work_snapshot(o,other);
+ begin perform private.require_hybrid_oauth_grant(o,other,true);raise exception 'WordPress access expanded';exception when insufficient_privilege then null;end;
+ begin perform public.save_hybrid_work_draft(o,other,'project_task',null,null,null,null,null);raise exception 'unexpected write';exception when insufficient_privilege then null;end;
+ begin perform public.sphere_work_snapshot(gen_random_uuid(),other);raise exception 'other organization';exception when insufficient_privilege then null;end;
+ update public.projects set archived_at=now() where id=other;
+ begin perform public.hybrid_mcp_context(o,other);raise exception 'archived';exception when insufficient_privilege then null;end;
+ update public.projects set archived_at=null where id=other;
+ perform set_config('fixture.role','authenticated',true);perform set_config('fixture.client','',true);
+ perform public.sphere_portfolio_access(c,o,p,'drafts');
+ perform set_config('fixture.role','hybrid_mcp',true);perform set_config('fixture.client',c::text,true);
+ perform public.save_hybrid_work_draft(o,other,'project_task',null,null,null,null,null);
+ perform public.sphere_propose_channel(o,other,'social',0,gen_random_uuid(),'{"lead":"A","indicator":"B","activities":"C","objective":"D"}');
+ update public.organization_memberships set role='contributor' where user_id=who;
+ begin perform public.sphere_portfolio(); raise exception 'demoted owner';exception when insufficient_privilege then null;end;
+ perform set_config('fixture.role','authenticated',true);perform set_config('fixture.client','',true);
+ begin perform public.sphere_portfolio_access(c,o,p,'read');raise exception 'team opt-in';exception when insufficient_privilege then null;end;
+ update public.organization_memberships set role='system_owner' where user_id=who;
+ perform public.sphere_portfolio_access(c,o,p,'off');
+ perform set_config('fixture.role','hybrid_mcp',true);perform set_config('fixture.client',c::text,true);
+ begin perform public.sphere_portfolio();raise exception 'disabled';exception when insufficient_privilege then null;end;
+ perform public.hybrid_mcp_context(o,p);
+ perform set_config('fixture.role','authenticated',true);perform set_config('fixture.client','',true);
+ perform public.sphere_portfolio_access(c,o,p,'read');
+ insert into public.projects(id,organization_id,name,status,owner_id) select gen_random_uuid(),o,'Sample '||n,'planning',who from generate_series(1,23) n;
+ perform set_config('fixture.role','hybrid_mcp',true);perform set_config('fixture.client',c::text,true);
+ report:=public.sphere_portfolio();
+ if jsonb_array_length(report->'projects')<>20 or report->>'next_after' is distinct from report#>>'{projects,19,project_id}'
+  or jsonb_array_length(public.sphere_portfolio((report->>'next_after')::uuid)->'projects')<>7 then raise exception 'paging';end if;
+ update public.organization_memberships set status='inactive' where user_id=who;
+ begin perform public.sphere_portfolio(); raise exception 'membership';exception when insufficient_privilege then null;end;
+ update public.organization_memberships set status='active' where user_id=who;
+ update auth.sessions set not_after=now()-interval '1 minute' where id=sid;
+ begin perform public.sphere_portfolio(); raise exception 'expired';exception when insufficient_privilege then null;end;
+ update auth.sessions set not_after=null where id=sid;
+ update private.hybrid_oauth_grants set updated_at=clock_timestamp() where client_id=c;
+ begin perform public.sphere_portfolio(); raise exception 'reselected';exception when insufficient_privilege then null;end;
+end;$$;

@@ -39,3 +39,18 @@ test('revoked connection uses explicit reauthorization and requires active persi
   assert.equal(revoked.revoked_at,'2026-11-29T11:16:36Z')
   await assert.rejects(changeConnectionProject({rpc:async name=>name==='list_hybrid_oauth_connections'?{data:[{...revoked,project_id:'raahban'}]}:{error:null}},revoked,projects,'raahban',true),/saved connection changed/)
 })
+
+test('portfolio access requires a current grant and explicit draft permission',async()=>{
+ const {portfolioAccess}=await import('./hybridConnection.js')
+ const calls=[]
+ const client={rpc:async(name,args)=>{calls.push([name,args]);return {data:args.p_mode||'off'}}}
+ await assert.rejects(portfolioAccess(client,{...old,can_save:false},'drafts'))
+ await assert.rejects(portfolioAccess(client,{...old,revoked_at:'today'},'read'))
+ await assert.rejects(portfolioAccess(client,old,'publish'))
+ assert.equal(calls.length,0)
+ assert.equal(await portfolioAccess(client,old),'off')
+ assert.equal(await portfolioAccess(client,old,'read'),'read')
+ assert.deepEqual(calls[1],['sphere_portfolio_access',{p_client:'client',p_org:'org',p_project:'anka',p_mode:'read'}])
+ assert.equal(await portfolioAccess(client,old,'off'),'off')
+ await assert.rejects(portfolioAccess({rpc:async()=>({data:'drafts'})},old,'read'))
+})
