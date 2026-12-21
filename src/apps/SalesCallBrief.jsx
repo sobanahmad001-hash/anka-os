@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
+import {defaultKind} from '../data/salesDay.js'
 import {extras} from '../data/salesGrowth.js'
 import {prepareBrief} from '../data/salesPrecall.js'
 import {prepareSite,webCheck} from '../data/salesPrecallQueue.js'
@@ -80,14 +81,16 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
   window.dispatchEvent(new CustomEvent('sales-contact-brief',{detail:{row,brief:prepareBrief(row,ctx?.audit,scan,deep)}}))
  },[row,ctx,scan,deep])
  const c=b.channels,report=row.intel?.report||{}
+ const channel=defaultKind(row)
+ const writing=['Email','WhatsApp','LinkedIn'].includes(channel)
  const events=[...ctx?.history||row.history||[],...ctx?.completed||[]].sort((a,b)=>Date.parse(b.occurred_at||b.completed_at)-Date.parse(a.occurred_at||a.completed_at))
  return <div className="cb-summary">
  <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
  <h2>{b.firm}</h2>
- <div className="cb-phone"><b>{c.main||'No phone on file'}</b>{dial}</div>
+ <div className="cb-phone"><b>{writing?(row.reply?channel+' reply':channel+' follow-up'):c.main||'No phone on file'}</b>{dial}</div>
  {email}
  <div className="cb-people">
- <span>{d.main_phone?'Company phone':'Listed phone'} · {c.address?<><Source url={c.url}>{c.label}</Source> · <b>{c.address}</b> · {c.checked==='valid'?'Verified':c.checked||'Unverified'}</>:c.invalid?'Email failed verification':'Email unavailable'}</span>
+ <span>{c.main&&<>{d.main_phone?'Company phone':'Listed phone'}{writing?' · '+c.main:''} · </>}{c.address?<><Source url={c.url}>{c.label}</Source> · <b>{c.address}</b> · {c.checked==='valid'?'Verified':c.checked||'Unverified'}</>:c.invalid?'Email failed verification':'Email unavailable'}</span>
  {row.email_stop&&<span>Email restricted</span>}
  </div>
  <div className="cb-people">
@@ -100,15 +103,15 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  {b.contact&&b.contact!==b.listed&&<span>Contact · <b>{b.contact}</b></span>}
  {c.alternate&&<span>Other line · {c.alternate}</span>}
  </div>
- {row.blocker&&<p className="cb-block" role="status">Calling unavailable · {row.blocker}</p>}
+ {row.blocker&&(c.main||row.blocker!=='Check number')&&<p className="cb-block" role="status">Calling unavailable · {row.blocker}</p>}
  {row.waiting?.length>0&&<p className="cb-block">Waiting on a teammate’s task</p>}
  <div className="cb-where"><span>{clock.place||'Location unknown'}</span>
  <time title={clock.zone}>{clock.time||'Local time unknown'}{clock.estimate?' (est.)':''}</time>
  {b.site&&<Source url={b.site}>{new URL(b.site).hostname.replace(/^www\./,'')}</Source>}
  {d.category&&<span>{d.category}</span>}</div>
- {row.task&&<div className="cb-due"><b>{row.task.category==='promise'?'Promised callback':row.task.title}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
+ {row.task&&<div className="cb-due"><b>{row.task.title||'Promised follow-up'}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
  <div className="cb-guide">
- <div className="cb-meta"><span>Pre-call audit</span><span>{b.audit.status}</span></div>
+ <div className="cb-meta"><span>Contact brief</span><span>{writing&&row.blocker?'Saved context':b.audit.status}</span></div>
  <p className="so-angle">{b.angle}</p>
  {b.audit.strength&&<small>{b.audit.strength}</small>}
  {scan===undefined&&b.site&&<small role="status">Checking the website…</small>}
@@ -116,7 +119,8 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  {scan&&scan.outcome!=='pending'&&!scan.report?.pages?.length&&<small>No fresh website match. Confirm details before quoting.</small>}
  {b.quote&&<div className="so-evidence"><Source url={b.url}>{b.quote}</Source> {b.date}</div>}
  <h3>Suggested service</h3><p className="cb-service">{b.service}</p>
- <h3>Opening line</h3><blockquote>“{b.opener}”</blockquote>
+ {writing?<><h3>Next step</h3><p>{row.reply?'Read the latest message and check any open promise before replying.':
+  'Check previous messages and confirm the recipient before writing.'}</p></>:channel==='Call'&&<><h3>Opening line</h3><blockquote>“{b.opener}”</blockquote></>}
  <details><summary>Two backup questions</summary>
  {b.audit.backups.map(q=><p key={q}>{q}</p>)}</details>
  <div className="cb-ask"><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sales-ask-anka',{detail:row.id}))}>Ask Anka ↗</button>
@@ -131,7 +135,7 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  {b.checks.slice(1).filter(c=>!b.audit.areas.some(a=>a.item===c)).map(x=><p key={x.kind}><b>{x.title}</b><br/><Source url={x.url}>{x.proof}</Source> · {x.date}</p>)}
  {b.plan&&<div className="cb-marketing"><h3>HVAC · Growth &amp; Marketing</h3>
  {b.plan.map(x=><div key={x.name}><b>{x.name}</b>
- {x.source?<p><Source url={x.source.url}>{x.source.proof}</Source> · {x.source.date}</p>:<small> · Ask on the call</small>}
+ {x.source?<p><Source url={x.source.url}>{x.source.proof}</Source> · {x.source.date}</p>:<small> · Confirm with the contact</small>}
  <p>{x.ask}</p><small>{x.scope}</small></div>)}
  <p>{extras}</p><small>Client approval before publication. No guaranteed rankings or call volume.</small></div>}
  <h3>If they’re busy</h3><p>{b.busy}</p>

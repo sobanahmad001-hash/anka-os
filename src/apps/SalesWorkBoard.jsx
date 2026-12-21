@@ -96,7 +96,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  {needsReview(row)&&<p role="status">There’s activity after this task was due. Check history before closing it.</p>}
  {op==='log'&&draft.kind==='Email'&&<small>Logging an email only records activity. Use Email to send a message.</small>}
  {manual&&<p role="status">Log a {draft.kind} conversation that already happened. Nothing will be sent.</p>}
- {row.reply&&<small>Waiting for a reply · {row.reply_channel||'Email'}</small>}
+ {row.reply&&<small>Reply received · {row.reply_channel||'Email'}</small>}
  {row.email_stop&&<small>Email restricted</small>}
  {row.waiting.map(t=><p key={t.id}>Waiting on {label(t.assignee)} · {t.title} · {display(t.due_at)}</p>)}
 
@@ -174,6 +174,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
 }
 export default function WorkBoard({drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,onLeads,calendarOnly=false,onCalendar}){
  const [calendar,viewCalendar]=useState(()=>calendarOnly||(!contact&&!tasksOnly&&new URLSearchParams(globalThis.location?.search).has('calendar')))
+ const [reviewLimit,showReviews]=useState(10)
  const [reviewing,showPool]=useState(false)
  const local=useRef({})
  const cache=drafts?.get(contact?.id)||local.current
@@ -263,9 +264,9 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  {!tasksOnly&&<WorkshopDay {...{rows,ready,manager,meetings,board,onOpen,now,actor}} openCalendar={()=>onCalendar?onCalendar(true):viewCalendar(true)}/>}
  {manager&&!tasksOnly&&<details className="spd" open={attention.length>0}><summary>Review inbox · {attention.length}</summary>
   <small>Check later activity before escalating a due task. Opening an item leaves it active.</small>
-  <div className="spd-list">{attention.slice(0,10).map(item=><button key={item.id} onClick={()=>onOpen(item.row)}>
+  <div className="spd-list">{attention.slice(0,reviewLimit).map(item=><button key={item.id} onClick={()=>onOpen(item.row)}>
    <b>{item.type} · {item.row.name}</b><span>{item.title||item.row.reply_channel} · {item.minutes==null?display(item.time):item.minutes+' min waiting'}</span></button>)}</div>
-  {attention.length>10&&<button onClick={()=>{select('Open tasks');more(rows.length)}}>Show open tasks in the queue</button>}
+  {attention.length>reviewLimit&&<button onClick={()=>showReviews(n=>n+20)}>Show more to review · {attention.length-reviewLimit} remaining</button>}
   {board.reply_metrics&&<p>Verified email replies · {board.reply_metrics.replied}{board.reply_metrics.average_minutes!=null?' · Average '+board.reply_metrics.average_minutes+' min':''}</p>}
  </details>}
  {manager&&!tasksOnly&&<VoiceOwner key={org} org={org}/>}

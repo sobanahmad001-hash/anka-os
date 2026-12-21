@@ -163,7 +163,7 @@ export function SalesDesk({org,staffRole}){
  return <SalesPhone org={role==='rep'?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
- <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
+ <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
  {businesses===null&&<p role="alert">Business access unavailable. <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
  {view==='leads'&&role==='rep'&&<>
   <section className="sales-desk-card sw"><h2>Assigned leads</h2><p>First contact only. Return to My Day for promises and replies.</p>
@@ -173,7 +173,7 @@ export function SalesDesk({org,staffRole}){
  {view==='communications'&&role==='rep'&&!staffRole&&<details className="sales-desk-card"><summary>My email</summary><MyMailbox key={'mailbox:'+user.id} openContacts={()=>navigate('contacts')}/></details>}
  {view==='communications'&&<SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&view==='activity'&&<>
- <div className="sw-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
+ <div className="sales-report-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
  <SalesManagerDashboard view={reportView} managerId={user.id} org={org} revision={revision}/></>}
  {manager&&view==='team'&&<details className="sales-desk-card"><summary>Campaign settings</summary><SalesEmailCampaigns org={org}/></details>}
  {(view==='deals'||manager&&view==='activity')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}

@@ -269,6 +269,8 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   assert.equal(calls[4].p.outcome,'No answer')
   assert.match(env.container.textContent,/Charlie previous call/)
   assert.equal(value('kind'),'Email')
+  assert.match(env.container.textContent,/Email reply/)
+  assert.doesNotMatch(env.container.textContent,/Listed phone|Opening line|Pre-call audit/)
   assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
   assert.equal(messages.length,1)
 })
@@ -409,4 +411,25 @@ test('a private relationship loses its old history on refresh and reuses the fai
   await click('Refresh relationships')
   assert.match(env.container.textContent,/Relationship unavailable/)
   assert.doesNotMatch(env.container.textContent,/Private note|Confirm scope/)
+})
+
+test('inbox labels and channel requests agree for incoming and manual activity',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const requests=[]
+  const client={async rpc(name,p){requests.push([name,p.channel]);return {data:[]}}}
+  const Inbox=loadComponent('../apps/SalesCommunications.jsx',name=>name==='react'?React:{supabase:client}).default
+  await act(async()=>root.render(React.createElement(Inbox,{org:'org'})))
+  const tick=()=>act(()=>new Promise(resolve=>setTimeout(resolve,5)))
+  await tick()
+  for(const [title,channel] of [['All',null],['Incoming','Incoming'],['Calls','Call'],['Emails','Email'],['LinkedIn','LinkedIn'],['WhatsApp','WhatsApp']]){
+    const button=descendants(env.container).find(n=>n.tagName==='BUTTON'&&n.textContent===title)
+    assert.ok(button,title)
+    await act(async()=>props(button).onClick())
+    await tick()
+    assert.deepEqual(requests.at(-1),['sales_communications',channel])
+  }
 })

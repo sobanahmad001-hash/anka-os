@@ -69,7 +69,7 @@ export default function SalesCommunications({org,target=null,onOpen,revision,man
    <button onClick={()=>reload(n=>n+1)}>Refresh</button></header>
   <p>{manager?'Private email bodies stay with the agent.':'Use Email on a contact to send or check replies. LinkedIn and WhatsApp are manual logs.'}</p>
   <div className="sc-controls">
-   {['','Incoming','Call','Email','LinkedIn','WhatsApp'].map(c=><button key={c} aria-pressed={channel===c} onClick={()=>{filter(c);go(0)}}>{c?c==='Call'?'Calls':'Emails':'All'}</button>)}
+   {['','Incoming','Call','Email','LinkedIn','WhatsApp'].map(c=><button key={c} aria-pressed={channel===c} onClick={()=>{filter(c);go(0)}}>{c==='Call'?'Calls':c==='Email'?'Emails':c||'All'}</button>)}
    {!target&&<input type="search" maxLength={100} placeholder="Find a contact or company" aria-label="Search communications" value={term} onChange={e=>{search(e.target.value);go(0)}}/>}
   </div>
   {rows===null?<p role="status">Loading history…</p>:rows===false?<p role="alert">History unavailable. Refresh to try again.</p>:
