@@ -10,7 +10,7 @@ Calls, individual emails, LinkedIn, WhatsApp and meetings are ways to communicat
 
 ## Gap analysis and build order
 
-The first phase changes presentation and contact selection only. Later phases are proposed work. Each phase includes an acceptance check.
+The draft covers My Day and permissions for business development. Shared customer relationships, communication redesign, pipeline configuration and rollout remain planned. Each phase includes an acceptance check.
 
 | Phase | What exists | Gap and action | Proof |
 | --- | --- | --- | --- |
@@ -28,3 +28,12 @@ Reuse the current contact and activity model, work board, channel adapters, dedu
 For the first phase, review means later activity exists. It does not prove fulfillment. Keep a promise open until the agent reconciles it. The queue ranks due promises, waiting replies, follow-ups and first contact. Scheduled meetings appear separately. Opening a contact does not authorize sending or dialing. Keep the existing phone eligibility rules for call preparation.
 
 Run the focused Sales tests, repository tests, lint and build before release. Check an empty queue, waiting team task, restricted channel, declined record, appointment, lost connection and safe retry with synthetic data. Exercise owner and restricted shells. Verify branch head, deployment revision and actual agent acceptance separately. Phase 1 has no database migration and can be reverted independently.
+
+## Phase 2 implementation notes
+
+- Use the existing pipeline ID as the permission boundary. The owner configures separate pipelines and stages for each business. No pipeline is renamed or assigned during migration. Companies and relationships will receive their separate ownership model in Phase 3.
+- A system owner opens Sales settings → Business permissions. A delegated manager opens Team → Business permissions. Pick a pipeline, a team member and the required steps. Delegation is scoped, recorded and versioned. Managers cannot grant management rights. No extra role or job title is created.
+- Existing agents can book with a manager. Selecting discovery allows a manual meeting with the agent as closer on their own assigned contact. The saved meeting fixes the pipeline. Recording pricing enables qualification. Proposal, negotiation and closing decisions are separate. Handoff is a request for administrator review of a won deal. It does not create a delivery project. Google organizer privileges, outbound email, calling and contact restrictions remain independent.
+- An unlinked Sales account has no HR status. The editor identifies it. Additional rights require an explicit grant to an active signed-in account. Where People data is available, away, inactive, stale or uncertain employment status suspends elevated actions. Pausing, removing or changing Sales roles clears the saved grants. A revised permission is checked on the next operation even when the screen is stale.
+- Raw deal writes and deal CSV imports are reserved for administrators. Agents use the meeting workflow. Existing appointments without a pipeline keep manager-led handling. A grant cannot authorize an action on another agent's record. This release does not isolate the entire legacy contact history by business or inspect free text for pricing.
+- Apply the access migration before the actions migration, then the application. Recheck the current definitions of sales_work_action, sales_work_board and sales_import_row before applying because the second migration updates them. The isolated contract uses synthetic roles and People data. Verify a staging copy with the current database and both UI shells before production. Test a paused agent and transfer including a previously open browser. If a rollback is needed, disable grants, restore the previous UI and function definitions, preserve history and inspect scoped meetings before reverting schema changes.

@@ -1,3 +1,4 @@
+import SalesBusinessAccess from './SalesBusinessAccess.jsx'
 import { SalesResendLink, usePendingInvitations } from './SalesResendLink.jsx'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -84,6 +85,7 @@ export default function SalesTeam({ org, onChange }) {
         <button disabled={busy || !email.trim()}>Send invitation</button>
       </form>
     </section>
+    <SalesBusinessAccess key={org} org={org} onChange={onChange}/>
     {error && <p role="alert">{error}</p>}
     {pending.error && <p role="alert">{pending.error}</p>}
     {notice && <p role="status">{notice}</p>}

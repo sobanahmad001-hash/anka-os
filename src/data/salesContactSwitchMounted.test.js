@@ -10,6 +10,7 @@ import * as briefs from './salesCallBrief.js'
 import * as intent from './salesSearchIntent.js'
 import * as growth from './salesGrowth.js'
 import * as research from './salesPrecall.js'
+import * as business from './salesBusiness.js'
 import * as day from './salesDay.js'
 import * as work from './salesWork.js'
 
@@ -92,6 +93,7 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
     '../data/salesWork.js': work,
+    '../data/salesBusiness.js': business,
     '../data/salesDay.js': day,
     '../data/salesPrecall.js': research,
     '../data/salesSearchIntent.js': intent,
@@ -312,4 +314,39 @@ test('contact composer submits only on send and threads checked replies',async t
   assert.equal(sends[1].subject,'Re: Details')
   assert.equal(sends[1].parent,'inbound')
   assert.equal(refreshed,3)
+})
+
+test('business grant editor sends only the chosen scope and discards changes when switching',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const saved=[]
+  const client={async rpc(name,input){
+    if(name==='sales_business_team')return {data:{pipelines:['A','B'].map(id=>({id,name:id,
+      members:[{id:'rep',label:'Agent',role:'rep',eligible:true,rights:[],revision:3}]}))}}
+    assert.equal(name,'sales_save_business_access')
+    saved.push(input)
+    return {data:4}
+  }}
+  const panel=loadComponent('../apps/SalesBusinessAccess.jsx',name=>
+    name==='react'?React:name==='../data/salesBusiness.js'?business:{supabase:client}).default
+  const nodes=tag=>descendants(env.container).filter(node=>node.tagName===tag)
+  await act(async()=>root.render(React.createElement(panel,{org:'org',onChange(){}})))
+  assert.equal(nodes('FORM').length,0)
+  await act(async()=>props(nodes('DETAILS')[0]).onToggle({currentTarget:{open:true}}))
+  const choose=(i,value)=>act(async()=>props(nodes('SELECT')[i]).onChange({target:{value}}))
+  await choose(0,'A')
+  await choose(1,'rep')
+  await act(async()=>props(nodes('BUTTON').find(n=>n.textContent==='Full cycle')).onClick())
+  assert.ok(nodes('INPUT').every(n=>props(n).checked))
+  await choose(0,'B')
+  assert.equal(nodes('FORM').length,0)
+  await choose(1,'rep')
+  assert.ok(nodes('INPUT').every(n=>!props(n).checked))
+  assert.equal(saved.length,0)
+  await act(async()=>props(nodes('INPUT')[0]).onChange({target:{checked:true}}))
+  await act(async()=>props(nodes('FORM')[0]).onSubmit({preventDefault(){}}))
+  assert.deepEqual(saved,[{org:'org',scope_id:'B',target:'rep',permissions:['discovery'],expected:3}])
 })

@@ -43,7 +43,7 @@ export function DealList({org,revision,select}){
  useEffect(()=>{let live=true;supabase.rpc('sales_work_board',{org}).then(({data,error})=>{if(live)error?fail(error.message):set(data.deals||[])})
  return ()=>{live=false}},[org,revision])
  return <section className="sw"><h2>Opportunities</h2>{error||(!rows?'Loading deals…':!rows.length?'No deals yet.':rows.map(d=>
- <button className="sw-line" key={d.id} onClick={()=>select(d.id)}><b>{d.name}</b><span>{d.stage} · {d.milestone||d.state}</span><span>{d.due?when(d.due):d.state==='open'?'Missing next step':d.accepted?'Delivery accepted':d.handed?'Workshop linked':'Review close'}</span></button>))}</section>
+ <button className="sw-line" key={d.id} onClick={()=>select(d.id)}><b>{d.name}</b><span>{d.stage} · {d.milestone||d.state}</span><span>{d.due?when(d.due):d.state==='open'?'Missing next step':d.accepted?'Delivery accepted':d.handed?'Workshop linked':d.review_requested?'Delivery approval requested':'Review close'}</span></button>))}</section>
 }
 
 export default function Deal({id,admin=false,actor,revision,onChange}){
