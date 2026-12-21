@@ -57,3 +57,18 @@ main:has(> .sales-workspace)>header{border-bottom:1px solid var(--desk-line,var(
  .sales-manager-overview header select{max-width:100%}
  .sales-call-queue button>span:last-child{flex-shrink:0;max-width:45%}
 }
+
+/* Keep the floating controls clear of the activity form and review actions. */
+.anka-shell:has(.sales-assistant-launch) .assistant-launcher{display:none}
+main#main-workspace:has(> .sales-workspace:has(.sales-sidebar)){height:100%;min-height:0}
+main:has(> select[aria-label="Sales organization"]){grid-template-rows:auto auto minmax(0,1fr)}
+.sales-report-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.sales-report-tabs button{border:1px solid var(--desk-line);border-radius:10px;padding:9px 14px;min-height:44px}
+.sales-report-tabs button[aria-pressed=true]{color:white;background:#126451}
+@media(max-width:760px){
+ .sales-workspace:has(.sales-sidebar){position:relative}
+ .sales-workspace>.sales-assistant-launch{position:absolute;top:4px;bottom:auto;right:10px;min-height:42px;padding:8px 14px}
+ .sales-workspace:has(+.ch-panel.ch-mini) .sales-scroll{margin-bottom:80px}
+ .sales-workspace+.ch-panel.ch-mini{bottom:8px}
+ .sales-workspace .sales-menu-trigger{min-height:52px}
+}

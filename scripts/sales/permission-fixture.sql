@@ -210,3 +210,6 @@ end$$;
 \ir contact-first-fixture.sql
 \ir recording-fixture.sql
 rollback;
+
+-- Run the independent business permissions contract in a fresh transaction.
+\ir business-access-fixture.sql

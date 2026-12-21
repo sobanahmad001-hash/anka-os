@@ -1,3 +1,4 @@
+import CustomerRelationships from './SalesCustomerRelationships.jsx'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {parseSalesCsv} from '../data/salesCsv'
@@ -40,6 +41,7 @@ export function ContactUpload({org,manager,onChange}){
 }
 
 export default function SalesContactDirectory({org,manager,revision,onChange,onOpen,initialOwner=''}){
+ const [candidate,review]=useState(null)
  const [industry,S]=useState(''),[owner,O]=useState(initialOwner),[creator,C]=useState(''),[page,P]=useState(0)
  const [snapshot,D]=useState(null),[error,E]=useState(''),[notice,N]=useState(''),[busy,B]=useState(false)
  const [ids,I]=useState([]),[agent,A]=useState(''),[retry,R]=useState(0)
@@ -72,6 +74,7 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  return <section className="scd sales-desk-card" aria-label="Organized contact directory"><h2>{manager?'Team contact directory':'My contact directory'}</h2>
  <p>{manager?'See who added each contact and who is responsible for it now.':'Only contacts assigned to you appear here.'}</p>
  <datalist id="sales-contact-industries">{groups.map(k=><option key={k} value={k}/>)}</datalist>
+ <CustomerRelationships key={org} {...{org,manager,revision}} contact={candidate} clearContact={()=>review(null)}/>
  <ContactUpload org={org} manager={manager} onChange={onChange}/>
  <h3>Industry</h3><div className="scd-chips"><button aria-pressed={!industry} onClick={()=>filter(S,'')}>All industries <b>{snapshot?d.total:'…'}</b></button>{groups.map(k=><button key={k} aria-pressed={industry===k} onClick={()=>filter(S,k)}>{k} <b>{snapshot?count(k):'…'}</b></button>)}</div>
  {manager&&<><div className="scd-controls"><label>Assigned to<select aria-label="Assigned to" value={owner} onChange={e=>filter(O,e.target.value)}><option value="">Everyone</option><option value="unassigned">Unassigned ({d.owners.unassigned||0})</option>{people.map(k=><option key={k} value={k}>{label(k)} ({d.owners[k]||0})</option>)}</select></label>
@@ -84,7 +87,7 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  <button disabled={busy||!ids.length||!agent||!snapshot} onClick={assign}>Assign selected ({ids.length})</button>{ids.length>0&&<button onClick={()=>I([])}>Clear selection</button>}</div></>}
  {error&&<p role="alert">{error} <button onClick={()=>R(n=>n+1)}>Refresh contacts</button></p>}{notice&&<p role="status">{notice}</p>}
  {!snapshot&&!error?<p>Loading contacts…</p>:snapshot&&<><p>{d.matched} {d.matched===1?'contact':'contacts'} in this view</p>
- {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.main_phone||r.details?.phone,r.details?.verified_email].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small></div></li>)}</ul>}
+ {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.main_phone||r.details?.phone,r.details?.verified_email].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small>{manager&&<div><button onClick={()=>review(r)}>Review business assignment</button></div>}</div></li>)}</ul>}
  {d.matched>perPage&&<nav aria-label="Directory pages"><button disabled={!page} onClick={()=>P(page-1)}>Previous</button> Page {page+1} of {Math.ceil(d.matched/perPage)} <button disabled={(page+1)*perPage>=d.matched} onClick={()=>P(page+1)}>Next</button></nav>}</>}
  </section>
 }
