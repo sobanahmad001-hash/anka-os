@@ -5,7 +5,6 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
-import * as phone from './salesEmbeddedDialer.js'
 import * as briefs from './salesCallBrief.js'
 import * as intent from './salesSearchIntent.js'
 import * as growth from './salesGrowth.js'
@@ -17,35 +16,44 @@ const descendants = node => [node, ...node.childNodes.flatMap(descendants)]
 
 function loadComponent(file, resolve) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8')
-  const { code } = transformSync(source, { loader: 'jsx', format: 'cjs', jsxFactory: 'React.createElement' })
+  const { code } = transformSync(source, { loader: 'jsx', supported: { 'dynamic-import': false }, format: 'cjs', jsxFactory: 'React.createElement' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', 'React', code)(resolve, module, module.exports, React)
   return module.exports
 }
 
-test('switching the Assistant contact isolates wrap-up drafts, delayed failures and retry IDs', async t => {
+test('Telnyx respects contact switches, isolates wrap-up retries and recovers manager access without a legacy dialer', async t => {
   const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100',email:id.toLowerCase()+'@example.org'} }))
   const calls = []
-  let finishFirstSave, finishCheck
+  let finishFirstSave, finishCheck, role='rep', routeError=false
   const checked = [], messages = []
   const mailCalls=[]
   const client = {
     functions:{async invoke(name,{body}){
+      if(name==='sales-voice'){
+        assert.equal(body.company,'org')
+        if(body.op==='token'){
+          checked.push(body.target)
+          if(checked.length===1)return {error:Error('Restricted')}
+          if(checked.length===2)return new Promise(resolve=>{finishCheck=resolve})
+          return {data:{token:'fake',destination:'+12025550102'}}
+        }
+        messages.push([body.op,body.target])
+        return {data:{session:'fixture',recording:false}}
+      }
       assert.equal(name,'sales-mailbox-connect')
       mailCalls.push(body)
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
-      if (name === 'sales_voice_route') return {data:null}
-      if (name === 'sales_invited_role') return { data: 'rep' }
+      if (name === 'sales_voice_route') {
+        assert.equal(args.company,'org')
+        return routeError ? {error:Error('Unavailable')} : {data:{provider:'Telnyx'}}
+      }
+      if (name === 'sales_voice_owner') return {data:null}
+      if (name === 'sales_invited_role') return { data: role }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
-      if(name==='sales_start_embedded'){
-        checked.push(args.target)
-        if(checked.length===1) return {error:Error('Phone restricted')}
-        if(checked.length===2) return new Promise(resolve=>{finishCheck=resolve})
-        return {data:{phone:'+15125550132',reference:'5aef6bd4-ec43-42bf-8eb1-33a8f0a17741'}}
-      }
       if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
@@ -84,12 +92,12 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   })
 
   const empty = () => null
-  const placeholders = { __esModule: true, default: empty, MyMailbox: empty, ContactMailbox: empty, AcquisitionTeam: empty, AcquisitionDay: empty }
+  const placeholders = { __esModule: true, default: empty, Inquiries: empty, MyMailbox: empty, ContactMailbox: empty, AcquisitionTeam: empty, AcquisitionDay: empty }
   const webCalls=[]
   const modules = {
     react: React,
     '../lib/supabase': { supabase: client },
-    '../context/AuthContext': { useAuth: () => ({ user: { id: 'agent' } }) },
+    '../context/AuthContext': { useAuth: () => ({ user: { id: role==='rep'?'agent':'manager' } }) },
     '../data/salesWork.js': work,
     '../data/salesPrecall.js': research,
     '../data/salesSearchIntent.js': intent,
@@ -111,7 +119,22 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   modules['./SalesCallAssistant.jsx'] = loadComponent('../apps/SalesCallAssistant.jsx', resolve)
   modules['../data/salesCallBrief.js'] = briefs
   modules['./SalesCallBrief.jsx'] = loadComponent('../apps/SalesCallBrief.jsx', resolve)
-  modules['../data/salesEmbeddedDialer.js'] = phone
+  const media = Object.getOwnPropertyDescriptor(navigator,'mediaDevices')
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[]})}})
+  t.after(()=>{if(media)Object.defineProperty(navigator,'mediaDevices',media);else delete navigator.mediaDevices})
+  modules['@telnyx/webrtc']={TelnyxRTC:class {
+    handlers={}
+    on(event,handler){this.handlers[event]=handler}
+    disconnect(){}
+    async connect(){
+      const notify=()=>this.handlers['telnyx.notification']({type:'callUpdate',call})
+      const call={direction:'inbound',state:'ringing',telnyxIDs:{telnyxSessionId:'fixture'},
+        async answer(){this.state='active';notify()},hangup(){}}
+      await this.handlers['telnyx.ready']()
+      notify()
+    }
+  }}
+  modules['./SalesVoice.jsx']=loadComponent('../apps/SalesVoice.jsx',resolve)
   modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
   modules['./SalesMailbox.jsx'] = loadComponent('../apps/SalesMailbox.jsx', resolve)
   modules['../data/salesWork'] = work
@@ -167,25 +190,19 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   const dialer=()=>find(node=>node.tagName==='IFRAME')
   assert.equal(dialer(),undefined)
   await click('Open dialer')
-  const screen=dialer()
-  assert.equal(props(screen).src,phone.dialerPage)
-  screen.contentWindow={postMessage:(...args)=>messages.push(args)}
-  await act(async()=>props(screen).onLoad())
+  assert.match(env.container.textContent,/Telnyx/)
+  assert.doesNotMatch(env.container.textContent,/CallHippo/)
+  assert.equal(dialer(),undefined)
   assert.equal(checked.length,0)
   await click('Call')
-  assert.match(env.container.textContent,/Phone restricted/)
+  assert.match(env.container.textContent,/Check microphone access/)
   assert.equal(messages.length,0)
   await click('Call')
   await selectContact('Bravo')
-  await act(async()=>finishCheck({data:{phone:'+15125550131',reference:'5aef6bd4-ec43-42bf-8eb1-33a8f0a17741'}}))
+  await act(async()=>finishCheck({data:{token:'stale',destination:'+12025550101'}}))
   assert.equal(messages.length,0)
-  assert.equal(screen,dialer())
+  assert.equal(dialer(),undefined)
   await selectContact('Alpha')
-  await click('Minimize phone')
-  assert.match(env.container.textContent,/Show phone/)
-  await click('Show phone')
-  assert.equal(screen,dialer())
-  await click('Minimize phone')
   await change('outcome', 'Interested')
   await change('note', 'Alpha conversation')
   await change('next', 'Alpha specific callback')
@@ -219,12 +236,14 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   await act(async () => props(quick).onClick())
   assert.equal(value('outcome'), 'No answer')
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
-  assert.equal(screen,dialer())
+  assert.equal(dialer(),undefined)
   assert.equal(messages.length,0)
   await click('Call')
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
-  assert.equal(messages.length,1)
-  assert.match(messages[0][0].message,/crmUniqueId=5aef6bd4-ec43-42bf-8eb1-33a8f0a17741$/)
+  assert.match(env.container.textContent,/Ringing/)
+  assert.deepEqual(messages,[['reserve','Bravo'],['dial','Bravo']])
+  await click('End call')
+  assert.deepEqual(messages.at(-1),['stop','Bravo'])
   assert.equal(calls[3].target, 'Alpha')
   assert.equal(calls[3].p.outcome, 'No answer')
   assert.match(env.container.textContent, /Bravo previous call/)
@@ -243,7 +262,34 @@ test('switching the Assistant contact isolates wrap-up drafts, delayed failures 
   assert.equal(field('problem'),undefined)
   await click('Meeting requested')
   assert.equal(value('problem'),'Call routing')
-  assert.equal(screen,dialer())
+  await click('No answer')
+  await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
+  assert.equal(calls[4].target,'Bravo')
+  assert.equal(calls[4].p.outcome,'No answer')
+  assert.equal(checked.length,3)
+  assert.equal(dialer(),undefined)
+
+  // Same team contact, different caller. Opening or retrying must never dial.
+  role='manager'
+  routeError=true
+  const locationBefore=Object.getOwnPropertyDescriptor(globalThis,'location')
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{search:''}})
+  t.after(()=>{if(locationBefore)Object.defineProperty(globalThis,'location',locationBefore);else delete globalThis.location})
+  await act(async()=>root.render(React.createElement(Workspace,{key:'manager'})))
+  assert.match(env.container.textContent,/Manager Workshop/)
+  const teamRow=find(node=>node.tagName==='BUTTON'&&node.textContent.includes('Alpha'))
+  await act(async()=>props(teamRow).onClick())
+  const callButton=()=>find(node=>node.tagName==='BUTTON'&&node.textContent==='Call')
+  assert.equal(props(callButton()).disabled,true)
+  await click('Open dialer')
+  assert.match(env.container.textContent,/Telnyx unavailable/)
+  assert.equal(dialer(),undefined)
+  routeError=false
+  await click('Retry')
+  assert.equal(props(callButton()).disabled,false)
+  assert.match(env.container.textContent,/Use Call on a US contact/)
+  assert.equal(checked.length,3)
+  assert.equal(dialer(),undefined)
 })
 
 test('contact composer submits only on send and threads checked replies',async t=>{

@@ -40,7 +40,7 @@ export function VoiceOwner({org}){
  </details>
 }
 
-export default function VoicePilot({Phone,org,children,onChange,fallback}){
+export default function VoicePhone({Phone,org,children,onChange,access,retry}){
  const active=useRef(null),audio=useRef(null)
  const [status,show]=useState(''),[busy,lock]=useState(false),[muted,mute]=useState(false)
  const [visible,open]=useState(false)
@@ -60,7 +60,7 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
  }
  useEffect(()=>()=>active.current?.end('Disconnected'),[])
  async function request(target,signal){
-  if(active.current||signal.aborted)return
+  if(access!=='ready'||active.current||signal.aborted)return
   const job={id:crypto.randomUUID(),target,company:org}
   // Keep SDK objects, timers and dialer state out of JSON requests.
   const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op,consent})
@@ -151,11 +151,11 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
    await client.connect()
   }catch{end('Check microphone access, US phone number and Telnyx setup.')}
  }
- return <Phone.Provider value={{request,busy,open:()=>open(true)}}>
+ return <Phone.Provider value={{request,busy,ready:access==='ready',access,retry,open:()=>open(true)}}>
  {children}
  <audio autoPlay ref={audio}/>
- {visible&&<aside className="sales-desk-card" style={{position:'fixed',right:16,bottom:16,zIndex:1500,maxWidth:'90vw',background:'var(--panel,#202331)',color:'white',padding:16}}>
- <strong>Telnyx</strong><p role="status">{status||'Use Call on a US contact.'}</p>
+ {visible&&<aside className="sales-desk-card ch-panel" aria-label="Telnyx dialer">
+ <strong>Telnyx</strong><p role="status">{access==='checking'?'Checking Sales access…':access==='unavailable'?'Calling unavailable. Check your Sales access.':status||'Use Call on a US contact.'}</p>
  {busy&&speech&&<div className="sales-transcription">
   {speech==='ready'&&<button type="button" onClick={()=>transcription(true)}>Start transcript after consent</button>}
   {speech==='on'&&<p role="status">Transcribing both sides</p>}
@@ -172,7 +172,7 @@ export default function VoicePilot({Phone,org,children,onChange,fallback}){
   else call.muteAudio()
   mute(!muted)
  }}>{muted?'Unmute':'Mute'}</button> <button onClick={()=>active.current?.end()}>End call</button></>:<>
- <button onClick={fallback}>Use CallHippo for this session</button> <button onClick={()=>open(false)}>Close</button></>}
+ <button onClick={()=>open(false)}>Close</button></>}
  </aside>}
  </Phone.Provider>
 }

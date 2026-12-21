@@ -253,7 +253,7 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
  <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
  {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.accepted?'Delivery accepted':d.handed?'Awaiting delivery acceptance':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
- <details><summary>CallHippo review · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
+ <details><summary>Past CallHippo activity · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
  {board.calls?.map(c=><p key={c.outcome}>{(c.outcome||'Unknown').replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
  {board.exceptions?.map(c=><details key={c.call_sid}><summary>{display(c.received_at)} · {c.direction} {c.status} · {c.outcome} · {c.evidence?'Reviewed':'Open'}</summary>
  <p>Provider ID · {c.call_sid}</p><p>{c.evidence||'Unassigned'} · {c.bound?'Attempt linked':'No verified attempt binding'}</p>
@@ -261,10 +261,6 @@ export default function WorkBoard({drafts,org,actor,revision,onChange,manager,co
  try{const {error}=await supabase.rpc('sales_review_receipt',{org,sid:c.call_sid,reason:new FormData(form).get('reason'),replay:e.nativeEvent.submitter.value==='retry'});if(error)throw error;form.reset();onChange()}catch(e){setError(e.message)}finally{setBusy(false)}}}>
  <label>Review evidence<input required minLength={5} maxLength={1000} name="reason"/></label>
  <button disabled={busy}>Keep unassigned</button>{c.bound&&<button disabled={busy} value="retry">Reconcile verified event</button>}</form></details>)}
- <p>Map only individually verified seats. Leave shared logins unmapped. Historical receipts remain in review.</p>
- <form onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;setBusy(true);setError('');try{const {error}=await supabase.rpc('sales_configure_callhippo_agent',{org,...Object.fromEntries(new FormData(f))});if(error)throw error;f.reset();onChange();setSaved('Mapping saved')}catch(e){setError(e.message)}finally{setBusy(false)}}}>
- <select required aria-label="Verified rep" name="agent" defaultValue=""><option value="">Verified rep</option>{board.agents?.map(a=><option key={a.id} value={a.id}>{a.label} {a.mapped?'· mapped':''}</option>)}</select>
- <input required name="provider_agent_id" placeholder="Provider agent ID"/><input required name="provider_email" type="email" placeholder="Provider email"/><input required name="from_number" placeholder="Caller number + country code"/><label><input type="checkbox" required/> Verified dedicated identity</label><button disabled={busy}>Save mapping</button></form>
  </details>
  <p>Prospect pool · {Object.entries(board.stock||{}).map(([k,n])=>k+' '+n).join(' · ')||'Empty'}</p>
  </>}

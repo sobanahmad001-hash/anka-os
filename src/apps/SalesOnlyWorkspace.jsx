@@ -146,7 +146,7 @@ function SalesDesk({org}){
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Calling desk':items.find(([key])=>key===current)?.[1]
  function navigate(key){entry.current=false;setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
- return <SalesPhone org={role==='rep'?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
+ return <SalesPhone org={org} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
