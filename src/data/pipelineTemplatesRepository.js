@@ -130,6 +130,11 @@ export function createPipelineTemplatesRepository(supabase) {
   }
 
   return Object.freeze({
+    async ownerDepartments(organizationId, { signal } = {}) {
+      return dataOrThrow(supabase.rpc('workflow_owner_departments', {
+        p_organization_id: required(organizationId, 'Organization'),
+      }), signal)
+    },
     async list(organizationId, { signal } = {}) {
       const organization = required(organizationId, 'Organization')
       const [templates, versions, selections, publications, approvals] = await Promise.all([

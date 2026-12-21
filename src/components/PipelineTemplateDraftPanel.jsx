@@ -1,3 +1,4 @@
+import WorkflowApprovalHistory from './WorkflowApprovalHistory.jsx'
 import {serviceStarter} from '../data/servicePlanStarters.js'
 import { useState } from 'react'
 
@@ -46,13 +47,12 @@ export default function PipelineTemplateDraftPanel({ catalog, services, membersh
     </div>
     {loadError && <p role="alert" className="mt-3 text-sm text-red-300">Presets could not be loaded: {loadError}</p>}
     {!loadError && <div className="mt-4 space-y-2">
+      {catalog.coverageFailed && <p role="alert">Owner review eligibility unavailable. Refresh the catalogue.</p>}
       {(catalog.versions || []).length === 0 && <p className="text-sm text-slate-500">No visible preset versions yet.</p>}
       {(catalog.versions || []).map(version => {
         const departments = pipelineVersionDepartments(catalog, version.id)
-        const crossDepartment = departments.length > 1
-        const recorded = new Set((catalog.approvals || [])
-          .filter(row => row.pipeline_template_version_id === version.id)
-          .map(row => row.department_id))
+        const needsReview = departments.length > 1 || templateById.get(version.pipeline_template_id)?.slug?.startsWith('sphere_')
+        const history = (catalog.approvals || []).filter(row => row.pipeline_template_version_id === version.id)
         const selected = (catalog.selections || []).filter(item => item.pipeline_template_version_id === version.id)
           .sort((a, b) => a.position - b.position)
         const websitePageMarketing = selected.length === 2
@@ -65,7 +65,7 @@ export default function PipelineTemplateDraftPanel({ catalog, services, membersh
           && selected[1].service_catalog.department_id === 'marketing'
           && !catalog.versions.some(row => row.pipeline_template_id === version.pipeline_template_id && row.version_number > version.version_number)
         const isPublished = published.has(version.id)
-        const canApprove = !websitePageMarketing && crossDepartment && !isPublished
+        const canApprove = !websitePageMarketing && needsReview && !isPublished
           && canApprovePipelineTemplateDepartment(membership, membership?.departmentId)
           && departments.includes(membership.departmentId)
         return <div key={version.id} className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-3 text-sm">
@@ -73,7 +73,10 @@ export default function PipelineTemplateDraftPanel({ catalog, services, membersh
           <span className="ml-2 text-xs text-slate-500">{isPublished ? 'Published' : 'Draft'}</span>
           <p className="mt-1 text-xs text-slate-500">Departments: {departments.join(', ') || 'Selection unavailable'}</p>
           {websitePageMarketing && !isPublished && <p className="mt-1 text-xs text-slate-400">An organization admin can publish this Website plan. Marketing page SEO follows human delivery review.</p>}
-          {crossDepartment && !websitePageMarketing && !isPublished && <p className="mt-1 text-xs text-slate-400">Recorded head approvals: {departments.map(id => `${id} ${recorded.has(id) ? 'recorded' : 'pending'}`).join(' · ')}. Current head roles are rechecked at publication.</p>}
+          {needsReview && !websitePageMarketing && <WorkflowApprovalHistory rows={history}
+            departments={departments} version={version.version_number} published={isPublished}
+            busy={busy} ownerId={catalog.ownerId} ownerDepartments={membership?.role === 'system_owner' && catalog.ownerDepartments}
+            onApprove={dept => onApprove(version.id, dept)} />}
           {!isPublished && (canApprove || canPublish) && <div className="mt-3 flex flex-wrap gap-2">
             {canApprove && <button type="button" disabled={busy} onClick={() => onApprove(version.id, membership.departmentId)} className="rounded-lg border border-violet-500/40 px-3 py-1.5 text-xs font-semibold text-violet-200 disabled:opacity-40">Approve exact v{version.version_number} for {membership.departmentId}</button>}
             {canPublish && websitePageMarketing && <button type="button" disabled={busy} onClick={() => onPublish(version.id, true)} className="workspace-button workspace-button-primary">Publish Website page build, review and Marketing page SEO · v{version.version_number}</button>}

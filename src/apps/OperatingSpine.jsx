@@ -105,7 +105,7 @@ function ScopedOperatingSpine({ initialView = 'engagements' }) {
     setError('')
     try {
       const options = { signal }
-      const [operatingResult, templateResult] = await Promise.allSettled([
+      const [operatingResult, templateResult, coverage] = await Promise.allSettled([
         Promise.all([
           operatingSpine.listClientsAndBrands(activeOrganizationId, options),
           operatingSpine.listServices(activeOrganizationId, options),
@@ -113,6 +113,8 @@ function ScopedOperatingSpine({ initialView = 'engagements' }) {
           operatingSpine.getPortfolioSnapshot(activeOrganizationId, options),
         ]),
         pipelineTemplates.list(activeOrganizationId, options),
+        activeMembership?.role === 'system_owner'
+          ? pipelineTemplates.ownerDepartments(activeOrganizationId, options) : null,
       ])
       if (signal.aborted || generation !== catalogGeneration.current) return
       if (operatingResult.status === 'rejected') throw operatingResult.reason
@@ -122,7 +124,7 @@ function ScopedOperatingSpine({ initialView = 'engagements' }) {
       setOwners(ownerRows || [])
       setPortfolioSnapshot(portfolioRows || { engagements: [], workItems: [], stages: [] })
       setTemplateCatalog(templateResult.status === 'fulfilled' && templateResult.value
-        ? templateResult.value
+        ? { ...templateResult.value, ownerId: user?.id, ownerDepartments: coverage.value, coverageFailed: coverage.status === 'rejected' }
         : { templates: [], versions: [], selections: [], publications: [], approvals: [] })
       setTemplateLoadError(templateResult.status === 'rejected' ? templateResult.reason?.message || 'Pipeline preset read failed' : '')
       if (templateResult.status === 'rejected') handleOrganizationAccessError(templateResult.reason)
