@@ -80,7 +80,6 @@ export default function SalesOnlyWorkspace(){
 }
 function SalesDesk({org}){
  const {user}=useAuth()
- const entry=useRef(false)
  const pane=useRef(null), drafts=useRef(new Map())
  const [directoryOwner,setDirectoryOwner]=useState('')
  const [deal,selectDeal]=useState(null)
@@ -131,7 +130,6 @@ function SalesDesk({org}){
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
  function openContact(contact){
-  entry.current=false
   setSelected(contact)
   if(contact)setView('record')
   else if(view==='record')setView('contacts')
@@ -144,8 +142,8 @@ function SalesDesk({org}){
   ...(manager?[['recordings','Recordings'],['deals','Opportunities'],['team','Team'],['assign','Lead operations'],['emailCampaigns','Email campaigns']]:[])
  ]
  const current=view==='record'?'contacts':view
- const title=view==='record'?'Calling desk':items.find(([key])=>key===current)?.[1]
- function navigate(key){entry.current=false;setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
+ const title=view==='record'?'Contact workspace':items.find(([key])=>key===current)?.[1]
+ function navigate(key){setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
  return <SalesPhone org={role==='rep'?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
@@ -158,7 +156,7 @@ function SalesDesk({org}){
  {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><DealList org={org} revision={revision} select={selectDeal}/>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
  {manager&&view==='today'&&<details className="sales-desk-card"><summary>Inbound inquiries</summary><Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/></details>}
- {(view==='today'||view==='calendar'||taskList)&&<WorkBoard calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} entry={entry} key={view} org={org} actor={user.id} manager={manager} revision={revision} tasksOnly={taskList} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
+ {(view==='today'||view==='calendar'||taskList)&&<WorkBoard calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} tasksOnly={taskList} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
  {manager&&view==='today'&&<details className="sales-desk-card"><summary>Activity detail</summary><SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/></details>}
  {role==='rep'&&view==='today'&&<details className="sales-desk-card"><summary>Lead supply and mailbox</summary>
  {role==='rep'&&view==='today'&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}

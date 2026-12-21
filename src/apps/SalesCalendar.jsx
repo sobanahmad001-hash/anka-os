@@ -159,21 +159,20 @@ export function WorkshopDay({rows,ready,manager,meetings,board,onOpen,openCalend
  const review=meetings.filter(m=>m.state==='accepted'&&(m.calendar_state==='declined'||Date.parse(m.ends)<now))
  const next=manager?requests[0]?.row||review[0]?.row||due[0]:ready[0]
  const linked=board.calls?.reduce((v,r)=>v+r.total,0)||0
- const prepared=ready.filter(r=>r.intel?.state==='ready'||r.preparation?.state==='ready'||r.details.brief)
  return <section className="sc-work">
  <div className="sc-head"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h2>{manager?'Decisions for today':'My day'}</h2></div>
  <button type="button" onClick={openCalendar}>{manager?'Team calendar':'My calendar'} · {requests.length} pending →</button></div>
  <div className="sc-day"><div className="sc-hero">
- <small>{manager?(requests.length?'Review meeting':review.length?'Check meeting outcome':'Review follow-ups'):next?.task?.category==='promise'?'Promised callback':'Next eligible call'}</small>
+ <small>{manager?(requests.length?'Review meeting':review.length?'Check meeting outcome':'Review follow-ups'):next?.reason||'My priorities'}</small>
  <h3>{next?.details.company_name||next?.name||'Nothing due here'}</h3>
- {next&&<><p>{next.name} · {manager&&requests.length?stamp(requests[0].starts):next.label}</p>
- <button onClick={()=>manager&&(requests.length||review.length)?openCalendar():onOpen(next)}>{manager?'Review →':'Open calling desk →'}</button></>}</div>
- <div className="sc-box"><h3>{manager?'Needs attention':'Calling queue'}</h3>
+ {next&&<><p>{next.name} · {manager&&requests.length?stamp(requests[0].starts):manager?next.label:next.reason==='Reply waiting'?'Check the conversation':next.task?.title||'Review contact details'}</p>
+ <button onClick={()=>manager&&(requests.length||review.length)?openCalendar():onOpen(next)}>{manager?'Review →':'Open contact →'}</button></>}</div>
+ <div className="sc-box"><h3>{manager?'Needs attention':'Up next'}</h3>
  <p><b>{due.length}</b> contacts with work due · <b>{requests.length}</b> pending meetings</p>
  {manager?<><p>{meetings.filter(m=>m.state==='accepted'&&m.invite==='confirmed'&&m.link).length} confirmed · {meetings.filter(m=>m.state==='held').length} held · {meetings.filter(m=>m.deal).length} qualified</p><p>{board.stock?.review||0} leads awaiting approval · {review.length} meetings to follow up</p>
  {!!linked&&<small>{linked} unlinked CallHippo events. Check attribution before comparing agents.</small>}</>:<>
- <p>{ready.length} eligible · {prepared.length} with a prepared brief</p>
- {ready.slice(1,3).map(r=><button className="sc-list" key={r.id} onClick={()=>onOpen(r)}>{r.name} · {prepared.includes(r)?'Prepared':'Verify on call'}</button>)}</>}
+ <p>{ready.filter(r=>r.rank===0).length} contacts with promises · {ready.filter(r=>r.reply).length} replies waiting</p>
+ {ready.slice(1,3).map(r=><button className="sc-list" key={r.id} onClick={()=>onOpen(r)}>{r.name} · {r.reason}</button>)}</>}
  </div></div>
  </section>
 }

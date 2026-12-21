@@ -1,3 +1,4 @@
+import {emailDetails} from '../data/salesDay.js'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
@@ -52,11 +53,7 @@ export function ContactMailbox({contact,actor,onActivity}) {
   const [subject,setSubject]=useState(''),[body,setBody]=useState(''),[message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
   const lock=useRef(false)
-  const peer=(contact.details?.email||contact.details?.verified_email||contact.details?.public_email||'').trim().toLowerCase()
-  const verification=contact.intel?.report?.verification
-  const restricted=contact.email_stop||contact.declined||
-    (verification?.status==='invalid'&&verification.value?.trim().toLowerCase()===peer)
-  const valid=/^[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]+$/.test(peer)&&peer.length<=254
+  const {peer,valid,restricted}=emailDetails(contact)
   const canSend=valid&&!restricted&&status?.delivery&&!status?.reconnect
   const key='sales-mail:'+actor+':'+contact.id
   function load(){return mailbox('list',{contact:contact.id})}
