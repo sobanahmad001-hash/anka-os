@@ -12,7 +12,7 @@ $$;
 create function sales_private.sales_keys(jsonb) returns text[] language sql as $$
  select array_remove(array[$1->>'email'],null)
 $$;
-\ir ../../supabase/migrations/20261221200200_sales_customer_relationships.sql
+\ir ../../supabase/migrations/20261221200200_sales_customer_ownership.sql
 
 do $$
 declare
