@@ -188,5 +188,6 @@ set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
 select public.fixture_assert(public.sales_callhippo_attempt_status('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000060') is null,'Rep can see another caller request');
 reset role;
 select public.fixture_assert(not has_function_privilege('anon','public.sales_callhippo_attempt_status(uuid,uuid)','execute'),'Anonymous attempt status');
+\ir telnyx-access.sql
 rollback;
 \ir operations-fixture.sql
