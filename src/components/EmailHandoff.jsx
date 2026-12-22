@@ -1,79 +1,124 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
+import './portfolioTools.css'
 import {supabase} from '../lib/supabase'
 
+const recent=value=>Boolean(value&&Date.now()-Date.parse(value)<300000)
 const button='workspace-button'
+
 export default function EmailHandoff({row,refresh}){
-  const {project:{project_id:p_project},kind:p_kind,sourceId:p_source}=row
-  const [data,set]=useState(null)
-  const [busy,lock]=useState(false)
-  const [id,select]=useState('')
-  const [error,fail]=useState('')
-  const campaign=data?.campaigns?.find(c=>c.id===(data.link?.campaign||id))
-  useEffect(()=>{
-    let live=true
-    supabase.rpc('sphere_email',{p_project,p_kind,p_source}).then(({data,error})=>{
-      if(live){if(error)fail(error.message);else set(data)}
-    },()=>{if(live)fail('Could not confirm campaign state.')})
-    return ()=>{live=false}
-  },[p_project,p_kind,p_source])
-  async function act(action,fields={}){
-    if(busy)return
-    if(action==='schedule'&&!window.confirm('Authorize delivery to '+campaign.count+' recipients from '+campaign.sender+' at '+fields.local_time+' '+fields.zone+'?'))return
-    if(action==='link'&&!window.confirm('Replace this campaign draft body with the approved text? Sales must approve the new revision.'))return
-    if(action==='cancel'&&!window.confirm('Cancel this campaign before dispatch?'))return
-    lock(true);fail('')
-    try{
-      const {data:result,error}=await supabase.rpc('sphere_email',{p_project,p_kind,p_source,p_action:action,p_input:{
-        ...fields,version:data?.version,campaign:campaign?.id,revision:campaign?.revision}})
-      if(error)throw error
-      set(result);if(action!=='read')refresh()
-    }catch(e){fail(e.message)}finally{lock(false)}
-  }
-  const submit=action=>event=>{
-    event.preventDefault()
-    act(action,Object.fromEntries(new FormData(event.currentTarget)))
-  }
-  const linked=data?.link
-  const worker=data?.worker&&Date.now()-Date.parse(data.worker)<300000
-  return <section className="pf-form workspace-card p-4">
-    <h2>Reach · email campaign</h2>
-    {error&&<p role="alert">{error}</p>}
-    <button className={button} disabled={busy} onClick={()=>act('read')}>Refresh campaign</button>
-    {data&&<>
-      <p>{worker?'Worker checked in within five minutes.':'No recent worker check. Confirm the Sales worker before scheduling.'}</p>
-      {!data.version&&<p>Requires approved plain text without a design attachment. Check the brief and dependencies.</p>}
-      {!linked&&(!data.campaigns.length?<p>Create a draft in Sales for this project with the sender, subject and consented audience.</p>:
-        <label>Sales draft<select value={id} onChange={e=>select(e.target.value)}><option value="">Select a campaign</option>
-          {data.campaigns.map(c=><option key={c.id} value={c.id}>{c.title} · {c.sender}</option>)}</select></label>)}
-      {campaign&&<>
-        <p><b>{campaign.title} · {campaign.state}</b> · {campaign.sender} · {campaign.count} recipients · revision {campaign.revision}</p>
-        <p>Subject · {campaign.subject}</p>
-        {campaign.reason&&<p>{campaign.reason}</p>}
-        {campaign.due&&<p>Scheduled for {new Date(campaign.due).toLocaleString()}</p>}
-        {campaign.state==='accepted'&&<p>Provider accepted the campaign. Recipient outcomes require a separate report.</p>}
-        {linked?.outcomes&&<p>{linked.outcomes.delivered} delivered · {linked.outcomes.bounced} bounced · {linked.outcomes.report}</p>}
-        {!campaign.allowed?<p>Ask the owner to grant permission for this sender.</p>:<>
-          {data.version&&['draft','cancelled','blocked'].includes(campaign.state)&&(
-            linked?.revision===campaign.revision&&linked?.version_id===data.version&&campaign.state==='draft'?<p>Waiting for Sales to approve the linked revision.</p>:
-            <form className="pf-form" onSubmit={submit('link')}>
-              <label>Sender display name<input required minLength={2} maxLength={100} name="brand" defaultValue={linked?.brand||''}/></label>
-              <button className={button} disabled={busy}>Link approved text</button></form>)}
-          {campaign.state==='approved'&&linked?.revision===campaign.revision&&linked?.version_id===data.version&&
-            <form className="pf-form" onSubmit={submit('schedule')}>
-              <p>From {linked.brand} · {campaign.sender}</p>
-              <label>Release time<input name="local_time" type="datetime-local" required/></label>
-              <label>Time zone<input name="zone" defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone} required/></label>
-              <button className={button} disabled={busy||!worker}>Schedule approved campaign</button>
-            </form>}
-          {['approved','scheduled','preparing'].includes(campaign.state)&&<button disabled={busy} className={button} onClick={()=>act('cancel')}>Cancel campaign</button>}
-          {campaign.state==='accepted'&&!linked?.outcomes&&<form className="pf-form" onSubmit={submit('verify')}>
-            <label>Delivered<input required type="number" name="delivered" min="0"/></label>
-            <label>Bounced<input required type="number" name="bounced" min="0"/></label>
-            <label>Final provider report reference<input name="report" required minLength={5} maxLength={250}/></label>
-            <button disabled={busy} className={button}>Record verified counts</button>
-          </form>}
-        </>}
-      </>}
-    </>}
-  </section>
+ const {project:{project_id:p_project},kind:p_kind,sourceId:p_source}=row
+ const [data,set]=useState(null),[busy,lock]=useState(false),[error,fail]=useState('')
+ const [notice,notify]=useState(''),[segment,pick]=useState('')
+ const pending=useRef(false)
+ const c=data?.campaign,l=data?.link
+ const list=data?.segments.find(s=>s.name===(segment||l?.segment||''))
+ const current=Boolean(c&&data.version&&l.version_id===data.version&&l.revision===c.revision&&data.copy===c.body)
+ const ready=data?.service&&recent(data?.worker)&&recent(data?.inbox)
+ useEffect(()=>{
+  let live=true
+  supabase.rpc('sphere_email',{p_project,p_kind,p_source}).then(({data,error})=>{
+   if(!live)return
+   if(error)fail(error.code==='42501'?'Campaign setup requires an active project and an owner or assigned manager.':error.message)
+   else set(data)
+  },()=>{if(live)fail('Unable to load this campaign.')})
+  return ()=>{live=false}
+ },[p_project,p_kind,p_source])
+ async function act(action,fields={}){
+  if(pending.current)return
+  if(action==='schedule'&&!window.confirm('Authorize delivery to '+c.count+' recipients from '+c.sender+' at '+fields.local_time+' '+fields.zone+'?'))return
+  if(action==='cancel'&&!window.confirm('Cancel this release before dispatch?'))return
+  if(action==='unsubscribe'&&!window.confirm('Suppress this address across all organization campaigns?'))return
+  pending.current=true;lock(true);fail('');notify('')
+  try{
+   const {data:result,error}=await supabase.rpc('sphere_email',{p_project,p_kind,p_source,p_action:action,
+    p_input:{...fields,version:data?.version,campaign:c?.id,revision:c?.revision}})
+   if(error)throw error
+   set(result)
+   notify(({consent:'Subscriber recorded.',unsubscribe:'Address suppressed.',save:'Draft saved for review.',approve:'Approved. Choose a release time separately.',schedule:'Campaign scheduled.',cancel:'Release cancelled.',verify:'Report saved.'})[action]||'')
+   if(action!=='read')refresh?.()
+   return true
+  }catch(e){fail(e.message||'Refresh campaign status before retrying.')}
+  finally{pending.current=false;lock(false)}
+ }
+ const submit=action=>async event=>{
+  event.preventDefault()
+  const form=event.currentTarget
+  const fields=Object.fromEntries(new FormData(form))
+  if(action==='consent')fields.consent_at=new Date(fields.consent_at).toISOString()
+  if(action==='save')fields.count=list?.size
+  if(await act(action,fields)&&['consent','unsubscribe'].includes(action))form.reset()
+ }
+ return <section className="pf-form workspace-card space-y-3 p-4 break-words" aria-label="Sphere email campaign">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <h3>Email campaign · {c?.state||'Setup'}</h3>
+   <button type="button" className={button} disabled={busy} onClick={()=>act('read')}>Refresh campaign</button>
+  </div>
+  {error&&<p role="alert">{error}</p>}
+  {notice&&<p role="status">{notice}</p>}
+  {data&&<>
+   <p>{data.sender||'Connect a dedicated campaign mailbox.'} · Replies go to Sales → Communications.</p>
+   <p>Delivery {recent(data.worker)?'online':'offline'} · Reply sync {recent(data.inbox)?'online':'offline'}</p>
+   {!data.service&&<p>Planning only. Activate the Marketing service for this project before approving a release.</p>}
+   {!data.version&&<p>Approve the current plain-text copy in Project Work and clear dependencies before sending. Designed email layouts cannot be sent through this release.</p>}
+   {data.sender&&!data.allowed&&<p>Ask the owner for permission to use this project sender.</p>}
+   {data.owner&&<details>
+    <summary>Manage project subscribers</summary>
+    <p>Use documented opt-ins only. Subscribers must also be subscribed in Reach. Pending replies pause future campaigns for that address.</p>
+    <form className="pf-form" onSubmit={submit('consent')}>
+     <label>List name<input name="segment" maxLength={80} required/></label>
+     <label>Subscriber email<input name="address" type="email" required/></label>
+     <label>Consent evidence<input name="evidence" minLength={3} maxLength={1000} required/></label>
+     <label>Consent date and time (device local)<input name="consent_at" type="datetime-local" required/></label>
+     <button className={button} disabled={busy}>Record subscription</button>
+    </form>
+    <form className="pf-form" onSubmit={submit('unsubscribe')}>
+     <label>Opt-out address<input name="address" type="email" required/></label>
+     <button className={button} disabled={busy}>Unsubscribe across campaigns</button>
+    </form>
+   </details>}
+   {c&&<article className="space-y-2">
+    <strong>{c.subject}</strong>
+    <p>Revision {c.revision} · {l.brand} · {l.segment} · {c.count} recipients</p>
+    <p className="max-h-64 overflow-auto whitespace-pre-wrap">{c.body}</p>
+    {!current&&<p>Copy or approval changed. Review this revision before any new release.</p>}
+    {c.due&&<p>Release time · {new Date(c.due).toLocaleString(undefined,{timeZone:c.zone})} {c.zone}</p>}
+    {c.reason&&<p>{c.reason}</p>}
+    {c.state==='unknown'&&<p>Waiting for provider confirmation. Do not resend.</p>}
+    {['accepted','sending','unknown'].includes(c.state)&&<p>{data.replies} possible human replies · Review matches in Sales.</p>}
+    {c.state==='accepted'&&<p>Provider accepted the campaign. Delivery needs a separate report.</p>}
+    {l.outcomes&&<p>{l.outcomes.delivered} delivered · {l.outcomes.bounced} bounced · {l.outcomes.report}</p>}
+   </article>}
+   {data.allowed&&<>
+    {(!c||['draft','approved','cancelled','blocked'].includes(c.state))&&
+     <details key={c?.revision||'new'} open={!c}>
+      <summary>{c?'Edit campaign and reset approval':'Prepare campaign'}</summary>
+      <form className="pf-form" onSubmit={submit('save')}>
+       <label>Sender display name<input name="brand" required minLength={2} maxLength={100} defaultValue={l?.brand||''}/></label>
+       <label>Subject<input name="subject" maxLength={240} required defaultValue={c?.subject||row.title||''}/></label>
+       <label>Subscriber list<select required name="segment" value={list?.name||''} onChange={e=>pick(e.target.value)}>
+        <option value="" disabled>Select a project list</option>
+        {data.segments.map(s=><option key={s.name} value={s.name}>{s.name} · {s.size}</option>)}
+       </select></label>
+       {!data.segments.length&&<p>The owner must record consent for this project first.</p>}
+       {data.copy&&<p className="max-h-64 overflow-auto whitespace-pre-wrap">{data.copy}</p>}
+       <button className={button} disabled={busy||!data.version||!list?.size||list.size>500}>Save draft for review</button>
+      </form>
+     </details>}
+    {current&&c.state==='draft'&&<button className={button} type="button" disabled={busy||!data.service} onClick={()=>act('approve')}>Approve this revision</button>}
+    {current&&c.state==='approved'&&<form className="pf-form" onSubmit={submit('schedule')}>
+      <label>Release time<input name="local_time" type="datetime-local" required/></label>
+      <label>Time zone<input name="zone" defaultValue="Asia/Karachi" required/></label>
+      {!ready&&<p>Check Marketing access, delivery and reply sync before scheduling.</p>}
+      <button className={button} disabled={busy||!ready}>Schedule approved campaign</button>
+    </form>}
+    {['approved','scheduled','preparing'].includes(c?.state)&&<button disabled={busy} type="button" className={button} onClick={()=>act('cancel')}>Cancel release</button>}
+    {c?.state==='accepted'&&!l.outcomes&&<form className="pf-form" onSubmit={submit('verify')}>
+     <label>Delivered<input required type="number" name="delivered" min="0"/></label>
+     <label>Bounced<input required type="number" name="bounced" min="0"/></label>
+     <label>Final report reference<input name="report" required minLength={5} maxLength={250}/></label>
+     <button disabled={busy} className={button}>Save verified counts</button>
+    </form>}
+   </>}
+  </>}
+ </section>
 }

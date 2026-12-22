@@ -1,3 +1,4 @@
+import {projectCalendarHref} from '../data/marketingDestinationDelivery.js'
 import {useEffect,useMemo,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createMarketingActivityRepository} from '../data/marketingActivityRepository.js'
@@ -35,20 +36,15 @@ export default function ProjectMarketingCalendars(props){
  const defaults={channel:calendar==='all'?'content':calendar,platform:calendar==='social'?platform:'',campaign_id:campaign}
  const projected=useMemo(()=>({...props.repository,schedule:async input=>{const receipt=await props.repository.schedule(input);setRevision(x=>x+1);return receipt},load:async e=>{
   const snapshot=await props.repository.load(e)
-  const entries=snapshot.entries.filter(x=>x.recordKind!=='campaign_plan_draft').map(entry=>{const a=state?.activities.find(x=>x.record_id===entry.recordId&&x.record_kind===entry.recordKind);const c=state?.campaigns.find(x=>x.id===a?.campaign_id);const delivery=destinations.find(d=>d.record_id===entry.recordId&&d.record_kind===entry.recordKind);return {...entry,delivery,externallyPublished:entry.externallyPublished||Number(delivery?.delivered)>0,canSchedule:state?.can_write&&!Number(delivery?.scheduled)&&!Number(delivery?.delivered),plannedDate:entry.endDate,endDate:entry.endDate,activityChannel:a?.channel||'',platform:a?.platform||'',campaignId:a?.campaign_id||entry.campaignId||'',campaignLabel:c?.name||entry.campaignLabel,draftDeadline:a?.draft_deadline,channels:a?.channel?[a.channel,...(a.platform?[a.platform]:[])]:entry.channels}})
-  if((calendar==='all'||calendar==='email')&&!campaign){
-   const {data,error}=await supabase.rpc('sales_email_campaign',{org:organizationId,op:'calendar',input:{project:scope.projectId}})
-   if(error)throw error
-   for(const item of data||[]){
-    const date=new Intl.DateTimeFormat('en-CA',{timeZone:snapshot.timezone||item.zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.due_at))
-    entries.push({id:'sales-mail:'+item.id,recordId:item.id,recordKind:'sales_email_campaign',title:item.title,
-      engagementId:e.id,plannedDate:date,startDate:date,endDate:date,activityChannel:'email',channels:['email'],
-      ownerLabel:'Sales',calendarState:item.state==='accepted'?'completed':item.state==='cancelled'?'cancelled':'planned',
-      canSchedule:false,href:'/sphere/sales?email_campaign='+encodeURIComponent(item.id)})
-   }
+  let releases=[]
+  if(calendar==='all'||calendar==='email'){
+   const result=await supabase.rpc('sphere_email',{p_project:scope.projectId,p_kind:null,p_source:null,p_action:'calendar'})
+   if(!result.error)releases=result.data||[]
   }
+  const entries=snapshot.entries.filter(x=>x.recordKind!=='campaign_plan_draft').map(entry=>{const a=state?.activities.find(x=>x.record_id===entry.recordId&&x.record_kind===entry.recordKind);const c=state?.campaigns.find(x=>x.id===a?.campaign_id);const delivery=destinations.find(d=>d.record_id===entry.recordId&&d.record_kind===entry.recordKind);const release=releases.find(r=>r.source===entry.recordId&&r.kind===entry.recordKind)
+   return {...entry,release,emailHref:a?.channel==='email'?projectCalendarHref(scope.projectId,a.record_kind,a.record_id):null,delivery,externallyPublished:entry.externallyPublished||Number(delivery?.delivered)>0,canSchedule:state?.can_write&&!['scheduled','preparing','sending','unknown','accepted'].includes(release?.state)&&!Number(delivery?.scheduled)&&!Number(delivery?.delivered),plannedDate:entry.endDate,endDate:entry.endDate,activityChannel:a?.channel||'',platform:a?.platform||'',campaignId:a?.campaign_id||entry.campaignId||'',campaignLabel:c?.name||entry.campaignLabel,draftDeadline:a?.draft_deadline,channels:a?.channel?[a.channel,...(a.platform?[a.platform]:[])]:entry.channels}})
   return {...snapshot,entries:activityCalendarView(entries,{calendar,platform:calendar==='social'?platform:'',campaign})}
- }}),[props.repository,state,calendar,platform,campaign,destinations,organizationId,scope.projectId])
+ }}),[props.repository,state,calendar,platform,campaign,destinations,scope.projectId])
  function refresh(){setEditing(null);setCampaignDraft(null);setRevision(x=>x+1)}
  async function saveCampaign(){if(busy)return;setBusy(true);setError('');let request=pending
   try{if(!request){request={id:crypto.randomUUID(),input:campaignDraft};sessionStorage.setItem(campaignKey,JSON.stringify(request));setPending(request)}const result=await repository.campaign(request.id,request.input);sessionStorage.removeItem(campaignKey);if(signal?.aborted)return;setPending(null);setCampaign(result.campaign.id);refresh()}
@@ -67,7 +63,7 @@ export default function ProjectMarketingCalendars(props){
   {saved&&!editing&&<p role="status">{saved}</p>}
   {props.workspaceMode&&!props.planningOnly&&<nav aria-label="Project Marketing views">{MARKETING_VIEWS.map(id=><button key={id} aria-pressed={view===id} onClick={()=>props.onView(id)}>{id[0].toUpperCase()+id.slice(1)}</button>)}</nav>}
   {view==='calendar'&&<>
-  {props.deliveryCard&&<section className="workspace-card p-4"><h3>{deliveryActivity?.title||'Calendar entry unavailable'}</h3>{deliveryActivity && (isSavedCalendarEntry(deliveryActivity) ? <MarketingDestinationPanel key={deliveryActivity.record_kind+deliveryActivity.record_id} initialOpen organizationId={organizationId} projectId={scope.projectId} recordKind={deliveryActivity.record_kind} recordId={deliveryActivity.record_id} platform={deliveryActivity.platform} onChanged={()=>setRevision(n=>n+1)}/> : <>
+  {props.deliveryCard&&<section className="workspace-card p-4"><h3>{deliveryActivity?.title||'Calendar entry unavailable'}</h3>{deliveryActivity?.channel==='email'&&<Link to={cardHref(deliveryActivity)}>Open copy in Project Work</Link>}{deliveryActivity && (isSavedCalendarEntry(deliveryActivity) ? <MarketingDestinationPanel channel={deliveryActivity.channel} title={deliveryActivity.title} key={deliveryActivity.record_kind+deliveryActivity.record_id} initialOpen organizationId={organizationId} projectId={scope.projectId} recordKind={deliveryActivity.record_kind} recordId={deliveryActivity.record_id} platform={deliveryActivity.platform} onChanged={()=>setRevision(n=>n+1)}/> : <>
     <p>This is a planning Work card. {deliveryActivity.publish_date?'Its Work due date is '+deliveryActivity.publish_date+'. ':''}Choose a channel and save a calendar entry to plan delivery.</p>
     <Link to={cardHref(deliveryActivity)}>Open original Work card</Link>
     {state.can_write&&<button type="button" onClick={()=>setEditing({initial:{...deliveryActivity,key:deliveryActivity.key||deliveryActivity.record_kind+':'+deliveryActivity.record_id},defaults})}>Set up calendar entry</button>}
