@@ -13,7 +13,7 @@ class Failure extends Error {
 type Payload=Record<string,unknown>
 type Services={
   user:(bearer:string)=>Promise<string>
-  call:(actor:string,op:string,payload:Payload)=>Promise<unknown>
+  call:(actor:string,op:string,payload:Payload,org?:string)=>Promise<unknown>
   send?:typeof submit
   sync?:typeof inbox
   verify:(address:string,password:string)=>Promise<void>
@@ -32,14 +32,14 @@ function production():Services {
       const res=await fetch(base+'/auth/v1/user',{headers:{apikey:publicKey,Authorization:bearer},signal:AbortSignal.timeout(8000)})
       if(!res.ok)throw new Failure('Sign in to Sales again.',401)
       const user=await res.json()
-      if(!user.id||user.app_metadata?.workspace_scope!=='sales')throw new Failure('Sales agent access required.',403)
+      if(!user.id||!['sales',undefined,null].includes(user.app_metadata?.workspace_scope))throw new Failure('Sales agent access required.',403)
       return user.id
     },
-    call:async (actor,op,payload)=>{
+    call:async (actor,op,payload,org=ORG)=>{
       const rpcHeaders:Record<string,string>={apikey:secret,'Content-Type':'application/json'}
       if(!secret.startsWith('sb_secret_'))rpcHeaders.Authorization='Bearer '+secret
       const res=await fetch(base+'/rest/v1/rpc/sales_mail_transport',{method:'POST',headers:rpcHeaders,
-        body:JSON.stringify({org:ORG,actor,op,payload}),signal:AbortSignal.timeout(8000)})
+        body:JSON.stringify({org,actor,op,payload}),signal:AbortSignal.timeout(8000)})
       if(!res.ok){
         const msg=(await res.json().catch(()=>({}))).message
         if(msg==='Sales agent access required'||msg==='Assigned contact required')throw new Failure(msg,403)
@@ -70,14 +70,14 @@ async function fields(req:Request):Promise<Payload> {
   }catch(e){if(e instanceof Failure)throw e;throw new Failure('Invalid mailbox request.',400)}
   finally{reader.releaseLock()}
 }
-function salesBearer(req:Request){
+function salesBearer(req:Request,scoped:boolean){
   const auth=req.headers.get('Authorization')||''
   try{
     const match=/^Bearer ([^\s.]+)\.([^\s.]+)\.([^\s.]+)$/i.exec(auth)
     if(!match)throw new Error()
     const part=match[2].replace(/-/g,'+').replace(/_/g,'/')
     const claims=JSON.parse(atob(part))
-    if(claims.role!=='anka_sales_only'||claims.client_id)throw new Failure('Sales agent access required.',403)
+    if((claims.role!=='anka_sales_only'&&!(scoped&&claims.role==='authenticated'))||claims.client_id)throw new Failure('Sales agent access required.',403)
   }catch(e){if(e instanceof Failure)throw e;throw new Failure('Sign in to Sales again.',401)}
   return auth
 }
@@ -87,15 +87,20 @@ export function createHandler(service:()=>Services=production) {
     if(req.method!=='POST')return reply({error:'POST required.'},405)
     try{
       // Token inspection only denies requests. GoTrue verifies the signed bearer below.
-      const bearer=salesBearer(req)
       const data=await fields(req)
+      const org=data.org===undefined?ORG:data.org
+      if(typeof org!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(org))throw new Failure('Choose a Sales organization.',400)
+      const bearer=salesBearer(req,data.org!==undefined)
       const allowed:Record<string,string[]>={status:[],connect:['address','password'],list:['contact'],
         send:['contact','expected','request','subject','body','parent'],sync:['contact','expected']}
       if(typeof data.action!=='string'||!Object.hasOwn(allowed,data.action)||
-        Object.keys(data).some(k=>k!=='action'&&!allowed[data.action as string].includes(k)))throw new Failure('Unsupported mailbox action.',400)
+        Object.keys(data).some(k=>k!=='action'&&k!=='org'&&!allowed[data.action as string].includes(k)))throw new Failure('Unsupported mailbox action.',400)
       const db=service()
       const actor=await db.user(bearer)
-      const status=await db.call(actor,'status',{}) as {address?:string}
+      // The verified identity is mandatory. Every operation rechecks current
+      // membership and reads only this actor's mailbox within the selected org.
+      const call=(op:string,payload:Payload)=>db.call(actor,op,payload,org)
+      const status=await call('status',{}) as {address?:string}
       if(data.action==='status')return reply({...status,can_connect:true,can_sync:!!db.sync,delivery:!!db.send})
       if(data.action==='send'||data.action==='sync'){
         const uuid=(x:unknown)=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x)
@@ -105,13 +110,13 @@ export function createHandler(service:()=>Services=production) {
         if(!status.address||!db.send||!db.sync)throw new Failure('Connect your mailbox first.',409)
         const valid=(info:Envelope)=>info.sender===status.address&&address(info.sender)&&info.sender.endsWith('@ankasphere.com')&&
           info.recipient===expected&&typeof info.password==='string'&&!!info.password&&!/[\x00-\x1f\x7f]/.test(info.password)
-        const reconnect=(info:Envelope)=>db.call(actor,'auth_failed',{version:info.version}).catch(()=>null)
+        const reconnect=(info:Envelope)=>call('auth_failed',{version:info.version}).catch(()=>null)
         if(data.action==='sync'){
-          const info=await db.call(actor,'sync',{contact}) as Envelope
+          const info=await call('sync',{contact}) as Envelope
           if(!valid(info))throw new Failure('Refresh the contact and check the mailbox address.',409)
           try{
             const {more,...page}=await db.sync(info)
-            await db.call(actor,'receive',{contact,...page})
+            await call('receive',{contact,...page})
             return reply({more,count:page.messages.length})
           }catch(e){
             if(e instanceof MailCheckError&&e.stage==='imap_rejected'){
@@ -124,21 +129,21 @@ export function createHandler(service:()=>Services=production) {
         if(!uuid(request)||(parent!=null&&!uuid(parent))||typeof subject!=='string'||!subject.trim()||
           subject.length>240||/[\x00-\x1f\x7f]/.test(subject)||typeof body!=='string'||!body.trim()||
           body.length>32000||body.includes('\0'))throw new Failure('Check the subject and message.',400)
-        const info=await db.call(actor,'reserve',{contact,request,subject,body,parent}) as Envelope&{duplicate?:boolean;state?:string}
+        const info=await call('reserve',{contact,request,subject,body,parent}) as Envelope&{duplicate?:boolean;state?:string}
         if(info.duplicate)return reply({state:info.state})
         if(!valid(info)){
-          await db.call(actor,'finish',{contact,request,state:'rejected'})
+          await call('finish',{contact,request,state:'rejected'})
           throw new Failure('Refresh the contact and verify the recipient before sending.',409)
         }
         const receipt=await db.send(info,body).catch(()=>({state:'unknown',reconnect:false}))
         // Never repeat SMTP if the acknowledgement or history update is interrupted.
-        const saved=await db.call(actor,'finish',{contact,request,state:receipt.state}).catch(()=>null) as {state?:string}|null
+        const saved=await call('finish',{contact,request,state:receipt.state}).catch(()=>null) as {state?:string}|null
         if(receipt.reconnect)await reconnect(info)
         return reply({state:saved?.state||'unknown'})
       }
       if(data.action==='list'){
         if(typeof data.contact!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.contact))throw new Failure('Choose one assigned contact.',400)
-        return reply(await db.call(actor,'list',{contact:data.contact}))
+        return reply(await call('list',{contact:data.contact}))
       }
       const address=typeof data.address==='string'?data.address.trim().toLowerCase():''
       if(address.length>254||!(/^[a-z0-9._+%-]+@ankasphere\.com$/).test(address)||
@@ -153,7 +158,7 @@ export function createHandler(service:()=>Services=production) {
         }
         throw new Failure('Mailbox verification could not finish. Try again later.',422)
       }
-      const saved=await db.call(actor,'connect',{address,password:data.password}) as {connected?:boolean}
+      const saved=await call('connect',{address,password:data.password}) as {connected?:boolean}
       if(!saved.connected)throw new Failure('Mailbox connection was not saved.',503)
       return reply({connected:true,address})
     }catch(error){

@@ -5,6 +5,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { transformSync } from 'esbuild'
 import { mountedEnvironment } from './testSupport/n1bMountedDom.js'
+import * as conversations from './salesConversations.js'
 import * as briefs from './salesCallBrief.js'
 import * as intent from './salesSearchIntent.js'
 import * as growth from './salesGrowth.js'
@@ -117,6 +118,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   }
   const resolve = name => modules[name] || placeholders
   modules['./SalesCallAssistant.jsx'] = loadComponent('../apps/SalesCallAssistant.jsx', resolve)
+  modules['../data/salesConversations.js'] = conversations
+  modules['../data/salesMailboxClient.js'] = loadComponent('./salesMailboxClient.js',resolve)
   modules['../data/salesCallBrief.js'] = briefs
   modules['./SalesCallBrief.jsx'] = loadComponent('../apps/SalesCallBrief.jsx', resolve)
   const media = Object.getOwnPropertyDescriptor(navigator,'mediaDevices')
@@ -279,6 +282,10 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.match(env.container.textContent,/Manager Workshop/)
   const teamRow=find(node=>node.tagName==='BUTTON'&&node.textContent.includes('Alpha'))
   await act(async()=>props(teamRow).onClick())
+  const beforeManagerMail=mailCalls.length
+  await click('Email')
+  assert.deepEqual(mailCalls.slice(beforeManagerMail).map(m=>[m.org,m.action]),[['org','status'],['org','list']])
+  await click('Email')
   const callButton=()=>find(node=>node.tagName==='BUTTON'&&node.textContent==='Call')
   assert.equal(props(callButton()).disabled,true)
   await click('Open dialer')
@@ -322,7 +329,8 @@ test('contact composer submits only on send and threads checked replies',async t
     sends.push(body)
     return {data:{state:'accepted'}}
   }}}
-  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:{supabase:client})
+  const transport=loadComponent('./salesMailboxClient.js',()=>({supabase:client}))
+  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:transport)
   const contact={id:'contact',details:{email:'lead@example.org'}}
   await act(async()=>root.render(React.createElement(ContactMailbox,{actor:'rep',contact,onActivity:()=>refreshed++})))
   const find=(tag,title)=>descendants(env.container).find(n=>n.tagName===tag&&(!title||n.textContent===title))

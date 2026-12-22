@@ -21,6 +21,10 @@ export default function SalesPhone({children,org,onChange}) {
     retry={()=>{setAccess('checking');retry(n=>n+1)}}>{children}</VoicePhone>
 }
 
+export function useDialBusy(){
+  return !!useContext(Phone)?.busy
+}
+
 export function CheckedDial({id,compact=false}) {
   const desk = useContext(Phone)
   const current = useRef(null)

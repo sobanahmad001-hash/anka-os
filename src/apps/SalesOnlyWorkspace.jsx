@@ -1,3 +1,4 @@
+import SalesConversationDesk from './SalesConversationDesk.jsx'
 import SalesCommunications from './SalesCommunications.jsx'
 import {SalesAudio} from './SalesVoice.jsx'
 import SalesPhone from './SalesEmbeddedDialer.jsx'
@@ -149,8 +150,11 @@ function SalesDesk({org}){
  return <SalesPhone org={org} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
- <div className="sales-agent-desk">{view!=='record'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
- {view==='communications'&&<SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/>}
+ <div className="sales-agent-desk">{view!=='record'&&view!=='communications'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
+ {view==='communications'&&<>
+ <SalesConversationDesk org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>
+ <details className="sales-desk-card"><summary>Activity archive and transcripts</summary>
+ <SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/></details></>}
  {manager&&['activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
  {manager&&view==='emailCampaigns'&&<SalesEmailCampaigns org={org}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
@@ -162,7 +166,7 @@ function SalesDesk({org}){
  {manager&&view==='today'&&<details className="sales-desk-card"><summary>Activity detail</summary><SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/></details>}
  {role==='rep'&&view==='today'&&<details className="sales-desk-card"><summary>Lead supply and mailbox</summary>
  {role==='rep'&&view==='today'&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
- {role==='rep'&&view==='today'&&<MyMailbox key={'mailbox:'+user.id} openContacts={()=>navigate('contacts')}/>}
+ {role==='rep'&&view==='today'&&<MyMailbox org={org} key={'mailbox:'+user.id} openContacts={()=>navigate('contacts')}/>}
 </details>}
  {role==='rep'&&view==='activity'&&<section className="sales-desk-card"><h2>Today on my contacts</h2>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</section>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':view==='today'?'Contacts':'Contact directory'}</h2>

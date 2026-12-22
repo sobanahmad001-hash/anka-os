@@ -1,3 +1,4 @@
+import SalesConversationDesk from './SalesConversationDesk.jsx'
 import MyHR from '../components/MyHR.jsx'
 import Deal,{Inbox,Inquiries} from './SalesDelivery.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
@@ -44,6 +45,7 @@ export default function SalesWorkspace() {
   const { activeOrganizationId: org } = useOrganization()
   const { user } = useAuth()
   const [kind, setKind] = useState('contact')
+  const [communications,showCommunications]=useState(false)
   const [access,setAccess] = useState(null)
   const [rows,setRows] = useState([])
   const [search,setSearch] = useState('')
@@ -135,9 +137,12 @@ export default function SalesWorkspace() {
 
   return <SalesPhone org={['admin','manager','rep'].includes(access)?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
     {dialLead&&['admin','manager','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call starts a Telnyx call. Open dialer shows the phone without calling.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
-    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1><MyHR/></div>
+    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1>
+    {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close communications':'Communications'}</button>}<MyHR/></div>
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
+    {!record&&communications&&['rep','manager','admin'].includes(access)&&<SalesConversationDesk org={org} actor={user.id} revision={revision} manager={access!=='rep'}
+      onOpen={r=>{showCommunications(false);setDashboard(false);setTasks(false);setKind('contact');setRecord(r)}}/>}
     {!record&&<details className="so-more"><summary>Settings, access &amp; campaigns</summary>
     {['admin','manager'].includes(access)&&<SalesEmailCampaigns org={org}/>}
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
