@@ -1,3 +1,4 @@
+import EmailHandoff from './EmailHandoff.jsx'
 import {useEffect,useRef,useState} from 'react'
 import DesignSourceAssignment from './DesignSourceAssignment.jsx'
 import {Link} from 'react-router-dom'
@@ -5,7 +6,14 @@ import {supabase} from '../lib/supabase.js'
 import {creativeAssetsHref} from '../data/creativeWorkLinks.js'
 import {activityCreativeHref,deliveryLabel,localDeliveryTime} from '../data/marketingDestinationDelivery.js'
 
-export default function MarketingDestinationPanel({organizationId,projectId,recordKind,recordId,platform,initialOpen=false,onChanged,onBriefSaved}){
+export default function MarketingDestinationPanel(props){
+  const {channel,title,projectId,recordKind,recordId,onChanged}=props
+  if(channel==='email')return <EmailHandoff key={[projectId,recordKind,recordId].join('/')}
+    row={{project:{project_id:projectId},kind:recordKind,sourceId:recordId,title}} refresh={onChanged}/>
+  return <OtherDestinations {...props}/>
+}
+
+function OtherDestinations({organizationId,projectId,recordKind,recordId,platform,initialOpen=false,onChanged,onBriefSaved}){
   const [open,setOpen]=useState(initialOpen),[snapshot,setSnapshot]=useState(null),[refresh,setRefresh]=useState(0)
   const [draft,setDraft]=useState(null),[proof,setProof]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
   const alive=useRef(true), flight=useRef(false), retry=useRef(null)

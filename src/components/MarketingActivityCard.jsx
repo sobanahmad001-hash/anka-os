@@ -16,7 +16,7 @@ export default function MarketingActivityCard({organizationId,projectId,recordKi
   <p>Draft deadline: {data.draft_deadline||'Not set'}. The Work card due date is the planned publish/send date.</p>
   <Link className="workspace-button" to={brandGuidelinePath(projectId,'marketing',{recordKind,recordId})}>Open marketing brand guidelines</Link>
   <MarketingLandingPage key={[organizationId,projectId,recordKind,recordId].join(':')} {...{organizationId,projectId,recordKind,recordId}}/>
-  <MarketingDestinationPanel key={'delivery:'+recordId} {...{organizationId,projectId,recordKind,recordId}} platform={data.platform} onBriefSaved={onBriefSaved}/>
+  <MarketingDestinationPanel channel={data.channel} key={'delivery:'+recordId} {...{organizationId,projectId,recordKind,recordId}} platform={data.platform} onBriefSaved={onBriefSaved}/>
   <Link to={projectCalendarHref(projectId,recordKind,recordId)}>Open this activity in the calendar</Link>
  </section>
 }

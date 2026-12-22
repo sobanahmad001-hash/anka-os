@@ -7,7 +7,6 @@ import WorkBoard from './SalesWorkBoard.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
 import {MyMailbox} from './SalesMailbox.jsx'
-import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesTeam from './SalesTeam.jsx'
 import SalesManagerDashboard from './SalesManagerDashboard.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
@@ -94,7 +93,7 @@ function SalesDesk({org}){
  const taskList=view==='followups'
  useEffect(()=>{pane.current?.scrollTo(0,0)},[view,page,selected?.id])
  useEffect(()=>{let active=true
-  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(data==='manager'&&new URLSearchParams(location.search).has('email_campaign'))setView('emailCampaigns');if(error)setError(error.message)}})
+  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(data==='manager'&&new URLSearchParams(location.search).has('email_campaign'))setView('communications');if(error)setError(error.message)}})
   return ()=>{active=false}
  },[])
  useEffect(()=>{let active=true
@@ -142,7 +141,7 @@ function SalesDesk({org}){
  const items=[
   ['today',manager?'Overview':'My Day'],['contacts',manager?'Contacts':'My contacts'],
   ['communications','Communications'],['calendar',manager?'Team calendar':'My calendar'],['followups','Follow-ups'],['activity',manager?'Team activity':'Activity'],
-  ...(manager?[['recordings','Recordings'],['deals','Opportunities'],['team','Team'],['assign','Lead operations'],['emailCampaigns','Email campaigns']]:[])
+  ...(manager?[['recordings','Recordings'],['deals','Opportunities'],['team','Team'],['assign','Lead operations']]:[])
  ]
  const current=view==='record'?'contacts':view
  const title=view==='record'?'Calling desk':items.find(([key])=>key===current)?.[1]
@@ -156,7 +155,6 @@ function SalesDesk({org}){
  <details className="sales-desk-card"><summary>Activity archive and transcripts</summary>
  <SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/></details></>}
  {manager&&['activity','recordings'].includes(view)&&<SalesManagerDashboard view={view} managerId={user.id} org={org} revision={revision}/>}
- {manager&&view==='emailCampaigns'&&<SalesEmailCampaigns org={org}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}

@@ -5,7 +5,6 @@ import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesPhone,{CheckedDial} from './SalesEmbeddedDialer.jsx'
-import SalesEmailCampaigns from './SalesEmailCampaigns.jsx'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
 import SalesLeadCycle from './SalesLeadCycle'
@@ -45,7 +44,7 @@ export default function SalesWorkspace() {
   const { activeOrganizationId: org } = useOrganization()
   const { user } = useAuth()
   const [kind, setKind] = useState('contact')
-  const [communications,showCommunications]=useState(false)
+  const [communications,showCommunications]=useState(()=>new URLSearchParams(location.search).has('email_campaign'))
   const [access,setAccess] = useState(null)
   const [rows,setRows] = useState([])
   const [search,setSearch] = useState('')
@@ -143,8 +142,7 @@ export default function SalesWorkspace() {
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
     {!record&&communications&&['rep','manager','admin'].includes(access)&&<SalesConversationDesk org={org} actor={user.id} revision={revision} manager={access!=='rep'}
       onOpen={r=>{showCommunications(false);setDashboard(false);setTasks(false);setKind('contact');setRecord(r)}}/>}
-    {!record&&<details className="so-more"><summary>Settings, access &amp; campaigns</summary>
-    {['admin','manager'].includes(access)&&<SalesEmailCampaigns org={org}/>}
+    {!record&&<details className="so-more"><summary>Settings &amp; access</summary>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     </details>}
