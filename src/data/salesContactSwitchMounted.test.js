@@ -1,3 +1,4 @@
+import * as desk from './salesDesk.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,6 +11,8 @@ import * as briefs from './salesCallBrief.js'
 import * as intent from './salesSearchIntent.js'
 import * as growth from './salesGrowth.js'
 import * as research from './salesPrecall.js'
+import * as business from './salesBusiness.js'
+import * as day from './salesDay.js'
 import * as work from './salesWork.js'
 
 const props = node => node[Object.keys(node).find(key => key.startsWith('__reactProps$'))] || {}
@@ -47,6 +50,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
+      if(name==='sales_relationship_promises')return {data:1}
+      if(name==='sales_pipeline_desk')return {data:[]}
       if (name === 'sales_voice_route') {
         assert.equal(args.company,'org')
         return routeError ? {error:Error('Unavailable')} : {data:{provider:'Telnyx'}}
@@ -100,6 +105,9 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     '../lib/supabase': { supabase: client },
     '../context/AuthContext': { useAuth: () => ({ user: { id: role==='rep'?'agent':'manager' } }) },
     '../data/salesWork.js': work,
+    '../data/salesBusiness.js': business,
+    '../data/salesDay.js': day,
+    '../data/salesDesk.js':desk,
     '../data/salesPrecall.js': research,
     '../data/salesSearchIntent.js': intent,
     '../data/salesGrowth.js': growth,
@@ -143,13 +151,15 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['../data/salesWork'] = work
   modules['../data/salesCalendar.js'] = loadComponent('./salesCalendar.js', resolve)
   modules['./SalesCalendar.jsx'] = loadComponent('../apps/SalesCalendar.jsx', resolve)
+  modules['./SalesCustomerRelationships.jsx']=loadComponent('../apps/SalesCustomerRelationships.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /My day/)
+  assert.match(env.container.textContent,/1 open promise/)
   assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
-  const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open calling desk'))
+  const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open contact'))
   await act(async () => props(start).onClick())
   assert.match(env.container.textContent, /Alpha previous call/)
   assert.doesNotMatch(env.container.textContent, /Bravo previous call/)
@@ -241,6 +251,11 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
   assert.equal(dialer(),undefined)
   assert.equal(messages.length,0)
+  await click('Next task')
+  assert.match(env.container.textContent,/Check business promises/)
+  await click('Find website')
+  assert.equal(webCalls.at(-1).contact,'Bravo')
+  assert.match(env.container.textContent,/Bravo web result/)
   await click('Call')
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
   assert.match(env.container.textContent,/Ringing/)
@@ -265,10 +280,21 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.equal(field('problem'),undefined)
   await click('Meeting requested')
   assert.equal(value('problem'),'Call routing')
+  assert.equal(dialer(),undefined)
+
+  // A successful call wrap-up can advance to a reply with no usable phone.
+  contacts.push({id:'Charlie',name:'Charlie',details:{email:'charlie@example.org'},
+    blocker:'Check number',reply:'2026-12-18T11:00:00Z'})
   await click('No answer')
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
   assert.equal(calls[4].target,'Bravo')
   assert.equal(calls[4].p.outcome,'No answer')
+  assert.match(env.container.textContent,/Charlie previous call/)
+  assert.equal(value('kind'),'Email')
+  assert.match(env.container.textContent,/Email reply/)
+  assert.doesNotMatch(env.container.textContent,/Listed phone|Opening line|Pre-call audit/)
+  assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
+  assert.equal(messages.length,3)
   assert.equal(checked.length,3)
   assert.equal(dialer(),undefined)
 
@@ -330,14 +356,19 @@ test('contact composer submits only on send and threads checked replies',async t
     return {data:{state:'accepted'}}
   }}}
   const transport=loadComponent('./salesMailboxClient.js',()=>({supabase:client}))
-  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:transport)
+  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:name==='../data/salesDay.js'?day:transport)
   const contact={id:'contact',details:{email:'lead@example.org'}}
-  await act(async()=>root.render(React.createElement(ContactMailbox,{actor:'rep',contact,onActivity:()=>refreshed++})))
+  const draftCache={}
+  const open=key=>act(async()=>root.render(React.createElement(ContactMailbox,{key,org:'org',actor:'rep',contact,draftCache,onActivity:()=>refreshed++})))
+  await open('initial')
   const find=(tag,title)=>descendants(env.container).find(n=>n.tagName===tag&&(!title||n.textContent===title))
   const edit=(tag,value)=>act(async()=>props(find(tag)).onChange({target:{value}}))
   const send=()=>act(async()=>props(find('FORM')).onSubmit({preventDefault(){}}))
   await edit('INPUT','Details')
   await edit('TEXTAREA','Plain text')
+  await open('restored')
+  assert.equal(props(find('TEXTAREA')).value,'Plain text')
+  assert.equal(props(find('INPUT')).value,'Details')
   assert.equal(sends.length,0)
   await send()
   assert.equal(sends.length,1)
@@ -352,4 +383,104 @@ test('contact composer submits only on send and threads checked replies',async t
   assert.equal(sends[1].subject,'Re: Details')
   assert.equal(sends[1].parent,'inbound')
   assert.equal(refreshed,3)
+})
+
+test('business grant editor sends only the chosen scope and discards changes when switching',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const saved=[]
+  const client={async rpc(name,input){
+    if(name==='sales_business_team')return {data:{pipelines:['A','B'].map(id=>({id,name:id,
+      members:[{id:'rep',label:'Agent',role:'rep',eligible:true,rights:[],revision:3}]}))}}
+    assert.equal(name,'sales_save_business_access')
+    saved.push(input)
+    return {data:4}
+  }}
+  const panel=loadComponent('../apps/SalesBusinessAccess.jsx',name=>
+    name==='react'?React:name==='../data/salesBusiness.js'?business:{supabase:client}).default
+  const nodes=tag=>descendants(env.container).filter(node=>node.tagName===tag)
+  await act(async()=>root.render(React.createElement(panel,{org:'org',onChange(){}})))
+  assert.equal(nodes('FORM').length,0)
+  await act(async()=>props(nodes('DETAILS')[0]).onToggle({currentTarget:{open:true}}))
+  const choose=(i,value)=>act(async()=>props(nodes('SELECT')[i]).onChange({target:{value}}))
+  await choose(0,'A')
+  await choose(1,'rep')
+  await act(async()=>props(nodes('BUTTON').find(n=>n.textContent==='Full cycle')).onClick())
+  assert.ok(nodes('INPUT').every(n=>props(n).checked))
+  await choose(0,'B')
+  assert.equal(nodes('FORM').length,0)
+  await choose(1,'rep')
+  assert.ok(nodes('INPUT').every(n=>!props(n).checked))
+  assert.equal(saved.length,0)
+  await act(async()=>props(nodes('INPUT')[0]).onChange({target:{checked:true}}))
+  await act(async()=>props(nodes('FORM')[0]).onSubmit({preventDefault(){}}))
+  assert.deepEqual(saved,[{org:'org',scope_id:'B',target:'rep',permissions:['discovery'],expected:3}])
+})
+
+test('a private relationship loses its old history on refresh and reuses the failed save receipt',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const calls=[]
+  let allowed=true
+  const client={async rpc(name,input){
+    if(name==='sales_relationships')return {data:{rows:allowed?[{
+      id:'relation',business:'A',revision:3,name:'Customer',territory:'West',
+      due:'2027-01-10T12:00:00Z',promise:'Confirm scope',
+      history:[{op:'note',note:'Private note',at:'2026-12-21T14:00:00Z'}]
+    }]:[],total:allowed?1:0}}
+    assert.equal(name,'sales_relationship_action')
+    calls.push(input)
+    if(calls.length===1)return {error:{code:'timeout'}}
+    return {data:'relation'}
+  }}
+  const Panel=loadComponent('../apps/SalesCustomerRelationships.jsx',name=>name==='react'?React:{supabase:client}).default
+  const nodes=tag=>descendants(env.container).filter(node=>node.tagName===tag)
+  const click=text=>act(async()=>props(nodes('BUTTON').find(n=>n.textContent===text)).onClick())
+  await act(async()=>root.render(React.createElement(Panel,{org:'org',manager:false})))
+  await act(async()=>props(nodes('DETAILS')[0]).onToggle({currentTarget:{open:true}}))
+  assert.match(env.container.textContent,/Confirm scope/)
+  await click('View history')
+  assert.match(env.container.textContent,/Private note/)
+  assert.doesNotMatch(env.container.textContent,/Change owner/)
+  await click('Add note')
+  await act(async()=>props(nodes('TEXTAREA')[0]).onChange({target:{value:'Still waiting'}}))
+  const save=()=>act(async()=>props(nodes('FORM')[0]).onSubmit({preventDefault(){}}))
+  await save()
+  assert.match(env.container.textContent,/Save not confirmed/)
+  await save()
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[0],calls[1])
+  assert.deepEqual(calls[0].body,{id:'relation',revision:3,op:'note',note:'Still waiting'})
+  assert.match(env.container.textContent,/Confirm scope/)
+  allowed=false
+  await click('Refresh relationships')
+  assert.match(env.container.textContent,/Relationship unavailable/)
+  assert.doesNotMatch(env.container.textContent,/Private note|Confirm scope/)
+})
+
+test('inbox labels and channel requests agree for incoming and manual activity',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  const requests=[]
+  const client={async rpc(name,p){requests.push([name,p.channel]);return {data:[]}}}
+  const Inbox=loadComponent('../apps/SalesCommunications.jsx',name=>name==='react'?React:{supabase:client}).default
+  await act(async()=>root.render(React.createElement(Inbox,{org:'org'})))
+  const tick=()=>act(()=>new Promise(resolve=>setTimeout(resolve,5)))
+  await tick()
+  for(const [title,channel] of [['All',null],['Incoming','Incoming'],['Calls','Call'],['Emails','Email'],['LinkedIn','LinkedIn'],['WhatsApp','WhatsApp']]){
+    const button=descendants(env.container).find(n=>n.tagName==='BUTTON'&&n.textContent===title)
+    assert.ok(button,title)
+    await act(async()=>props(button).onClick())
+    await tick()
+    assert.deepEqual(requests.at(-1),['sales_communications',channel])
+  }
 })

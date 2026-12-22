@@ -229,3 +229,16 @@ export function proposedCommand(answer){
  if(!command||!['work','review','progress','policy','goal','edit','decide','batch','release'].includes(command.panel))throw Error('No single action identified. Use Project controls to choose a step.')
  return {command,request:parsed.request}
 }
+
+export function routingSummary(rows){
+ const items=[...new Map(rows.map(r=>[r.kind+':'+r.id,r])).values()]
+ const holds=new Map()
+ let late=0,pending=0,missing=0
+ for(const row of items){
+  if(row.late)late++
+  if(row.pending)pending++
+  if(row.blocker)holds.set(row.blocker,1+(holds.get(row.blocker)||0))
+  else if(!row.next)missing++
+ }
+ return {items,late,pending,missing,holds:[...holds].sort((a,b)=>b[1]-a[1])}
+}

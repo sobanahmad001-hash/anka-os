@@ -1,3 +1,6 @@
+import {SalesDesk} from './SalesOnlyWorkspace.jsx'
+import PipelineDesk from './SalesPipelineDesk.jsx'
+import SalesBusinessAccess from './SalesBusinessAccess.jsx'
 import SalesConversationDesk from './SalesConversationDesk.jsx'
 import MyHR from '../components/MyHR.jsx'
 import Deal,{Inbox,Inquiries} from './SalesDelivery.jsx'
@@ -66,6 +69,7 @@ export default function SalesWorkspace() {
   const [mine,setMine]=useState(false)
   const [order,setOrder]=useState('name')
   const catalog=useSalesPipelines(org,revision)
+  const [advanced,showAdvanced]=useState(()=>new URLSearchParams(window.location.search).has('record'))
   const [dashboard,setDashboard]=useState(true)
   const [tasks,setTasks]=useState(false)
   const [board,setBoard]=useState(true)
@@ -103,7 +107,7 @@ export default function SalesWorkspace() {
     })
     return ()=>{active=false}
   },[org])
-  const editable=access==='admin'||(access==='rep'&&(!record?.id||record.owner_id===user.id))
+  const editable=access==='admin'||(access==='rep'&&kind!=='deal'&&(!record?.id||record.owner_id===user.id))
   const listedColumns=[...fields[kind].map(k=>({key:k,label:k})),...custom.fields.filter(f=>!f.retired).map(f=>({key:f.id,label:f.label}))]
   async function bulkUpdate(e){
     e.preventDefault()
@@ -134,16 +138,22 @@ export default function SalesWorkspace() {
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
 
+  if(['manager','rep'].includes(access)&&!advanced)return <>
+    <div className="flex items-center justify-between p-2"><MyHR/><button className={button} onClick={()=>showAdvanced(true)}>Advanced records</button></div>
+    <SalesDesk staffRole={access} org={org} key={user.id+org+access}/></>
   return <SalesPhone org={['admin','manager','rep'].includes(access)?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
     {dialLead&&['admin','manager','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call starts a Telnyx call. Open dialer shows the phone without calling.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
-    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1>
-    {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close communications':'Communications'}</button>}<MyHR/></div>
+    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1>{advanced&&<button className={button} onClick={()=>showAdvanced(false)}>Back to workspace</button>}<MyHR/></div>
+    {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close communications':'Communications'}</button>}
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
+    {!record&&access==='admin'&&<PipelineDesk key={org+user.id} org={org} actor={user.id} manager admin revision={revision} onChange={()=>refresh(n=>n+1)}
+      onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind(r.kind);setRecord(data)}}}/>}
     {!record&&communications&&['rep','manager','admin'].includes(access)&&<SalesConversationDesk org={org} actor={user.id} revision={revision} manager={access!=='rep'}
       onOpen={r=>{showCommunications(false);setDashboard(false);setTasks(false);setKind('contact');setRecord(r)}}/>}
     {!record&&<details className="so-more"><summary>Settings &amp; access</summary>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
+    {['admin','manager'].includes(access)&&<SalesBusinessAccess key={org+user.id} org={org} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     </details>}
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>

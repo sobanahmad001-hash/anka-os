@@ -12,7 +12,7 @@ test('search formatted phone and company',()=>{assert.ok(matches(empty,'202555')
 test('incoming missed and plain notes never earn outbound or meeting credit',()=>{
  assert.deepEqual(callMetrics({kind:'Call',details:{direction:'incoming',outcome:'missed'}}),[0,0,0])
  assert.deepEqual(callMetrics({kind:'Note',summary:'Appointment booked'}),[0,0,0])
- assert.deepEqual(callMetrics({kind:'Call',details:{direction:'outgoing',outcome:'completed',duration_seconds:13}}),[1,1,0])
+ assert.deepEqual(callMetrics({kind:'Call',details:{source:'Telnyx',direction:'outgoing',outcome:'completed',duration_seconds:13}}),[1,1,0])
  assert.deepEqual(callMetrics({kind:'Meeting',details:{event:'accept',meeting:'id'}}),[0,0,1])
 })
 test('request signature binds actor, contact and payload',()=>{assert.notEqual(receiptKey('a','b',{}),receiptKey('c','b',{}))})
@@ -34,4 +34,9 @@ test('prospect confirmation needs external evidence',()=>{
  const m={state:'accepted',invite:'confirmed'}
  assert.match(meetingLabel(m),/awaiting confirmation/)
  assert.equal(meetingLabel({...m,link:'https://example.invalid'}),'Prospect confirmed')
+})
+
+test('manual call outcomes and unknown directions never imply a verified connection',()=>{
+ for(const details of [{direction:'outgoing',duration_seconds:25,outcome:'completed'},{source:'Telnyx',outcome:'completed',duration_seconds:2},{source:'Telnyx',direction:'out',outcome:'completed',duration_seconds:0}])
+  assert.equal(callMetrics({kind:'Call',details})[1],0)
 })

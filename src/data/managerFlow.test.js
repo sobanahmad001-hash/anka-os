@@ -132,3 +132,15 @@ test('even with no delivery record, stale reference approval and WordPress holds
  s.decisions[5].models.home='new'
  assert.equal(flow.managerGuidance(s,'page','current').missing.length,0)
 })
+
+test('routing counts a task and its matching handoff once and surfaces their common blocker',()=>{
+ const items=Array.from({length:11},(_,i)=>({id:String(i),kind:i<8?'engagement_work_item':'page',late:i<8,pending:i>=7,blocker:'Review identity'}))
+ const s=flow.routingSummary([...items,items[7]])
+ assert.deepEqual([s.items.length,s.late,s.pending,s.missing],[11,8,4,0])
+ assert.deepEqual(s.holds,[['Review identity',11]])
+ const update=flow.routingSummary([{id:'q',kind:'page',next:'First'},{id:'q',kind:'page',next:'Second'},{id:'q',kind:'project_task'}])
+ assert.equal(update.items.length,2)
+ assert.equal(update.missing,1)
+ assert.ok(update.items.every(x=>x.next!=='First'))
+ assert.deepEqual(flow.routingSummary([]).items,[])
+})

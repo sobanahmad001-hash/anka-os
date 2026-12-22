@@ -1,3 +1,4 @@
+import {emailDetails} from '../data/salesDay.js'
 import {useEffect,useRef,useState} from 'react'
 import {mailbox,sendMessage} from '../data/salesMailboxClient.js'
 
@@ -33,16 +34,17 @@ export function MyMailbox({org,openContacts,onStatus}) {
     <p role="status">{message}</p></section>
 }
 
-export function ContactMailbox({org,contact,actor,onActivity}) {
-  const [status,setStatus]=useState(null),[items,setItems]=useState([]),[reply,setReply]=useState(null)
-  const [subject,setSubject]=useState(''),[body,setBody]=useState(''),[message,setMessage]=useState('')
+export function ContactMailbox({org,contact,actor,onActivity,draftCache}) {
+  const peerKey=JSON.stringify([actor,contact.id,emailDetails(contact).peer])
+  const saved=draftCache?.mail?.key===peerKey?draftCache.mail:null
+  const [status,setStatus]=useState(null),[items,setItems]=useState([]),[reply,setReply]=useState(saved?.reply||null)
+  const [subject,setSubject]=useState(saved?.subject||''),[body,setBody]=useState(saved?.body||''),[message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
   const lock=useRef(false)
-  const peer=(contact.details?.email||contact.details?.verified_email||contact.details?.public_email||'').trim().toLowerCase()
-  const verification=contact.intel?.report?.verification
-  const restricted=contact.email_stop||contact.declined||
-    (verification?.status==='invalid'&&verification.value?.trim().toLowerCase()===peer)
-  const valid=/^[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]+$/.test(peer)&&peer.length<=254
+  const {peer,valid,restricted}=emailDetails(contact)
+  useEffect(()=>{
+    if(draftCache)draftCache.mail={key:peerKey,subject,body,reply}
+  },[draftCache,peerKey,subject,body,reply])
   const canSend=valid&&!restricted&&status?.delivery&&!status?.reconnect
   function load(){return mailbox('list',{org,contact:contact.id})}
   useEffect(()=>{
@@ -66,6 +68,7 @@ export function ContactMailbox({org,contact,actor,onActivity}) {
       const fields={contact:contact.id,expected:peer,subject:subject.trim(),body,parent:reply?.id||null}
       const result=await sendMessage(org,actor,fields)
       if(result.state==='accepted'){
+        if(draftCache?.mail?.key===peerKey&&draftCache.mail.body===body&&draftCache.mail.subject===subject)delete draftCache.mail
         setBody('');setSubject('');setReply(null)
         setMessage('Mail server accepted the message.')
       }else if(result.state==='rejected'){
@@ -93,10 +96,10 @@ export function ContactMailbox({org,contact,actor,onActivity}) {
   return <section aria-label="Individual email" className="cb-mail">
     <h3>Individual email</h3>
     {!status&&!message&&<p role="status">Opening mailbox…</p>}
-    {status&&!status.connected&&<p>Connect your mailbox in Communications → My email.</p>}
+    {status&&!status.connected&&<p>Connect your mailbox in Inbox → My email.</p>}
     {status?.connected&&<><p>From {status.address}</p>
       <p>To <b>{peer||'No contact email'}</b></p>
-      {status.reconnect&&<p>Reconnect your mailbox in Communications → My email.</p>}
+      {status.reconnect&&<p>Reconnect your mailbox in Inbox → My email.</p>}
       {!valid&&<p>Add a valid email to this contact before sending.</p>}
       {restricted&&<p>Sending is restricted for this contact.</p>}
       <button disabled={busy||!valid||!(status.can_sync??status.can_connect)||status.reconnect} onClick={sync}>Check replies</button>
