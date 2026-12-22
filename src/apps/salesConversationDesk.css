@@ -134,3 +134,10 @@
 .conversationDesk .ch-choices{display:flex;gap:6px}
 .conversationDesk .ch-choices>button:first-child{background:var(--accent);color:#0b3028}
 .conversationDesk .detail{overflow-wrap:anywhere}
+.conversationDesk .person .actions button{min-width:max-content;overflow-wrap:normal}
+@media(max-width:760px){
+ .conversationDesk .person .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+ .conversationDesk .person .ch-choices{display:contents}
+ .conversationDesk .person .ch-control,.conversationDesk .person .ch-choices>span{grid-column:1/-1;grid-row:2}
+ .conversationDesk .person .ch-choices>span{grid-row:3}
+}

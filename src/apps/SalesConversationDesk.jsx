@@ -164,7 +164,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
    card.email_stop ||= row.email_stop||(verification?.status==='invalid'&&verification.value?.trim().toLowerCase()===card.email)
    card.blocker ||= row.blocker||(!manager&&row.tasks?.some(t=>t.assignee&&t.assignee!==actor)?'Waiting on another team member':null)
    card.research ||= row.preparation?.pitch?.opening||row.details?.brief
-   card.company ||= row.details?.company||card.name
+   card.company ||= typeof row.details?.company==='string'&&row.details.company||card.name
    for(let i=1;live&&i<pages&&card.more;i++){
     const [next]=await page(org,selectedId,i)
     card.events.push(...next.events)
@@ -313,7 +313,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
      {!options.length&&<Blank>No matching contacts.</Blank>}
     </section>:!current?<Blank>Choose a conversation or compose an email.</Blank>:<>
      <header className="person">
-      <Avatar c={current}/><div className="personInfo"><h2>{current.name}</h2><p>{current.company} · {current.city}</p></div>
+      <Avatar c={current}/><div className="personInfo"><h2>{current.name}</h2><p>{[current.company!==current.name&&current.company,current.city].filter(Boolean).join(' · ')}</p></div>
       <div className="actions">
        {loaded&&!current.blocker&&current.phone?<CheckedDial id={current.id} compact/>:<button disabled><Icon name="phone"/>Call</button>}
        <button disabled={busy||!canEmail} onClick={()=>launch('email')}><Icon name="email"/>{draft===emptyDraft?'Email':'Edit draft'}</button>
