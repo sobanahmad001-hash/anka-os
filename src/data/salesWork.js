@@ -25,7 +25,7 @@ export function receiptKey(actor,target,p){
 export function callMetrics(row){
  const d=row.details||{}
  const outgoing=row.kind==='Call'&&['outgoing','out'].includes(d.direction)
- return [Number(outgoing),Number(outgoing&&d.outcome==='completed'&&d.duration_seconds>0),Number(row.kind==='Meeting'&&d.event==='accept'&&!!d.meeting)]
+ return [Number(outgoing),Number(outgoing&&['Telnyx','CallHippo'].includes(d.source)&&d.outcome==='completed'&&/^[1-9][0-9]*$/.test(String(d.duration_seconds))),Number(row.kind==='Meeting'&&d.event==='accept'&&!!d.meeting)]
 }
 
 export function nextContact(rows,current,now,actor,manager){
@@ -33,16 +33,17 @@ export function nextContact(rows,current,now,actor,manager){
 }
 export function eligibleCalls(rows,now,actor){
  return rows.filter(r=>r.owner_id===actor&&String(r.details?.phone||'').trim()&&
-  !r.blocker&&!r.declined&&!r.waiting.length&&r.priority<=3&&(!r.task||r.due<=now)&&
+  !(Date.parse(r.last_touch)>r.due)&&!r.blocker&&!r.declined&&!r.waiting.length&&r.priority<=3&&(!r.task||r.due<=now)&&
   !['appointment','declined','proposal'].includes(r.task?.category)&&
   !r.meetings?.some(m=>['pending','accepted'].includes(m.state)))
 }
 export function meetingLabel(m){
  if(['pending','accepted'].includes(m.state)){
-  if(m.calendar_state==='sending')return 'Google update pending · check invitation'
+  if(['queued','sending'].includes(m.calendar_state))return 'Google update pending · check invitation'
   if(m.calendar_state==='declined')return 'Prospect declined · follow up'
   if(m.calendar_state==='tentative')return 'Tentative · follow up'
   if(m.calendar_state==='needsAction')return 'Invited · awaiting RSVP'
+  if(m.calendar_state&&m.calendar_state!=='accepted')return 'Calendar unconfirmed · check invitation before retrying'
  }
  return m.state==='pending'?'Awaiting closer':m.state!=='accepted'?m.state:
   m.invite==='confirmed'&&m.link?'Prospect confirmed':'Closer accepted · awaiting confirmation'
@@ -57,13 +58,13 @@ export function teamSummary(board,now=Date.now()){
  function performance(agent){
   const logs=calls.filter(a=>!agent||a.id===agent)
   const booked=meetings.filter(m=>(!agent||m.booked_by===agent)&&m.accepted_at&&m.state!=='cancelled')
-  const owned=deals.filter(d=>!agent||d.owner===agent)
+  const owned=deals.filter(d=>d.qualified!==false&&(!agent||d.owner===agent))
   const won=owned.filter(d=>d.state==='won').length
   const decided=won+owned.filter(d=>d.state==='lost').length
   const inventory=rows.filter(r=>agent?r.owner_id===agent:!!r.owner_id)
   return {
    assigned:inventory.length,
-   due:inventory.reduce((n,r)=>n+r.tasks.filter(t=>Date.parse(t.due_at)<=now&&(!agent||t.assignee===agent)).length,0),
+   due:inventory.reduce((n,r)=>n+r.tasks.filter(t=>Date.parse(t.due_at)<=now&&!(Date.parse(r.last_touch)>Date.parse(t.due_at))&&(!agent||t.assignee===agent)).length,0),
    ready:inventory.filter(r=>r.tasks.every(t=>t.assignee===r.owner_id)&&eligibleCalls([r],now,r.owner_id).length).length,
    calls:logs.reduce((n,a)=>n+a.dialed,0),connected:logs.reduce((n,a)=>n+a.connected,0),
    interested:agent?logs.reduce((n,a)=>n+a.interested,0):(board.funnel||[]).reduce((n,f)=>n+f.interested,0),
@@ -75,7 +76,7 @@ export function teamSummary(board,now=Date.now()){
  const money=new Map()
  let incomplete=0
  for(const d of deals){
-  if(!['open','won'].includes(d.state))continue
+  if(d.qualified===false||!['open','won'].includes(d.state))continue
   const currency=String(d.currency||'').trim().toUpperCase()
   if(!/^[A-Z]{3}$/.test(currency)||!/^\d+(?:\.\d{1,2})?$/.test(String(d.amount))||!Number.isSafeInteger(Math.round(Number(d.amount)*100))){incomplete++;continue}
   const group=money.get(currency)||{currency,open:0,won:0}

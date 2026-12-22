@@ -1,3 +1,4 @@
+import WorkRouting from './WorkRouting.jsx'
 import {useRef,useState} from 'react'
 import ManagerFlow from './ManagerFlow.jsx'
 import {ManagerResearch} from './SphereProduction.jsx'
@@ -64,6 +65,7 @@ function Pipeline({s,card,select,review,refresh,busy,openWork,release,owner,comm
   {!!blocked.length&&<details><summary>Blocked or needs attention · {blocked.length}</summary>
    {blocked.map(c=><button type="button" key={key(c)} onClick={()=>select(c)}>{c.title} · {c.dependency||c.changes||c.visualWait||'Delivery on hold'}</button>)}
   </details>}
+  <WorkRouting key={s.project} project={s.project} stamp={s.stamp} cards={s.cards} select={select}/>
   <h3>Deliverable pipeline</h3>
   <select aria-label="Inspect deliverable" value={key(card)} onChange={e=>select(s.cards.find(c=>key(c)===e.target.value))}>
    <option value="">Choose an assignment</option>

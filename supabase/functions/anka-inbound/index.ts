@@ -1,8 +1,9 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 // WordPress proves ownership of the pending payload through a short-lived
 // one-time receipt on its own HTTPS origin. Never return a contact or log PII.
 const respond=(code:number)=>new Response(null,{status:code})
 const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
-Deno.serve(async req=>{
+Deno.serve(rejectOAuthClients(async req=>{
  if(req.method!=='POST')return respond(405)
  if(!req.body||!req.headers.get('content-type')?.startsWith('application/json'))return respond(400)
  try{
@@ -31,4 +32,4 @@ Deno.serve(async req=>{
  const r=await fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/'+rpc,{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+key},body:JSON.stringify(params),signal:AbortSignal.timeout(8000)})
  return respond(r.ok?204:503)
  }catch{return respond(503)}
-})
+}))

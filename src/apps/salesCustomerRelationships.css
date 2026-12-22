@@ -1,0 +1,25 @@
+.scr {min-width:0;overflow-wrap:anywhere;border:1px solid #8795a566;border-radius:10px;padding:.85rem}
+.scr summary {cursor:pointer;font-weight:650}
+.scr :is(p,ol,h4,form) {margin:.5rem 0}
+.scr :is(input:not([type=checkbox]),textarea,select,button) {background:Canvas;color:CanvasText;border:1px solid #8795a5;border-radius:7px;box-sizing:border-box;max-width:100%;padding:.55rem;min-height:40px}
+.scr :is(fieldset,label) {display:grid;gap:.5rem;min-width:0}
+.scr fieldset {margin:0;padding:.75rem;border:1px solid #8795a566}
+.scr textarea {width:100%;resize:vertical}
+.scr button:disabled {opacity:.5}
+.scr .scr-actions,.scr .scr-row {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin-top:.6rem}
+.scr .scr-row {border-top:1px solid #8795a555;justify-content:space-between;padding-top:.6rem}
+.scr .scr-row>div {flex:1 1 15rem;min-width:0}
+.scr ol {padding-left:1.35rem}
+.scr .scr-actions input {flex:1 1 13rem;min-width:0}
+@media(max-width:540px){.scr .scr-actions button,.scr .scr-row button {flex:1 1 auto;min-height:44px}}
+.sales-desk-card .scr,.sw .scr {background:var(--anka-surface,Canvas);color:var(--anka-ink,CanvasText)}
+.sales-desk-card .scr :is(strong,summary,legend),.sw .scr strong {color:inherit;font-weight:650}
+.scr .scr-actions {margin-bottom:.85rem}
+.scr .scr-choice {display:flex;align-items:flex-start;gap:.5rem}
+.sales-desk-card .scr .scr-choice input {flex:none;width:1.15rem;height:1.15rem;margin:.1rem 0}
+.scr fieldset>div:last-of-type {display:flex;flex-wrap:wrap;gap:.5rem}
+.scr fieldset button[type=submit] {background:var(--anka-violet,#523694);border-color:transparent;color:var(--anka-on-violet,white)}
+.scr fieldset button[type=button] {background:transparent;color:inherit}
+.scr legend {padding:0 .3rem}
+.scr .scr-promise {padding:.6rem .75rem;border-left:3px solid var(--anka-violet,#7152b4);background:var(--anka-violet-soft,#8471c414)}
+.scr .scr-promise b {display:block}

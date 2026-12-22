@@ -31,8 +31,8 @@ function Case({row:r,label,manager,team,send,onOpen}){
  <p>{r.contact&&<button type="button" onClick={()=>onOpen(r.contact)}>Open contact</button>} {r.deal&&'Linked to sales pipeline'} · {money(r.amount)}</p>
  {open(r.stage)&&manager&&<form key={'a'+r.version} onSubmit={e=>send({...base,op:'assign',...values(e)})}><select name="agent" aria-label="Assignee" required defaultValue={r.agent||''}><option value="">Choose owner</option>{team.map(m=><option value={m.uid} key={m.uid}>{m.label}</option>)}</select><button>{r.agent?'Reassign':'Assign'}</button></form>}
  {open(r.stage)&&<form key={r.version} onSubmit={e=>{const v=values(e);send({...v,...base,op:'update',due:v.due?new Date(v.due).toISOString():''})}}>
- <label>Stage<select name="stage" defaultValue={r.stage}>{stages.filter(s=>r.agent?s!=='New'&&(manager||open(s)):['New','Lost','Spam'].includes(s)).map(s=><option key={s}>{s}</option>)}</select></label>
- <label>Value in USD<input type="number" min="0" step="0.01" name="amount" defaultValue={r.amount}/></label>
+ <label>Stage<select name="stage" defaultValue={r.stage}>{stages.filter(s=>!r.agent?['New','Lost','Spam'].includes(s):s!=='New'&&(manager||open(s))&&(!['Proposal','Negotiation','Won'].includes(s)||manager&&r.qualified_at)).map(s=><option key={s}>{s}</option>)}</select></label>
+ {manager&&<label>Value in USD<input type="number" min="0" step="0.01" name="amount" defaultValue={r.amount}/></label>}
  <label>Next follow-up<input name="due" type="datetime-local" /></label>
  <label>Response, note or loss reason<input name="note" maxLength="1500" placeholder="Log the actual response before advancing"/></label>
  <button>Save update</button></form>}
