@@ -1,0 +1,25 @@
+.ankaDemo{color-scheme:dark;background:#101516;color:#eef3f1;min-height:100dvh;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+.ankaDemo *{box-sizing:border-box}
+.ankaDemo button,.ankaDemo textarea,.ankaDemo input,.ankaDemo select{font:inherit;color:inherit}
+.ankaDemo button{cursor:pointer}
+.ankaDemo :focus-visible{outline:2px solid #77e3c2;outline-offset:2px}
+.ankaDemo .brandBar{display:flex;align-items:center;gap:15px;border-bottom:1px solid #2b3333;height:64px;padding:0 max(26px,calc(50vw - 612px));background:#151b1c}
+.brandBar strong,.brandBar button,.disclaimer{display:flex;align-items:center;gap:8px}
+.brandBar strong{font-size:17px;letter-spacing:-.6px}
+.brandBar button{border:0;background:none;color:#bbc4c4;border-radius:6px;padding:6px 10px;font-size:13px;justify-content:center;min-height:32px}
+.brandBar button:is(:hover,[aria-pressed=true]){background:#2b3637;color:#f9fdfc}
+.brandBar .viewAs{display:flex;margin-left:auto;border:1px solid #343f40;background:#101516;border-radius:9px;padding:3px}
+.demoFlag{font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#a6ccc1;border-left:1px solid #3e514f;padding-left:15px}
+.ankaDemo .wrap{max-width:1276px;padding:0 26px;margin:auto}
+.disclaimer{justify-content:center;color:#a9b6b3;font-size:13px;padding:16px 0 24px}
+.disclaimer svg{flex-shrink:0}
+@media(max-width:740px){
+ .ankaDemo .wrap{padding:0 12px}
+ .ankaDemo .brandBar{padding:0 12px;gap:7px;height:56px}
+ .brandBar strong{font-size:15px;gap:4px}
+ .brandBar strong svg{width:21px}
+ .brandBar .demoFlag{font-size:9px;padding:0;border:0;letter-spacing:.3px}
+ .brandBar button{padding:5px 8px;font-size:12px}
+ .brandBar .restart{display:none}
+ .disclaimer{font-size:12px}
+}
