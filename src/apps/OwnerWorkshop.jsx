@@ -1,4 +1,5 @@
 import {reviewIndex,changesSince} from '../data/ownerBrief.js'
+import CompanyOverview from './CompanyOverview.jsx'
 import MyHR from '../components/MyHR.jsx'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
@@ -18,41 +19,6 @@ function Rows({items,go,empty='Nothing to review here.'}){
  return items.length?items.map((e,i)=><button className="ow-row" key={i} onClick={()=>go(e.target)}>
  <span><small>{e.scope}{e.at?' · '+showTime(e.at,'Asia/Karachi'):''}</small><b>{e.title}</b><small>{e.note}</small></span>
  <span><em data-warn={e.level<2}>{e.tag}</em> →</span></button>):<p>{empty}</p>
-}
-function Engineering(){
- const {activeOrganizationId:org}=useOrganization()
- const [result,set]=useState(null)
- const [open,toggle]=useState(false)
- useEffect(()=>{
-  if(!org||!open)return
-  const abort=new AbortController()
-  async function read(){
-   try{
-    const {error,data}=await supabase.rpc('anka_people',{p_org:org}).abortSignal(abort.signal)
-    if(error||!data)throw Error()
-    const links=data.links.filter(l=>l.kind==='task'&&l.source==='diversify'&&l.remote)
-    const paired=data.links.filter(l=>l.source==='hrm'&&l.kind==='account'&&l.remote)
-    const current=paired.filter(l=>{const age=Date.parse(data.at)-Date.parse(l.observed);return age>=0&&age<1200000&&l.state?.status}).length
-    const rows=data.work.flatMap(w=>{
-     const link=links.find(l=>l.target===w.id)
-     if(!link)return []
-     const age=Date.parse(data.at)-Date.parse(link.observed)
-     return [{id:w.id,title:w.name+' / '+w.label,observed:link.observed,status:age>=0&&age<1200000&&typeof link.state?.status==='string'?link.state.status:'Verify status'}]
-    })
-    if(!abort.signal.aborted)set({org,rows,current,paired:paired.length,at:data.at})
-   }catch{if(!abort.signal.aborted)set({org,error:true})}
-  }
-  read()
-  const timer=setInterval(read,60000)
-  return ()=>{abort.abort();clearInterval(timer)}
- },[org,open])
- return <section className="rounded-xl border p-4 my-4 text-left" aria-label="Engineering">
- <div className="ow-between"><button type="button" aria-expanded={open} onClick={()=>{set(null);toggle(!open)}}>People and Diversify · Check links {open?'−':'+'}</button>
- <a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Open engineering ↗</a></div>
- {open&&<div className="pt-3 text-sm">{!result||result.org!==org?'Checking linked tasks…':result.error?'Sync unavailable. Check People and Diversify directly.':!result.rows.length?'No confirmed engineering links.':result.rows.map(r=><div className="py-2 border-t" key={r.id}><b>{r.title}</b><p>{r.status} · {r.observed?showTime(r.observed,'Asia/Karachi')+' PKT':'No update'}</p></div>)}
- {result?.org===org&&!result.error&&<p>People · {result.current} current of {result.paired} linked accounts · {showTime(result.at,'Asia/Karachi')} PKT. <Link to="/users?view=people">Review coverage ↗</Link></p>}
- <small>Task status only. Release and acceptance are reviewed in Diversify.</small></div>}
- </section>
 }
 function ReviewPoint({brief,storage,partial}){
  const [data,set]=useState(null)
@@ -107,7 +73,7 @@ function Home({s,go,name,issues,storage,org}){
  <button className="ow-action" onClick={()=>go({type:'Decisions'})}>Brief me　→</button></div>
  <ReviewPoint key={storage+s.brief.checked} brief={s.brief} storage={storage} partial={!!issues.length}/>
  <StrategyInbox key={org+s.brief.checked} org={org}/>
- <Engineering/>
+ <button className="ow-row" onClick={()=>go({type:'Company'})}><span><small>Company overview</small><b>Handoffs, People and Diversify</b></span><span>Open →</span></button>
  {s.brief.rows.length>1&&<><h3>Next decisions</h3><Rows items={s.brief.rows.slice(1,3)} go={go}/></>}
  <p>{s.brief.independent} Sphere items have no current blocker for preparation. Release requires separate review.</p>
  <div className="ow-quick">
@@ -171,7 +137,7 @@ function Panel({t,s,go,...props}){
  {s.brief.rows.length>3&&<details><summary>Other decisions · {s.brief.rows.length-3}</summary><Rows items={s.brief.rows.slice(3)} go={go}/></details>}
  <p>{s.brief.independent} Sphere items can continue preparation.</p>
  <details><summary>Original flags · {s.decisions.length}</summary><Rows items={s.decisions} go={go}/></details>
- <Engineering/>
+ <button className="ow-link" onClick={()=>go({type:'Company'})}>See handoffs, People and Diversify →</button>
  </>
 }
 
@@ -255,6 +221,7 @@ export default function OwnerWorkshop(){
   const next=pinned?pins.filter(x=>JSON.stringify(x)!==key):[item,...pins].slice(0,10)
   store(next);try{localStorage.setItem(storage,JSON.stringify(next))}catch{ /* Pins still work for this visit. */ }
  }
+ const company=['Company','People','Diversify'].includes(t.type)
  const home=t.type==='Today'
  const side=(title,items)=><>{s&&items.some(a=>contextTitle(a,s))&&<><small>{title}</small>{items.map(item=>contextTitle(item,s)&&<button key={JSON.stringify(item)} aria-pressed={key===JSON.stringify(item)} onClick={()=>go(item)}>
  <i>{scopeOf(item)[0]}{scopeOf(item)==='Sales'?'a':'p'}</i><span>{contextTitle(item,s)}</span></button>)}</>}</>
@@ -265,6 +232,7 @@ export default function OwnerWorkshop(){
  <button className="ow-new" onClick={()=>go({type:'Decisions'},true)}>＋　Ask Anka</button>
  {nav.map((type,i)=><button key={type} aria-pressed={t.type===type} onClick={()=>go({type})}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={paths[i]}/></svg>{type}</button>)}
  {side('Pinned work',pins)}{side('Recent',recent)}
+ <button onClick={()=>go({type:'Company'})} aria-pressed={company}>Company overview</button>
  <small>Workspaces</small>
  <Link to="/sphere/sales">Sales workspace ↗︎</Link><Link to="/sphere/portfolio">Projects ↗︎</Link>
  <Link to="/assistant">Assistant history ↗︎</Link><Link to="/settings">Administration ↗︎</Link>
@@ -275,12 +243,12 @@ export default function OwnerWorkshop(){
  <header>
  <div className="ow-between"><button className="ow-mobile" onClick={()=>toggle(true)} aria-label="Open navigation">☰</button>
  <b>Owner overview</b><button className="ow-link" aria-label="Refresh workshop" disabled={loading||busy} onClick={refresh}>{loading?'Loading…':showTime(raw?.updated,'Asia/Karachi')+' PKT'+' ↻'}</button></div>
- <nav aria-label="Business">{selections.map((l,i)=><button key={l} aria-pressed={scopeOf(t)===l} onClick={()=>go({type:i?l:'Decisions'})}>{l}</button>)}<Link to="/users?view=people">Anka People</Link><a href="https://anka-diversify-os-production.up.railway.app/" target="_blank" rel="noreferrer">Diversify ↗</a><MyHR/></nav>
+ <nav aria-label="Business"><button aria-pressed={t.type==='Company'} onClick={()=>go({type:'Company'})}>All Anka</button>{[...selections.slice(1),'People','Diversify'].map(type=><button key={type} aria-pressed={company?t.type===type:scopeOf(t)===type} onClick={()=>go({type})}>{type}</button>)}<MyHR/></nav>
  </header>
  {!!raw?.issues.length&&<div className="ow-warning" role="alert">{raw.issues.join(' · ')}</div>}
- {!home&&<div className="ow-mobile ow-tabs">
+ {!home&&!company&&<div className="ow-mobile ow-tabs">
  <button onClick={()=>go({type:'Today'})}>Today</button><button aria-pressed={chat} onClick={()=>ask(true)}>Chat</button><button aria-pressed={!chat} onClick={()=>ask(false)}>Work</button>
  </div>}
- {!s?<div role="status" className="ow-home">Checking Sales and Sphere…</div>:home?<Home org={org} storage={'anka:owner:review:'+org+':'+actor} s={s} go={go} name={profile?.full_name?.split(' ')[0]} issues={raw.issues}/>:<Desk key={key} {...{s,t,go,org,actor,refresh,models,cache,chat,busy,onBusy,pin,pinned}} issues={raw.issues}/>}
+ {!s?<div role="status" className="ow-home">Checking Sales and Sphere…</div>:company?<CompanyOverview key={org+cycle} {...{s,go,org}} section={t.type} issues={raw.issues}/>:home?<Home org={org} storage={'anka:owner:review:'+org+':'+actor} s={s} go={go} name={profile?.full_name?.split(' ')[0]} issues={raw.issues}/>:<Desk key={key} {...{s,t,go,org,actor,refresh,models,cache,chat,busy,onBusy,pin,pinned}} issues={raw.issues}/>}
  </main></div>
 }
