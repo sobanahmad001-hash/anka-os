@@ -1,3 +1,4 @@
+import {sessionUser} from '../data/sessionWorkspace.js'
 import {useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 
@@ -10,7 +11,7 @@ export default function ManagerWorkspaceSwitch({user}) {
   const destination=meta.workspace_scope==='sales'?'design':'sales'
   const label=destination==='sales'?'Sales':'Sphere'
   async function switchWorkspace(){
-    if(locked.current||!window.confirm('Switch to '+label+'? Save any open work first. Other devices on this account will switch when they refresh.'))return
+    if(locked.current||!window.confirm('Switch to '+label+'? Save any open work first. Other devices keep their current workspace.'))return
     locked.current=true
     setBusy(true)
     setError('')
@@ -18,7 +19,7 @@ export default function ManagerWorkspaceSwitch({user}) {
       const reply=await supabase.rpc('sphere_manager_workspace',{p_workspace:destination})
       if(reply.error||reply.data!==destination)throw new Error()
       const {data,error}=await supabase.auth.refreshSession()
-      if(error||data?.user?.id!==user.id||data.user.app_metadata?.workspace_scope!==destination)throw new Error()
+      if(error||data?.user?.id!==user.id||sessionUser(data.session)?.app_metadata?.workspace_scope!==destination)throw new Error()
       window.location.replace('/sphere/'+destination)
     }catch{
       setError('Could not confirm access. Sign in again to refresh your workspace.')

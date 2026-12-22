@@ -1,3 +1,4 @@
+import CompanyTools from '../components/CompanyTools.jsx'
 import {reviewIndex,changesSince} from '../data/ownerBrief.js'
 import CompanyOverview from './CompanyOverview.jsx'
 import MyHR from '../components/MyHR.jsx'
@@ -243,7 +244,7 @@ export default function OwnerWorkshop(){
  <header>
  <div className="ow-between"><button className="ow-mobile" onClick={()=>toggle(true)} aria-label="Open navigation">☰</button>
  <b>Owner overview</b><button className="ow-link" aria-label="Refresh workshop" disabled={loading||busy} onClick={refresh}>{loading?'Loading…':showTime(raw?.updated,'Asia/Karachi')+' PKT'+' ↻'}</button></div>
- <nav aria-label="Business"><button aria-pressed={t.type==='Company'} onClick={()=>go({type:'Company'})}>All Anka</button>{[...selections.slice(1),'People','Diversify'].map(type=><button key={type} aria-pressed={company?t.type===type:scopeOf(t)===type} onClick={()=>go({type})}>{type}</button>)}<MyHR/></nav>
+ <nav aria-label="Business"><button aria-pressed={t.type==='Company'} onClick={()=>go({type:'Company'})}>All Anka</button>{[...selections.slice(1),'People','Diversify'].map(type=><button key={type} aria-pressed={company?t.type===type:scopeOf(t)===type} onClick={()=>go({type})}>{type}</button>)}<CompanyTools/><MyHR/></nav>
  </header>
  {!!raw?.issues.length&&<div className="ow-warning" role="alert">{raw.issues.join(' · ')}</div>}
  {!home&&!company&&<div className="ow-mobile ow-tabs">

@@ -1,3 +1,4 @@
+import {sessionUser} from '../data/sessionWorkspace.js'
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 
@@ -19,14 +20,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
+      setUser(sessionUser(session));
       if (session?.user) fetchProfile(session.user.id);
       setLoading(false);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
-        setUser(session?.user ?? null);
+        setUser(sessionUser(session));
         if (session?.user) {
           fetchProfile(session.user.id);
         } else {
