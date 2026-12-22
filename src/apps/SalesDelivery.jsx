@@ -26,17 +26,7 @@ export function Inbox({refresh}){
  {r.accepted_at?<p>Kickoff created · {when(r.accepted_at)}</p>:<button disabled={busy} onClick={()=>accept(r.deal)}>Accept and create project kickoff</button>}</details>)}</section>
 }
 
-export function Inquiries({org,revision,onOpen}){
- const [rows,set]=useState([]),[error,fail]=useState('')
- const read=reviewed=>supabase.rpc('sales_inquiries',{org,reviewed}).then(({data,error})=>error?fail(error.message):set(data||[]))
- useEffect(()=>{if(org==='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25')read(null)},[org,revision])
- if(!rows.length&&!error)return null
- return <section className="sw"><h2>Website inquiries</h2>{error&&<p role="alert">{error}</p>}
- {rows.map(r=><details key={r.request}><summary>{r.payload.name} · {when(r.created_at)} · {r.contact?'Assigned':'Check for matches or restrictions'}</summary>
- <p>{r.payload.company_name} · {r.payload.email}</p><p>{r.payload.referral} {r.payload.medium} {r.payload.campaign}</p><p>{r.payload.notes}</p>
- {r.contact&&<button onClick={()=>onOpen(r.contact)}>Open contact</button>}
- <button onClick={()=>read(r.request)}>Mark inquiry reviewed</button></details>)}</section>
-}
+export {default as Inquiries} from './Inbound.jsx'
 
 export function DealList({org,revision,select}){
  const [rows,set]=useState(),[error,fail]=useState('')

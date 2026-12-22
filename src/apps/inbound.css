@@ -1,0 +1,14 @@
+.ib26{max-width:100%;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.5;padding:10px 0}
+.ib26 :is(fieldset,details,form,article){min-width:0;max-width:100%;margin:0;border:0;padding:6px 0}
+.ib26 :is(summary,button){cursor:pointer;font-weight:600}
+.ib26 summary{padding:8px 0}
+.ib26 :is(details,article){border-bottom:1px solid #849a9a45}
+.ib26 :is(.ib-head,form){display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:10px 0}
+.ib26 .ib-head{align-items:center}
+.ib26 label{display:grid;gap:4px;flex:1 1 160px;min-width:0;font-size:13px}
+.ib26 :is(input,button,select){font:inherit;max-width:100%;min-width:0;min-height:40px;border-radius:9px;padding:7px 10px;background:#fff;color:#19352f;border:1px solid #a5bab5;box-sizing:border-box}
+.ib26 button{background:#18584e;color:white;border-color:transparent}
+.ib26 :is(mark,[role=alert]){background:#fff0c7;color:#7a3400;padding:4px;border-radius:5px}
+.ib26 [role=alert]{position:sticky;top:4px;z-index:3}
+.ib26 small{font-size:12px}
+.ib26 button:disabled{opacity:.55}
