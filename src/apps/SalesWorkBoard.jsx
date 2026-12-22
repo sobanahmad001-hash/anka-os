@@ -37,7 +37,7 @@ function BookingFields({m,board,row,bind,org,update}){
 }
 function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onChange}){
  const [mail,setMail]=useState('closed')
- const canEmail=!manager&&actor===row.owner_id
+ const canEmail=manager||actor===row.owner_id
  const latest=[...(row.provider_calls||[])].sort((a,b)=>Date.parse(b.time)-Date.parse(a.time))[0]
  const suggested=latest?.summary?.startsWith('Telnyx ·')?latest.id:''
  const [savedDraft,setDraft]=useState(cache.draft||{})
@@ -74,7 +74,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
    {canEmail&&<button type="button" className="cb-email" aria-expanded={mail==='open'} aria-controls="contact-mail" onClick={()=>setMail(mail==='open'?'hidden':'open')}>Email</button>}
   </span>}
   email={canEmail&&<div id="contact-mail" hidden={mail!=='open'}>
-   {mail!=='closed'&&<ContactMailbox key={actor+row.id+JSON.stringify([row.details?.email,row.details?.verified_email,row.details?.public_email])} contact={row} actor={actor} onActivity={onChange}/>}
+   {mail!=='closed'&&<ContactMailbox org={org} key={actor+row.id+JSON.stringify([row.details?.email,row.details?.verified_email,row.details?.public_email])} contact={row} actor={actor} onActivity={onChange}/>}
   </div>}/>
  <div className="cb-actions">
  <h3>What happened?</h3>

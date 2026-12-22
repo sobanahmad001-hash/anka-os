@@ -1,30 +1,21 @@
 import {useEffect,useRef,useState} from 'react'
-import {supabase} from '../lib/supabase'
+import {mailbox,sendMessage} from '../data/salesMailboxClient.js'
 
-async function mailbox(action,fields={}) {
-  const {data,error}=await supabase.functions.invoke('sales-mailbox-connect',{body:{action,...fields}})
-  if(error){
-    const details=await error.context?.json?.().catch(()=>null)
-    throw new Error(details?.error||(action==='send'?'Delivery unconfirmed. Check message history before retrying.':'Mailbox service unavailable.'))
-  }
-  return data
-}
-
-export function MyMailbox({openContacts}) {
+export function MyMailbox({org,openContacts,onStatus}) {
   const [status,setStatus]=useState(null),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false)
   const [message,setMessage]=useState('')
   useEffect(()=>{
     let active=true
-    mailbox('status').then(s=>{if(active)setStatus(s)}).catch(e=>{if(active)setMessage(e.message)})
+    mailbox('status',{org}).then(s=>{if(active){setStatus(s);onStatus?.(s)}}).catch(e=>{if(active)setMessage(e.message)})
     return ()=>{active=false}
-  },[])
+  },[org,onStatus])
   async function connect(event){
     event.preventDefault()
     const form=event.currentTarget,values=new FormData(form)
     setBusy(true);setMessage('')
     try{
-      await mailbox('connect',{address:values.get('address'),password:values.get('password')})
-      setStatus(await mailbox('status'));setEditing(false);setMessage('Mailbox verified for incoming and outgoing mail.')
+      await mailbox('connect',{org,address:values.get('address'),password:values.get('password')})
+      const next=await mailbox('status',{org});setStatus(next);onStatus?.(next);setEditing(false);setMessage('Mailbox verified for incoming and outgoing mail.')
     }catch(e){setMessage(e.message)}
     finally{form.reset();setBusy(false)}
   }
@@ -38,16 +29,11 @@ export function MyMailbox({openContacts}) {
         defaultValue={status.address||''} readOnly={status.connected} autoComplete="off"/></label>
         <label>Mailbox password<input required name="password" type="password" autoComplete="off" maxLength={512}/></label>
         <button disabled={busy}>Verify connection</button></form>}
-      {status.connected && <button onClick={openContacts}>Open contacts</button>}</>}
+      {status.connected && openContacts && <button onClick={openContacts}>Open contacts</button>}</>}
     <p role="status">{message}</p></section>
 }
 
-async function fingerprint(value){
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))
-  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
-}
-
-export function ContactMailbox({contact,actor,onActivity}) {
+export function ContactMailbox({org,contact,actor,onActivity}) {
   const [status,setStatus]=useState(null),[items,setItems]=useState([]),[reply,setReply]=useState(null)
   const [subject,setSubject]=useState(''),[body,setBody]=useState(''),[message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
@@ -58,11 +44,10 @@ export function ContactMailbox({contact,actor,onActivity}) {
     (verification?.status==='invalid'&&verification.value?.trim().toLowerCase()===peer)
   const valid=/^[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]+$/.test(peer)&&peer.length<=254
   const canSend=valid&&!restricted&&status?.delivery&&!status?.reconnect
-  const key='sales-mail:'+actor+':'+contact.id
-  function load(){return mailbox('list',{contact:contact.id})}
+  function load(){return mailbox('list',{org,contact:contact.id})}
   useEffect(()=>{
     let active=true
-    mailbox('status').then(async s=>{
+    mailbox('status',{org}).then(async s=>{
       if(!active)return
       setStatus(s)
       if(s.connected){const rows=await load();if(active)setItems(rows)}
@@ -79,25 +64,21 @@ export function ContactMailbox({contact,actor,onActivity}) {
     if(!canSend||!subject.trim()||!body.trim())return
     await run(async()=>{
       const fields={contact:contact.id,expected:peer,subject:subject.trim(),body,parent:reply?.id||null}
-      const hash=await fingerprint(fields)
-      let pending=JSON.parse(sessionStorage.getItem(key)||'null')
-      if(!pending||pending.hash!==hash)pending={hash,id:crypto.randomUUID()}
-      sessionStorage.setItem(key,JSON.stringify(pending))
-      const result=await mailbox('send',{...fields,request:pending.id})
+      const result=await sendMessage(org,actor,fields)
       if(result.state==='accepted'){
-        setBody('');setSubject('');setReply(null);sessionStorage.removeItem(key)
+        setBody('');setSubject('');setReply(null)
         setMessage('Mail server accepted the message.')
       }else if(result.state==='rejected'){
-        sessionStorage.removeItem(key);setMessage('Mail server rejected the message. Check the mailbox before retrying.')
+        setMessage('Mail server rejected the message. Check the mailbox before retrying.')
       }else setMessage('Delivery is unconfirmed. Check the mailbox before sending again.')
       onActivity()
-      try{setItems(await load());setStatus(await mailbox('status'))}
+      try{setItems(await load());setStatus(await mailbox('status',{org}))}
       catch{setMessage(m=>m+' Reopen the contact to refresh history.')}
     })
   }
   async function sync(){
     await run(async()=>{
-      const result=await mailbox('sync',{contact:contact.id,expected:peer})
+      const result=await mailbox('sync',{org,contact:contact.id,expected:peer})
       setItems(await load());onActivity()
       setMessage(result.more?'More messages available. Check replies again.':'Replies checked.')
     })
@@ -112,10 +93,10 @@ export function ContactMailbox({contact,actor,onActivity}) {
   return <section aria-label="Individual email" className="cb-mail">
     <h3>Individual email</h3>
     {!status&&!message&&<p role="status">Opening mailbox…</p>}
-    {status&&!status.connected&&<p>Connect your mailbox in My Day → My email.</p>}
+    {status&&!status.connected&&<p>Connect your mailbox in Communications → My email.</p>}
     {status?.connected&&<><p>From {status.address}</p>
       <p>To <b>{peer||'No contact email'}</b></p>
-      {status.reconnect&&<p>Reconnect your mailbox in My Day → My email.</p>}
+      {status.reconnect&&<p>Reconnect your mailbox in Communications → My email.</p>}
       {!valid&&<p>Add a valid email to this contact before sending.</p>}
       {restricted&&<p>Sending is restricted for this contact.</p>}
       <button disabled={busy||!valid||!(status.can_sync??status.can_connect)||status.reconnect} onClick={sync}>Check replies</button>

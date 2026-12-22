@@ -212,3 +212,23 @@ Deno.test('agent sends only to the current saved recipient, once, and credential
   duplicate=true
   assert((await handle(post('send',body))).ok&&Number(sent)===1)
 })
+
+Deno.test('organization-scoped OS accounts must pass the same server-side authorization before connecting',async()=>{
+  let allowed=false
+  const handle=createHandler(()=>({
+    user:async()=>identity,
+    call:async (actor,op,_payload,org)=>{
+      assert(actor===identity&&op==='status'&&org===identity)
+      if(!allowed)throw new Error('Not a team member')
+      return {connected:false}
+    },
+    verify:async()=>{throw new Error('unexpected credential check')}
+  }))
+  const status=()=>handle(post('status',{org:identity},{role:'authenticated'}))
+  assert(!(await status()).ok)
+  allowed=true
+  assert((await status()).ok)
+  assert(!(await handle(post('status',{org:identity},{role:'authenticated',client_id:'external'}))).ok)
+  assert(!(await handle(post('status',{org:'invalid'},{role:'authenticated'}))).ok)
+  assert(!(await handle(post('status',{org:identity,actor:identity},{role:'authenticated'}))).ok)
+})

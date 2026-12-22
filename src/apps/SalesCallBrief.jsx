@@ -1,3 +1,4 @@
+import {recap} from '../data/salesConversations.js'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {extras} from '../data/salesGrowth.js'
@@ -80,12 +81,16 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
   window.dispatchEvent(new CustomEvent('sales-contact-brief',{detail:{row,brief:prepareBrief(row,ctx?.audit,scan,deep)}}))
  },[row,ctx,scan,deep])
  const c=b.channels,report=row.intel?.report||{}
+ const last=recap(ctx?.history||row.history||[])
  const events=[...ctx?.history||row.history||[],...ctx?.completed||[]].sort((a,b)=>Date.parse(b.occurred_at||b.completed_at)-Date.parse(a.occurred_at||a.completed_at))
  return <div className="cb-summary">
  <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
  <h2>{b.firm}</h2>
  <div className="cb-phone"><b>{c.main||'No phone on file'}</b>{dial}</div>
  {email}
+ {last&&<section className="cb-past"><div><b>Last call · {last.outcome||'Logged'}</b><time>{stamp(last.at)}</time></div>
+ <p>{last.text}</p><small>{last.source}</small>
+ {last.previous&&<p>Previous conversation · {stamp(last.previous.at)} · {last.previous.text}</p>}</section>}
  <div className="cb-people">
  <span>{d.main_phone?'Company phone':'Listed phone'} · {c.address?<><Source url={c.url}>{c.label}</Source> · <b>{c.address}</b> · {c.checked==='valid'?'Verified':c.checked||'Unverified'}</>:c.invalid?'Email failed verification':'Email unavailable'}</span>
  {row.email_stop&&<span>Email restricted</span>}
