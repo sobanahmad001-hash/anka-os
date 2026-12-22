@@ -2,6 +2,14 @@
 
 Sphere Project Work is the campaign record. Choose Marketing → Calendar → Email → Manage email on an existing card. The calendar date is a plan. Saving a campaign uses the exact approved plain-text version from the work card. A change requires a fresh review. Confirm the revision and then schedule separately. The default zone is Asia/Karachi. Existing Reach limits and the Chicago weekday rule still apply.
 
+## Branded HTML preview
+
+Under Manage email, an owner or assigned project manager can select **Branded HTML** before a release is approved. Set the display brand, color, headline, inbox preview text and an optional button with an HTTPS destination. Phone (360 px) and desktop (600 px) previews use the same responsive document. The button is inert in the sandbox. This browser preview does not verify how an inbox provider renders the message.
+
+Save newsletter layout records presentation fields, author, revision and the eligible Project Work version on this card. With no eligible copy, the preview uses labeled sample text that is never saved. When the source version changes, review the updated preview and save a fresh layout revision. Concurrent edits require a refresh. Selecting Plain text and confirming Restore plain text keeps the previous design and reopens the original workflow.
+
+HTML is preview only. A saved HTML layout prevents creating, approving or scheduling a plain campaign on that card, including from older clients. Active releases cannot switch format. The Reach worker, sending credentials and reply sync remain unchanged. Before a future HTML release, bind the exact rendered layout, CTA, provider footer and copy to approval, verify the provider draft and complete an isolated inbox test.
+
 ## Delivery boundaries
 
 - The campaign uses one dedicated sender per project. It must be a working reply address, separate from private Sales accounts. The reply process imports **all new mail** arriving there. Use a dedicated campaign inbox without unrelated forwarding or personal mail.

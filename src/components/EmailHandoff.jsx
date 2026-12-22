@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import './portfolioTools.css'
+import NewsletterLayout from './NewsletterLayout.jsx'
 import {supabase} from '../lib/supabase'
 
 const recent=value=>Boolean(value&&Date.now()-Date.parse(value)<300000)
@@ -34,8 +35,8 @@ export default function EmailHandoff({row,refresh}){
     p_input:{...fields,version:data?.version,campaign:c?.id,revision:c?.revision}})
    if(error)throw error
    set(result)
-   notify(({consent:'Subscriber recorded.',unsubscribe:'Address suppressed.',save:'Draft saved for review.',approve:'Approved. Choose a release time separately.',schedule:'Campaign scheduled.',cancel:'Release cancelled.',verify:'Report saved.'})[action]||'')
-   if(action!=='read')refresh?.()
+   notify(({layout:fields.format==='html'?'Newsletter preview saved. Sending stays off.':'Plain text restored.',consent:'Subscriber recorded.',unsubscribe:'Address suppressed.',save:'Draft saved for review.',approve:'Approved. Choose a release time separately.',schedule:'Campaign scheduled.',cancel:'Release cancelled.',verify:'Report saved.'})[action]||'')
+   if(action!=='read'&&action!=='layout')refresh?.()
    return true
   }catch(e){fail(e.message||'Refresh campaign status before retrying.')}
   finally{pending.current=false;lock(false)}
@@ -59,7 +60,7 @@ export default function EmailHandoff({row,refresh}){
    <p>{data.sender||'Connect a dedicated campaign mailbox.'} · Replies go to Sales → Communications.</p>
    <p>Delivery {recent(data.worker)?'online':'offline'} · Reply sync {recent(data.inbox)?'online':'offline'}</p>
    {!data.service&&<p>Planning only. Activate the Marketing service for this project before approving a release.</p>}
-   {!data.version&&<p>Approve the current plain-text copy in Project Work and clear dependencies before sending. Designed email layouts cannot be sent through this release.</p>}
+   {!data.version&&<p>Approve copy in Project Work and clear dependencies to use it here.</p>}
    {data.sender&&!data.allowed&&<p>Ask the owner for permission to use this project sender.</p>}
    {data.owner&&<details>
     <summary>Manage project subscribers</summary>
@@ -76,6 +77,7 @@ export default function EmailHandoff({row,refresh}){
      <button className={button} disabled={busy}>Unsubscribe across campaigns</button>
     </form>
    </details>}
+   <NewsletterLayout key={data.layout?.revision||0} data={data} title={row.title} busy={busy} save={act}>
    {c&&<article className="space-y-2">
     <strong>{c.subject}</strong>
     <p>Revision {c.revision} · {l.brand} · {l.segment} · {c.count} recipients</p>
@@ -119,6 +121,7 @@ export default function EmailHandoff({row,refresh}){
      <button disabled={busy} className={button}>Save verified counts</button>
     </form>}
    </>}
+   </NewsletterLayout>
   </>}
  </section>
 }
