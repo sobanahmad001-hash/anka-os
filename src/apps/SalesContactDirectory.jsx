@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react'
+import {contactFields,contactPreview,runContactImport} from '../data/salesContactImport'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {parseSalesCsv} from '../data/salesCsv'
 import {workbookTabs} from '../data/salesWorkbook'
@@ -9,33 +10,82 @@ const perPage=30
 export function ContactUpload({org,manager,onChange}){
  const [sheets,setSheets]=useState([]),[tab,setTab]=useState(0),[industry,setIndustry]=useState('')
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('')
+ const [overrides,setOverrides]=useState({}),[progress,setProgress]=useState(null)
+ const run=useRef(0)
+ useEffect(()=>()=>{run.current++},[org])
+ const sheet=sheets[tab]
+ const preview=useMemo(()=>contactPreview(sheet?.rows||[],industry,overrides),[sheet,industry,overrides])
+ const {items,headers,mapping,ambiguous,held}=preview
+ const blocked=busy||!!progress
+ function selectTab(index){
+  setTab(index);setOverrides({});setProgress(null);setError('');setMessage('')
+ }
+ function clear(){
+  setSheets([]);selectTab(0)
+ }
  async function read(file){
-  setError('');setMessage('');setSheets([]);setTab(0)
+  clear()
   if(!file)return
   setBusy(true)
   try{
    if(file.size>5*1024*1024)throw Error('Choose a file under 5 MB.')
-   setSheets(/\.xlsx$/i.test(file.name)?workbookTabs(new Uint8Array(await file.arrayBuffer())).map(t=>({name:t.name,rows:t.read()})):[{name:file.name,rows:parseSalesCsv(await file.text())}])
+   const tabs=/\.xlsx$/i.test(file.name)?workbookTabs(new Uint8Array(await file.arrayBuffer())).map(t=>({name:t.name,rows:t.read()})):[{name:file.name,rows:parseSalesCsv(await file.text())}]
+   if(!tabs.length)throw Error('No readable sheet. Save the contact tab as CSV and try again.')
+   setSheets(tabs)
   }catch(e){setError(e.message)}finally{setBusy(false)}
  }
- const rows=sheets[tab]?.rows||[],keys=(rows[0]||[]).map(x=>String(x).trim().toLowerCase())
- const valid=keys.includes('name')&&(keys.includes('email')||keys.includes('phone'))
- const filled=rows.slice(1).filter(r=>r.some(v=>String(v??'').trim()))
  async function upload(){
-  if(busy||!valid||!filled.length||filled.length>1000)return
+  if(busy||progress?.uncertain||preview.error||!items.length)return
+  const id=++run.current
+  const current=()=>run.current===id
   setBusy(true);setError('');setMessage('')
   try{
-   const entries=filled.map(r=>Object.fromEntries(keys.map((k,i)=>[k,String(r[i]??'').trim()]))).map(r=>({...r,industry:r.industry||industry}))
-   const {data,error}=await supabase.rpc('sales_contact_intake',{org,entries})
-   if(error)throw error
-   setMessage(data.added+' added '+(manager?'as unassigned':'to your contacts')+' · '+data.skipped+' skipped. '+(data.reasons||[]).slice(0,25).map(s=>'Row '+s.row+' · '+s.reason).join(' / '));setSheets([]);onChange()
-  }catch(e){setError(e.message)}finally{setBusy(false)}
+   const result=await runContactImport(items,
+    entries=>supabase.rpc('sales_contact_intake',{org,entries}),
+    state=>{if(current())setProgress(state)},progress,current)
+   if(!current())return
+   if(result.error){
+    setProgress(result)
+    setError(result.error)
+   }else{
+    clear()
+    setMessage(result.added+' added '+(manager?'as unassigned':'to your contacts')+' · '+result.skipped+' skipped · '+held.length+' held for review. '+result.reasons.slice(0,25).map(s=>'Row '+s.row+' · '+s.reason).join(' / '))
+   }
+   if(result.added||result.uncertain)onChange()
+  }finally{if(current())setBusy(false)}
  }
- return <details className="scd-upload"><summary>Upload contacts</summary><p>Use CSV or Excel with Name and Email or Phone. Company and Industry are optional. {manager?'New contacts stay unassigned until you select an agent.':'New contacts are assigned to you.'}</p>
- <label>Default industry <input list="sales-contact-industries" maxLength={80} placeholder="Uncategorized" value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
- <label>Contact file <input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{read(e.target.files[0]);e.target.value=''}}/></label>
- {sheets.length>1&&<label>Sheet <select value={tab} onChange={e=>setTab(Number(e.target.value))}>{sheets.map((s,i)=><option key={i} value={i}>{s.name}</option>)}</select></label>}
- {sheets.length>0&&<p>{filled.length} rows in {sheets[tab].name}. {!valid?'Include Name and either Email or Phone.':filled.length>1000?'Split into batches of 1,000 or fewer.':''} <button type="button" disabled={busy||!valid||!filled.length||filled.length>1000} onClick={upload}>Import {filled.length} {filled.length===1?'contact':'contacts'}</button></p>}
+ return <details className="scd-upload"><summary>Upload contacts</summary>
+ <p>Use CSV or Excel with a name or company and a phone or email. {manager?'New contacts stay unassigned until you select an agent.':'New contacts are assigned to you.'}</p>
+ <label>Default industry <input disabled={blocked} list="sales-contact-industries" maxLength={80} placeholder="Uncategorized" value={industry} onChange={e=>setIndustry(e.target.value)}/></label>
+ <label>Contact file <input type="file" accept=".csv,.xlsx" disabled={blocked} onChange={e=>{read(e.target.files[0]);e.target.value=''}}/></label>
+ {sheets.length>1&&<label>Sheet <select disabled={blocked} value={tab} onChange={e=>selectTab(Number(e.target.value))}>{sheets.map((s,i)=><option value={i} key={i}>{s.name}</option>)}</select></label>}
+ {sheet&&<>
+  <p>{preview.count} rows in {sheet.name}</p>
+  {preview.error&&<p role="alert">{preview.error}</p>}
+  {headers.length>0&&preview.count>0&&preview.count<=1000&&<details key={tab} open={!!preview.error}>
+   <summary>Review column matches</summary>
+   <div className="scd-mapping">{Object.entries(contactFields).map(([key,[label]])=>
+    <label key={key}>{label}
+     <select disabled={blocked} value={ambiguous.includes(key)?-2:mapping[key]} onChange={e=>setOverrides({...overrides,[key]:Number(e.target.value)})}>
+      {ambiguous.includes(key)&&<option value={-2} disabled>Choose column</option>}
+      <option value={-1}>Ignore</option>
+      {headers.map((h,i)=><option key={i} value={i}>{i+1}. {h||'Untitled'}</option>)}
+     </select>
+    </label>)}</div>
+  </details>}
+  {!preview.error&&<>
+   {mapping.name<0&&mapping.company>=0&&<p>Company names fill in for missing names.</p>}
+   {!!held.length&&<details><summary>{held.length} held for review · excluded from import</summary>
+    <ul>{held.map(h=><li key={h.row}>Row {h.row} · {h.reason}</li>)}</ul>
+   </details>}
+   {progress&&<p role="status">{progress.next} of {items.length} checked · {progress.added} added · {progress.skipped} skipped</p>}
+   {busy&&<progress aria-label="Contact import" max={items.length||1} value={progress?.next||0}/>}
+   {!progress?.uncertain&&<button type="button" disabled={busy||!items.length} onClick={upload}>
+    {busy?'Importing…':progress?'Resume import':'Import '+items.length+(items.length===1?' contact':' contacts')}
+   </button>}
+   {!busy&&progress&&<button type="button" onClick={clear}>Clear file</button>}
+  </>}
+ </>}
  {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}</details>
 }
 
@@ -72,7 +122,7 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  return <section className="scd sales-desk-card" aria-label="Organized contact directory"><h2>{manager?'Team contact directory':'My contact directory'}</h2>
  <p>{manager?'See who added each contact and who is responsible for it now.':'Only contacts assigned to you appear here.'}</p>
  <datalist id="sales-contact-industries">{groups.map(k=><option key={k} value={k}/>)}</datalist>
- <ContactUpload org={org} manager={manager} onChange={onChange}/>
+ <ContactUpload key={org} org={org} manager={manager} onChange={onChange}/>
  <h3>Industry</h3><div className="scd-chips"><button aria-pressed={!industry} onClick={()=>filter(S,'')}>All industries <b>{snapshot?d.total:'…'}</b></button>{groups.map(k=><button key={k} aria-pressed={industry===k} onClick={()=>filter(S,k)}>{k} <b>{snapshot?count(k):'…'}</b></button>)}</div>
  {manager&&<><div className="scd-controls"><label>Assigned to<select aria-label="Assigned to" value={owner} onChange={e=>filter(O,e.target.value)}><option value="">Everyone</option><option value="unassigned">Unassigned ({d.owners.unassigned||0})</option>{people.map(k=><option key={k} value={k}>{label(k)} ({d.owners[k]||0})</option>)}</select></label>
  <label>Added by<select aria-label="Added by" value={creator} onChange={e=>filter(C,e.target.value)}><option value="">Everyone</option>{people.map(k=><option key={k} value={k}>{label(k)} ({d.creators[k]||0})</option>)}{d.creators.unknown>0&&<option value="unknown">Unknown creator ({d.creators.unknown})</option>}</select></label></div>
