@@ -52,14 +52,14 @@ function Desk({org,revision,onOpen}){
  if(ticket!==seq.current)return
  if(result.error)throw result.error
  set(result.data);fail('');if(cmd.op){say('Saved');done?.()}
- }catch(e){if(ticket===seq.current){if(!cmd.op||e.code==='42501')set(null);fail(e.message||'Could not load inbound. Try again.')}}
+ }catch(e){if(ticket===seq.current){set(null);say('');fail(e.message||'Could not load inbound. Try again.')}}
  finally{if(cmd.op){pending.current=false;wait(false)}}
  }
  useEffect(()=>{send();const id=setInterval(()=>{if(!document.hidden)send()},60000);return()=>clearInterval(id)},[org,revision])
  const {rows:raw,team:users,manager,hours,costs,imports}=data||{},rows=raw||[],team=users||[],label=id=>id?team.find(t=>t.uid===id)?.label||'Team member':'Unassigned'
  const filtered=rows.filter(r=>(source==='All'||r.source===source)&&(filter==='All stages'||(filter==='Active'?open(r.stage):filter==='Unassigned'?!r.agent&&open(r.stage):filter===r.stage))&&JSON.stringify(r.payload).toLowerCase().includes(q.toLowerCase()))
  return <section className="ib26" aria-label="Inbound inquiries">
- <div className="ib-head"><b>Inbound · {rows.filter(r=>open(r.stage)).length} active</b><button type="button" disabled={busy} onClick={()=>send()}>Refresh</button><small role="status">{busy?'Saving…':notice}</small></div>
+ <div className="ib-head"><b>Inbound · {error?'Unavailable':data?rows.filter(r=>open(r.stage)).length+' active':'Loading…'}</b><button type="button" disabled={busy} onClick={()=>send()}>Refresh</button><small role="status">{busy?'Saving…':notice}</small></div>
  {error&&<p role="alert">{error}</p>}
  {data&&<fieldset disabled={busy}>
  {manager&&<><Metrics rows={rows} costs={costs||{}} label={label}/>

@@ -170,6 +170,7 @@ export function SalesDesk({org,staffRole}){
   {!staffRole&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  </>}
  {view==='communications'&&<>
+ <details open className="sales-desk-card"><summary>Inbound inquiries</summary><Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/></details>
  <SalesConversationDesk org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>
  <details className="sales-desk-card"><summary>Activity archive and transcripts</summary>
  <SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/></details></>}
@@ -182,7 +183,7 @@ export function SalesDesk({org,staffRole}){
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><details className="sales-desk-card"><summary>All legacy deals and delivery</summary><DealList org={org} revision={revision} select={selectDeal}/></details>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
- {(manager||role==='rep')&&view==='today'&&<details className="sales-desk-card"><summary>Inbound inquiries</summary><Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/></details>}
+ {view==='today'&&<button className="sales-link" onClick={()=>navigate('communications')}>Inbound inquiries →</button>}
  {(view==='today'||view==='calendar')&&<WorkBoard calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
  {role==='rep'&&view==='communications'&&<details className="sales-desk-card"><summary>Today on my contacts</summary>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</details>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':'Contact directory'}</h2>
