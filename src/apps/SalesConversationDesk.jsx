@@ -1,3 +1,4 @@
+import {IncomingHistory} from "./SalesIncoming.jsx"
 import CampaignReplies from './CampaignReplies.jsx'
 import {supabase} from '../lib/supabase'
 import {MyMailbox} from './SalesMailbox.jsx'
@@ -295,6 +296,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
     if(!cards.some(c=>c.id===id)){refresh(n=>n+1);notify('Refresh contact details and reopen the reply.');return}
     folderTo('All');search('');focus(id)
    }}/>
+  <IncomingHistory org={org} revision={revision} choose={id=>{if(!busy){search('');folderTo('All');focus(id);refresh(n=>n+1)}}}/>
   <details className="account" open={!status?.connected||status?.reconnect}>
    <summary>My email · {status?.address||'Mailbox settings'}</summary>
    <MyMailbox org={org} onStatus={setStatus}/>
