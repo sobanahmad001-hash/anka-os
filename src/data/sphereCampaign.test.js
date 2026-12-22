@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import React,{act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {readFileSync} from 'node:fs'
+import * as preview from './newsletterPreview.js'
 import {transformSync} from 'esbuild'
 import {mountedEnvironment,elements} from './testSupport/designVideoDom.js'
 
@@ -14,8 +15,12 @@ async function mount(t,path,rpc,props){
  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,saved)})
  const source=readFileSync(new URL(path,import.meta.url),'utf8')
  const {code}=transformSync(source,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'})
+ const layout={exports:{}}
+ const layoutSource=readFileSync(new URL('../components/NewsletterLayout.jsx',import.meta.url),'utf8')
+ const compiled=transformSync(layoutSource,{loader:'jsx',format:'cjs',jsxFactory:'React.createElement',jsxFragment:'React.Fragment'})
+ new Function('require','module','exports','React',compiled.code)(id=>id==='react'?React:preview,layout,layout.exports,React)
  const mod={exports:{}}
- new Function('require','module','exports','React',code)(id=>id==='react'?React:{supabase:{rpc}},mod,mod.exports,React)
+ new Function('require','module','exports','React',code)(id=>id==='react'?React:id==='./NewsletterLayout.jsx'?layout.exports:{supabase:{rpc}},mod,mod.exports,React)
  await act(async()=>root.render(React.createElement(mod.exports.default,props)))
  const button=name=>elements(env.container,'button').find(x=>x.textContent===name)
  return {container:env.container,button,click:async name=>{
@@ -61,4 +66,39 @@ test('Sales reads a single campaign reply before opening its matched contact, wi
  assert.deepEqual(opened,['crm'])
  assert.equal(view.button('Unsubscribe'),undefined)
  assert.ok(calls.every(action=>action==='list'))
+})
+
+test('HTML layout previews with no mailbox and saves a version without consent or release calls',async t=>{
+ const calls=[]
+ const data={project_name:'Demo',owner:true,allowed:false,service:true,version:null,segments:[]}
+ const view=await mount(t,'../components/EmailHandoff.jsx',async(name,args)=>{
+  assert.equal(name,'sphere_email')
+  if(args.p_action==='layout'){
+   const {design,layout_revision,format}=args.p_input
+   assert.equal(layout_revision,0)
+   assert.equal(design.headline,'News')
+   assert.equal(format,'html')
+   assert.ok(!('body' in design))
+   data.layout={format,revision:1,design,version:null}
+  }
+  calls.push(args.p_action)
+  return {data:structuredClone(data)}
+ },{row:{project:{project_id:'project'},kind:'project_task',sourceId:'work',title:'News'}})
+ await view.click('Branded HTML')
+ const frame=()=>elements(view.container,'iframe')[0]
+ assert.equal(frame().getAttribute('sandbox'),'')
+ assert.equal(frame().getAttribute('width'),'600')
+ await view.click('Phone')
+ assert.equal(frame().getAttribute('width'),'360')
+ assert.match(view.container.textContent,/Sample copy only/)
+ await view.click('Save newsletter layout')
+ assert.match(view.container.textContent,/Newsletter preview saved/)
+ data.version='v1';data.copy='Approved copy';data.allowed=true
+ await view.click('Refresh campaign')
+ assert.match(view.container.textContent,/approved copy changed/)
+ assert.equal(view.button('Save draft for review'),undefined)
+ await view.click('Plain text')
+ assert.ok(view.button('Restore plain text'))
+ assert.equal(view.button('Save draft for review'),undefined)
+ assert.deepEqual(calls,[undefined,'layout','read'])
 })
