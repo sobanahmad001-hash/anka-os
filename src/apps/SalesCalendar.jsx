@@ -171,7 +171,7 @@ export function WorkshopDay({rows,ready,manager,meetings,board,onOpen,openCalend
  <button onClick={()=>manager&&(requests.length||review.length)?openCalendar():onOpen(next)}>{manager?'Review →':'Open contact →'}</button></>}</div>
  <div className="sc-box"><h3>{manager?'Needs attention':'Up next'}</h3>
  <p>Contacts due <b>{due.length}</b> · Pending meetings <b>{requests.length}</b></p>
- {manager?<><p>{meetings.filter(m=>m.state==='accepted'&&m.invite==='confirmed'&&m.link).length} confirmed · {meetings.filter(m=>m.state==='held').length} held · {meetings.filter(m=>m.deal).length} qualified</p><p>{board.stock?.review||0} leads awaiting approval · {review.length} meetings to follow up</p>
+ {manager?<><p>{meetings.filter(m=>meetingLabel(m)==='Prospect confirmed').length} confirmed · {meetings.filter(m=>m.state==='held').length} held · {meetings.filter(m=>m.deal).length} qualified</p><p>{board.stock?.review||0} leads awaiting approval · {review.length} meetings to follow up</p>
  {!!linked&&<small>{linked} unlinked CallHippo events. Check attribution before comparing agents.</small>}</>:<>
  <p>Promises due <b>{promises}</b> · Replies waiting <b>{replies}</b></p>
  {ready.slice(1,3).map(r=><button className="sc-list" key={r.id} onClick={()=>onOpen(r)}>{r.name} · {r.reason}</button>)}</>}

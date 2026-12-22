@@ -40,3 +40,10 @@ test('manual call outcomes and unknown directions never imply a verified connect
  for(const details of [{direction:'outgoing',duration_seconds:25,outcome:'completed'},{source:'Telnyx',outcome:'completed',duration_seconds:2},{source:'Telnyx',direction:'out',outcome:'completed',duration_seconds:0}])
   assert.equal(callMetrics({kind:'Call',details})[1],0)
 })
+
+test('a failed or queued calendar change never counts an old confirmation',()=>{
+ for(const calendar_state of ['queued','sending','error','failed','unknown','cancelled']){
+  const label=meetingLabel({calendar_state,state:'accepted',invite:'confirmed',link:'https://example.test',zone:'Asia/Karachi'})
+  assert.doesNotMatch(label,/Prospect confirmed/)
+ }
+})

@@ -39,10 +39,11 @@ export function eligibleCalls(rows,now,actor){
 }
 export function meetingLabel(m){
  if(['pending','accepted'].includes(m.state)){
-  if(m.calendar_state==='sending')return 'Google update pending · check invitation'
+  if(['queued','sending'].includes(m.calendar_state))return 'Google update pending · check invitation'
   if(m.calendar_state==='declined')return 'Prospect declined · follow up'
   if(m.calendar_state==='tentative')return 'Tentative · follow up'
   if(m.calendar_state==='needsAction')return 'Invited · awaiting RSVP'
+  if(m.calendar_state&&m.calendar_state!=='accepted')return 'Calendar unconfirmed · check invitation before retrying'
  }
  return m.state==='pending'?'Awaiting closer':m.state!=='accepted'?m.state:
   m.invite==='confirmed'&&m.link?'Prospect confirmed':'Closer accepted · awaiting confirmation'

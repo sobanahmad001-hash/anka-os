@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: Anka Sphere Sales Inbound
-Version: 1.0.0
+Version: 1.0.1
 Description: Queues accepted contact form 2298 inquiries for Anka Sales, independently of mail delivery.
 */
 defined('ABSPATH') || exit;
@@ -46,9 +46,10 @@ add_action('rest_api_init',function(){
 function asib_queue($data){
  $id=wp_generate_uuid4();
  $row=['body'=>wp_json_encode(['request_id'=>$id,'inquiry'=>$data]),'tries'=>0,'at'=>time(),'proof'=>'','expires'=>0];
- if(!add_option('asib_'.$id,$row,'',false)){update_option('asib_alert','Storage failure',false);return;}
+ if(!$row['body'] || !add_option('asib_'.$id,$row,'',false)){update_option('asib_alert','Storage failure',false);return;}
  wp_schedule_single_event(time(),'asib_run',[$id]);
  add_action('shutdown',function(){if(!defined('DISABLE_WP_CRON')||!DISABLE_WP_CRON)spawn_cron();},50);
+ return true;
 }
 add_action('wpcf7_before_send_mail',function($form,$abort,$submission){
  if($abort || (int)$form->id()!==2298 || !asib_origin())return;
@@ -61,7 +62,18 @@ add_action('wpcf7_before_send_mail',function($form,$abort,$submission){
  if(is_array($v))$v=reset($v);
  $out[$field]=wp_html_excerpt(sanitize_text_field((string)$v),$field==='phone'?40:400,'');
  }
- if($out['name']!==''&&is_email($out['email']))asib_queue($out);
+ if($out['name']!=='' && is_email($out['email']) && asib_queue($out)){
+ // The durable queue accepted this exact submission. Keep the mailer action
+ // and its failure logs intact, but report inquiry receipt to the visitor.
+ add_filter('wpcf7_submission_result',function($result,$current)use($submission){
+ if($current===$submission && ($result['status']??'')==='mail_failed'){
+ $result['status']='mail_sent';
+ $result['message']='Thank you. Anka Sphere has received your brief.';
+ $result['anka_email_delivery']='failed';
+ }
+ return $result;
+ },99,2);
+ }
 },99,3);
 function asib_run($id){
  if(!asib_origin()||!preg_match('/^[a-f0-9-]{36}$/D',$id))return;
