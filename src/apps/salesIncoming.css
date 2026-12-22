@@ -1,0 +1,15 @@
+.si-ring,.si-offline{position:fixed;z-index:10050;right:16px;top:16px;background:#122625;color:#f1faf9;border:1px solid #479583;border-radius:16px;box-shadow:0 18px 52px #0006;padding:18px;max-width:calc(100vw - 32px)}
+.si-ring{width:370px;max-height:85dvh;overflow:auto;overflow-wrap:anywhere;font:15px/1.48 system-ui}
+.si-ring h2{font-size:22px;margin:8px 0}
+.si-ring small,.si-ring strong{color:#91e5cb}
+.si-ring p{margin:12px 0}
+.si-ring>div,.si-history article,.si-history>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.si-ring button{flex:1;padding:12px 8px;font-weight:bold;background:#80e0bd;color:#0d3327;border:0;border-radius:10px;cursor:pointer}
+.si-ring button+button{background:#512f35;color:#ffdbdf}
+.si-history{margin:0 0 12px;padding:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);max-height:55vh;overflow:auto}
+.si-history summary{cursor:pointer;color:var(--accent)}
+.si-history section{margin:16px 0}
+.si-history article{padding-top:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.si-history article div{flex:1 1 220px}
+.si-history article small{display:block}
+.si-history audio{max-width:100%}

@@ -1,3 +1,5 @@
+import { inbound, setup, salesOrg } from './inbound.js'
+declare const EdgeRuntime:{waitUntil:(job:Promise<unknown>)=>void}
 import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
 import { finalSegment, transcriptionCommand } from './transcription.js'
@@ -12,9 +14,9 @@ const configured=!!(app&&key&&env('TELNYX_PUBLIC_KEY')&&env('TELNYX_FROM')&&
 const bytes=(str:string)=>Uint8Array.from(atob(str),c=>c.charCodeAt(0))
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const unavailable=()=>reply({error:'Phone unavailable'},403)
-async function api(path:string,body?:object){
+async function api(path:string,body?:object,method?:string){
  const res=await fetch('https://api.telnyx.com/v2/'+path,{
-  method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+  method:method||(body?'POST':'GET'),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000),redirect:'error'
  })
  if(!res.ok) throw Error('Provider error')
@@ -49,10 +51,22 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(error)throw Error('Transcript unavailable')
   return data
  }
+ async function incoming(op:string,fields:object){
+  const {data,error}=await admin.rpc('sales_inbound_service',{op,p:{...fields,company:salesOrg}})
+  if(error)throw Error('Inbound state unavailable')
+  return data
+ }
+ const receiver=inbound({api,app,url,from:env('TELNYX_FROM'),store:incoming})
  if(req.headers.has('telnyx-signature-ed25519')){
   if(!app||!await verified(req,raw))return unavailable()
   const {id:event_id,event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
-  if(String(x.connection_id)!==app || !x.client_state)return reply({})
+  if(String(x.connection_id)!==app)return reply({})
+  if(!x.client_state||/^(pickup|voicemail):/.test(atob(x.client_state))){
+   const task=receiver.event(event,x)
+   if(event==='call.initiated')EdgeRuntime.waitUntil(task.catch(()=>console.warn('Incoming call could not start')))
+   else await task
+   return reply({})
+  }
   const [id,leg]=atob(x.client_state).split(':')
   if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
   if(event==='call.transcription'){
@@ -68,12 +82,18 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(v&&event==='call.hangup')await stop(leg==='agent'?v.customer_leg:v.agent_leg).catch(()=>{})
   return reply({})
  }
+ const data=JSON.parse(raw)
+ if(data.op==='setup_inbound'&&uuid.test(data.ticket)){
+  const {data:mode}=await admin.rpc('sales_incoming_ticket',{token:data.ticket})
+  if(!['inspect','activate'].includes(mode))return unavailable()
+  return reply(await setup(mode,{api,app,url,from:env('TELNYX_FROM'),ready:configured}))
+ }
  const Authorization=req.headers.get('Authorization')||''
  if(!Authorization.startsWith('Bearer '))return unavailable()
  const client=createClient(url,env('SUPABASE_ANON_KEY'),{global:{headers:{Authorization}},auth:{persistSession:false}})
  const {data:{user}}=await client.auth.getUser(Authorization.slice(7))
  if(!user)return unavailable()
- const {op,company,target,id,consent}=JSON.parse(raw)
+ const {op,company,target,id,consent,claim}=data
  const agent=user.id
  if(!uuid.test(id))return unavailable()
  if(op==='transcribe'||op==='end_transcription'){
@@ -113,19 +133,41 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(op==='stop')await Promise.allSettled([stop(v.customer_leg),stop(v.agent_leg)])
   return reply({ended:!!v.stopped,answered:!!v.answered,recording:v.recording})
  }
- if(!['token','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
- const {data:route}=await client.rpc('sales_voice_route',{company,target})
- const destination=route?.destination
- if(!destination||!configured)return unavailable()
- const phone=parsePhoneNumberFromString(destination)
- if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
  async function endpoint(identity_id?:string,username?:string){
   const {data,error}=await admin.rpc('sales_voice_endpoint',{company,who:agent,identity_id,username})
   if(error||!data)throw Error('Voice access unavailable')
   return data
  }
+ const receiving=['in_token','in_reserve','in_stop','in_status','voicemail'].includes(op)
+ const ctx={id,agent,claim}
+ let destination
+ if(receiving){
+  if(company!==salesOrg||!configured||!uuid.test(company))return unavailable()
+  const {data:allowed}=await client.rpc('sales_voice_route',{company})
+  if(allowed?.provider!=='Telnyx')return unavailable()
+  if(op==='voicemail'){
+   const media=await incoming('media',{id,agent})
+   if(!uuid.test(media))return unavailable()
+   const link=(await api('recordings/'+media)).download_urls?.mp3
+   return link?.startsWith('https://')?reply({link}):unavailable()
+  }
+  if(!uuid.test(claim))return unavailable()
+  if(op==='in_stop'){await receiver.cancel(ctx);return reply({ended:true})}
+  if(op==='in_status'){
+   const c=await incoming('status',ctx)
+   return reply({ended:!c,answered:!!c?.connected})
+  }
+  if(op==='in_token'&&!await incoming('claim',ctx))return unavailable()
+ }else{
+ if(!['token','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
+ const {data:route}=await client.rpc('sales_voice_route',{company,target})
+ destination=route?.destination
+ if(!destination||!configured)return unavailable()
+ const phone=parsePhoneNumberFromString(destination)
+ if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
+ }
  let device=await endpoint()
- if(op==='token'&&!device.credential){
+ if((op==='token'||op==='in_token')&&!device.credential){
   let connection=env('TELNYX_CONNECTION_ID')
   const original=env('TELNYX_CREDENTIAL_ID')
   if(original&&(device.pilot||!connection)){
@@ -143,7 +185,11 @@ Deno.serve(rejectOAuthClients(async req=>{
   }
  }
  if(!device.credential||!device.username)return unavailable()
- if(op==='token'){
+ if(op==='in_reserve'){
+  const result=await receiver.reserve(ctx,device.username)
+  return result?.session?reply(result):unavailable()
+ }
+ if(op==='token'||op==='in_token'){
   return reply({token:await api('telephony_credentials/'+encodeURIComponent(device.credential)+'/token',{}),destination})
  }
  const v=await service(op,{id,agent,target,company,destination})

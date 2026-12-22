@@ -1,3 +1,4 @@
+import SalesIncoming from './SalesIncoming.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
@@ -59,11 +60,11 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   }finally{job.pending=false}
  }
  useEffect(()=>()=>active.current?.end('Disconnected'),[])
- async function request(target,signal){
+ async function request(target,signal,incoming){
   if(access!=='ready'||active.current||signal.aborted)return
-  const job={id:crypto.randomUUID(),target,company:org}
+  const job={id:incoming?.id||crypto.randomUUID(),target,company:org,claim:incoming?crypto.randomUUID():undefined}
   // Keep SDK objects, timers and dialer state out of JSON requests.
-  const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op,consent})
+  const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,claim:job.claim})
   const current=()=>active.current===job
   function end(message='Call ended'){
    if(!current())return
@@ -71,18 +72,18 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    clearTimeout(job.timeout)
    clearInterval(job.poll)
    signal.removeEventListener('abort',abort)
-   if(job.requested)run('stop').catch(()=>{})
+   if(job.requested||incoming)run('stop').catch(()=>{})
    try{job.call?.hangup()}catch{ /* Already ended */ }
    try{job.client?.disconnect()}catch{ /* Already disconnected */ }
    show(typeof message==='string'?message:'Call ended')
    lock(false);mute(false);setSpeech('')
-   if(job.dialing)onChange?.()
+   if(job.dialing||incoming)onChange?.()
   }
   const abort=()=>end('Contact changed · call stopped')
   job.end=end
   active.current=job
   signal.addEventListener('abort',abort)
-  lock(true);show('Checking contact and microphone…');open(true)
+  lock(true);show(incoming?'Answering · checking microphone…':'Checking contact and microphone…');open(true)
   job.timeout=setTimeout(()=>end('Connection timed out. Check history before retrying.'),55000)
   async function answer(){
    if(!current()||job.call||!job.session)return
@@ -94,12 +95,12 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   async function connected(){
    if(!current()||job.dialing||signal.aborted)return
    job.dialing=true
-   show('Calling '+job.number)
+   show(incoming?'Connecting '+job.number:'Calling '+job.number)
    try{
-    const data=await run('dial')
+    const data=incoming?{}:await run('dial')
     if(!current()){run('stop').catch(()=>{});return}
     clearTimeout(job.timeout)
-    show('Ringing '+job.number+(data.recording?' · Recording on answer':''))
+    show(incoming?'Incoming call · '+job.number:'Ringing '+job.number+(data.recording?' · Recording on answer':''))
     job.poll=setInterval(async()=>{
      if(job.checking)return
      job.checking=true
@@ -108,7 +109,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
       if(!current())return
       if(state.ended)end()
       else if(state.answered){
-       if(!job.connected&&!state.recording)setSpeech('ready')
+       if(!incoming&&!job.connected&&!state.recording)setSpeech('ready')
        job.connected=true
        show('Connected '+job.number+(state.recording?' · Recording':' · Audio recording off'))
       }
@@ -123,7 +124,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    const stream=await navigator.mediaDevices.getUserMedia({audio:true})
    stream.getTracks().forEach(t=>t.stop())
    if(!current())return
-   job.number=destination
+   job.number=incoming?(incoming.name||incoming.caller||'Team callback'):destination
    const client=job.client=new TelnyxRTC({login_token:token})
    client.remoteElement=audio.current
    client.on('telnyx.error',()=>end('Phone connection failed. Check history before retrying.'))
@@ -149,10 +150,11 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
     }catch{end('Could not start phone. Check history before retrying.')}
    })
    await client.connect()
-  }catch{end('Check microphone access, US phone number and Telnyx setup.')}
+  }catch{end(incoming?'Call unavailable or already answered. Check microphone access.':'Check microphone access, US phone number and Telnyx setup.')}
  }
  return <Phone.Provider value={{request,busy,ready:access==='ready',access,retry,open:()=>open(true)}}>
  {children}
+ <SalesIncoming org={org} ready={access==='ready'&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
  <audio autoPlay ref={audio}/>
  {visible&&<aside className="sales-desk-card ch-panel" aria-label="Telnyx dialer">
  <strong>Telnyx</strong><p role="status">{access==='checking'?'Checking Sales access…':access==='unavailable'?'Calling unavailable. Check your Sales access.':status||'Use Call on a US contact.'}</p>

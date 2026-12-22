@@ -1,0 +1,68 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {inbound,salesNumber,setup} from '../../supabase/functions/sales-voice/inbound.js'
+
+const id='00000000-0000-4000-8000-000000000001',claim='00000000-0000-4000-8000-000000000002'
+const app='111',url='https://example.test'
+function fixture(){
+ const commands=[],ops=[]
+ const api=async(path,p)=>{commands.push({path,...p});return {call_session_id:'browser',call_control_id:'browser-leg'}}
+ const store=async(op,data)=>{
+  ops.push([op,data])
+  return {id,control:'caller',greeting:op==='tick'}
+ }
+ return {commands,ops,router:inbound({app,from:salesNumber,url,store,api,wait:()=>Promise.resolve()})}
+}
+const call={call_control_id:'caller',call_session_id:'session',connection_id:app,direction:'incoming',to:salesNumber}
+test('only a matching inbound number and application can start a route',async()=>{
+ const {commands,router}=fixture()
+ for(const other of [{direction:'outgoing'},{to:'+12025550100'},{connection_id:'222'},{client_state:btoa(id+':agent')}]){
+  await router.event('call.initiated',{...call,...other})
+ }
+ assert.equal(commands.length,0)
+ await router.event('call.initiated',call)
+ assert.equal(commands[0].path,'calls/caller/actions/answer')
+ assert(!commands.some(c=>c.path.endsWith('record_start')))
+})
+test('voicemail recording requires a completed dedicated prompt',async()=>{
+ const {commands,router}=fixture()
+ const payload={...call,client_state:btoa('voicemail:'+id)}
+ await router.event('call.speak.ended',call)
+ await router.event('call.speak.ended',{...payload,status:'call_hangup'})
+ assert.equal(commands.length,0)
+ await router.event('call.speak.ended',{...payload,status:'completed'})
+ assert.equal(commands[0].path,'calls/caller/actions/record_start')
+ assert(commands[0].play_beep)
+ assert.equal(commands[0].max_length,60)
+ assert.equal(commands[0].recording_track,'inbound')
+})
+test('pickup only connects the claimed browser endpoint, never a PSTN destination',async()=>{
+ const {commands,router}=fixture()
+ const ctx={claim,id}
+ await router.reserve(ctx,'user@another.host')
+ assert.equal(commands.length,0)
+ assert.equal((await router.reserve(ctx,'gencred01')).session,'browser')
+ const dial=commands.find(c=>c.path==='calls')
+ assert.equal(dial.to,'sip:gencred01@sip.telnyx.com')
+ assert.equal(dial.link_to,'caller')
+ assert(dial.prevent_double_bridge)
+ assert.equal(dial.record,undefined)
+})
+test('setup is read-only unless authorized, scoped, and does not replace another route',async()=>{
+ const n={id:'123',phone_number:salesNumber,status:'active'}
+ const voice={id:app,application_name:'Anka Sales Voice',active:true,webhook_api_version:'2',webhook_event_url:url+'/functions/v1/sales-voice'}
+ const writes=[]
+ const opts={ready:true,app,url,from:salesNumber,api:async(path,p,method)=>{
+  if(method==='PATCH'){writes.push([path,p]);Object.assign(n,p)}
+  return path.startsWith('call_control')?voice:path.startsWith('phone_numbers?')?[n]:n
+ }}
+ await setup('inspect',opts)
+ n.connection_id='555'
+ await setup('activate',opts)
+ n.connection_id=null;n.call_forwarding_enabled=true
+ await setup('activate',opts)
+ assert.equal(writes.length,0)
+ n.call_forwarding_enabled=false
+ assert((await setup('activate',opts)).ready)
+ assert.deepEqual(writes,[['phone_numbers/123',{connection_id:app}]])
+})
