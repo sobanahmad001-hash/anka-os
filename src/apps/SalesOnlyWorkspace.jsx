@@ -5,7 +5,7 @@ import Inbound from './Inbound.jsx'
 import SalesConversationDesk from './SalesConversationDesk.jsx'
 import SalesCommunications from './SalesCommunications.jsx'
 import {SalesAudio} from './SalesVoice.jsx'
-import SalesPhone from './SalesEmbeddedDialer.jsx'
+import SalesPhone,{PhoneHealth} from './SalesEmbeddedDialer.jsx'
 import Deal,{DealList} from './SalesDelivery.jsx'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
@@ -59,7 +59,7 @@ function SalesNavigation({items,current,onChange,manager}){
   </button>)}
  </nav>
  return <>
-  <aside className="sales-sidebar"><div className="sf-brand"><svg viewBox="0 0 36 34" width="30" height="30" aria-hidden="true"><path fill="#235aea" d="M0 32 16 1h4l16 31-12-3-6-13-8 14Z"/><path fill="#75a4ff" d="m10 30 8-14 4 8Z"/></svg>Anka Sales</div>{links}</aside>
+  <aside className="sales-sidebar"><div className="sf-brand"><svg viewBox="0 0 36 34" width="30" height="30" aria-hidden="true"><path fill="#235aea" d="M0 32 16 1h4l16 31-12-3-6-13-8 14Z"/><path fill="#75a4ff" d="m10 30 8-14 4 8Z"/></svg><span>Anka Sales</span></div>{links}<PhoneHealth/></aside>
   <button className="sales-menu-trigger" aria-haspopup="dialog" onClick={()=>drawer.current.showModal()}>
    <svg aria-hidden="true" width="20" height="20" stroke="currentColor" strokeWidth="2"><path d="M1 4h18M1 10h18M1 16h18"/></svg> Menu
   </button>

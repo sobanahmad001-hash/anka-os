@@ -18,3 +18,50 @@
 .ch-panel.sales-desk-card p { margin:0; overflow-wrap:anywhere }
 .ch-panel.sales-desk-card button { color:inherit; border:1px solid #8888; border-radius:8px; padding:9px 12px; cursor:pointer }
 .ch-panel button:disabled { opacity:.55 }
+
+.sales-phone-health{--signal:#2457ca}
+.sales-phone-health,.sales-workspace.sf-shell .sales-sidebar button.sales-phone-health {
+  flex:none; display:inline-flex; align-items:center; justify-content:center;
+  margin-left:auto; padding:8px 10px; gap:7px; min-height:38px;
+  background:#fff; border:1px solid #d8e1ee; border-radius:10px; color:var(--signal);
+  font:600 13px/1.2 system-ui,sans-serif; white-space:nowrap; opacity:1; cursor:pointer
+}
+button.sales-phone-health[data-state]:is([data-state="Offline"],[data-state="Unavailable"],[data-state="Check phone"]){--signal:#b21c31}
+button.sales-phone-health[data-state]:is([data-state="Connected"],[data-state="Phone checked"]){--signal:#087655}
+.sales-phone-health::before,.ch-status small::before {
+  content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+  background:var(--signal); box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 12%,transparent)
+}
+.sales-phone-health:disabled{cursor:default}
+@container desk (max-width:950px){
+  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{position:absolute;right:118px;top:10px;font-size:12px;padding:7px}
+}
+@container desk (max-width:510px){
+  .sf-shell .sf-brand span{display:none}
+  .sales-workspace.sf-shell>button.sales-menu-trigger{left:48px;font-size:13px}
+  .sales-workspace.sf-shell>button.sales-assistant-launch{padding:7px 9px;right:7px;font-size:13px}
+  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{right:96px}
+}
+@container desk (max-width:355px){
+  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{font-size:11px;padding:5px;border:0}
+  .sales-workspace.sf-shell>.sales-menu-trigger svg{display:none}
+}
+.ch-panel.sales-desk-card {
+  --signal:#2457ca;background:white;color:#14223c;border:1px solid #d5dfea;
+  border-top:4px solid var(--signal);box-shadow:0 12px 42px #10265629;
+  font:14px/1.45 system-ui,sans-serif;overscroll-behavior:contain
+}
+.ch-panel[data-tone=live]{--signal:#087655}
+.ch-panel[data-tone=error]{--signal:#b21c31}
+.ch-status,.ch-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ch-status strong{display:block;font-size:18px}
+.ch-status small{color:var(--signal);font-size:12px;font-weight:650}
+.ch-status small::before{margin:0 7px 1px 2px}
+.ch-status time{font:650 21px/1.3 ui-monospace,monospace;color:var(--signal)}
+.ch-panel.sales-desk-card button{background:white;min-height:42px;border-color:#cdd8e8;font-weight:600}
+.ch-panel.sales-desk-card button:hover{background:#edf3ff}
+.ch-panel.sales-desk-card button.ch-end{background:#bd2034;color:white;border-color:#bd2034}
+.ch-actions button{flex:1}
+.ch-panel .sales-transcription{display:grid;gap:6px;overflow:auto;min-height:0}
+.ch-panel .ch-actions{flex:none}
+@media(max-width:560px){.ch-panel.sales-desk-card{bottom:max(6px,env(safe-area-inset-bottom));padding:12px}}

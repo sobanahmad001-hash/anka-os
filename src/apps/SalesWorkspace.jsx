@@ -7,7 +7,7 @@ import Deal,{Inbox} from './SalesDelivery.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
 import WorkBoard from './SalesWorkBoard.jsx'
-import SalesPhone,{CheckedDial} from './SalesEmbeddedDialer.jsx'
+import SalesPhone,{CheckedDial,PhoneHealth} from './SalesEmbeddedDialer.jsx'
 import SalesContactDirectory from './SalesContactDirectory.jsx'
 import SalesB2BIntake from './SalesB2BIntake'
 import SalesLeadCycle from './SalesLeadCycle'
@@ -143,7 +143,7 @@ export default function SalesWorkspace() {
     <SalesDesk staffRole={access==='admin'?'manager':access} org={org} key={user.id+org+access}/></>
   return <SalesPhone org={['admin','manager','rep'].includes(access)?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
     {dialLead&&['admin','manager','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call starts a Telnyx call.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
-    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1>{advanced&&<button className={button} onClick={()=>showAdvanced(false)}>Back to workspace</button>}<MyHR/></div>
+    <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1><PhoneHealth/>{advanced&&<button className={button} onClick={()=>showAdvanced(false)}>Back to workspace</button>}<MyHR/></div>
     {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close inbox':'Inbox'}</button>}
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>

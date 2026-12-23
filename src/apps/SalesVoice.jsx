@@ -1,9 +1,10 @@
+import {matchesInvite,elapsed,micFailure,monitorAudio} from '../data/salesPhone.js'
 import SalesIncoming from './SalesIncoming.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
 async function voice(body){
- const {data,error}=await supabase.functions.invoke('sales-voice',{body})
+ const {data,error}=await supabase.functions.invoke('sales-voice',{body,...(body.op.endsWith('status')?{timeout:6500}:{})})
  if(error||!data)throw Error('Voice service unavailable')
  return data
 }
@@ -40,9 +41,23 @@ export function VoiceOwner({org}){
  </details>
 }
 
+function jobLabel(phase){
+ return ['Dialing customer','Waiting for answer','Joining caller'].includes(phase)?'Phone active':'Connecting…'
+}
+function release(stream){stream?.getTracks().forEach(track=>track.stop())}
+function CallTimer({since}){
+ const [time,tick]=useState(()=>Date.now())
+ useEffect(()=>{
+  const timer=setInterval(()=>tick(Date.now()),1000)
+  return ()=>clearInterval(timer)
+ },[])
+ return <time aria-label="Call duration">{elapsed(since,time)}</time>
+}
+
 export default function VoicePhone({Phone,org,children,onChange,access,retry}){
  const active=useRef(null),audio=useRef(null)
- const [status,show]=useState(''),[busy,lock]=useState(false),[muted,mute]=useState(false)
+ const [online,setOnline]=useState(navigator.onLine!==false),[health,setHealth]=useState(''),[warning,warn]=useState('')
+ const [status,show]=useState({}),[busy,lock]=useState(false),[muted,mute]=useState(false)
  const [visible,open]=useState(false)
  const [speech,setSpeech]=useState('')
  async function transcription(start){
@@ -58,105 +73,180 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    if(active.current===job)setSpeech(start?'uncertain':'stopFailed')
   }finally{job.pending=false}
  }
- useEffect(()=>()=>active.current?.end('Disconnected'),[])
- async function request(target,signal,incoming){
-  if(access!=='ready'||active.current||signal.aborted)return
-  const job={id:incoming?.id||crypto.randomUUID(),target,company:org,claim:incoming?crypto.randomUUID():undefined}
-  // Keep SDK objects, timers and dialer state out of JSON requests.
+ useEffect(()=>{
+  function offline(){
+   setOnline(false)
+   setHealth('')
+   active.current?.end('Network offline. Reconnect and check history before retrying.',true)
+  }
+  function online(){setOnline(true);setHealth('')}
+  window.addEventListener('offline',offline)
+  window.addEventListener('online',online)
+  return ()=>{
+   window.removeEventListener('offline',offline)
+   window.removeEventListener('online',online)
+   active.current?.end('Disconnected')
+  }
+ },[])
+ useEffect(()=>{
+  if(health!=='Phone checked')return
+  const timer=setTimeout(()=>setHealth(''),120000)
+  return ()=>clearTimeout(timer)
+ },[health])
+ async function request(target,signal,incoming,test=false){
+  if(access!=='ready'||active.current||signal.aborted||!online)return
+  const job={id:incoming?.id||crypto.randomUUID(),claim:incoming?crypto.randomUUID():undefined,invites:new Set()}
   const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,review:consent,claim:job.claim})
   const current=()=>active.current===job
-  function end(message='Call ended'){
+  const stop=()=>run('stop').catch(()=>{})
+  const unpaired=()=>job.call?'Browser audio did not connect.':job.invites.size?'Could not verify this phone invitation.':'Browser did not receive a phone invitation.'
+  function end(message,failed=false){
    if(!current())return
    active.current=null
    clearTimeout(job.timeout)
    clearInterval(job.poll)
+   job.detach?.()
    signal.removeEventListener('abort',abort)
-   if(job.requested||incoming)run('stop').catch(()=>{})
-   try{job.call?.hangup()}catch{ /* Already ended */ }
-   try{job.client?.disconnect()}catch{ /* Already disconnected */ }
-   show(typeof message==='string'?message:'Call ended')
-   lock(false);mute(false);setSpeech('')
+   if(job.requested||incoming)stop()
+   try{job.call?.hangup()?.catch?.(()=>{})}catch{ /* Already ended */ }
+   try{job.client?.disconnect()?.catch?.(()=>{})}catch{ /* Already disconnected */ }
+   release(job.stream)
+   if(failed&&!job.dialing&&!incoming&&!test)message+=' Customer was not dialed.'
+   if(job.dialing&&!incoming&&!failed)message=(message?message+' · ':'')+'Log the outcome.'
+   show({title:failed?'Connection failed':test?'Phone check':job.dialing?'Call ended':'Call cancelled',
+    detail:message||'Call ended',failed,test,retry:failed&&!incoming&&!job.dialing&&target?{target,signal}:null})
+   if(failed)setHealth('Check phone')
+   lock(false);mute(false);setSpeech('');warn('')
    if(job.dialing||incoming)onChange?.()
   }
   const abort=()=>end('Contact changed · call stopped')
+  const fail=message=>end(message,true)
+  function stage(title,detail,timeout,reason,since){
+   if(!current())return
+   clearTimeout(job.timeout)
+   if(timeout)job.timeout=setTimeout(()=>fail(typeof reason==='function'?reason():reason),timeout)
+   show({title,detail,test,since})
+  }
   job.end=end
   active.current=job
   signal.addEventListener('abort',abort)
-  lock(true);show(incoming?'Answering · checking microphone…':'Checking contact and microphone…');open(true)
-  job.timeout=setTimeout(()=>end('Connection timed out. Check history before retrying.'),55000)
+  setHealth('');lock(true);open(true)
+  stage(test?'Testing phone':incoming?'Checking incoming call':'Checking contact',test?'Checking Telnyx access. No call will be placed.':'Checking Sales access…',18000,'Phone service timed out.')
   async function answer(){
-   if(!current()||job.call||!job.session)return
-   const call=job.incoming?.find(c=>c.telnyxIDs?.telnyxSessionId===job.session)
+   if(!current()||job.call||!job.reservation)return
+   const call=[...job.invites].find(c=>matchesInvite(c,job.reservation))
    if(!call)return
    job.call=call
-   try{await call.answer()}catch{end('Microphone unavailable')}
+   stage('Connecting audio','Phone invitation verified',15000,unpaired)
+   try{
+    // The SDK reads localStream from the call options during peer creation.
+    // Keep the granted stream live so Safari never needs a second permission prompt.
+    call.options.localStream=job.stream
+    await call.answer({remoteElement:audio.current,video:false})
+   }catch{fail('Could not open browser audio. Test your microphone.')}
+  }
+  async function poll(){
+   if(!current()||job.checking)return
+   job.checking=true
+   try{
+    const state=await run('status')
+    if(!current())return
+    warn('')
+    if(state.ended){
+     if(!job.dialing)fail(incoming?'Incoming call no longer available.':unpaired())
+     else end()
+    }else if(state.answered&&job.dialing&&!job.connected){
+     job.connected=true
+     if(!state.recording)setSpeech('ready')
+     stage('Connected',job.number+(state.recording?' · Recording':' · Audio recording off'),0,null,Date.parse(state.answeredAt)||Date.now())
+    }
+   }catch{if(current())warn('Live status unavailable · checking again…')}
+   finally{job.checking=false}
   }
   async function connected(){
    if(!current()||job.dialing||signal.aborted)return
    job.dialing=true
-   show(incoming?'Connecting '+job.number:'Calling '+job.number)
+   const unknown='Call unconfirmed. Check history before retrying.'
+   stage(incoming?'Joining caller':'Dialing customer',job.number,18000,unknown)
    try{
-    const data=incoming?{}:await run('dial')
-    if(!current()){run('stop').catch(()=>{});return}
-    clearTimeout(job.timeout)
-    show(incoming?'Incoming call · '+job.number:'Ringing '+job.number+(data.recording?' · Recording on answer':''))
-    job.poll=setInterval(async()=>{
-     if(job.checking)return
-     job.checking=true
-     try{
-      const state=await run('status')
-      if(!current())return
-      if(state.ended)end()
-      else if(state.answered){
-       if(!job.connected&&!state.recording)setSpeech('ready')
-       job.connected=true
-       show('Connected '+job.number+(state.recording?' · Recording':' · Audio recording off'))
-      }
-     }catch{if(current())show('Status unavailable · end call if disconnected')}
-     finally{job.checking=false}
-    },4000)
-   }catch{end('Call unconfirmed. Check history before retrying.')}
+    if(!incoming)await run('dial')
+    if(!current()){stop();return}
+    if(!job.connected)stage(incoming?'Joining caller':'Waiting for answer',job.number,incoming?15000:45000,unknown)
+   }catch{fail(unknown)}
   }
   try{
-   const [{TelnyxRTC},{token,destination}]=await Promise.all([import('@telnyx/webrtc'),run('token')])
+   const [{TelnyxRTC},info]=await Promise.all([import('@telnyx/webrtc'),run(test?'health':'token')])
    if(!current())return
-   const stream=await navigator.mediaDevices.getUserMedia({audio:true})
-   stream.getTracks().forEach(t=>t.stop())
-   if(!current())return
-   job.number=incoming?(incoming.name||incoming.caller||'Team callback'):destination
-   const client=job.client=new TelnyxRTC({login_token:token})
+   if(test&&!['ready','pending'].includes(info.device))return fail('Telnyx device unavailable. Ask your manager to check the voice connection.')
+   stage('Checking microphone','Allow microphone access in this browser.',30000,'Microphone permission timed out.')
+   let stream
+   try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+   catch(error){fail(micFailure(error));return}
+   if(!current()){release(stream);return}
+   job.stream=stream
+   if(test){
+    setHealth(info.device==='ready'?'Phone checked':'Setup pending')
+    end(info.device==='ready'?'Microphone and Telnyx device checked. Browser registration runs when you call.':'Microphone works. Device setup runs on your first authorized call.')
+    return
+   }
+   job.number=incoming?(incoming.name||incoming.caller||'Team callback'):info.destination
+   stage('Connecting to phone','Registering this browser with Telnyx…',18000,'Telnyx registration timed out. Check your network.')
+   const client=job.client=new TelnyxRTC({login_token:info.token})
    client.remoteElement=audio.current
-   client.on('telnyx.error',()=>end('Phone connection failed. Check history before retrying.'))
+   client.on('telnyx.error',()=>fail(job.dialing?'Phone disconnected. Check history before retrying.':'Telnyx connection failed. Check microphone and network access.'))
    client.on('telnyx.notification',({type,call})=>{
     if(!current()||type!=='callUpdate'||!call)return
     if(call.state==='ringing'&&call.direction==='inbound'){
-     job.incoming=[...(job.incoming||[]),call]
+     job.invites.add(call)
      answer()
     }
     if(call!==job.call)return
-    if(call.state==='active')connected()
-    if(['hangup','destroy','purge'].includes(call.state))end()
+    if(call.state==='active'&&!job.detach){
+     const detach=monitorAudio(call.peer?.instance,connected,()=>fail(job.dialing?'Browser audio disconnected. Check call history.':unpaired()))
+     if(current())job.detach=detach
+     else detach()
+    }
+    if(['hangup','destroy','purge'].includes(call.state)){
+     if(job.dialing)end()
+     else fail(unpaired())
+    }
    })
    client.on('telnyx.ready',async()=>{
-    if(!current()||job.requested)return
-    job.requested=true
-    show('Connecting audio…')
+    if(!current()||job.registering)return
+    job.registering=true
     try{
-     const {session}=await run('reserve')
-     if(!current()){run('stop').catch(()=>{});return}
-     job.session=session
+     let registered=await client.getIsRegistered()
+     if(!registered&&current()){
+      await new Promise(resolve=>setTimeout(resolve,750))
+      if(current())registered=await client.getIsRegistered()
+     }
+     if(!current())return
+     if(!registered)return fail('Phone registration failed. Close duplicate Sales tabs and retry.')
+     job.requested=true
+     stage('Connecting to phone','Browser registered · waiting for audio…',25000,unpaired)
+     job.reservation=await run('reserve')
+     if(!current()){stop();return}
+     job.poll=setInterval(poll,2000)
      answer()
-    }catch{end('Could not start phone. Check history before retrying.')}
+    }catch{fail(job.requested?'Could not reserve the phone. Check for another active call.':'Could not verify Telnyx registration.')}
    })
    await client.connect()
-  }catch{end(incoming?'Call unavailable or already answered. Check microphone access.':'Check microphone access, US phone number and Telnyx setup.')}
+  }catch{
+   fail(test?'Could not verify Telnyx. Check your network and Sales access.':incoming?'Incoming call unavailable or already answered.':job.stream?'Browser phone connection failed.':'Check contact access, US number and Telnyx setup.')
+  }
  }
- return <Phone.Provider value={{request,busy,ready:access==='ready',access,retry}}>
+ const ready=access==='ready'&&online
+ const label=!online?'Offline':access==='checking'?'Checking…':!ready?'Unavailable':busy?status.test?'Testing…':warning?'Check phone':status.since?'Connected':jobLabel(status.title):health||'Test phone'
+ return <Phone.Provider value={{request,busy,ready,access,retry,label,phase:status.title,
+  check:()=>access==='unavailable'?retry():request(null,new AbortController().signal,null,true)}}>
  {children}
- <SalesIncoming org={org} ready={access==='ready'&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
- <audio autoPlay ref={audio}/>
- {visible&&<aside className="sales-desk-card ch-panel" aria-label="Telnyx dialer">
- <strong>Telnyx</strong><p role="status">{access==='checking'?'Checking Sales access…':access==='unavailable'?'Calling unavailable. Check your Sales access.':status||'Use Call on a US contact.'}</p>
+ <SalesIncoming org={org} ready={ready&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
+ <audio autoPlay playsInline ref={audio}/>
+ {visible&&<aside className="sales-desk-card ch-panel" aria-label="Telnyx dialer" data-tone={status.failed||warning?'error':status.since?'live':'normal'}>
+ <div className="ch-status"><div role="status"><small>Telnyx</small><strong>{status.title}</strong></div>
+ {status.since&&<CallTimer since={status.since}/>}</div>
+ <p>{status.detail}</p>
+ {warning&&<p role="alert">{warning}</p>}
  {busy&&speech&&<div className="sales-transcription">
   {speech==='ready'&&<>
    <p>Ask everyone first. “May we save a written transcript and use AI to summarize and review this call? No audio is saved.”</p>
@@ -171,14 +261,18 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   {['starting','stopping'].includes(speech)&&<p role="status">Updating transcription…</p>}
   {['on','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription(false)}>Stop transcription</button>}
  </div>}
- {busy?<><button onClick={()=>{
+ <div className="ch-actions">
+ {busy?<>{!status.test&&<button type="button" disabled={!['Connected','Dialing customer','Waiting for answer','Joining caller'].includes(status.title)} onClick={()=>{
   const call=active.current?.call
   if(!call)return
   if(muted)call.unmuteAudio()
   else call.muteAudio()
   mute(!muted)
- }}>{muted?'Unmute':'Mute'}</button> <button onClick={()=>active.current?.end()}>End call</button></>:<>
- <button onClick={()=>open(false)}>Close</button></>}
+ }}>{muted?'Unmute':'Mute'}</button>}
+ <button type="button" className="ch-end" onClick={()=>active.current?.end(status.test?'Test cancelled.':undefined)}>{status.test?'Cancel test':'End call'}</button></>:<>
+ {status.retry&&!status.retry.signal.aborted&&ready&&<button type="button" onClick={()=>request(status.retry.target,status.retry.signal)}>Retry call</button>}
+ <button type="button" onClick={()=>open(false)}>Close</button></>}
+ </div>
  </aside>}
  </Phone.Provider>
 }

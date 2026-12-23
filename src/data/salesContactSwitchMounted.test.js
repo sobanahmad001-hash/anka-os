@@ -1,4 +1,5 @@
 import * as focusLogic from './salesFocus.js'
+import * as phone from './salesPhone.js'
 import * as desk from './salesDesk.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -31,12 +32,14 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100',email:id.toLowerCase()+'@example.org'} }))
   const calls = []
   let finishFirstSave, finishCheck, role='rep', routeError=false
+  let registered=true
   const checked = [], messages = []
   const mailCalls=[]
   const client = {
     functions:{async invoke(name,{body}){
       if(name==='sales-voice'){
         assert.equal(body.company,'org')
+        if(body.op==='health')return {data:{device:'ready'}}
         if(body.op==='token'){
           checked.push(body.target)
           if(checked.length===1)return {error:Error('Restricted')}
@@ -44,7 +47,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
           return {data:{token:'fake',destination:'+12025550102'}}
         }
         messages.push([body.op,body.target])
-        return {data:{session:'fixture',recording:false}}
+        return {data:{session:'fixture',pair:'one-time',recording:false}}
       }
       assert.equal(name,'sales-mailbox-connect')
       mailCalls.push(body)
@@ -138,14 +141,19 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     handlers={}
     on(event,handler){this.handlers[event]=handler}
     disconnect(){}
+    async getIsRegistered(){if(!registered)throw Error('no registration');return true}
     async connect(){
       const notify=()=>this.handlers['telnyx.notification']({type:'callUpdate',call})
-      const call={direction:'inbound',state:'ringing',telnyxIDs:{telnyxSessionId:'fixture'},
-        async answer(){this.state='active';notify()},hangup(){}}
-      await this.handlers['telnyx.ready']()
+      const call={direction:'inbound',state:'ringing',peer:{instance:Object.assign(new EventTarget(),{connectionState:'connected'})},telnyxIDs:{telnyxSessionId:'sip-session'},options:{customHeaders:[{name:'x-anka-pair',value:'one-time'}]},
+        async answer(){assert.ok(this.options.localStream);this.state='active';notify();notify()},hangup(){}}
+      // The INVITE can beat the reserve response. Never answer a stale pair.
+      const other={...call,telnyxIDs:{telnyxSessionId:'fixture'},options:{customHeaders:[{name:'X-Anka-Pair',value:'stale'}]},answer(){throw Error('wrong device')}}
+      this.handlers['telnyx.notification']({type:'callUpdate',call:other})
       notify()
+      await this.handlers['telnyx.ready']()
     }
   }}
+  modules['../data/salesPhone.js']=phone
   modules['./SalesVoice.jsx']=loadComponent('../apps/SalesVoice.jsx',resolve)
   modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
   modules['./SalesMailbox.jsx'] = loadComponent('../apps/SalesMailbox.jsx', resolve)
@@ -211,7 +219,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.equal(checked.length,0)
   await click('Call')
   assert.match(env.container.textContent,/Telnyx/)
-  assert.match(env.container.textContent,/Check microphone access/)
+  assert.match(env.container.textContent,/Check contact access/)
   assert.equal(messages.length,0)
   await click('Call')
   await selectContact('Bravo')
@@ -261,7 +269,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.match(env.container.textContent,/Bravo web result/)
   await click('Call')
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
-  assert.match(env.container.textContent,/Ringing/)
+  assert.match(env.container.textContent,/Waiting for answer/)
   assert.deepEqual(messages,[['reserve','Bravo'],['dial','Bravo']])
   await click('End call')
   assert.deepEqual(messages.at(-1),['stop','Bravo'])
@@ -298,6 +306,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.doesNotMatch(env.container.textContent,/Listed phone|Opening line|Pre-call audit/)
   assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
   assert.equal(messages.length,3)
+  await click('Test phone')
+  assert.match(env.container.textContent,/Phone checked/)
   assert.equal(checked.length,3)
   assert.equal(dialer(),undefined)
 
@@ -324,7 +334,21 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   await click('Retry')
   assert.equal(props(callButton()).disabled,false)
   assert.doesNotMatch(env.container.textContent,/Telnyx unavailable|Open dialer|Use Call on a US contact/)
+  await click('Test phone')
+  assert.match(env.container.textContent,/Phone checked/)
   assert.equal(checked.length,3)
+  await click('Close')
+  const before=messages.length
+  registered=false
+  await click('Call')
+  assert.match(env.container.textContent,/Could not verify Telnyx registration/)
+  assert.match(env.container.textContent,/Customer was not dialed/)
+  assert.equal(messages.length,before)
+  registered=true
+  await click('Retry call')
+  assert.deepEqual(messages.slice(before),[['reserve','Alpha'],['dial','Alpha']])
+  await click('End call')
+  assert.match(env.container.textContent,/Log the outcome/)
   assert.equal(dialer(),undefined)
 })
 
