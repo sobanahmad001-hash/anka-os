@@ -1,4 +1,5 @@
 import {frameKind,matchPages} from '../../supabase/functions/_shared/sphereDesignIndex.js'
+import PrivateBuild from './PrivateBuild.jsx'
 import WordPressFrame from './WebsiteWordPressFrame.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
@@ -90,13 +91,13 @@ function SavedBuild({project,page,row,approval,onChanged}){
   const {data,error}=await supabase.auth.getSession();if(error||!data?.session?.access_token)throw Error('Sign in to execute this saved draft.')
   const origin=import.meta.env.VITE_WORK_CHAT_API_ORIGIN||(location.hostname==='anka-os.vercel.app'?'https://anka-chatgpt-broker-production-e042e349.up.railway.app':'')
   if(!origin)throw Error('Website draft execution is not configured.')
-  const response=await fetch(new URL('/website-chat/figma-draft',origin),{method:'POST',credentials:'omit',redirect:'error',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,scope:{organization_id:project.organization_id,project_id:project.id,card_kind:'engagement_work_item',card_id:row.evidence.work_item_id},page_id:page.id,version_id:row.id,approval_id:approval.id,...extra})})
+  const response=await fetch(new URL('/website-chat/figma-draft',origin),{method:'POST',credentials:'omit',redirect:'error',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,scope:{organization_id:project.organization_id,project_id:project.id,card_kind:'engagement_work_item',card_id:row.evidence.work_item_id},page_id:page.id,version_id:row.id,approval_id:approval?.id,...extra})})
   const result=await response.json();if(!response.ok)throw Error(result.error||'Draft execution unavailable. Retain the original request for retry.');return result
  }
- async function approve(){
+ async function approve(refresh=true){
   const request=state.approvalRequest||crypto.randomUUID();persist({...state,approvalRequest:request})
-  const {error}=await supabase.rpc('approve_website_figma_build',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id,p_request:request,p_checksum:row.evidence.checksum,p_target:target.target_id,p_destination_checksum:target.checksum})
-  if(error)throw error;await onChanged()
+  const {data,error}=await supabase.rpc('approve_website_figma_build',{p_org:project.organization_id,p_project:project.id,p_page:page.id,p_version:row.id,p_request:request,p_checksum:row.evidence.checksum,p_target:target.target_id,p_destination_checksum:target.checksum})
+  if(error)throw error;if(refresh)await onChanged();return data
  }
  async function save(){
   const prepared=state.prepared||await call('prepare'),command=state.command||{request_id:crypto.randomUUID(),expected_version:prepared.draft.version}
@@ -121,6 +122,9 @@ function SavedBuild({project,page,row,approval,onChanged}){
  {user?.id===project.owner_id&&row.evidence.build.executable&&!ownApproval&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I reviewed desktop, mobile, wording, destinations and conversion limitations for this saved version.</label><button disabled={!reviewed||!sourceReady||busy||!target} onClick={()=>run(approve)}>Approve this version for WordPress draft</button></>}
  {ownApproval&&<><p>Approved for draft only. The destination must have the Figma renderer and an explicit page draft grant.</p><button disabled={busy} onClick={()=>run(save)}>{state.command?'Retry identical draft save':'Save approved version as draft'}</button>
  <button disabled={busy} onClick={()=>run(async()=>{setWpPreview(null);const current=await call('preview');if(state.receipt&&current.version!==state.receipt.wordpress.version)throw Error('WordPress draft changed since the saved receipt.');setWpPreview(current);setMessage('Reopened the saved WordPress draft.');})}>Reopen WordPress draft</button></>}
+ {project.id==='90d76f02-69a6-47e2-b77e-7bac5adf6f2c'&&user?.id===project.owner_id&&target&&row.evidence.build.executable&&
+  <PrivateBuild project={project} page={page} row={row} approval={ownApproval?approval:null} canApprove={reviewed&&sourceReady}
+   approve={approve} call={call} run={run} busy={busy} setPreview={setWpPreview} setMessage={setMessage} onChanged={onChanged}/>}
  {wpPreview&&<section aria-label="Saved WordPress preview"><h4>WordPress preview</h4><p>Draft {wpPreview.post_id} · {wpPreview.origin} · revision {wpPreview.version.slice(0,8)}</p>
  <div role="group" aria-label="WordPress preview size">{['desktop','mobile'].map(size=><button key={size} aria-pressed={previewMode===size} onClick={()=>setPreviewMode(size)}>{size==='desktop'?'Desktop':'Mobile'}</button>)}</div>
  <WordPressFrame html={wpPreview.html} width={previewMode==='desktop'?1200:390}/></section>}
