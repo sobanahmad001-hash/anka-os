@@ -3,20 +3,24 @@ export const contactFields = {
   name: ['Name','Contact name','Full name','Contact full name','Person name'],
   first: ['First name','Given name','First'],
   last: ['Last name','Surname','Family name','Last'],
-  company: ['Company','Company name','Company or brand','Business name','Business','Organization','Organisation','Organization name','Account name','Employer'],
+  company: ['Company','Company name','Company or brand','Business name','Business','Organization','Organisation','Organization name','Account name','Employer','Employer or brand'],
   phone: ['Phone','Phone number','Phone #','Telephone','Tel','Mobile','Mobile number','Mobile phone','Cell','Cell phone','Work phone','Main phone','Business phone','Company phone','Contact number','Primary phone','Phone 1 - Value'],
   email: ['Email','E-mail','Email address','E-mail address','Work email','Business email','Company email','Primary email','Contact email','E-mail 1 - Value'],
   industry: ['Industry','Sector','Default industry'],
   website: ['Website','Company website','Website URL','Web site'],
   source: ['Source','Lead source'],
   source_url: ['Source URL','Posting URL'],
+  campaign: ['Campaign','Campaign name'],
+  role: ['Job title','Role','Opening','Position'],
+  posted: ['Posted date','Date posted','Post age or date'],
+  location: ['Location','Job location'],
   brief: ['Brief','Notes','Comments','Contact notes','Why / Pitch Angle']
 }
 const text=value=>String(value??'').trim()
 const normalize=value=>text(value).toLowerCase().replace(/[^a-z0-9]/g,'')
 const aliases=Object.fromEntries(Object.entries(contactFields).map(([key,list])=>[key,new Set(list.map(normalize))]))
 const noteHeaders=new Set(['ownerdecisionmaker','decisionmaker','role','area','address','status','leadstatus','leadrating','nextfollowup','lastcontact','date','location','focusandnotes'])
-const limits={name:300,company:300,phone:60,email:254,industry:80,website:500,source:200,source_url:500,brief:2000}
+const limits={campaign:100,role:160,posted:80,location:160,name:300,company:300,phone:60,email:254,industry:80,website:500,source:200,source_url:500,brief:2000}
 const missing=/^(?:n\/?a|none|unknown|not found|not available|[-–—]+)$/i
 const columnLabel=key=>contactFields[key][0]
 
@@ -49,6 +53,7 @@ export function contactPreview(rows,industry='',overrides={}){
     entry.name=entry.name||[get('first'),get('last')].filter(Boolean).join(' ')||entry.company
     entry.industry=entry.industry||text(industry)
     const notes=entry.brief?[entry.brief]:[]
+    for(const k of ['role','posted','location'])if(entry[k])notes.push(columnLabel(k)+': '+entry[k])
     const hold=reason=>result.held.push({row,reason})
     let excluded=false
     keys.forEach((k,i)=>{

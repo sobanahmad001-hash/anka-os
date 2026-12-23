@@ -53,11 +53,11 @@ function SalesNavigation({items,current,onChange,manager}){
   <small>{manager?'Manager Workshop':'Agent Workshop'}</small>
   {items.map(([key,label])=><button key={key} aria-current={current===key?'page':undefined}
    onClick={()=>{drawer.current?.close();onChange(key)}}>
-   <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[key]}/></svg>{label}
+   <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[key]}/></svg>{key==='contacts'?'Companies & People':label}
   </button>)}
  </nav>
  return <>
-  <aside className="sales-sidebar">{links}</aside>
+  <aside className="sales-sidebar"><div className="sf-brand"><svg viewBox="0 0 36 34" width="30" height="30" aria-hidden="true"><path fill="#235aea" d="M0 32 16 1h4l16 31-12-3-6-13-8 14Z"/><path fill="#75a4ff" d="m10 30 8-14 4 8Z"/></svg>Anka Sales</div>{links}</aside>
   <button className="sales-menu-trigger" aria-haspopup="dialog" onClick={()=>drawer.current.showModal()}>
    <svg aria-hidden="true" width="20" height="20" stroke="currentColor" strokeWidth="2"><path d="M1 4h18M1 10h18M1 16h18"/></svg> Menu
   </button>
@@ -77,6 +77,7 @@ export default function SalesOnlyWorkspace(){
 }
 export function SalesDesk({org,staffRole}){
  const {user}=useAuth()
+ const [state,update]=useState({list:'today'}),[importing,setImporting]=useState(false)
  const pane=useRef(null), drafts=useRef(new Map())
  const [directoryOwner,setDirectoryOwner]=useState('')
  const [deal,selectDeal]=useState(null)
@@ -85,6 +86,15 @@ export function SalesDesk({org,staffRole}){
  const [revision,refresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [daily,setDaily]=useState(null)
  const [businesses,scope]=useState([])
+ const [campaignBusinesses,setCampaignBusinesses]=useState([])
+ useEffect(()=>{
+  if(!['contacts','assign'].includes(view)||!['manager','rep'].includes(role))return
+  let live=true
+  supabase.rpc('sales_campaign_businesses',{org}).then(({data,error})=>{
+   if(live)setCampaignBusinesses(error?[]:data||[])
+  }).catch(()=>{if(live)setCampaignBusinesses([])})
+  return ()=>{live=false}
+ },[org,role,view,revision])
  const [leads,setLeads]=useState(null)
  const [reportView,report]=useState('activity')
  useEffect(()=>{
@@ -150,16 +160,25 @@ export function SalesDesk({org,staffRole}){
  }
  function openContact(contact){
   setSelected(contact)
-  if(contact)setView('record')
+  if(contact){
+   if(view!=='today'&&view!=='record')update({list:view==='leads'?'new':'all'})
+   setImporting(false);setView('record')
+  }
   else if(view==='record')setView('contacts')
  }
  if(!['rep','manager'].includes(role))return <section className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></section>
  const manager=role==='manager'
  const items=navigation(manager,businesses||[])
- const current=view==='record'?'contacts':view==='emailCampaigns'?'team':view
+ const current=view==='record'?'today':view==='emailCampaigns'?'team':view
  const title=view==='record'?'Contact workspace':items.find(([key])=>key===current)?.[1]||'Deals'
- function navigate(key){setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
- return <SalesPhone org={org} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace">
+ function navigate(key){setImporting(false);if(key==='today')update({list:'today'});setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
+ const workspace={state,update,importing,setImporting,back:()=>setView('today'),extras:selected&&view==='record'&&loadedFor===selected.id&&<> <ContactHistory key={'history:'+selected.id} org={org} target={selected.id} revision={revision} manager={manager}/>
+ <details className="sales-desk-card"><summary>Contact details, sources and activity</summary>
+ <h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
+ {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
+  <h3>Activity{manager?' and recordings':''}</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</div>)}
+ <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></>}
+ return <SalesPhone org={org} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace sf-shell">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
@@ -181,24 +200,18 @@ export function SalesDesk({org,staffRole}){
  {(view==='deals'||manager&&view==='activity')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
  {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
+ {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><details className="sales-desk-card"><summary>All legacy deals and delivery</summary><DealList org={org} revision={revision} select={selectDeal}/></details>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
- {view==='today'&&<button className="sales-link" onClick={()=>navigate('communications')}>Inbound inquiries →</button>}
- {(view==='today'||view==='calendar')&&<WorkBoard calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
+
+ {(view==='today'||view==='calendar')&&<WorkBoard workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
  {role==='rep'&&view==='communications'&&<details className="sales-desk-card"><summary>Today on my contacts</summary>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</details>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':'Contact directory'}</h2>
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">
  <label>Name <input name="name" required maxLength={300}/></label><label>Email <input type="email" name="email"/></label><label>Phone <input type="tel" name="phone"/></label>
  <label>Source <input name="source"/></label><label>Source URL <input name="source_url" type="url"/></label><label>Website <input name="website" type="url"/></label><label>Research opener <textarea name="brief"/></label><label>Company <input name="company" maxLength={300}/></label><label>Industry <input name="industry" list="sales-intake-industries" maxLength={80} placeholder="Choose or type an industry"/></label><datalist id="sales-intake-industries"><option>HVAC</option><option>U.S. Real Estate</option></datalist><p>{manager?'This contact will start unassigned.':'This contact will be assigned to you.'}</p><button disabled={busy}>Save contact</button></form></details>}
- </section>}{view==='contacts'&&<SalesContactDirectory org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}{selected&&view==='record'&&<article className="cb-record"><div className="cb-return"><button onClick={()=>navigate('today')}>← My queue</button><button onClick={()=>navigate('calendar')}>Calendar</button><button onClick={()=>navigate('contacts')}>Contact directory</button></div>
- <WorkBoard drafts={drafts.current} key={selected.id} org={org} actor={user.id} manager={manager} revision={revision} contact={selected} onOpen={openContact} onChange={()=>refresh(n=>n+1)}/>
- <ContactHistory key={'history:'+selected.id} org={org} target={selected.id} revision={revision} manager={manager}/>
- <details className="sales-desk-card"><summary>Contact details, sources and activity</summary>
- <h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
- {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
-  <h3>Activity{manager?' and recordings':''}</h3>{entries.map(a=><div key={a.id}><strong>{a.kind}</strong> {new Date(a.occurred_at).toLocaleString()}<p>{a.summary}</p>{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</div>)}
- <h3>Completed tasks</h3>{tasks.filter(t=>t.completed_at).map(t=><p key={t.id}>{t.title} · {new Date(t.due_at).toLocaleString()}</p>)}</details></article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={view==='record'?selected:null} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section></SalesPhone>
+ </section>}{view==='contacts'&&<SalesContactDirectory businesses={campaignBusinesses} org={org} initialOwner={directoryOwner} manager={manager} revision={revision} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}{selected&&view==='record'&&<article className="cb-record"> <WorkBoard workspace={workspace} drafts={drafts.current} key={selected.id} org={org} actor={user.id} manager={manager} revision={revision} contact={selected} onOpen={openContact} onChange={()=>refresh(n=>n+1)}/>
+</article>}</div></div><SalesCallAssistant onNoteSaved={()=>refresh(n=>n+1)} actorId={user.id} key={user.id+':'+role} contact={view==='record'?selected:null} contacts={contacts} activities={loadedFor===selected?.id?entries:[]} tasks={loadedFor===selected?.id?tasks:[]} ready={!selected||loadedFor===selected.id} onSelect={openContact}/></section></SalesPhone>
 }
 
 function ContactHistory(props){

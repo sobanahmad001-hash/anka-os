@@ -5,7 +5,7 @@ import {defaultKind} from '../data/salesDay.js'
 import {extras} from '../data/salesGrowth.js'
 import {prepareBrief} from '../data/salesPrecall.js'
 import {prepareSite,webCheck} from '../data/salesPrecallQueue.js'
-import {prospectClock} from '../data/salesCallBrief.js'
+import {prospectClock,link} from '../data/salesCallBrief.js'
 import './salesCallBrief.css'
 
 function stamp(v){
@@ -27,6 +27,7 @@ function Past({item}){
  </div>
 }
 export default function CallBrief({row,dial,email,revision,count,actor}){
+ const [tab,setTab]=useState('Activity')
  const [scan,setScan]=useState(),[deep,setDeep]=useState(null)
  const [now,setNow]=useState(Date.now),[data,setData]=useState(null),[failed,fail]=useState(false),[refresh,reload]=useState(0)
  useEffect(()=>{
@@ -87,11 +88,25 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  const last=recap(ctx?.history||row.history||[])
  const events=[...ctx?.history||row.history||[],...ctx?.completed||[]].sort((a,b)=>Date.parse(b.occurred_at||b.completed_at)-Date.parse(a.occurred_at||a.completed_at))
  return <div className="cb-summary">
- <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
- <h2>{b.firm}</h2>
- <div className="cb-phone"><b>{writing?(row.reply?channel+' reply':channel+' follow-up'):c.main||'No phone on file'}</b>{dial}</div>
+ <div className="sf-heading">
+ <span className="sf-avatar">{b.firm.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span>
+ <div><h2>{b.firm}</h2><small>{[row.signals?.[0]?.location||clock.place,clock.time+(clock.estimate?' (est.)':'')].filter(Boolean).join(' · ')||'Location unknown'}</small></div>
+ <div className="cb-phone">{dial}</div></div>
+ <div className="sf-person"><b>{row.name!==b.firm?row.name:d.decision_maker||b.listed||'Company contact'}</b>
+ <span>{writing?(row.reply?channel+' reply':channel+' follow-up'):c.main||'No phone on file'}</span>{c.address&&<span>{c.address}</span>}</div>
  {email}
- {last&&<section className="cb-past"><div><b>Last call · {last.outcome||'Logged'}</b><time>{stamp(last.at)}</time></div>
+ {row.blocker&&<small role="status">Calling unavailable · {row.blocker}</small>}
+ {row.task&&<div className="cb-due"><b>{row.task.title||'Promised follow-up'}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
+ {!!row.signals?.length&&<section className="sf-signals"><h3>{row.signals.some(s=>s.role)?'Hiring activity':'Campaigns'}</h3>
+ {row.signals.map(s=><div key={s.id}><span><Source url={link(s.url)}>{s.role||s.campaign}</Source>
+ <small>{[s.location,s.posted,s.source,s.sheet,s.sheet_row&&'Row '+s.sheet_row].filter(Boolean).join(' · ')}</small></span>
+ <b>{s.business} · {s.campaign}</b></div>)}</section>}
+ <div className="sf-tabs">{['Activity','Notes','Tasks','Research'].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>setTab(x)}>{x}</button>)}</div>
+ <div hidden={tab!=='Tasks'}>{row.tasks.length?row.tasks.map(t=><div key={t.id} className="cb-past">{t.title} · {stamp(t.due_at)}</div>):'No open tasks'}</div>
+ <div hidden={tab!=='Notes'} className="cb-notes">{d.brief||d.notes||'No contact notes'}{d.brief&&d.notes&&<p>{d.notes}</p>}{events.filter(x=>x.kind==='Note').map((e,i)=><Past key={i} item={e}/>)}</div>
+ <div hidden={tab!=='Research'}>
+ <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
+  {last&&<section className="cb-past"><div><b>Last call · {last.outcome||'Logged'}</b><time>{stamp(last.at)}</time></div>
  <p>{last.text}</p><small>{last.source}</small>
  {last.previous&&<p>Previous conversation · {stamp(last.previous.at)} · {last.previous.text}</p>}</section>}
  <div className="cb-people">
@@ -114,7 +129,6 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  <time title={clock.zone}>{clock.time||'Local time unknown'}{clock.estimate?' (est.)':''}</time>
  {b.site&&<Source url={b.site}>{new URL(b.site).hostname.replace(/^www\./,'')}</Source>}
  {d.category&&<span>{d.category}</span>}</div>
- {row.task&&<div className="cb-due"><b>{row.task.title||'Promised follow-up'}</b><time>Due {stamp(row.task.due_at)} · your time</time></div>}
  <div className="cb-guide">
  <div className="cb-meta"><span>Contact brief</span><span>{writing&&row.blocker?'Saved context':b.audit.status}</span></div>
  <p className="so-angle">{b.angle}</p>
@@ -154,12 +168,13 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  {row.intel&&row.intel.state!=='ready'&&<small title={report.reason}>Research · {row.intel.state}</small>}
  {!row.intel&&row.preparation&&row.preparation.state!=='ready'&&<small title={row.preparation.reason}>Website · {row.preparation.state}</small>}
  </div>
- <div className="cb-history"><h3>Conversation &amp; follow-ups</h3>
-  {events.length?<Past item={events[0]}/>:<small>{ctx?'No previous activity recorded.':failed?'Recent history unavailable.':'Checking history…'}</small>}
+ </div>
+ <div hidden={tab!=='Activity'} className="cb-history">
+  {events.length?events.slice(0,2).map((e,i)=><Past key={i} item={e}/>):<small>{ctx?'No previous activity recorded.':failed?'Recent history unavailable.':'Checking history…'}</small>}
  {(d.brief||d.notes)&&<details><summary>Contact notes</summary>
   {typeof d.brief==='string'&&d.brief&&d.brief!==b.opener&&<p className="cb-notes">{d.brief}</p>}
   {d.notes&&<p className="cb-notes">{d.notes}</p>}</details>}
- {events.length>1&&<details><summary>Earlier activity ({events.length-1})</summary>{events.slice(1).map((h,i)=><Past key={h.id||i} item={h}/>)}</details>}
+ {events.length>2&&<details><summary>Earlier activity ({events.length-2})</summary>{events.slice(2).map((h,i)=><Past key={h.id||i} item={h}/>)}</details>}
  {failed&&<button type="button" onClick={()=>reload(n=>n+1)}>Retry full history</button>}
  </div>
  </div>

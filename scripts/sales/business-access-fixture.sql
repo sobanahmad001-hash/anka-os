@@ -161,5 +161,6 @@ end $$;
 reset role;
 \ir customer-relationships.sql
 \ir pipeline-desk.sql
+\ir campaign-workspace.sql
 \ir inbound-access.sql
 rollback;

@@ -1,3 +1,4 @@
+import * as focusLogic from './salesFocus.js'
 import * as desk from './salesDesk.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -60,7 +61,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       if (name === 'sales_invited_role') return { data: role }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
-      if (name === 'sales_work_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
+      if (name === 'sales_work_board'||name==='sales_focus_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
       if (calls.length === 1) return new Promise(resolve => { finishFirstSave = resolve })
@@ -152,6 +153,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['../data/salesCalendar.js'] = loadComponent('./salesCalendar.js', resolve)
   modules['./SalesCalendar.jsx'] = loadComponent('../apps/SalesCalendar.jsx', resolve)
   modules['./SalesCustomerRelationships.jsx']=loadComponent('../apps/SalesCustomerRelationships.jsx',resolve)
+  modules['../data/salesFocus.js']=focusLogic
+  modules['./SalesFocus.jsx']=loadComponent('../apps/SalesFocus.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   await act(async () => root.render(React.createElement(Workspace)))
