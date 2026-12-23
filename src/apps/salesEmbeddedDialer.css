@@ -66,3 +66,13 @@ button.sales-phone-health[data-state]:is([data-state="Connected"],[data-state="P
 .ch-panel .sales-transcription{display:grid;gap:6px;overflow:auto;min-height:0}
 .ch-panel .ch-actions{flex:none}
 @media(max-width:560px){.ch-panel.sales-desk-card{bottom:max(6px,env(safe-area-inset-bottom));padding:12px}}
+
+.sales-phone-health[data-state="Ready"]{--signal:#087655}
+.ch-panel .ch-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.ch-panel.sales-desk-card .ch-pad button{font:600 21px system-ui;min-height:48px;touch-action:manipulation}
+.ch-panel .ch-pad button:active,.ch-panel .ch-actions button[aria-pressed=true]{background:#e1ebff;color:#17459b}
+.ch-panel .ch-actions{position:sticky;bottom:0;background:white;flex-wrap:wrap;padding:3px 0}
+.ch-panel summary{cursor:pointer;color:#214993;font-weight:600;padding:5px 0}
+.ch-panel .ch-devices label,.ch-panel .ch-team section{display:grid;gap:4px;border-top:1px solid #dae2ef;padding:8px 0}
+.ch-panel .ch-devices select{width:100%;min-height:40px;background:#f4f7fb;border-radius:8px;padding:6px}
+.ch-panel .ch-team small{color:#546582}

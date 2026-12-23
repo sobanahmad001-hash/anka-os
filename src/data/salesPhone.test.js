@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {matchesInvite,elapsed,micFailure,monitorAudio,registerPhone} from './salesPhone.js'
+import {matchesInvite,elapsed,micFailure,monitorAudio,registerPhone,phoneLine,toneQueue,mediaQuality} from './salesPhone.js'
 import {browserInvite} from '../../supabase/functions/sales-voice/inbound.js'
 
 test('only an outstanding inbound invitation for the reserved device may be answered',()=>{
@@ -105,4 +105,46 @@ test('hanging registration is bounded and cancel prevents delayed connection',as
  late.emit('ready')
  assert.deepEqual(calls,['network'])
  assert.equal(late.closed,true)
+})
+
+test('lease owner reuses registration until reset and drops stale notifications',async t=>{
+ const events=[],sessions=[],next=()=>new Promise(resolve=>setImmediate(resolve))
+ let owner=false
+ const job={notify:event=>events.push(event)}
+ const line=phoneLine({lease:async(_,phase)=>owner&&phase!=='Active elsewhere',login:async()=>({token:'test'}),update:()=>{},active:()=>job,
+  connect:async()=>{
+   const device={on(k,f){this[k]=f},connect(){this['telnyx.ready']()},disconnect(){this.closed=true}}
+   sessions.push(device)
+   return device
+  }})
+ t.after(()=>line.close())
+ await next()
+ assert.equal(sessions.length,0)
+ owner=true
+ await line.pulse()
+ await line.start()
+ await line.start()
+ assert.equal(sessions.length,1)
+ line.reset()
+ await line.start()
+ sessions[0]['telnyx.notification']('stale')
+ sessions[1]['telnyx.notification']('current')
+ assert.deepEqual(events,['current'])
+ assert.ok(sessions[0].closed)
+ line.close()
+ assert.ok(sessions[1].closed)
+})
+
+test('tones stay ordered, stop on ambiguity, and never continue after hangup',async()=>{
+ const sent=[]
+ let live=true,errors=0
+ const tone=toneQueue(async d=>{sent.push(d);if(d==='*')throw Error()},()=>live,()=>errors++)
+ await Promise.all(['1','#','00','*','9'].map(tone))
+ assert.deepEqual(sent,['1','#','*'])
+ assert.equal(errors,1)
+ const last=tone('3')
+ live=false
+ await last
+ assert.deepEqual(sent,['1','#','*'])
+ assert.equal(await mediaQuality({getStats:async()=>[{type:'inbound-rtp',kind:'audio',packetsReceived:99,packetsLost:5}]}),'Poor')
 })

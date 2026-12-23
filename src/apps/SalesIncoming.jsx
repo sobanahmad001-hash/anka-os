@@ -30,7 +30,7 @@ export default function SalesIncoming({org,ready,answer}){
  const [offer,set]=useState(null),[failed,fail]=useState(false)
  const ignored=useRef('')
  useEffect(()=>{
-  if(!ready)return
+  if(!ready){set(null);return}
   let live=true,pending=false
   async function poll(){
    if(!live||pending||!navigator.onLine)return
@@ -44,10 +44,17 @@ export default function SalesIncoming({org,ready,answer}){
   poll()
   const timer=setInterval(poll,3500)
   window.addEventListener('focus',poll)
-  return ()=>{live=false;clearInterval(timer);window.removeEventListener('focus',poll)}
+  document.addEventListener('visibilitychange',poll)
+  return ()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',poll);window.removeEventListener('focus',poll)}
  },[org,ready])
  const id=ready&&offer?.id
- useEffect(()=>{if(id)return ring()},[id])
+ useEffect(()=>{
+  if(!id)return
+  const title=document.title
+  document.title='Incoming call · Anka Sales'
+  const stop=ring()
+  return ()=>{stop?.();if(document.title==='Incoming call · Anka Sales')document.title=title}
+ },[id])
  useEffect(()=>{
   if(!offer)return
   const timer=setTimeout(()=>set(null),Math.max(0,Date.parse(offer.until)-Date.now()))
