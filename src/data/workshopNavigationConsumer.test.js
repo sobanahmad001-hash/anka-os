@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { workRecordPath, workshopPathForRecord } from './workItemExperience.js'
 import test from 'node:test'
 
 import {
@@ -126,9 +127,14 @@ test('P9 consumer source has a shared responsive keyboard shell and no organizat
   assert.match(tabs, /aria-label="Department workspace sections"/)
   assert.doesNotMatch(department, /selectOrganization\s*\(/)
   assert.match(department, /navigationContext\.status === 'empty' \? navigationContext/)
-  assert.match(project, /workRecord: \{ kind, id: item\.id \}/)
-  assert.match(project, /project_task/)
-  assert.match(project, /engagement_work_item/)
+  assert.match(project, /parseWorkshopNavigation\(searchParams\).workRecord/)
+  for (const kind of ['project_task','engagement_work_item']) {
+    const record = { id: 'same-id', organization_id: 'org-a', project_id: 'project-a', department_id: 'design', engagement_id: 'engagement-a' }
+    const path = workshopPathForRecord({kind,record})
+    const query = new URL(path, 'https://anka.invalid').searchParams
+    assert.deepEqual(parseWorkshopNavigation(query).workRecord,{kind,id:record.id})
+    assert.equal(query.get('ctxOrigin'),workRecordPath(kind,record.id))
+  }
   assert.match(project, /tabIndex=\{-1\}/)
   assert.match(project, /\.focus\(\)/)
   assert.match(shell, /sm:flex-row/)
