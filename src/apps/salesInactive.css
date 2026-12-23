@@ -1,0 +1,23 @@
+.si-panel,.si-dialog{font:inherit;color:#142440;overflow-wrap:anywhere;min-width:0}
+.si-panel{margin:8px 0;display:grid;gap:8px;justify-items:start}
+.si-panel button,.si-dialog button{font:inherit;font-size:14px;font-weight:600;background:#f3f6ff;color:#194ac0;border:1px solid #d5dff8;padding:9px 12px;border-radius:9px;white-space:normal;cursor:pointer;min-height:40px;max-width:100%}
+.si-panel button:disabled,.si-dialog button:disabled{opacity:.55;cursor:default}
+.si-panel small,.si-dialog small{display:block;color:#53637a;font-size:13px}
+.si-list,.si-dialog fieldset,.si-dialog form{display:grid;gap:12px;min-width:0;width:100%;padding:0;margin:0;border:0}
+.si-entry,.si-tools,.si-dialog footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.si-entry{border-top:1px solid #dce3ee;padding:10px 0}
+.si-entry>span{flex:1 1 170px;min-width:0}
+.si-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;background:white;width:min(480px,94vw);max-height:92dvh;padding:20px;border:1px solid #dce3ee;border-radius:16px;box-shadow:0 24px 80px #10234c42;overflow:auto;text-align:left}
+.si-dialog::backdrop{background:#101c3d75}
+.si-dialog h3,.si-dialog p{margin:0;color:#142440;text-transform:none;letter-spacing:normal}
+.si-dialog h3{font-size:19px}
+.si-dialog p{font-size:14px}
+.si-dialog [role=alert]{color:#972f1d}
+.si-dialog label{display:grid;gap:5px;font-size:14px;color:#26384f}
+.si-list input,.si-dialog input:not([type=checkbox]),.si-dialog select{display:block;width:100%;box-sizing:border-box;min-width:0;max-width:100%;border-radius:8px;border:1px solid #c5cede;background:#fff;padding:10px;color:#142440;font-size:16px}
+.si-pick{overflow:auto;max-height:26dvh;border-block:1px solid #dce3ee}
+.si-pick label{display:flex;align-items:center;gap:12px;padding:10px 4px;cursor:pointer}
+.si-pick input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#2157e7}
+.si-dialog button.si-primary{background:#2157e7;color:white;border-color:#2157e7}
+.si-dialog footer{position:sticky;bottom:0;padding-top:6px;background:white}
+@media(max-width:520px){.si-dialog{padding:14px}.si-dialog footer button{flex:1 1 auto}.si-entry button{width:100%}}

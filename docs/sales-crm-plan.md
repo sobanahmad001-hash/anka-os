@@ -104,3 +104,7 @@ Inbox shows the latest summary above the timeline and evidence, suggested follow
 After hangup and a 20-second grace period the minute scheduler issues short-lived tickets. One reservation per call uses the existing provider and shared research limits. No automatic resend after an uncertain charge. Long or interrupted transcripts get partial labels. For missing evidence, budget exhaustion or disabled AI, review the transcript manually. An older client can consent to text only.
 
 Release from b949807 after fixtures and browser checks. Apply the migration, verify the review worker and signed voice handler, then release the web client. For rollback restore the preceding web and voice releases and pause the sales-call-review job. Preserve private text and cost records. Never enable call recording as a fallback.
+
+## Manual inactive contacts · 23 December 2026
+
+Agents can move or restore owned contacts. Managers can review reasons, move, restore and optionally reassign. Select from the current list or directory page. A protected or stale row stops the batch. Deselect protected contacts and confirm again. Only an explicit save changes status. There is no attempt threshold, timed reactivation, outreach or suppression change. Existing tasks remain on record and return on restore. History and campaign reporting include inactive contacts. To roll back the UI, restore the previous web revision and retain the private intervals for recovery. Reconcile inactive contacts before using an older queue.

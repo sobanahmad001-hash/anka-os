@@ -5,13 +5,13 @@ export function sourceLabel(value){
  return String(value||'').replace(/\s*[-·|,:#–—]*\s*\brow\s*[:#-]?\s*\d+\s*$/i,'').trim()||'Unspecified'
 }
 export const smart=[['today','My day'],['promises','Promises'],['replies','Replies'],['follow','Follow-ups'],['new','First contact'],['review','Needs review'],['all','All contacts']]
-export function groupsFor(board,now,actor,manager){
+export function groupsFor(board,now,actor,manager,includeInactive=false){
  const signals=new Map()
  for(const item of board.signals||[]){
   if(!signals.has(item.contact))signals.set(item.contact,[])
   signals.get(item.contact).push(item)
  }
- return queueItems(board.rows,now,actor,manager).filter(r=>manager||r.owner_id===actor).map(r=>{
+ return queueItems(board.rows,now,actor,manager,includeInactive).filter(r=>manager||r.owner_id===actor).map(r=>{
   const metrics=board.metrics?.[r.id]||{}
   const review=r.tasks.some(t=>needsReview(r,t)||t.category==='first'&&metrics.touched)||!!r.waiting.length||r.declined||!r.owner_id||!!r.blocker&&r.blocker!=='Check number'
   const promise=r.tasks.find(t=>t.category==='promise')

@@ -12,7 +12,7 @@ export function canWorkDeal(business,deal,actor){
 }
 
 export function leadRows(rows,actor){
- return rows.filter(r=>r.owner_id===actor&&!r.declined&&!r.last_touch&&!r.reply&&
+ return rows.filter(r=>!r.inactive&&r.owner_id===actor&&!r.declined&&!r.last_touch&&!r.reply&&
   !r.meetings?.length&&!r.tasks?.some(t=>t.category!=='first'||t.assignee!==actor))
 }
 

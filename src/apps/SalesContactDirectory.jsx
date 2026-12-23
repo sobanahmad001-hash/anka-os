@@ -1,3 +1,4 @@
+import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
 import {sourceLabel} from '../data/salesFocus.js'
 import CustomerRelationships from './SalesCustomerRelationships.jsx'
 import {contactFields,contactPreview,runContactImport} from '../data/salesContactImport'
@@ -138,6 +139,7 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  }
  return <section className="scd sales-desk-card" aria-label="Organized contact directory"><h2>{manager?'Team contact directory':'My contact directory'}</h2>
  <p>{manager?'See who added each contact and who is responsible for it now.':'Only contacts assigned to you appear here.'}</p>
+ <InactiveContacts {...{org,manager,revision,onChange}}/>
  <datalist id="sales-contact-industries">{groups.map(k=><option key={k} value={k}/>)}</datalist>
  <CustomerRelationships key={org} {...{org,manager,revision}} contact={candidate} clearContact={()=>review(null)}/>
  <ContactUpload businesses={businesses} key={org} org={org} manager={manager} onChange={onChange}/>
@@ -152,7 +154,8 @@ export default function SalesContactDirectory({org,manager,revision,onChange,onO
  <button disabled={busy||!ids.length||!agent||!snapshot} onClick={assign}>Assign selected ({ids.length})</button>{ids.length>0&&<button onClick={()=>I([])}>Clear selection</button>}</div></>}
  {error&&<p role="alert">{error} <button onClick={()=>R(n=>n+1)}>Refresh contacts</button></p>}{notice&&<p role="status">{notice}</p>}
  {!snapshot&&!error?<p>Loading contacts…</p>:snapshot&&<><p>{d.matched} {d.matched===1?'contact':'contacts'} in this view</p>
- {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.main_phone||r.details?.phone,r.details?.verified_email].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small>{manager&&<div><button onClick={()=>review(r)}>Review business assignment</button></div>}</div></li>)}</ul>}
+ <MoveContacts rows={d.rows} org={org} disabled={busy} onChange={()=>{I([]);N('Moved to inactive.');onChange()}}/>
+ {d.rows.length===0?<p>No contacts match these filters.</p>:<ul className="scd-list">{d.rows.map(r=><li key={r.id}>{manager&&!r.owner_id&&<input type="checkbox" aria-label={'Select '+r.name} checked={ids.includes(r.id)} onChange={e=>toggle([r.id],!e.target.checked)}/>}<div><button onClick={()=>onOpen(r)}>{r.name}</button><p>{[r.details?.company_name,r.sector,r.details?.main_phone||r.details?.phone,r.details?.verified_email].filter(Boolean).join(' · ')}</p><small>Added by {label(r.creator_key)} · Assigned to {label(r.owner_key)}</small><MoveContacts single rows={[r]} org={org} disabled={busy} onChange={()=>{I([]);N('Moved to inactive.');onChange()}}/>{manager&&<div><button onClick={()=>review(r)}>Review business assignment</button></div>}</div></li>)}</ul>}
  {d.matched>perPage&&<nav aria-label="Directory pages"><button disabled={!page} onClick={()=>P(page-1)}>Previous</button> Page {page+1} of {Math.ceil(d.matched/perPage)} <button disabled={(page+1)*perPage>=d.matched} onClick={()=>P(page+1)}>Next</button></nav>}</>}
  </section>
 }
