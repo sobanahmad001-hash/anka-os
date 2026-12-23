@@ -1,10 +1,11 @@
 import {navigation,leadRows} from '../data/salesDesk.js'
 import PipelineDesk from './SalesPipelineDesk.jsx'
+import Inbound from './Inbound.jsx'
 import SalesConversationDesk from './SalesConversationDesk.jsx'
 import SalesCommunications from './SalesCommunications.jsx'
 import {SalesAudio} from './SalesVoice.jsx'
 import SalesPhone from './SalesEmbeddedDialer.jsx'
-import Deal,{DealList,Inquiries} from './SalesDelivery.jsx'
+import Deal,{DealList} from './SalesDelivery.jsx'
 import WorkBoard from './SalesWorkBoard.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
@@ -81,10 +82,9 @@ export function SalesDesk({org,staffRole}){
  const pane=useRef(null), drafts=useRef(new Map())
  const [directoryOwner,setDirectoryOwner]=useState('')
  const [deal,selectDeal]=useState(null)
- const [view,setView]=useState('today'),[loadedFor,setLoadedFor]=useState(null)
+ const [view,setView]=useState(()=>new URLSearchParams(globalThis.location?.search).has('email_campaign')?'communications':'today'),[loadedFor,setLoadedFor]=useState(null)
  const [role,setRole]=useState(''),[contacts,setContacts]=useState([])
  const [revision,refresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
- const [daily,setDaily]=useState(null)
  const [businesses,scope]=useState([])
  const [campaignBusinesses,setCampaignBusinesses]=useState([])
  useEffect(()=>{
@@ -121,7 +121,7 @@ export function SalesDesk({org,staffRole}){
  useEffect(()=>{pane.current?.scrollTo(0,0)},[view,selected?.id])
  useEffect(()=>{let active=true
   if(staffRole){setRole(staffRole);return}
-  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(data==='manager'&&new URLSearchParams(location.search).has('email_campaign'))setView('communications');if(error)setError(error.message)}})
+  supabase.rpc('sales_invited_role',{org}).then(({data,error})=>{if(active){setRole(data||'none');if(data==='manager'&&new URLSearchParams(globalThis.location?.search).has('email_campaign'))setView('communications');if(error)setError(error.message)}})
   return ()=>{active=false}
  },[staffRole,org])
  useEffect(()=>{let active=true
@@ -136,15 +136,6 @@ export function SalesDesk({org,staffRole}){
   ]).then(([a,t])=>{if(active){setEntries(a.data||[]);setTasks(t.data||[]);if(a.error||t.error)setError((a.error||t.error).message);else setLoadedFor(selected.id)}})
   return ()=>{active=false}
  },[selected,revision])
- useEffect(()=>{
-  if(role!=='rep')return
-  let active=true
-  const today=new Date();today.setHours(0,0,0,0)
-  const fields='contact:sales_records!record_id!inner(id,name,details,organization_id,owner_id,kind,archived)'
-  function owned(query){return query.eq('contact.organization_id',org).eq('contact.owner_id',user.id).eq('contact.kind','contact').eq('contact.archived',false)}
-  owned(supabase.from('sales_activities').select('id,kind,summary,occurred_at,sales_call_recordings(media_url),'+fields)).gte('occurred_at',today.toISOString()).order('occurred_at',{ascending:false}).limit(50).then(a=>{if(active){setDaily(a.error?null:a.data);if(a.error)setError(a.error.message)}})
-  return ()=>{active=false}
- },[role,user.id,revision])
  async function save(event){
   event.preventDefault()
   const form=event.currentTarget,values=new FormData(form)
@@ -181,30 +172,26 @@ export function SalesDesk({org,staffRole}){
  return <SalesPhone org={org} onChange={()=>refresh(n=>n+1)} key={user.id+org+role}><section className="sales-workspace sf-shell">
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
- <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
+ <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&view!=='communications'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
  {businesses===null&&<p role="alert">Business access unavailable. <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
  {view==='leads'&&role==='rep'&&<>
   <section className="sales-desk-card sw"><h2>Assigned leads</h2><p>First contact only. Return to My Day for promises and replies.</p>
    {leads===null?'Loading leads…':leads===false?<button onClick={()=>refresh(n=>n+1)}>Reload leads</button>:leads.length?leads.map(r=><button className="sw-line" key={r.id} onClick={()=>openContact(r)}>{r.name} · {r.details.company_name||r.details.industry||'Review contact'}</button>):'No new leads assigned.'}</section>
   {!staffRole&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  </>}
- {view==='communications'&&<>
- <details open className="sales-desk-card"><summary>Inbound inquiries</summary><Inquiries org={org} revision={revision} onOpen={async id=>{const {data}=await supabase.rpc('sales_work_board',{org,target:id});if(data?.rows?.length)openContact(data.rows[0])}}/></details>
- <SalesConversationDesk org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>
- <details className="sales-desk-card"><summary>Activity archive and transcripts</summary>
- <SalesCommunications org={org} revision={revision} manager={manager} onOpen={openContact}/></details></>}
+ {view==='communications'&&<SalesConversationDesk key={org+user.id+role} org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&view==='activity'&&<>
  <div className="sales-report-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
+ <Inbound org={org} revision={revision} mode="reports"/>
  <SalesManagerDashboard view={reportView} managerId={user.id} org={org} revision={revision}/></>}
 
  {(view==='deals'||manager&&view==='activity')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
- {manager&&view==='team'&&<AcquisitionTeam org={org}/>}
+ {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><details className="sales-desk-card"><summary>All legacy deals and delivery</summary><DealList org={org} revision={revision} select={selectDeal}/></details>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
 
  {(view==='today'||view==='calendar')&&<WorkBoard workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
- {role==='rep'&&view==='communications'&&<details className="sales-desk-card"><summary>Today on my contacts</summary>{daily===null?'Loading activity…':daily.length?daily.map(a=><p key={a.id}><button onClick={()=>openContact(a.contact)}>{a.contact.name} · {a.kind}</button> · {new Date(a.occurred_at).toLocaleTimeString()}<br/>{a.summary}{manager&&a.sales_call_recordings?.media_url&&<SalesAudio key={a.sales_call_recordings.media_url} src={a.sales_call_recordings.media_url}/>}</p>):'No activity recorded today.'}</details>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':'Contact directory'}</h2>
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">

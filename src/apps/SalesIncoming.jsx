@@ -68,7 +68,7 @@ export default function SalesIncoming({org,ready,answer}){
  </aside>
 }
 
-function Voicemail({org,id}){
+export function Voicemail({org,id}){
  const [link,set]=useState(''),[label,change]=useState('Play voicemail')
  if(link)return <audio src={link} controls autoPlay onError={()=>{set('');change('Reload voicemail')}}/>
  return <button type="button" onClick={async()=>{

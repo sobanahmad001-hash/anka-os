@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import './salesCommunications.css'
 
-function Transcript({org,id}){
+export function Transcript({org,id}){
  const [lines,setLines]=useState(null)
  const [retry,setRetry]=useState(0)
  useEffect(()=>{
