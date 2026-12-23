@@ -240,27 +240,54 @@ begin
    execute replace(definition,r.needle,r.replacement);
  end loop;
 end $guard$;
--- Only the new manager read opts out of historical receipt aggregates.
--- Function-local configuration is restored automatically on return, even
--- after an error. Existing board callers retain the full response.
+-- Keep one implementation of each board. Pass an explicit history
+-- argument through both paths. The old entry points preserve their OIDs,
+-- grants, organization checks and full result, including historical calls.
 do $history$
 declare definition text=pg_get_functiondef('public.sales_work_board(uuid,uuid)'::regprocedure);
+        focus_def text=pg_get_functiondef('public.sales_focus_board(uuid)'::regprocedure);
         field text; marker text;
 begin
+ if to_regprocedure('sales_private.sales_work_board(uuid,uuid,boolean)') is not null or
+    to_regprocedure('sales_private.sales_focus_board(uuid,boolean)') is not null then
+   raise exception 'Board implementation already exists';
+ end if;
+ marker:='CREATE OR REPLACE FUNCTION public.sales_work_board(org uuid, target uuid DEFAULT NULL::uuid)';
+ if not starts_with(definition,marker) then raise exception 'Review board signature';end if;
+ definition:=replace(definition,marker,'CREATE FUNCTION sales_private.sales_work_board(org uuid, target uuid, include_receipts boolean)');
  foreach field in array array['calls','exceptions'] loop
    marker:=quote_literal(field)||',case when manager then';
    if array_length(string_to_array(definition,marker),1) is distinct from 2 then
      raise exception 'Review board history field %',field;
    end if;
-   definition:=replace(definition,marker,quote_literal(field)||
-    $q$,case when manager and current_setting('anka.defer_receipt_history',true) is distinct from 'on' then$q$);
+   definition:=replace(definition,marker,quote_literal(field)||',case when manager and $3 then');
  end loop;
  execute definition;
+ marker:='CREATE OR REPLACE FUNCTION public.sales_focus_board(org uuid)';
+ if not starts_with(focus_def,marker) or
+    array_length(string_to_array(focus_def,'public.sales_work_board(org)'),1) is distinct from 2 then
+   raise exception 'Review focus signature';
+ end if;
+ focus_def:=replace(focus_def,marker,'CREATE FUNCTION sales_private.sales_focus_board(org uuid, include_receipts boolean)');
+ execute replace(focus_def,'public.sales_work_board(org)','sales_private.sales_work_board(org,null,$2)');
 end $history$;
 
+revoke all on function sales_private.sales_work_board(uuid,uuid,boolean),sales_private.sales_focus_board(uuid,boolean)
+ from public,anon,authenticated,anka_sales_only,service_role;
+
+create or replace function public.sales_work_board(org uuid,target uuid default null) returns jsonb
+language sql stable security definer set search_path='' as $$
+ select sales_private.sales_work_board($1,$2,true)
+$$;
+
+create or replace function public.sales_focus_board(org uuid) returns jsonb
+language sql stable security definer set search_path='' as $$
+ select sales_private.sales_focus_board($1,true)
+$$;
+
 create function public.sales_daily_board(org uuid,focus boolean) returns jsonb
-language sql stable security invoker set search_path='' set anka.defer_receipt_history='on' as $$
- select (case when $2 then public.sales_focus_board($1) else public.sales_work_board($1) end)
+language sql stable security definer set search_path='' as $$
+ select (case when $2 then sales_private.sales_focus_board($1,false) else sales_private.sales_work_board($1,null,false) end)
         || '{"history_deferred":true}'::jsonb
 $$;
 revoke all on function public.sales_daily_board(uuid,boolean) from public,anon,authenticated,anka_sales_only,service_role;
