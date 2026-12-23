@@ -163,4 +163,5 @@ reset role;
 \ir pipeline-desk.sql
 \ir campaign-workspace.sql
 \ir inbound-access.sql
+\ir inbox-reads.sql
 rollback;

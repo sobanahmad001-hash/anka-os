@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
-async function request(company,action,item=null,page_no=0){
+export async function request(company,action,item=null,page_no=0){
  const {data,error}=await supabase.rpc('sales_campaign_inbox',{company,action,item,page_no})
  if(error)throw error
  return data

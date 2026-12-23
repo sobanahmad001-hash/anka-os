@@ -3,7 +3,7 @@ import PipelineDesk from './SalesPipelineDesk.jsx'
 import SalesBusinessAccess from './SalesBusinessAccess.jsx'
 import SalesConversationDesk from './SalesConversationDesk.jsx'
 import MyHR from '../components/MyHR.jsx'
-import Deal,{Inbox,Inquiries} from './SalesDelivery.jsx'
+import Deal,{Inbox} from './SalesDelivery.jsx'
 import SalesCallAssistant from './SalesCallAssistant.jsx'
 import './salesAgentDesk.css'
 import WorkBoard from './SalesWorkBoard.jsx'
@@ -144,21 +144,21 @@ export default function SalesWorkspace() {
   return <SalesPhone org={['admin','manager','rep'].includes(access)?org:null} onChange={()=>refresh(n=>n+1)} key={user.id+org+access}>{researchSelection?<SalesResearch org={org} userId={user.id} access={access} selected={researchSelection} onClose={()=>setResearchSelection(null)}/>:<section className="sales-workspace so-admin mx-auto max-w-6xl space-y-5 p-4 md:p-8">
     {dialLead&&['admin','manager','rep'].includes(access)&&<dialog open aria-label="Lead dialer" className="fixed inset-0 z-50 m-auto rounded-xl border p-5 shadow-xl"><h2>Call {dialLead.name}</h2><p>{dialNumber(dialLead)}</p><p>Call starts a Telnyx call. Open dialer shows the phone without calling.</p><CheckedDial id={dialLead.id}/> <button className={button} onClick={()=>setDialLead(null)}>Cancel</button></dialog>}
     <div className="flex justify-between"><h1 className="text-3xl font-semibold">Sales</h1>{advanced&&<button className={button} onClick={()=>showAdvanced(false)}>Back to workspace</button>}<MyHR/></div>
-    {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close communications':'Communications'}</button>}
+    {!record&&['rep','manager','admin'].includes(access)&&<button className={button} aria-expanded={communications} onClick={()=>showCommunications(!communications)}>{communications?'Close inbox':'Inbox'}</button>}
     {(error||catalog.error)&&<p role="alert">{error||catalog.error}</p>}
     {access==='none'?<p>Ask an organization administrator for Sales access.</p>:!access?<p>Loading Sales access…</p>:<>
-    {!record&&access==='admin'&&<PipelineDesk key={org+user.id} org={org} actor={user.id} manager admin revision={revision} onChange={()=>refresh(n=>n+1)}
+    {!record&&!communications&&access==='admin'&&<PipelineDesk key={org+user.id} org={org} actor={user.id} manager admin revision={revision} onChange={()=>refresh(n=>n+1)}
       onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind(r.kind);setRecord(data)}}}/>}
-    {!record&&communications&&['admin','manager','rep'].includes(access)&&<details open className="so-more"><summary>Inbound inquiries &amp; inbox</summary>{access!=='rep'&&<Inbox refresh={()=>refresh(n=>n+1)}/>}<Inquiries org={org} revision={revision} onOpen={async id=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',id).single();if(error)setError(error.message);else{showCommunications(false);setDashboard(false);setTasks(false);setKind('contact');setRecord(data)}}}/></details>}
-    {!record&&communications&&['rep','manager','admin'].includes(access)&&<SalesConversationDesk org={org} actor={user.id} revision={revision} manager={access!=='rep'}
+    {!record&&!communications&&['admin','manager'].includes(access)&&<Inbox refresh={()=>refresh(n=>n+1)}/>}
+    {!record&&communications&&['rep','manager','admin'].includes(access)&&<SalesConversationDesk key={org+user.id+access} org={org} actor={user.id} revision={revision} manager={access!=='rep'}
       onOpen={r=>{showCommunications(false);setDashboard(false);setTasks(false);setKind('contact');setRecord(r)}}/>}
+    {!record&&communications?null:<>
     {!record&&<details className="so-more"><summary>Settings &amp; access</summary>
     {directory.error&&<p role="alert">{directory.error}</p>}{access==='admin'&&<SalesAccess org={org} team={directory.team} onChange={()=>refresh(n=>n+1)}/>}
     {['admin','manager'].includes(access)&&<SalesBusinessAccess key={org+user.id} org={org} onChange={()=>refresh(n=>n+1)}/>}
     <SalesChoices org={org} isAdmin={access==='admin'}/>
     </details>}
     <nav aria-label="Sales records" className="flex flex-wrap gap-2">{<button className={button} aria-pressed={dashboard} onClick={()=>{setDashboard(true);setTasks(false);setRecord(null)}}>Dashboard</button>}{Object.keys(fields).map(k=><button className={button} key={k} aria-pressed={!dashboard&&!tasks&&kind===k} onClick={()=>{setDashboard(false);setTasks(false);setChecked([]);setColumns([]);setFilterKey('');setFilterValue('');setKind(k);setRecord(null);setPage(0);setSearch('')}}>{k==='company'?'Companies':k==='contact'?'Contacts':'Deals'}</button>)}<button className={button} aria-pressed={tasks} onClick={()=>{setDashboard(false);setTasks(true);setRecord(null)}}>Tasks</button></nav>
-    {!record&&!communications&&['admin','manager','rep'].includes(access)&&<button className={button} onClick={()=>showCommunications(true)}>Inbound inquiries →</button>}
     {['rep','manager','admin'].includes(access)&&(!record||record.id&&record.kind==='contact'&&!record.archived)&&<WorkBoard key={org+(record?.id||'queue')} org={org} actor={user.id} revision={revision} manager={access!=='rep'} contact={record} onChange={()=>refresh(n=>n+1)}
      onOpen={async r=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',r.id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind('contact');setRecord(data)}}}
      onDeal={async id=>{const {data,error}=await supabase.from('sales_records').select('*').eq('organization_id',org).eq('id',id).single();if(error)setError(error.message);else{setDashboard(false);setTasks(false);setKind('deal');setRecord(data)}}}/>}
@@ -196,7 +196,7 @@ export default function SalesWorkspace() {
       {checked.some(id=>rows.some(r=>r.id===id))&&<form onSubmit={bulkUpdate} className="flex flex-wrap gap-2"><label>Add tag<input name="tag"/></label>{access==='admin'&&<label>Assign owner<select name="owner"><option value="">Keep current owner</option>{directory.team.filter(m=>['rep','admin'].includes(m.access_level)).map(m=><option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>}<button disabled={busy}>Apply to selected records</button></form>}
       {loading?<p>Loading records…</p>:kind==='deal'&&board?<DealBoard rows={rows.slice(0,25)} stages={catalog.stages} onOpen={setRecord}/>:rows.length?<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>Select</th><th>Name</th>{columns.map(k=><th key={k}>{listedColumns.find(c=>c.key===k)?.label||k}</th>)}</tr></thead><tbody>{rows.slice(0,25).map(r=><tr key={r.id}><td>{(access==='admin'||(access==='rep'&&r.owner_id===user.id))&&<input type="checkbox" aria-label={'Select '+r.name} checked={checked.includes(r.id)} onChange={e=>setChecked(e.target.checked?[...checked,r.id]:checked.filter(id=>id!==r.id))}/>}</td><td><button className="py-2 underline" onClick={()=>setRecord(r)}>{r.name}</button>{kind==='contact'&&!r.archived&&(access==='admin'||access==='manager'||(access==='rep'&&r.owner_id===user.id))&&<button className={button} disabled={!dialNumber(r)} aria-label={'Call '+r.name} onClick={()=>setDialLead(r)}>Call</button>}</td>{columns.map(k=><td key={k}>{String(r.details[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p role="status">{search || mine || filterKey || page ? 'No records match these filters.' : archive ? 'No archived records.' : kind === 'contact' ? 'No contacts yet.' : kind === 'company' ? 'No companies yet.' : 'No deals yet.'}</p>}
       <div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>setPage(page-1)}>Previous</button><button className={button} disabled={rows.length<=25} onClick={()=>setPage(page+1)}>Next</button></div>
-    </>}</>}
+    </>}</>}</>}
     {access==='admin'&&record?.id&&record.kind==='contact'&&!record.archived&&
      <SalesCallAssistant actorId={user.id} key={user.id+org} contact={record} ready contacts={[]} onNoteSaved={()=>refresh(n=>n+1)}/>}
   </section>}</SalesPhone>
