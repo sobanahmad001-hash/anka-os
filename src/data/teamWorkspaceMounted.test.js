@@ -70,7 +70,7 @@ test('team shell switches roles, opens source-linked work, scopes messages and c
   assert.doesNotMatch(env.container.textContent,/New chat|Start today|Work chat|Workshop/)
   await click('Design the page')
   assert.match(env.container.textContent,/Assigned design task/)
-  assert.match(env.container.textContent,/Copy AI brief/)
+  assert.match(env.container.textContent,/Copy brief/)
   assert.doesNotMatch(env.container.textContent,/Workshop for this assignment/)
   await click('Back to queue')
   await act(async()=>props(elements(env.container,'select')[0]).onChange({target:{value:'studio'}}))

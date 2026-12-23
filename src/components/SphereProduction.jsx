@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase.js'
 import {createContextChatRunnerRepository} from '../data/contextChatRunnerTransport.js'
 import {modelFor} from '../data/teamWorkshop.js'
-import {questions,foundation,statuses,steps,actions,proposedPlan,proposeSummary,discoveryGaps,discoverySaved,openingPanel,researchPrompt,applyResearch,schedule,canBatch,pageProgress,plusDays} from '../data/sphereProduction.js'
+import {assignmentBlock,questions,foundation,statuses,steps,actions,proposedPlan,proposeSummary,discoveryGaps,discoverySaved,openingPanel,researchPrompt,applyResearch,schedule,canBatch,pageProgress,plusDays} from '../data/sphereProduction.js'
 import {pageWorkspacePath} from '../data/websitePageWorkspace.js'
 import ProjectSharedAiAction from './ProjectSharedAiAction.jsx'
 import './sphereProduction.css'
@@ -115,15 +115,23 @@ export function Plan({s,d,edit,submit,dirty,queueRows=[]}){
  const [selected,select]=useState([]),[writer,setWriter]=useState('')
  const execs=s.writers.filter(w=>!w.manager)
  const defaultName=execs.length===1?execs[0].name:'Shared managers'
- const [due,setDue]=useState(plusDays(d.start,6))
+ const [due,setDue]=useState(plusDays(d.start<dayKey()?dayKey():d.start,6))
+ const [full,expand]=useState(false)
  const [lead,setLead]=useState('')
  const dates=new Map(queueRows.map(r=>[r.kind+'/'+r.sourceId,r.card]))
- const eligible=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&(!c.dependency||c.dependency==='M1 · Approve the execution plan'||/^M[2-5] ·/.test(c.dependency))&&
-   (c.kind==='page'?d.tracks.includes('website'):c.type==='activity'?d.tracks.includes('organic'):c.type==='brand')).map(c=>{
+ const inventory=s.cards.filter(c=>!c.version&&!c.writer&&!c.revision&&['page','activity','brand'].includes(c.type)).map(c=>{
    const item=dates.get(c.kind+'/'+c.id)
-   return {...c,date:item?.calendar_date,channel:item?.channel}
+   const card={...c,date:item?.calendar_date||c.date,channel:c.channel||item?.channel}
+   return {...card,reason:assignmentBlock(card,d.tracks,!s.decisions[1])}
  })
+ const eligible=inventory.filter(c=>!c.reason)
+ const unavailable=inventory.filter(c=>c.reason)
+ const reasons=[...new Set(unavailable.map(c=>c.reason))]
  const week=firstWeek(eligible,dayKey())
+ const shown=full||!week.length?eligible:eligible.filter(c=>week.includes(c)||selected.includes(c.id))
+ const hiddenCount=selected.length-eligible.filter(c=>selected.includes(c.id)).length
+ const assignee=writer||(execs.length===1?execs[0].id:null)
+ const workload=s.cards.filter(c=>assignee&&c.writer===assignee&&!c.approved)
  const deadline=c=>lead&&c.date?plusDays(c.date,-Number(lead)):due
  const items=eligible.filter(c=>selected.includes(c.id)).map(c=>({kind:c.kind,id:c.id,writer,due:deadline(c)}))
  const pages=s.cards.filter(c=>c.kind==='page')
@@ -131,8 +139,16 @@ export function Plan({s,d,edit,submit,dirty,queueRows=[]}){
  const needs=discoveryGaps(d)
  const revise=!s.decisions[1]||JSON.stringify(s.active)!==JSON.stringify(d)
  const possible=!!(discoverySaved(s)&&d.tracks.length&&(!website||d.models.length)&&!needs.length)
- const gap=items.some(i=>!i.due)
+ const gap=!!hiddenCount||items.some(i=>!i.due)||d.tracks.some(track=>!s.services.some(service=>service.id===track))
+ const overdue=items.filter(i=>i.due<dayKey()).length
  const late=eligible.filter(c=>selected.includes(c.id)&&c.date&&deadline(c)>c.date).length
+ const confirmBatch=<div className={selected.length?'sp-confirm':''}>
+   {selected.length>0&&<p aria-live="polite">{items.length} selected · {s.writers.find(w=>w.id===assignee)?.name||defaultName} · {assignee?workload.length+' open':'Shared workload'} · {items.filter(i=>i.due<dayKey()).length} past due</p>}
+   {hiddenCount>0&&<p role="alert">{hiddenCount} selections unavailable. Restore scope or <button type="button" onClick={()=>select(items.map(i=>i.id))}>remove unavailable items</button>.</p>}
+   <button type="button" className={main} disabled={!!gap||items.length>50||(revise?!possible:!items.length||dirty)}
+     onClick={()=>submit(revise?'activate':'assign',{...(revise?{draft:d}:{}),items},(revise?'Approve scope and activate this production plan?':'Apply assignments?')+' '+items.length+' new assignments. No publication.')}>
+     {revise?'Approve M1 and activate':'Assign selected work'}</button>
+ </div>
  return <>
   <p>Content &amp; marketing · {defaultName}. {s.designers.length===1?'Approved design briefs go directly to the project designer.':''}</p>
   <p>Use the active service scope. Add new services and pages through project setup. Existing assignments and approvals are preserved.</p>
@@ -148,28 +164,34 @@ export function Plan({s,d,edit,submit,dirty,queueRows=[]}){
       disabled={!d.models.includes(c.id)&&d.models.length>=2} onChange={()=>edit({models:toggle(d.models,c.id)})}/>{c.title} · {c.page?.path}</label>)}
     {!pages.length&&<p>Add a homepage and representative service page in the sitemap first.</p>}
   </fieldset>}
+  {d.tracks.some(track=>!s.services.some(service=>service.id===track))&&<p role="alert">A previously selected service is inactive. Review project setup before assigning.</p>}
+  {unavailable.length>0&&<details><summary>{unavailable.length} unavailable · {reasons.join(' / ')}</summary>
+   {reasons.map(reason=><details key={reason}><summary>{reason}</summary>{unavailable.filter(c=>c.reason===reason).map(c=><p key={c.id}>{c.title}</p>)}</details>)}
+  </details>}
   <details><summary>Add from inventory · {eligible.length} available records</summary>
    <p>Check existing calendar dates before assignment. A due date here is an internal deadline. It will not schedule publication.</p>
    <div className="sp-line"><label>Writer<select value={writer} onChange={e=>setWriter(e.target.value)}><option value="">Automatic · {defaultName}</option>{s.writers.map(w=><option key={w.id} value={w.id}>{w.name}{w.manager?' · can approve own copy':''}</option>)}</select></label>
     <label>Editorial deadline<input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
    <button type="button" className={btn} onClick={()=>select(items.length?[]:eligible.slice(0,50).map(c=>c.id))}>{items.length?'Clear selection':'Select up to 50'}</button>
-   {!!week.length&&<button type="button" className={btn} onClick={()=>select(week.map(c=>c.id))}>Select first upcoming week · {week[0].date} · {week.length}</button>}
+   {!!week.length&&<button type="button" className={btn} onClick={()=>{select(week.map(c=>c.id));setLead('2');expand(false)}}>Select first upcoming week · {week[0].date} · {week.length}</button>}
    <label>Deadline for dated work<select value={lead} onChange={e=>setLead(e.target.value)}>
     <option value="">Use editorial deadline</option>{[1,2,3,7].map(n=><option key={n} value={n}>{n} days before target</option>)}
    </select></label>
    {late>0&&<p role="alert">{late} deadlines fall after the planned activity. Check dates before assigning.</p>}
    {items.length>50&&<p role="alert">Choose up to 50 per batch.</p>}
-   {eligible.map(c=><label className="sp-option" key={c.id}><input type="checkbox" checked={selected.includes(c.id)} onChange={()=>select(toggle(selected,c.id))}/>{c.title} · {c.channel||c.kind} {c.date&&'· Target '+c.date} {selected.includes(c.id)&&'· Due '+(deadline(c)||'missing')}</label>)}
+   {overdue>0&&<p role="alert">{overdue} deadlines are already past. Adjust before confirming.</p>}
+   {eligible.length>week.length&&week.length>0&&<button className={btn} type="button" onClick={()=>expand(!full)}>{full?'Show first week':'Show all eligible work'}</button>}
+   {!!selected.length&&confirmBatch}
+   {shown.map(c=><label className="sp-option" key={c.id}><input type="checkbox" checked={selected.includes(c.id)} onChange={()=>select(toggle(selected,c.id))}/>{c.title} · {c.channel||c.kind} {c.date&&'· Target '+c.date} {selected.includes(c.id)&&'· Due '+(deadline(c)||'missing')}</label>)}
   </details>
+  {!selected.length&&confirmBatch}
   <div className="sp-inset"><strong>Manager review · {d.approver||'Decision maker missing'}</strong>
-   <p className="sp-copy">{d.summary||'Prepare the team summary in Discovery.'}</p>
+   <details><summary>Team summary</summary><p className="sp-copy">{d.summary||'Prepare the team summary in Discovery.'}</p></details>
    <p>{s.cards.length} existing records · {items.length} new assignments · {s.designers.length} design contributors</p>
    {needs.length>0&&<p>Complete in Discovery · {needs.join(' / ')}</p>}
    {Object.values(d.status).some(t=>t==='Proposed'||t==='Conflicting')&&<p>Check assumptions and conflicts before approval. Private intake answers stay here.</p>}
    {revise&&<p>Activating applies the ordered workflow to the selected services, including existing work. Changed shared inputs reopen affected milestone reviews. Existing releases stay untouched.</p>}
-   <button type="button" className={main} disabled={!!gap||items.length>50||(revise?!possible:!items.length||dirty)}
-     onClick={()=>submit(revise?'activate':'assign',{...(revise?{draft:d}:{}),items},(revise?'Approve scope and activate this production plan?':'Apply assignments?')+' '+items.length+' new assignments. No publication.')}>
-     {revise?'Approve M1 and activate':'Assign selected work'}</button>
+
   </div>
  </>
 }
@@ -194,7 +216,11 @@ export function Decisions({s,submit,focus,note}){
     {k==='4'&&s.cards.filter(c=>c.kind==='page').map(c=><p key={c.id}>{c.title} · {c.page?.mode} · {c.page?.targets?.map(t=>t.query).join(', ')}</p>)}
     {k==='5'&&s.cards.filter(c=>s.active.models.includes(c.id)).map(c=><p key={c.id}>{c.title} · {s.referenceState?.[c.id]?'Approved':'Needs approved work'}</p>)}
     {d[k]&&<p className="sp-copy">{d[k].note}</p>}
-    {blocked?<p>{k==='3'?'Approve M2 and refresh changed Figma guidance.':k==='4'?'Approve brand direction and the current visual identity first.':'Complete M3 and M4 and approve all reference designs first.'}</p>:<>
+    {blocked?<p>{k==='3'?(!d[2]?'Approve M2 first.':<>M2 recorded. Review the changed visual identity, then refresh this plan. <button type="button" className={btn} onClick={()=>{
+      const desk=document.getElementById('brand-'+s.project)
+      if(desk){desk.open=true;desk.scrollIntoView({block:'start'});desk.querySelector('summary')?.focus()}
+      else document.querySelector('[aria-label="Website delivery"]')?.scrollIntoView({block:'start'})
+     }}>Review changed frames</button></>):k==='4'?'Approve brand direction and the current visual identity first.':'Complete M3 and M4 and approve all reference designs first.'}</p>:<>
      <label>Decision and evidence<textarea value={notes[k]||''} maxLength={2000} onChange={e=>edit({...notes,[k]:e.target.value})}/></label>
      <button type="button" className={btn} disabled={(notes[k]||'').trim().length<6}
       onClick={()=>submit('decide',{milestone:k,note:notes[k]},'Record M'+k+' approval? Dependent approvals will need a fresh review.')}>Approve M{k}</button>
@@ -347,7 +373,7 @@ function Planner({id,team,refresh,openWork,unsaved,expanded,focus,queueRows,onIn
       {saved&&!dirty&&!!s.services.length&&<button type="button" className={main} onClick={()=>tab(1)}>Review execution plan →</button>}
      </div>
    </>}
-   {panel===1&&<Plan queueRows={queueRows} key={s.revision} {...{s,d,edit,submit,dirty}}/>}
+   <div hidden={panel!==1}><Plan queueRows={queueRows} key={s.revision} {...{s,d,edit,submit,dirty}}/></div>
    {[2,3].includes(panel)&&dirty&&<p>Save your intake first. Approvals use the last activated plan.</p>}
    {panel===2&&!dirty&&(active?<Decisions focus={focus} key={s.revision} {...{s,submit}}/>:<p>Approve the execution plan at M1 to start.</p>)}
    {panel===3&&!dirty&&<Batches key={s.revision} {...{s,submit,team,openWork}}/>}

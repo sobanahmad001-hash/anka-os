@@ -181,7 +181,7 @@ export function buildQueue(projects,mode,actor,today=dayKey()) {
     const dueToday=Boolean(!step.done && !excluded && target===today)
     const rank=step.done?9:!actionable?(late||step.blocked?7:8):
       step.changesDue?0:late?1:card.priority==='urgent'?2:dueToday?3:step.blocked?4:step.review?5:6
-    const nextAction=excluded || step.done || actionable ? step.nextAction :
+    const nextAction=step.direct?'View manager updates':excluded || step.done || actionable ? step.nextAction :
       step.scheduled?'Await publication':step.owner==='Unassigned'?'Await assignment':'Waiting for '+step.owner
     const group=groupFor(mode,step,actionable,late,dueToday)
     return {
@@ -212,6 +212,7 @@ export function visibleQueue(rows,view,query='',filter='') {
     if (view==='Inventory') return r.inventory
     if (view==='Reconcile') return r.legacy
     if (r.inventory || r.legacy) return false
+    if (view==='My Day' && ['attention','at-risk','blocked','late','changes','waiting'].includes(filter) && !(r.mine||r.actionable||r.unread||r.ready||r.lane==='marketing'&&r.project.lanes.includes('marketing')))return false
     if (filter==='waiting') return !r.done&&!r.actionable && (view!=='My Day'||r.mine||r.unread||r.ready||(r.lane==='marketing'&&r.project.lanes.includes('marketing')))
     if (filter==='at-risk') return r.late||r.blocked
     if (filter==='for-me') return r.actionable
@@ -283,4 +284,16 @@ export function firstWeek(eligible,start) {
   sunday.setUTCDate(sunday.getUTCDate()+(7-sunday.getUTCDay())%7)
   const end=sunday.toISOString().slice(0,10)
   return dated.filter(c=>c.date<=end).slice(0,50)
+}
+
+export function portableBrief(row,version,instructions) {
+  const {card,due}=row
+  const email=card.email_activity||card.channel==='email'
+  return ['Prepare a draft for human review. Do not publish or send.',
+    'Assignment: '+card.title,'Reference: '+row.sourceId,
+    'Channel: '+(email?'email':card.channel||row.kind),
+    due&&'Work due: '+due,card.calendar_date&&'Publication target: '+card.calendar_date,
+    version,instructions.trim()||'Confirm the objective, audience, approved facts and call to action before drafting.',
+    email?'Return: Subject, preview text, body, button label and destination for review.':'Return the finished draft to this assignment for review.',
+  ].filter(Boolean).join('\n')
 }

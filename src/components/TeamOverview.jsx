@@ -83,7 +83,7 @@ export default function TeamOverview({rows,projects,mode,select,onDecision,choos
     </div>
     {decisions.map(({key,project,title,step,items})=><button key={key} className="workspace-card tw-decision" onClick={()=>onDecision(project.project_id,step)}>
       <strong>{project.project_name} · {items.length?items.length+' waiting':'Setup'}</strong>
-      <span>{title} →</span>
+      <span>{step==='3'&&project.pipeline?.brand_source==='changed'?'Review changed frames':title} →</span>
       <small>{project.pipeline?.active_services??'—'} active services · {project.pipeline?.brand_source==='changed'?'Brand references changed':project.pipeline?.missing?.length?project.pipeline.missing.length+' discovery gaps':'Manager review'}</small>
     </button>)}
     {manager&&<details><summary>Project totals and team workload</summary><Portfolio projects={projects} items={items} filter={filter} chooseProject={chooseProject}/></details>}

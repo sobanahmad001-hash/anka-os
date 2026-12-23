@@ -16,14 +16,16 @@ function workLink(project,work) {
 }
 
 function Health({data,busy,send}) {
+  const current=item=>item.state==='healthy'&&item.read&&Date.parse(item.fresh_until)>Date.now()
   return <section>
     <h3>Reporting sources</h3>
-    <p>{data.sources.filter(s=>s.state==='healthy'&&s.read&&Date.parse(s.fresh_until)>Date.now()).length} of {data.sources.length} sources current. Missing or stale results are unconfirmed. A blank report does not imply zero activity.</p>
+    <p>{data.sources.filter(current).length} of {data.sources.length} sources current. Missing or stale results are unconfirmed. A blank report does not imply zero activity.</p>
     {!data.sources.length&&<p>No reporting binding. The organization administrator needs to connect a resource and verify its first read.</p>}
     {data.sources.map(item=><article key={item.id}>
       <div className="or-line"><strong>{human(item.kind)} · {item.resource}</strong>
-        <span className="tw-state" data-tone={item.state==='healthy'?'success':'warning'}>{human(item.state)}</span></div>
+        <span className="tw-state" data-tone={current(item)?'success':'warning'}>{current(item)?'Current':item.state==='healthy'?'Refresh needed':human(item.state)}</span></div>
       <p>Last successful read · {date(item.read)}<br/>Fresh until · {date(item.fresh_until)}</p>
+      {!current(item)&&<p>Refresh owner · {data.managers?.find(o=>o.id===item.owner)?.name||'Project manager'} · Confirm a new successful read before reporting results.</p>}
       {item.retry&&<p>Retry · {date(item.retry)}</p>}
       {item.advice&&<><p>{item.advice}</p>
         <form key={item.owner} onSubmit={e=>{
