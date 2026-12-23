@@ -204,21 +204,38 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  const advanceFrom=useRef(null)
  const [advancing,setAdvancing]=useState(false)
  const pending=useRef(cache.pending||null)
- const [retryRead,retry]=useState(0)
+ const [retryRead,retry]=useState(0),[readError,setReadError]=useState('')
  useEffect(()=>{
-  let live=true,reading=false
-  function read(){
-   if(reading)return
+  const controller=new AbortController()
+  let live=true,reading=false,backoff
+  async function read(recover=true){
+   if(!live||reading)return
    reading=true
-   ;(scoped?supabase.rpc('sales_focus_board',{org}):supabase.rpc('sales_work_board',{org})).then(({data,error})=>{
+   let result
+   try{
+    const query=scoped?supabase.rpc('sales_focus_board',{org}):supabase.rpc('sales_work_board',{org})
+    result=await (query.abortSignal?query.abortSignal(controller.signal):query)
+   }catch{result={error:{message:'Network unavailable'}}}
    reading=false
+   const {data,error}=result
    if(!live)return
-   setAdvancing(false)
-   if(error){
-    if(!/timeout|fetch|network/i.test(error.message||''))setBoard(null)
-    setError(error.message)
+   if(error||!data){
+    const timeout=error?.code==='57014'||/timeout/i.test(error?.message||'')
+    const temporary=timeout||/fetch|network/i.test(error?.message||'')
+    if(!temporary)setBoard(null)
+    const message=timeout?'Queue is taking longer than usual.':temporary?'Could not reach Sales.':'Unable to load this queue. Check Sales access.'
+    if(temporary&&recover&&!document.hidden){
+     setReadError(message+' Retrying automatically…')
+     // Retry only the read. Save & Next must never replay the action.
+     backoff=setTimeout(()=>read(false),3000+Math.floor(Math.random()*2000))
+     return
+    }
+    setAdvancing(false)
+    setReadError(message)
     if(advanceFrom.current){advanceFrom.current=null;setSaved('Saved · refresh the queue to continue.')}
    }else{
+    setAdvancing(false)
+    setReadError('')
     setBoard(data)
     const target=advanceFrom.current?.id,filters=advanceFrom.current?.selection
     if(target){
@@ -231,9 +248,10 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
     }
    }
    tick(Date.now())
-  })}
-  read();const timer=setInterval(read,60000)
-  return ()=>{live=false;clearInterval(timer)}
+  }
+  read()
+  const timer=setInterval(()=>{if(!document.hidden)read()},60000)
+  return ()=>{live=false;controller.abort();clearInterval(timer);clearTimeout(backoff)}
  },[org,actor,revision,retryRead,scoped])
  async function run(target,p,advance){
   if(busy||advanceFrom.current)return false
@@ -260,10 +278,10 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
    return true
   }catch(e){cache.error=e.message;setError(e.message);return false}finally{setBusy(false)}
  }
- const retryButton=error&&<button type="button" onClick={()=>{setError('');retry(n=>n+1)}}>Refresh queue</button>
- if(!board)return <p role="status">{error||'Loading Sales work…'} {retryButton}</p>
+ const retryButton=(readError||error)&&<button type="button" onClick={()=>{if(!readError)setError('');setReadError('');retry(n=>n+1)}}>Refresh queue</button>
+ if(!board)return <p role="status">{readError||error||'Loading Sales work…'} {retryButton}</p>
  const rows=scoped?groupsFor(board,now,actor,manager):queueItems(board.rows,now,actor,manager),row=rows.find(r=>r.id===contact?.id)
- const notices=<>{error&&<p role="alert">{error} {retryButton}</p>}{saved&&<p role="status">{saved}</p>}</>
+ const notices=<>{error&&<p role="alert">{error} {!readError&&retryButton}</p>}{readError&&<p role="alert">{readError} {retryButton}</p>}{saved&&<p role="status">{saved}</p>}</>
  const ready=manager?eligibleCalls(rows,now,actor):agentDay(rows,now,actor)
  const renderFocus=(editor,children)=><SalesFocus {...{workspace:{...workspace,relationships:<CustomerRelationships day key={org+actor} {...{org,manager,revision}}/>},org,actor,board,manager,now,contact,onOpen,onChange,editor,notices,busy:busy||advancing}}>{children}</SalesFocus>
  const editor=contact&&<div className="sw sw-call">{!scoped&&notices}{row?<Editor key={row.id} {...{org,row,board,manager,actor,busy:busy||advancing,run,cache,revision,onChange}} count={ready.filter(r=>r.id!==row.id).length}/>:<p>Contact unavailable. Refresh your contacts.</p>}</div>

@@ -32,7 +32,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   const contacts = ['Alpha', 'Bravo'].map(id => ({ id, name: id, details: {phone:'+1 512 555 0100',email:id.toLowerCase()+'@example.org'} }))
   const calls = []
   let finishFirstSave, finishCheck, role='rep', routeError=false
-  let registered=true
+  let registered=true,queueTimeout=false
   const checked = [], messages = []
   const mailCalls=[]
   const client = {
@@ -64,6 +64,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       if (name === 'sales_invited_role') return { data: role }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
+      if (name==='sales_focus_board'&&queueTimeout)return {error:{code:'57014',message:'canceling statement due to statement timeout'}}
       if (name === 'sales_work_board'||name==='sales_focus_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
@@ -169,7 +170,15 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['./SalesFocus.jsx']=loadComponent('../apps/SalesFocus.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
+  t.mock.timers.enable({apis:['setTimeout']})
+  queueTimeout=true
   await act(async () => root.render(React.createElement(Workspace)))
+  assert.match(env.container.textContent,/Retrying automatically/)
+  queueTimeout=false
+  await act(async()=>t.mock.timers.tick(5100))
+  t.mock.timers.reset()
+  assert.doesNotMatch(env.container.textContent,/Retrying automatically|Refresh queue/)
+  assert.equal(calls.length,0)
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /My day/)
   assert.match(env.container.textContent,/1 open promise/)
@@ -321,7 +330,14 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   const locationBefore=Object.getOwnPropertyDescriptor(globalThis,'location')
   Object.defineProperty(globalThis,'location',{configurable:true,value:{search:''}})
   t.after(()=>{if(locationBefore)Object.defineProperty(globalThis,'location',locationBefore);else delete globalThis.location})
+  queueTimeout=true
   await act(async()=>root.render(React.createElement(Workspace,{key:'manager'})))
+  assert.match(env.container.textContent,/Queue is taking longer/)
+  assert.doesNotMatch(env.container.textContent,/canceling statement/)
+  queueTimeout=false
+  await click('Refresh queue')
+  assert.doesNotMatch(env.container.textContent,/Queue is taking longer|Refresh queue/)
+  assert.equal(calls.length,5)
   assert.match(env.container.textContent,/Manager Workshop/)
   const teamRow=find(node=>node.tagName==='BUTTON'&&node.textContent.includes('Alpha'))
   await act(async()=>props(teamRow).onClick())
