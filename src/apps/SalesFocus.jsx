@@ -1,3 +1,4 @@
+import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
 import {runContactImport} from '../data/salesContactImport.js'
 import {useState,useEffect,useRef} from 'react'
 import {supabase} from '../lib/supabase'
@@ -80,6 +81,8 @@ export default function SalesFocus({workspace,org,actor,board,manager,now,contac
  const {business='',list='today',q='',owner=''}=state
  const [label,nameList]=useState(''),[message,notify]=useState(''),[saving,wait]=useState(false)
  const rows=groupsFor(board,now,actor,manager)
+ const inactiveCount=board.rows.filter(r=>r.inactive).length
+ const history=manager?visibleRows(groupsFor(board,now,actor,manager,true),{business,owner,list:'all'}):[]
  const filtered=visibleRows(rows,state)
  const scope=visibleRows(rows,{business,owner,list:'all'})
  const selected=rows.find(r=>r.id===contact?.id)
@@ -130,6 +133,7 @@ export default function SalesFocus({workspace,org,actor,board,manager,now,contac
  <div className="sf-tools"><h2>{heading} <small>{filtered.length}</small></h2>
  <input aria-label="Search this list" type="search" placeholder="Search this list" value={q} onChange={e=>change({q:e.target.value})}/>
  <details><summary>Save filters</summary><form onSubmit={e=>{e.preventDefault();save()}}><input required aria-label="List name" maxLength={100} placeholder="List name" value={label} onChange={e=>nameList(e.target.value)}/><button disabled={saving}>Save private list</button></form></details>
+ {!contact&&<MoveContacts key={JSON.stringify(state)} rows={filtered} {...{org,onChange}} disabled={busy}/>}
  {message&&<small role="status">{message}</small>}</div>
  {filtered.map((r,i)=><button key={r.id} disabled={busy} ref={index===i?chosen:null} className="sf-row" aria-pressed={current?.id===r.id} onClick={()=>onOpen(r)}>
  <Initials name={title(r)}/><span><strong>{title(r)}</strong><small>{[r.signals[0]?.location||r.details.city||r.details.industry,subtitle(r)].filter(Boolean).join(' · ')}</small></span></button>)}
@@ -143,10 +147,10 @@ export default function SalesFocus({workspace,org,actor,board,manager,now,contac
  <button disabled={busy||index<=0} aria-label="Previous contact" onClick={()=>onOpen(filtered[index-1])}>‹</button>
  <button disabled={busy||index<0||index+1>=filtered.length} aria-label="Next contact" onClick={()=>onOpen(filtered[index+1])}>›</button></div>}
  {importing&&!contact&&<section className="scd sales-desk-card sf-import"><button onClick={()=>setImporting(false)}>Close import</button><ContactUpload expanded org={org} manager={manager} businesses={businesses} initialCampaign={list.startsWith('campaign:')?list.slice(9):''} initialBusiness={business} onChange={onChange}/></section>}
- {contact?<>{selected&&<>{editor}
+ {contact?<>{selected&&<><MoveContacts key={selected.id} single rows={[selected]} org={org} disabled={busy} onChange={()=>{back();onChange()}}/>{editor}
  <p className="sf-next">{next?'Up next · '+title(next):'No other eligible action in this list'}</p>
  {manager&&<CampaignLink {...{board,org,onChange}} row={selected}/>}
- {extras}</>}{!selected&&<p>Contact unavailable. Return to your list.</p>}</>:
+ {extras}</>}{!selected&&<><p>Contact inactive or unavailable. Return to your list.</p>{inactiveCount>0&&<InactiveContacts {...{org,manager,onChange}} expanded count={inactiveCount}/>}</>}</>:
  <>{current&&!importing&&<section className="sf-preview">
  <div className="sf-breadcrumb">{heading} · 1 of {filtered.length}</div>
  <div className="sf-heading"><Initials name={title(current)}/><div><h2>{title(current)}</h2><p>{[current.details.industry,current.details.city,subtitle(current)].filter(Boolean).join(' · ')}</p></div></div>
@@ -154,7 +158,8 @@ export default function SalesFocus({workspace,org,actor,board,manager,now,contac
  <button className="sf-primary" onClick={()=>onOpen(current)}>Open contact →</button>
  </section>}
  {manager&&filtered.length>0&&!importing&&<LinkSelection key={JSON.stringify(state)} rows={filtered} {...{org,businesses,onChange}}/>}
- {manager&&<Report rows={scope} pick={pick}/>}
+ {manager&&<Report rows={history} pick={pick}/>}
+ <InactiveContacts {...{org,manager,onChange}} count={inactiveCount}/>
  {children}</>}
  </div></div>
 }
