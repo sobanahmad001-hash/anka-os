@@ -102,4 +102,5 @@ begin
  update sales_records set owner_id=manager;
  assert sales_call_reviews(org,array[a],true)='[]'::jsonb;
 end $test$;
+\ir quick-dial.sql
 rollback;
