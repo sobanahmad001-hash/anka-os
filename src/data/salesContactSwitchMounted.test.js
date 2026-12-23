@@ -144,7 +144,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     async getIsRegistered(){if(!registered)throw Error('no registration');return true}
     async connect(){
       const notify=()=>this.handlers['telnyx.notification']({type:'callUpdate',call})
-      const call={direction:'inbound',state:'ringing',telnyxIDs:{telnyxSessionId:'sip-session'},options:{customHeaders:[{name:'x-anka-pair',value:'one-time'}]},
+      const call={direction:'inbound',state:'ringing',peer:{instance:Object.assign(new EventTarget(),{connectionState:'connected'})},telnyxIDs:{telnyxSessionId:'sip-session'},options:{customHeaders:[{name:'x-anka-pair',value:'one-time'}]},
         async answer(){assert.ok(this.options.localStream);this.state='active';notify();notify()},hangup(){}}
       // The INVITE can beat the reserve response. Never answer a stale pair.
       const other={...call,telnyxIDs:{telnyxSessionId:'fixture'},options:{customHeaders:[{name:'X-Anka-Pair',value:'stale'}]},answer(){throw Error('wrong device')}}

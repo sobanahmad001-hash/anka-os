@@ -1,4 +1,4 @@
-import {matchesInvite,elapsed,micFailure} from '../data/salesPhone.js'
+import {matchesInvite,elapsed,micFailure,monitorAudio} from '../data/salesPhone.js'
 import SalesIncoming from './SalesIncoming.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -105,6 +105,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    active.current=null
    clearTimeout(job.timeout)
    clearInterval(job.poll)
+   job.detach?.()
    signal.removeEventListener('abort',abort)
    if(job.requested||incoming)stop()
    try{job.call?.hangup()?.catch?.(()=>{})}catch{ /* Already ended */ }
@@ -200,7 +201,11 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
      answer()
     }
     if(call!==job.call)return
-    if(call.state==='active')connected()
+    if(call.state==='active'&&!job.detach){
+     const detach=monitorAudio(call.peer?.instance,connected,()=>fail(job.dialing?'Browser audio disconnected. Check call history.':unpaired()))
+     if(current())job.detach=detach
+     else detach()
+    }
     if(['hangup','destroy','purge'].includes(call.state)){
      if(job.dialing)end()
      else fail(unpaired())

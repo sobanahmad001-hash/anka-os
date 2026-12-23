@@ -26,3 +26,28 @@ export function micFailure(error){
  if(error?.name==='NotFoundError')return 'No microphone found. Connect a microphone.'
  return 'Microphone unavailable. Close other audio apps and check site permissions.'
 }
+
+// Telnyx "active" confirms signaling. ICE must also have a working media path
+// before a customer dial is safe. Older Safari versions may expose ICE only.
+export function monitorAudio(peer,onReady,onFailure){
+ if(!peer?.addEventListener){onFailure();return ()=>{}}
+ let started=false,disposed=false
+ function update(){
+  if(disposed)return
+  const state=peer.connectionState||peer.iceConnectionState
+  if(['failed','closed'].includes(state)||peer.iceConnectionState==='failed')onFailure()
+  else if(!started&&['connected','completed'].includes(state)){
+   started=true
+   onReady()
+  }
+ }
+ function dispose(){
+  disposed=true
+  peer.removeEventListener('connectionstatechange',update)
+  peer.removeEventListener('iceconnectionstatechange',update)
+ }
+ peer.addEventListener('connectionstatechange',update)
+ peer.addEventListener('iceconnectionstatechange',update)
+ update()
+ return dispose
+}

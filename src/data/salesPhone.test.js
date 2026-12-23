@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {matchesInvite,elapsed,micFailure} from './salesPhone.js'
+import {matchesInvite,elapsed,micFailure,monitorAudio} from './salesPhone.js'
 import {browserInvite} from '../../supabase/functions/sales-voice/inbound.js'
 
 test('only an outstanding inbound invitation for the reserved device may be answered',()=>{
@@ -25,4 +25,26 @@ test('time since provider answer and browser-specific microphone guidance',()=>{
  assert.equal(elapsed(0,6000000),'100:00')
  assert.match(micFailure({name:'NotAllowedError'}),/blocked/)
  assert.match(micFailure({name:'NotFoundError'}),/No microphone/)
+})
+test('signaling alone never dials, media readiness starts once and cleanup ignores late events',()=>{
+ const peer=new EventTarget(),events=[]
+ const watch=()=>monitorAudio(peer,()=>events.push('dial'),()=>events.push('failed'))
+ peer.connectionState='connecting'
+ const detach=watch()
+ const change=state=>{peer.connectionState=state;peer.dispatchEvent(new Event('connectionstatechange'))}
+ change('connecting')
+ assert.deepEqual(events,[])
+ change('connected')
+ change('connected')
+ assert.deepEqual(events,['dial'])
+ detach()
+ change('failed')
+ assert.deepEqual(events,['dial'])
+ peer.connectionState=undefined
+ peer.iceConnectionState='completed'
+ const clean=watch()
+ peer.iceConnectionState='failed'
+ peer.dispatchEvent(new Event('iceconnectionstatechange'))
+ clean()
+ assert.deepEqual(events,['dial','dial','failed'])
 })
