@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 // Only HRM's production connector can reserve a Sales-only account. The
 // existing Auth triggers consume the one-use reservation and set its scope.
 type Env=(name:string)=>string|undefined
@@ -33,4 +34,4 @@ export async function dispatch(req:Request,env:Env,send:Send){
  }catch{ /* Never retry mail on an ambiguous outcome. */ }
  return reply(409,'review')
 }
-if(import.meta.main)Deno.serve(req=>dispatch(req,k=>Deno.env.get(k),fetch))
+if(import.meta.main)Deno.serve(rejectOAuthClients(req=>dispatch(req,k=>Deno.env.get(k),fetch)))
