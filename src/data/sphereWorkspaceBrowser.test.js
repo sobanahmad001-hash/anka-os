@@ -122,7 +122,8 @@ async function check(){
   for(let i=0;i<30&&!count('.gw-list');i++)await wait()
   if(!count('.gw-list')||!host.textContent.includes('Project goal'))throw Error('Missing guided pipeline')
   document.querySelector('#request').click()
-  await wait()
+  // The panel and review form commit separately, particularly on mobile WebKit.
+  for(let i=0;i<30&&(!host.querySelector('.mf-body')||!host.querySelector('.gw-visible'));i++)await wait()
   if(!host.querySelector('.mf-body')||!host.querySelector('.gw-visible'))throw Error('Chat did not open review')
   for(const node of host.querySelectorAll('.gw-grid,.gw-panel,.mf-body')){
     if(node.scrollWidth>node.clientWidth+1)throw Error('Pipeline overflow '+node.className)

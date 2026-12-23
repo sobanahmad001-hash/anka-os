@@ -53,8 +53,8 @@ export function OwnerTools({project}){
   </section>
 }
 
-export function Operations({project,projects,chooseProject,refresh,results=false}){
-  const [tool,open]=useState('Connections')
+export function Operations({project,projects,chooseProject,refresh,results=false,initialTool}){
+  const [tool,open]=useState(initialTool||'Connections')
   if(!project)return <section className="pf-tools">
     <p>Select a project to {results?'review outcomes and reporting health.':'check connections, reuse website layouts or manage automation.'}</p>
     <div className="pf-projects">{projects.map(p=><button key={p.project_id} className="workspace-card p-4" onClick={()=>chooseProject(p.project_id)}>

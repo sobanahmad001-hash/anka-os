@@ -1,4 +1,4 @@
-import {visibleQueue,ownerKey} from '../data/teamQueue.js'
+import {visibleQueue,ownerKey,decisionGroups} from '../data/teamQueue.js'
 import './teamOverview.css'
 
 const columns = [
@@ -52,10 +52,11 @@ function Portfolio({projects,items,chooseProject,filter}) {
   </div>
 }
 
-export default function TeamOverview({rows,projects,mode,select,chooseProject,filter}) {
+export default function TeamOverview({rows,projects,mode,select,onDecision,chooseProject,filter}) {
   if (!projects.length) return null
   const manager=mode==='manager'
   const items=visibleQueue(rows,manager?'Overview':mode==='design'?'My Queue':'My Day')
+  const decisions=manager?decisionGroups(projects,items):[]
   const actions=items.filter(r=>r.actionable)
   const next=actions[0]
   const waiting=items.length-actions.length
@@ -65,7 +66,7 @@ export default function TeamOverview({rows,projects,mode,select,chooseProject,fi
   return <section className="ops-overview" aria-label="Current work">
     <div className="ops-lead">
       <div aria-live="polite" aria-atomic="true">
-        <h2>{next?<button onClick={()=>filter('for-me')}>{actions.length} for you</button>:waiting?'No action needed right now':'No open work'}</h2>
+        <h2>{next?<button onClick={()=>filter('for-me')}>{actions.length} for you</button>:decisions.length?decisions.length+' project decisions':waiting?'Waiting on next steps':'No open work'}</h2>
         <div className="ops-summary">
           {waiting>0 && <button onClick={()=>filter('waiting')}>{waiting} waiting</button>}
           {revisions>0 && <button onClick={()=>filter('changes')}>{revisions} to revise</button>}
@@ -80,6 +81,11 @@ export default function TeamOverview({rows,projects,mode,select,chooseProject,fi
         <span aria-hidden="true">→</span>
       </button>}
     </div>
-    {manager&&<Portfolio projects={projects} items={items} filter={filter} chooseProject={chooseProject}/>}
+    {decisions.map(({key,project,title,step,items})=><button key={key} className="workspace-card tw-decision" onClick={()=>onDecision(project.project_id,step)}>
+      <strong>{project.project_name} · {items.length?items.length+' waiting':'Setup'}</strong>
+      <span>{title} →</span>
+      <small>{project.pipeline?.active_services??'—'} active services · {project.pipeline?.brand_source==='changed'?'Brand references changed':project.pipeline?.missing?.length?project.pipeline.missing.length+' discovery gaps':'Manager review'}</small>
+    </button>)}
+    {manager&&<details><summary>Project totals and team workload</summary><Portfolio projects={projects} items={items} filter={filter} chooseProject={chooseProject}/></details>}
   </section>
 }

@@ -13,8 +13,10 @@ export default function EmailHandoff({row,refresh}){
  const pending=useRef(false)
  const c=data?.campaign,l=data?.link
  const list=data?.segments.find(s=>s.name===(segment||l?.segment||''))
- const current=Boolean(c&&data.version&&l.version_id===data.version&&l.revision===c.revision&&data.copy===c.body)
- const ready=data?.service&&recent(data?.worker)&&recent(data?.inbox)
+ const html=data?.layout?.format==='html'
+ const pinned=!data?.html_supported||l?.layout_revision===(data.layout?.revision||0)
+ const current=Boolean(c&&pinned&&data.version&&l.version_id===data.version&&l.revision===c.revision&&data.copy===c.body)
+ const ready=data?.service&&recent(html?data?.html_worker:data?.worker)&&recent(data?.inbox)
  useEffect(()=>{
   let live=true
   supabase.rpc('sphere_email',{p_project,p_kind,p_source}).then(({data,error})=>{
@@ -32,7 +34,7 @@ export default function EmailHandoff({row,refresh}){
   pending.current=true;lock(true);fail('');notify('')
   try{
    const {data:result,error}=await supabase.rpc('sphere_email',{p_project,p_kind,p_source,p_action:action,
-    p_input:{...fields,version:data?.version,campaign:c?.id,revision:c?.revision}})
+    p_input:{...(['save','approve','schedule'].includes(action)?{format:data.layout?.format||'plain',layout_revision:data.layout?.revision||0}:{}),...fields,version:data?.version,campaign:c?.id,revision:c?.revision}})
    if(error)throw error
    set(result)
    notify(({layout:fields.format==='html'?'Newsletter preview saved. Sending stays off.':'Plain text restored.',consent:'Subscriber recorded.',unsubscribe:'Address suppressed.',save:'Draft saved for review.',approve:'Approved. Choose a release time separately.',schedule:'Campaign scheduled.',cancel:'Release cancelled.',verify:'Report saved.'})[action]||'')
@@ -57,8 +59,8 @@ export default function EmailHandoff({row,refresh}){
   {error&&<p role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   {data&&<>
-   <p>{data.sender||'Connect a dedicated campaign mailbox.'} · Replies go to Sales → Communications.</p>
-   <p>Delivery {recent(data.worker)?'online':'offline'} · Reply sync {recent(data.inbox)?'online':'offline'}</p>
+   <p>{data.sender||'Connect a dedicated campaign mailbox.'} · Replies go to Sales → Inbox → Campaign replies.</p>
+   <p>Delivery {recent(html?data.html_worker:data.worker)?'online':'offline'} · Reply sync {recent(data.inbox)?'online':'offline'}</p>
    {!data.service&&<p>Planning only. Activate the Marketing service for this project before approving a release.</p>}
    {!data.version&&<p>Approve copy in Project Work and clear dependencies to use it here.</p>}
    {data.sender&&!data.allowed&&<p>Ask the owner for permission to use this project sender.</p>}
@@ -77,8 +79,10 @@ export default function EmailHandoff({row,refresh}){
      <button className={button} disabled={busy}>Unsubscribe across campaigns</button>
     </form>
    </details>}
-   <NewsletterLayout key={data.layout?.revision||0} data={data} title={row.title} busy={busy} save={act}>
+   <p>{data.segments.length} subscriber lists · {data.version?'Copy approved':'Copy pending'} · {data.layout?.format==='html'?'HTML v'+data.layout.revision:'Plain text'}</p>
+   <NewsletterLayout key={[data.layout?.revision,c?.state].join('/')} data={data} title={row.title||row.card?.title} busy={busy} save={act}>
    {c&&<article className="space-y-2">
+    {!pinned&&<p role="alert">Layout changed. Save the campaign again before approval.</p>}
     <strong>{c.subject}</strong>
     <p>Revision {c.revision} · {l.brand} · {l.segment} · {c.count} recipients</p>
     <p className="max-h-64 overflow-auto whitespace-pre-wrap">{c.body}</p>
@@ -96,7 +100,7 @@ export default function EmailHandoff({row,refresh}){
       <summary>{c?'Edit campaign and reset approval':'Prepare campaign'}</summary>
       <form className="pf-form" onSubmit={submit('save')}>
        <label>Sender display name<input name="brand" required minLength={2} maxLength={100} defaultValue={l?.brand||''}/></label>
-       <label>Subject<input name="subject" maxLength={240} required defaultValue={c?.subject||row.title||''}/></label>
+       <label>Subject<input name="subject" maxLength={240} required defaultValue={c?.subject||row.title||row.card?.title||''}/></label>
        <label>Subscriber list<select required name="segment" value={list?.name||''} onChange={e=>pick(e.target.value)}>
         <option value="" disabled>Select a project list</option>
         {data.segments.map(s=><option key={s.name} value={s.name}>{s.name} · {s.size}</option>)}

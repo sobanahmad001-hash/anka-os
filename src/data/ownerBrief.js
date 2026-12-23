@@ -1,8 +1,8 @@
 // Build a view over the original records. Keep contact details, private notes
 // and staff identities out of the summary, including the chat reference.
-import {steps} from './sphereProduction.js'
+import {steps,discoverySaved} from './sphereProduction.js'
 
-export function decisionBrief({work,decisions,contacts},now){
+export function decisionBrief({work,decisions,contacts,plans=[]},now){
  const rows=[],groups=new Map(),covered=new Set(),seen=new Set()
  const key=t=>JSON.stringify([t.type,t.id,t.kind,t.card])
  let independent=0
@@ -11,7 +11,7 @@ export function decisionBrief({work,decisions,contacts},now){
   const {p,r,target}=w
   const reason=r.dependency||(r.requiresDesign&&r.visualWait)
   if(!r.dependency&&!r.delivery?.hold&&!r.approved&&(!r.visualWait||!r.copy))independent++
-  const milestone=/^M([1-7])\b/.exec(reason||'')?.[1]
+  const milestone=/^M([0-7])\b/.exec(reason||'')?.[1]
   if(!milestone)continue
   // Visual-only dependencies still allow copy to progress.
   if(r.dependency||r.copy)covered.add(key(target))
@@ -19,9 +19,16 @@ export function decisionBrief({work,decisions,contacts},now){
   if(!groups.has(id))groups.set(id,{p,milestone,items:new Set()})
   groups.get(id).items.add(key(target))
  }
+ for(const p of plans){
+  if(!p.decisions?.[1]&&!p.cards.length&&Object.hasOwn(p,'draft')){
+   const saved=discoverySaved(p)
+   rows.push({scope:'Sphere',tag:saved?'M1':'M0',level:1,at:null,target:{type:'project',id:p.project},
+     title:p.name+' · '+(saved?'Review plan':'Discovery'),note:'Sphere manager · Check discovery and service scope before assigning work.'})
+  }
+ }
  for(const {p,milestone,items} of groups.values()){
   rows.push({scope:'Sphere',tag:'M'+milestone,level:1,at:null,target:{type:'project',id:p.project},
-   title:p.name+' · '+steps[milestone],note:'Sphere manager · Review once for '+items.size+' affected '+(items.size===1?'item':'items')+'. Recheck each item before release.'})
+   title:p.name+' · '+(steps[milestone]||'Discovery'),note:'Sphere manager · Review once for '+items.size+' affected '+(items.size===1?'item':'items')+'. Recheck each item before release.'})
  }
  const sales=new Map(contacts.map(r=>[r.id,r]))
  for(const row of decisions){

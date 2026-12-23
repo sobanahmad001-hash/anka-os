@@ -10,6 +10,7 @@ export function workspaces(projects, manager) {
   if (manager || projects.some(p => p.lanes.includes('manager'))) modes.push('manager')
   if (projects.some(p => p.lanes.includes('design'))) modes.push('design')
   if (projects.some(p => !p.lanes.includes('manager') && p.lanes.some(l => l==='content'||l==='marketing'))) modes.push('studio')
+  if(projects.some(p=>p.content_view&&p.lanes.includes("content")))return ["studio",...modes.filter(m=>m!=="studio")]
   return modes
 }
 
@@ -89,7 +90,7 @@ function nextStep(card,design,calendar) {
     return {status:'Changes requested',changesDue:true,owner:designer,lane:'design',nextAction:'Revise design'}
   }
   if (!card.ready || card.change_target==='copy') {
-    if (card.shared_manager) return {status:card.change_target==='copy'?'Changes requested':card.copy_number?'Writing':'Open',
+    if (card.shared_manager&&!card.assignee) return {status:card.change_target==='copy'?'Changes requested':card.copy_number?'Writing':'Open',
       owner:'Shared managers',lane:'content',changesDue:card.change_target==='copy',nextAction:card.copy_number?'Continue writing':'Draft copy'}
     if (card.writer_removed) return manager('Assignment blocked',{nextAction:'Reassign writer',blocked:true,assignment:true})
     if (!card.assignee) return manager('Writer needed',{nextAction:'Assign a writer',assignment:true})
@@ -159,14 +160,14 @@ export function buildQueue(projects,mode,actor,today=dayKey()) {
       .map(d=>localDay(d.due)).filter(Boolean).sort()[0]
     const publication=nextDelivery || card.calendar_date
     const manages=mode==='manager' && project.lanes.includes('manager')
-    const shared=manages&&card.shared_manager===true
+    const shared=manages&&card.shared_manager===true&&(!card.assignee||card.assignee===actor)
     const mine=design || shared || (!card.writer_removed && !!card.assignee && card.assignee===actor)
     const canWrite=!design && project.lanes.includes('content')
     const canDeliver=!design && project.lanes.includes('marketing')
     const excluded=step.inventory || step.legacy
     const ownerMatches=shared||!Object.hasOwn(card,'next_owner') || card.next_owner===actor
     if (!shared && card.next_owner_name && !step.done && !step.dependency) step.owner=card.next_owner_name
-    const actionable=Boolean(!step.done && ownerMatches && !excluded && !step.dependency &&
+    const actionable=Boolean(!step.done && !step.direct && ownerMatches && !excluded && !step.dependency &&
       (!step.scheduled || (publication && publication<=today)) && (
       (step.lane==='manager' && manages) ||
       (step.lane==='design' && design) ||
@@ -258,4 +259,28 @@ export function managerDesignRows(project,rows){
       (r.card.designer?'Designer':'Awaiting design handoff'),state:r.dependency?.title||r.status,due:r.target,done:r.done})
   }
   return items.sort((a,b)=>Number(!!a.done)-Number(!!b.done)||(a.due||'9999').localeCompare(b.due||'9999'))
+}
+
+// Group only common milestone prerequisites. Assignment-specific holds remain separate.
+export function decisionGroups(projects,rows) {
+  const groups=new Map()
+  function collect(project,title,row) {
+    const step=/^M([0-7])\b/.exec(title||'')?.[1]
+    if(!step)return
+    const key=project.project_id+'/'+step
+    if(!groups.has(key))groups.set(key,{key,project,title,step,items:[]})
+    if(row)groups.get(key).items.push(row)
+  }
+  for(const p of projects)collect(p,p.pipeline?.next||({discovery:'M0 · Complete discovery',plan:'M1 · Review execution plan'})[p.intake])
+  for(const row of rows)if(!row.done&&!row.inventory&&!row.legacy)collect(row.project,row.dependency?.title,row)
+  return [...groups.values()]
+}
+
+export function firstWeek(eligible,start) {
+  const dated=eligible.filter(c=>c.date&&c.date>=start).sort((a,b)=>a.date.localeCompare(b.date))
+  if(!dated.length)return []
+  const sunday=new Date(dated[0].date+'T12:00:00Z')
+  sunday.setUTCDate(sunday.getUTCDate()+(7-sunday.getUTCDay())%7)
+  const end=sunday.toISOString().slice(0,10)
+  return dated.filter(c=>c.date<=end).slice(0,50)
 }

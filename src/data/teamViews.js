@@ -41,6 +41,10 @@ export function calendarEvents(rows) {
   return rows.flatMap(row=>{
     const items=deliveryEvents([row])
     const {deadline,due,calendar_date:target}=row.card
+    const email=row.card.email_release
+    if(email?.due&&['scheduled','preparing','sending','accepted','unknown'].includes(email.state)){
+      items.push({key:row.key+'/campaign',row,type:'Email · '+email.state,...dueDate(email.due)})
+    }
     const workDay=deadline || due
     const work=dueDate(workDay)
     if(work.day) items.push({key:row.key+'/work',row,type:'Work due',...work})

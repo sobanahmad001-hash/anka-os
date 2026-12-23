@@ -78,8 +78,10 @@ function Page({focused,choice,page,match,source,save,project,open,owner}){
  },[page.id,focused])
  return <details className="sd-section" ref={ref} id={'delivery-'+page.id}>
   <summary>{page.title} · {step}</summary>
+  {pin&&<p className={stale?'tw-note':''}>Desktop {pin.desktop} · Mobile {pin.mobile} · {stale?'Selection needs review':suggested?'Confirm suggested pair':'Saved selection'}</p>}
+  <p>Plan approval covers scope. Publication needs separate authorization for the reviewed draft.</p>
   {d&&<div className="sd-progress" aria-label="Current page progress">{[
-    ['Brief',!!page.brief&&page.mode!=='undecided'],['Work approved',d.approved],['Draft linked',d.current],
+    ['Brief',!!page.brief&&page.mode!=='undecided'],['Work approved',d.approved],['WordPress draft linked',d.current],
     ['SEO',d.seoMatches],['Design QA',d.qa&&d.accepted],['Release authorized',d.authorized],['Live verified',step==='Verified live']
    ].map(([label,ready])=><span key={label} data-ready={!!ready}>{ready?'✓ ':'○ '}{label}</span>)}</div>}
   {d?.built&&<p>Latest conversion · {stamp(d.built)}{release==='succeeded'&&Date.parse(d.built)>Date.parse(page.release.at)?' · The earlier publication covers a previous version.':''}</p>}

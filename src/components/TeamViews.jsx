@@ -18,7 +18,7 @@ function EventCard({event,select}) {
   return <button type="button" className="tv-event" data-tone={tone} onClick={()=>select(row.key)}>
     <span>{label}{at&&(delivery?.state==='delivered'?' · Planned ':' · ')+clock.format(at)}</span>
     <strong>{row.card.title}</strong>
-    <small>{row.project.project_name}{delivery?.destination&&' · '+delivery.destination}</small>
+    <small>{row.project.project_name}{row.card.channel&&" · "+row.card.channel}{delivery?.destination&&' · '+delivery.destination}</small>
     {!delivery&&<small>{row.status}</small>}
   </button>
 }
@@ -27,7 +27,9 @@ function Calendar({rows,select,calendar={},setCalendar}) {
   const today=dayKey()
   const days=weekDays(calendar.start||today)
   const agenda=calendar.agenda
-  const events=calendarEvents(rows)
+  const channels=[...new Set(rows.map(r=>r.card.channel||r.kind))].sort()
+  const channel=channels.includes(calendar.channel)?calendar.channel:''
+  const events=calendarEvents(channel?rows.filter(r=>(r.card.channel||r.kind)===channel):rows)
   const byDay=new Map()
   for(const event of events) {
     if(!byDay.has(event.day)) byDay.set(event.day,[])
@@ -35,9 +37,12 @@ function Calendar({rows,select,calendar={},setCalendar}) {
   }
   const dates=agenda ? [...byDay.keys()] : days
   const empty=!dates.some(date=>byDay.has(date))
-  const showWeek=day=>setCalendar({agenda:false,start:day})
+  const showWeek=day=>setCalendar({...calendar,agenda:false,start:day})
   return <section className="tv-calendar workspace-card" aria-label="Work and publication dates">
     <div className="tv-tools">
+      <select aria-label="Activity channel" value={channel} onChange={e=>setCalendar({...calendar,channel:e.target.value})}>
+        <option value="">All channels</option>{channels.map(c=><option key={c} value={c}>{c.replaceAll('_',' ')}</option>)}
+      </select>
       <h2 aria-live="polite">{agenda?'All dates':dateFormat.formatRange(calendarDate(days[0]),calendarDate(days[6]))}</h2>
       {!agenda&&<div>
         <button type="button" aria-label="Previous week" onClick={()=>showWeek(shiftWeek(days[0],-1))}>‹</button>
