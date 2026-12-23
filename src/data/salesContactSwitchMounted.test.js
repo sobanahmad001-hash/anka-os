@@ -141,8 +141,10 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     handlers={}
     on(event,handler){this.handlers[event]=handler}
     disconnect(){}
-    async getIsRegistered(){if(!registered)throw Error('no registration');return true}
+    getIsRegistered(){return new Promise(()=>{})}
     async connect(){
+      this.handlers['telnyx.socket.open']()
+      if(!registered){this.handlers['telnyx.error']();return}
       const notify=()=>this.handlers['telnyx.notification']({type:'callUpdate',call})
       const call={direction:'inbound',state:'ringing',peer:{instance:Object.assign(new EventTarget(),{connectionState:'connected'})},telnyxIDs:{telnyxSessionId:'sip-session'},options:{customHeaders:[{name:'x-anka-pair',value:'one-time'}]},
         async answer(){assert.ok(this.options.localStream);this.state='active';notify();notify()},hangup(){}}
@@ -307,7 +309,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
   assert.equal(messages.length,3)
   await click('Test phone')
-  assert.match(env.container.textContent,/Phone checked/)
+  assert.match(env.container.textContent,/Open a callable contact/)
   assert.equal(checked.length,3)
   assert.equal(dialer(),undefined)
 
@@ -336,12 +338,13 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.doesNotMatch(env.container.textContent,/Telnyx unavailable|Open dialer|Use Call on a US contact/)
   await click('Test phone')
   assert.match(env.container.textContent,/Phone checked/)
-  assert.equal(checked.length,3)
+  assert.equal(checked.length,4)
+  assert.equal(messages.length,3)
   await click('Close')
   const before=messages.length
   registered=false
   await click('Call')
-  assert.match(env.container.textContent,/Could not verify Telnyx registration/)
+  assert.match(env.container.textContent,/Telnyx sign-in failed/)
   assert.match(env.container.textContent,/Customer was not dialed/)
   assert.equal(messages.length,before)
   registered=true

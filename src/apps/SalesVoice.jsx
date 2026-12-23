@@ -1,4 +1,4 @@
-import {matchesInvite,elapsed,micFailure,monitorAudio} from '../data/salesPhone.js'
+import {matchesInvite,elapsed,micFailure,monitorAudio,registerPhone} from '../data/salesPhone.js'
 import SalesIncoming from './SalesIncoming.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -55,7 +55,7 @@ function CallTimer({since}){
 }
 
 export default function VoicePhone({Phone,org,children,onChange,access,retry}){
- const active=useRef(null),audio=useRef(null)
+ const active=useRef(null),audio=useRef(null),targets=useRef(new Map())
  const [online,setOnline]=useState(navigator.onLine!==false),[health,setHealth]=useState(''),[warning,warn]=useState('')
  const [status,show]=useState({}),[busy,lock]=useState(false),[muted,mute]=useState(false)
  const [visible,open]=useState(false)
@@ -109,12 +109,12 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    signal.removeEventListener('abort',abort)
    if(job.requested||incoming)stop()
    try{job.call?.hangup()?.catch?.(()=>{})}catch{ /* Already ended */ }
-   try{job.client?.disconnect()?.catch?.(()=>{})}catch{ /* Already disconnected */ }
+   job.closePhone?.()
    release(job.stream)
    if(failed&&!job.dialing&&!incoming&&!test)message+=' Customer was not dialed.'
    if(job.dialing&&!incoming&&!failed)message=(message?message+' · ':'')+'Log the outcome.'
    show({title:failed?'Connection failed':test?'Phone check':job.dialing?'Call ended':'Call cancelled',
-    detail:message||'Call ended',failed,test,retry:failed&&!incoming&&!job.dialing&&target?{target,signal}:null})
+    detail:message||'Call ended',failed,test,retry:failed&&!test&&!incoming&&!job.dialing&&target?{target,signal}:null})
    if(failed)setHealth('Check phone')
    lock(false);mute(false);setSpeech('');warn('')
    if(job.dialing||incoming)onChange?.()
@@ -184,61 +184,80 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    catch(error){fail(micFailure(error));return}
    if(!current()){release(stream);return}
    job.stream=stream
-   if(test){
-    setHealth(info.device==='ready'?'Phone checked':'Setup pending')
-    end(info.device==='ready'?'Microphone and Telnyx device checked. Browser registration runs when you call.':'Microphone works. Device setup runs on your first authorized call.')
+   if(test&&!target){
+    end('Microphone and Sales access checked. Open a callable contact and test again to verify browser registration.')
     return
    }
    job.number=incoming?(incoming.name||incoming.caller||'Team callback'):info.destination
-   stage('Connecting to phone','Registering this browser with Telnyx…',18000,'Telnyx registration timed out. Check your network.')
-   const client=job.client=new TelnyxRTC({login_token:info.token})
-   client.remoteElement=audio.current
-   client.on('telnyx.error',()=>fail(job.dialing?'Phone disconnected. Check history before retrying.':'Telnyx connection failed. Check microphone and network access.'))
-   client.on('telnyx.notification',({type,call})=>{
-    if(!current()||type!=='callUpdate'||!call)return
-    if(call.state==='ringing'&&call.direction==='inbound'){
-     job.invites.add(call)
-     answer()
-    }
-    if(call!==job.call)return
-    if(call.state==='active'&&!job.detach){
-     const detach=monitorAudio(call.peer?.instance,connected,()=>fail(job.dialing?'Browser audio disconnected. Check call history.':unpaired()))
-     if(current())job.detach=detach
-     else detach()
-    }
-    if(['hangup','destroy','purge'].includes(call.state)){
-     if(job.dialing)end()
-     else fail(unpaired())
-    }
-   })
-   client.on('telnyx.ready',async()=>{
-    if(!current()||job.registering)return
-    job.registering=true
-    try{
-     let registered=await client.getIsRegistered()
-     if(!registered&&current()){
-      await new Promise(resolve=>setTimeout(resolve,750))
-      if(current())registered=await client.getIsRegistered()
-     }
+   job.closePhone=registerPhone({
+    incoming:!!incoming,
+    open:async alternate=>{
+     // The no-call test uses the same authorization as Call. It never claims,
+     // reserves or dials. A retry obtains a fresh short-lived login.
+     const auth=test||alternate?await run('token'):info
      if(!current())return
-     if(!registered)return fail('Phone registration failed. Close duplicate Sales tabs and retry.')
+     if(!test&&alternate&&auth.destination!==job.number){
+      fail('Contact number changed. Reopen the contact.')
+      return
+     }
+     const client=new TelnyxRTC({login_token:auth.token,enableCallRecording:false,
+      ...(alternate?{region:'eu',skipLastVoiceSdkId:true}:{})})
+     client.remoteElement=audio.current
+     return client
+    },
+    progress:(alternate,socket)=>stage(test?'Testing phone':'Connecting to phone',
+     (alternate?'Backup route · ':'')+(socket?'Signing in to Telnyx…':'Opening secure phone connection…')),
+    failed:reason=>fail(reason==='disconnected'?'Phone disconnected. Check history before retrying.':
+     reason==='network'?'Cannot reach Telnyx. Try another network or Chrome, then test the phone.':
+     'Telnyx sign-in failed. Close other Sales tabs and test the phone again.'),
+    notification:({type,call})=>{
+     if(test)return
+     if(!current()||type!=='callUpdate'||!call)return
+     if(call.state==='ringing'&&call.direction==='inbound'){
+      job.invites.add(call)
+      answer()
+     }
+     if(call!==job.call)return
+     if(call.state==='active'&&!job.detach){
+      const detach=monitorAudio(call.peer?.instance,connected,()=>fail(job.dialing?'Browser audio disconnected. Check call history.':unpaired()))
+      if(current())job.detach=detach
+      else detach()
+     }
+     if(['hangup','destroy','purge'].includes(call.state)){
+      if(job.dialing)end()
+      else fail(unpaired())
+     }
+    },
+    ready:async()=>{
+     if(!current()||job.requested)return
+     if(test){
+      setHealth('Phone checked')
+      end('Microphone works and this browser registered with Telnyx. No call was placed.')
+      return
+     }
      job.requested=true
      stage('Connecting to phone','Browser registered · waiting for audio…',25000,unpaired)
-     job.reservation=await run('reserve')
-     if(!current()){stop();return}
-     job.poll=setInterval(poll,2000)
-     answer()
-    }catch{fail(job.requested?'Could not reserve the phone. Check for another active call.':'Could not verify Telnyx registration.')}
+     try{
+      job.reservation=await run('reserve')
+      if(!current()){stop();return}
+      job.poll=setInterval(poll,2000)
+      answer()
+     }catch{fail('Could not reserve the phone. Check for another active call.')}
+    }
    })
-   await client.connect()
   }catch{
    fail(test?'Could not verify Telnyx. Check your network and Sales access.':incoming?'Incoming call unavailable or already answered.':job.stream?'Browser phone connection failed.':'Check contact access, US number and Telnyx setup.')
   }
  }
  const ready=access==='ready'&&online
  const label=!online?'Offline':access==='checking'?'Checking…':!ready?'Unavailable':busy?status.test?'Testing…':warning?'Check phone':status.since?'Connected':jobLabel(status.title):health||'Test phone'
- return <Phone.Provider value={{request,busy,ready,access,retry,label,phase:status.title,
-  check:()=>access==='unavailable'?retry():request(null,new AbortController().signal,null,true)}}>
+ function check(){
+  if(access==='unavailable')return retry()
+  const ids=new Set(targets.current.values())
+  const target=ids.size===1?[...ids][0]:null
+  return request(target,new AbortController().signal,null,true)
+ }
+ return <Phone.Provider value={{request,busy,ready,access,retry,label,phase:status.title,check,targets}}>
  {children}
  <SalesIncoming org={org} ready={ready&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
  <audio autoPlay playsInline ref={audio}/>

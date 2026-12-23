@@ -51,3 +51,61 @@ export function monitorAudio(peer,onReady,onFailure){
  update()
  return dispose
 }
+
+// The SDK emits ready after a successful gateway registration. A second
+// gateway query is a new network round trip and can remain pending forever.
+// Only retry before ready, never replay a reservation or a customer call.
+export function registerPhone({open,ready,failed,progress,notification,incoming=false,timeout=26000}){
+ let generation=0,client,timer,registered=false,closed=false
+ function dispose(device){
+  try{device?.disconnect()?.catch?.(()=>{})}catch{ /* Already closed */ }
+ }
+ function close(){
+  closed=true
+  clearTimeout(timer)
+  dispose(client)
+  client=null
+ }
+ async function start(alternate){
+  const id=++generation
+  const current=()=>!closed&&generation===id
+  let socket=false
+  function failure(){
+   if(!current())return
+   clearTimeout(timer)
+   if(!registered&&!alternate&&!incoming){
+    const previous=client
+    client=null
+    generation++
+    dispose(previous)
+    start(true)
+   }else{
+    closed=true
+    failed(registered?'disconnected':socket?'registration':'network')
+   }
+  }
+  progress?.(alternate,false)
+  timer=setTimeout(failure,incoming?13000:timeout)
+  try{
+   const device=await open(alternate)
+   if(!current()){dispose(device);return}
+   client=device
+   device.on('telnyx.socket.open',()=>{
+    if(!current()||registered)return
+    socket=true
+    progress?.(alternate,true)
+   })
+   device.on('telnyx.error',failure)
+   device.on('telnyx.notification',event=>{if(current())notification?.(event)})
+   device.on('telnyx.ready',()=>{
+    if(!current()||registered)return
+    clearTimeout(timer)
+    registered=true
+    ready()
+   })
+   await device.connect()
+  }catch{failure()}
+ }
+ start(false)
+ return close
+}
