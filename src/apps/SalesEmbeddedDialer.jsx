@@ -42,7 +42,6 @@ export function CheckedDial({id,compact=false}) {
       {compact && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>}
       {desk?.busy?'Call in progress…':'Call'}
     </button>
-    <button type="button" className="ch-control" disabled={!desk} onClick={()=>desk.open()}>Open dialer</button>
     {desk?.access==='unavailable'&&<span role="alert">Telnyx unavailable. <button type="button" onClick={desk.retry}>Retry</button></span>}
   </span>
 }
