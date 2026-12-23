@@ -4,11 +4,11 @@ import {inboxRows,filterInbox,combine,threadEvents,folders} from '../data/salesI
 import {sources,stages} from '../data/inbound.mjs'
 import Inbound from './Inbound.jsx'
 import {supabase} from '../lib/supabase'
-import {MyMailbox} from './SalesMailbox.jsx'
+import {MyMailbox,SignatureSettings,SignaturePreview,useSignature} from './SalesMailbox.jsx'
 import {CheckedDial,useDialBusy} from './SalesEmbeddedDialer.jsx'
 import {mailbox as mailboxRequest,sendMessage} from '../data/salesMailboxClient.js'
 import {useState,useRef,useEffect} from 'react'
-import {recap,canWrite,replySubject,nextPromise,pickContacts} from '../data/salesConversations.js'
+import {signedBody,recap,canWrite,replySubject,nextPromise,pickContacts} from '../data/salesConversations.js'
 import Icon from './SalesConversationIcons.jsx'
 import './salesConversationDesk.css'
 
@@ -87,7 +87,7 @@ function ContactList({rows,selected,choose}){
  </button>)}{!rows.length&&<Blank>No conversations here yet.</Blank>}</div>
 }
 const emptyDraft={subject:'',body:''}
-function Composer({card,mailbox,draft,setDraft,close,submit,discard}){
+function Composer({card,mailbox,signature,draft,setDraft,close,submit,discard}){
  const [confirm,setConfirm]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
@@ -95,7 +95,7 @@ function Composer({card,mailbox,draft,setDraft,close,submit,discard}){
  const update=patch=>{setError('');setConfirm(false);setDraft({...draft,...patch,at:Date.now()})}
  async function send(e){
   e.preventDefault()
-  if(locked.current)return
+  if(locked.current||!signature.ready||signedBody(draft.body,signature.value).length>32000)return
   if(!confirm){setConfirm(true);return}
   locked.current=true;setBusy(true)
   try{await submit()}catch(err){setError(err.message)}
@@ -105,7 +105,7 @@ function Composer({card,mailbox,draft,setDraft,close,submit,discard}){
   const promised=nextPromise(card.tasks)
   const greeting='Hi '+card.name.split(' ')[0]+','
   const intent=promised?'I wanted to follow up on our conversation about '+card.company+'.':'I’m reaching out about '+card.company+'.'
-  update({subject:draft.subject||'Following up with '+card.company,body:greeting+'\n\n'+intent+' Would you have time for a quick conversation this week?\n\nThanks,\n'+mailbox.name})
+  update({subject:draft.subject||'Following up with '+card.company,body:greeting+'\n\n'+intent+' Would you have time for a quick conversation this week?'+(signature.value?'':'\n\nThanks,\n'+mailbox.name)})
  }
  return <form className="composer" onSubmit={send}>
   <header><b>{draft.parent?'Reply':'New email'}</b><button type="button" disabled={busy} aria-label="Close and save draft" onClick={close}><Icon name="x"/></button></header>
@@ -113,10 +113,11 @@ function Composer({card,mailbox,draft,setDraft,close,submit,discard}){
   <small>From {mailbox.email}</small><small>To {card.name} · {card.email}</small>
   <input aria-label="Subject" placeholder="Subject" maxLength={240} value={draft.subject} disabled={busy} required onChange={e=>update({subject:e.target.value})}/>
   <textarea aria-label="Message" placeholder="Write a message…" rows={6} maxLength={32000} value={draft.body} disabled={busy} required onChange={e=>update({body:e.target.value})}/>
+  <SignaturePreview signature={signature} body={draft.body}/>
   {confirm&&<p role="status">Send this email to {card.email} from {mailbox.email}?</p>}
   {error&&<p role="alert">{error}</p>}
-  <footer><button className="primary" disabled={busy||!draft.subject.trim()||!draft.body.trim()}><Icon name="send"/>{confirm?'Confirm send':'Review email'}</button>
-   {!draft.body&&<button type="button" onClick={suggest}>Suggest draft</button>}
+  <footer><button className="primary" disabled={busy||!signature.ready||signedBody(draft.body,signature.value).length>32000||!draft.subject.trim()||!draft.body.trim()}><Icon name="send"/>{confirm?'Confirm send':'Review email'}</button>
+   {!draft.body&&signature.ready&&<button type="button" onClick={suggest}>Suggest draft</button>}
    <button type="button" disabled={busy} onClick={close}>Save draft</button>
    <button type="button" disabled={busy} onClick={discard}>Discard</button>
   </footer>
@@ -129,6 +130,7 @@ async function page(org,target,page_no){
 }
 
 export default function SalesConversationDesk({org,actor,manager,revision,onOpen}){
+ const signature=useSignature(org,actor)
  const [owner,byOwner]=useState(''),[stage,byStage]=useState('All stages'),[source,bySource]=useState('All')
  const [threadError,threadFail]=useState('')
  const [status,setStatus]=useState(null),[version,refresh]=useState(0)
@@ -269,7 +271,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
   if(!canEmail||!draft.subject.trim()||!draft.body.trim()||draft.peer!==current.email||lock.current)return
   lock.current=true;setSaving(true)
   try{
-   const result=await sendMessage(org,actor,{contact:current.id,expected:draft.peer,subject:draft.subject.trim(),body:draft.body,parent:draft.parent||null})
+   const result=await sendMessage(org,actor,{contact:current.id,expected:draft.peer,subject:draft.subject.trim(),body:signedBody(draft.body,signature.value),parent:draft.parent||null})
    if(result.state!=='accepted')throw Error(result.state==='rejected'?'Mail server rejected this message.':'Delivery unconfirmed. Check your mailbox before retrying.')
    remember(null);folderTo('All conversations');search('');focus(current.id);notify('Mail server accepted the message.')
    refresh(n=>n+1)
@@ -362,7 +364,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
     {message&&<div className="notice" role="status">{message}<button aria-label="Dismiss" onClick={()=>notify('')}><Icon name="x"/></button></div>}
     {panel==='create'&&manager?<Inbound mode="create" org={org} onSaved={()=>{refresh(n=>n+1);byOwner('');changeFolder('Inquiries')}}/>:
      panel==='settings'?<section><header><h2>Inbox settings</h2><button onClick={reset}>Done</button></header>
-     <MyMailbox org={org} onStatus={setStatus}/></section>:
+     <SignatureSettings signature={signature}/><MyMailbox org={org} onStatus={setStatus}/></section>:
      panel==='picker'?<section className="picker">
      <header><h2>Choose a contact</h2><button aria-label="Cancel" onClick={reset}><Icon name="x"/></button></header>
      <label className="search"><Icon name="search"/><input type="search" aria-label="Find recipient" value={recipient} placeholder="Name, company or email" onChange={e=>find(e.target.value)}/></label>
@@ -382,7 +384,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
       {canSync&&current.email&&<button disabled={busy||checking||!loaded||!!panel} onClick={()=>sync(current,true)}>{checking?'Checking…':'Check replies'}{lastCheck?.id===selectedId?' · '+time(lastCheck.at):''}</button>}</div>
      {typeof current.research==='string'&&current.research&&<details className="research"><summary>Contact brief</summary><p>{current.research}</p></details>}
      {blocked&&<small>{blocked}</small>}{current.blocker&&<small>Calling restricted · {current.blocker}</small>}
-     {panel==='email'&&canEmail&&<Composer card={current} mailbox={mailbox} draft={draft} setDraft={remember}
+     {panel==='email'&&canEmail&&<Composer key={current.id} signature={signature} card={current} mailbox={mailbox} draft={draft} setDraft={remember}
       close={()=>{setPanel('');notify(draft===emptyDraft?'No changes.':'Draft saved for this tab.')}} submit={send} discard={()=>{remember(null);setPanel('')}}/>}
 
      {threadError?<p role="alert">{threadError} <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>:loaded?<LastConversation reviews={reviews} events={current.events} tasks={current.tasks} onComplete={!busy?openRecord:null}/>:<p>Opening conversation…</p>}

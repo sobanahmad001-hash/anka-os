@@ -8,7 +8,7 @@ const aliases = {
  owner:['confirmed_owner','owner_name'], owner_source:['owner_source_url','owner_evidence_url'],
  main_phone:['phone','business_phone','company_phone','phoneunformatted','phone_number','contractor_phone'],
  direct_phone:['direct_line','direct_number'], public_email:['email','email_address','business_email'],
- verified_email:[],verification_source:['email_verification_url','verified_email_source'],research:['summary','research_summary','evidence','notes'],
+ verified_email:[],verification_source:['email_verification_url','verified_email_source'],research:['summary','research_summary','evidence'],sheet_note:['note','notes','lead_notes','contact_notes','comments','comment','remarks','remark','sales_notes','additional_notes','call_notes','follow_up_notes','focus_and_notes'],
  source_url:['source_link','google_maps_url','url','evidence_url','maps_url'],source_date:['observed_at','checked_at','scrapedat','retrieved_at','date_checked'],
  prospect_id:[],suppressed:[],do_not_call:[],do_not_contact:[],opt_out:[],dnc:[],unsubscribed:[],archived:[],suppression:[],blocked:[]
 }
@@ -24,9 +24,11 @@ export function parseProspects(rows,defaults) {
    const values=[key,...names].map(name=>clean(row[header.indexOf(name)])).filter(Boolean)
    if(['main_phone','direct_phone','region','public_email','company','do_not_call','do_not_contact'].includes(key)&&new Set(values).size>1)
     throw Error('Conflicting '+key.replaceAll('_',' ')+' fields on row '+(index+2)+'. Keep one value per field.')
-   const found=values[0]
+   const found=key==='sheet_note'?[...new Set(values.filter(v=>!/^(?:n\/?a|none|unknown|not found|not available|[-–—]+)$/i.test(v)))].join('\n'):values[0]
+   if(key==='sheet_note'&&found.length>3000)throw Error('Notes exceed 3,000 characters on row '+(index+2))
    if(found)entry[key]=found
   }
+  if(entry.sheet_note&&!entry.research)entry.research=entry.sheet_note
   if(defaults.source==='Apify'&&!entry.company&&entry.name){entry.company=entry.name;delete entry.name}
   if(defaults.source==='License'&&!entry.licensee&&entry.name){entry.licensee=entry.name;delete entry.name}
   if(defaults.source==='Permit'){delete entry.name;delete entry.owner}

@@ -51,7 +51,7 @@ export function ContactUpload({org,manager,onChange,businesses=[],initialCampaig
    const result=await runContactImport(tagged?items.map(({row,entry})=>({row,entry:{...entry,
      campaign:campaign.trim()||entry.campaign,source:source.trim()||sourceLabel(entry.source||'Spreadsheet'),
      sheet:filename===sheet.name?filename:filename+' / '+sheet.name,row}})):items,
-    entries=>tagged?supabase.rpc('sales_campaign_intake',{org,business,entries}):supabase.rpc('sales_contact_intake',{org,entries}),
+    entries=>supabase.rpc('sales_sheet_intake',{org,business:tagged?business:null,entries}),
     state=>{if(current())setProgress(state)},progress,current)
    if(!current())return
    if(result.error){
@@ -59,13 +59,13 @@ export function ContactUpload({org,manager,onChange,businesses=[],initialCampaig
     setError(result.error)
    }else{
     clear()
-    setMessage(result.added+(tagged?' campaign entries linked':manager?' added as unassigned':' added to your contacts')+' · '+result.skipped+' skipped · '+held.length+' held for review. '+result.reasons.map(s=>'Row '+s.row+' · '+s.reason).join(' / '))
+    setMessage(result.added+(tagged?' campaign entries linked':manager?' added as unassigned':' added to your contacts')+' · '+result.noted+' existing contacts with notes added · '+result.skipped+' skipped · '+held.length+' held for review. '+result.reasons.map(s=>'Row '+s.row+' · '+s.reason).join(' / '))
    }
-   if(result.added||result.uncertain)onChange()
+   if(result.added||result.noted||result.uncertain)onChange()
   }finally{if(current())setBusy(false)}
  }
  return <details open={expanded} className="scd-upload"><summary>Upload contacts</summary>
- <p>Use CSV or Excel with a name or company and a phone or email. {manager?'New contacts stay unassigned until you select an agent.':'New contacts are assigned to you.'}</p>
+ <p>Upload CSV or Excel with a phone or email. New contacts need a name or company. Existing matches receive only new notes. Repeated notes are skipped. {manager?'New contacts stay unassigned until you select an agent.':'New contacts are assigned to you.'}</p>
  <label>Campaign <input value={campaign} onChange={e=>setCampaign(e.target.value)} disabled={blocked} maxLength={100} placeholder="e.g. HVAC hiring"/></label>
  {tagged&&<><label>Business<select value={business} disabled={blocked} onChange={e=>setScope(e.target.value)}><option value="">Choose a business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
  <label>Shared source<input disabled={blocked} maxLength={200} value={source} placeholder="Use sheet source or Spreadsheet" onChange={e=>setSource(e.target.value)}/></label>
@@ -85,6 +85,7 @@ export function ContactUpload({org,manager,onChange,businesses=[],initialCampaig
     <label key={key}>{label}
      <select disabled={blocked} value={ambiguous.includes(key)?-2:mapping[key]} onChange={e=>setOverrides({...overrides,[key]:Number(e.target.value)})}>
       {ambiguous.includes(key)&&<option value={-2} disabled>Choose column</option>}
+      {key==='sheet_note'&&<option value={-3}>All recognized notes columns</option>}
       <option value={-1}>Ignore</option>
       {headers.map((h,i)=><option key={i} value={i}>{i+1}. {h||'Untitled'}</option>)}
      </select>
@@ -95,7 +96,9 @@ export function ContactUpload({org,manager,onChange,businesses=[],initialCampaig
    {!!held.length&&<details><summary>{held.length} held for review · excluded from import</summary>
     <ul>{held.map(h=><li key={h.row}>Row {h.row} · {h.reason}</li>)}</ul>
    </details>}
-   {progress&&<p role="status">{progress.next} of {items.length} checked · {progress.added} added · {progress.skipped} skipped</p>}
+   {items.some(i=>i.entry.sheet_note)&&<details><summary>Preview notes · {items.filter(i=>i.entry.sheet_note).length} rows</summary>
+    {items.filter(i=>i.entry.sheet_note).slice(0,5).map(i=><p key={i.row} style={{whiteSpace:'pre-wrap'}}>Row {i.row} · {i.entry.sheet_note}</p>)}</details>}
+   {progress&&<p role="status">{progress.next} of {items.length} checked · {progress.added} added · {progress.noted||0} notes appended · {progress.skipped} skipped</p>}
    {busy&&<progress aria-label="Contact import" max={items.length||1} value={progress?.next||0}/>}
    {!progress?.uncertain&&<button type="button" disabled={busy||incomplete||!items.length} onClick={upload}>
     {busy?'Importing…':progress?'Resume import':'Import '+items.length+(tagged?' campaign rows':items.length===1?' contact':' contacts')}

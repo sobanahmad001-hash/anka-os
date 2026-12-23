@@ -54,6 +54,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
+      if(name==='sales_personal_signature')return {data:''}
       if(name==='sales_relationship_promises')return {data:1}
       if(name==='sales_pipeline_desk')return {data:[]}
       if (name === 'sales_voice_route') {
@@ -391,7 +392,7 @@ test('contact composer submits only on send and threads checked replies',async t
   })
   const sends=[],history=[]
   let refreshed=0
-  const client={functions:{async invoke(name,{body}){
+  const client={async rpc(name){assert.equal(name,'sales_personal_signature');return {data:'Avery'}},functions:{async invoke(name,{body}){
     assert.equal(name,'sales-mailbox-connect')
     if(body.action==='status')return {data:{address:'fixture@ankasphere.com',connected:true,delivery:true,can_sync:true}}
     if(body.action==='list')return {data:[...history]}
@@ -404,7 +405,7 @@ test('contact composer submits only on send and threads checked replies',async t
     return {data:{state:'accepted'}}
   }}}
   const transport=loadComponent('./salesMailboxClient.js',()=>({supabase:client}))
-  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:name==='../data/salesDay.js'?day:transport)
+  const {ContactMailbox}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:name==='../data/salesDay.js'?day:name==='../lib/supabase'?{supabase:client}:name==='../data/salesConversations.js'?conversations:transport)
   const contact={id:'contact',details:{email:'lead@example.org'}}
   const draftCache={}
   const open=key=>act(async()=>root.render(React.createElement(ContactMailbox,{key,org:'org',actor:'rep',contact,draftCache,onActivity:()=>refreshed++})))
@@ -430,6 +431,8 @@ test('contact composer submits only on send and threads checked replies',async t
   assert.equal(sends.length,2)
   assert.equal(sends[1].subject,'Re: Details')
   assert.equal(sends[1].parent,'inbound')
+  assert.equal(sends[0].body,'Plain text\n\nAvery')
+  assert.equal(sends[1].body,'Reply text\n\nAvery')
   assert.equal(refreshed,3)
 })
 

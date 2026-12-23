@@ -17,7 +17,7 @@ begin
  end loop;
  assert (select count(*)=2 from queue_baseline);
 end $test$;
-\ir ../../supabase/migrations/20261223170500_sales_queue_subject_lookup.sql
+\ir ../../supabase/migrations/20261223182000_sales_queue_subject_lookup.sql
 do $test$
 declare
  o uuid=private.people_org(); c uuid; before_row record;
