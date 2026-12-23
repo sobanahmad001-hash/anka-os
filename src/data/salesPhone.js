@@ -96,6 +96,7 @@ export function registerPhone({open,ready,failed,progress,notification,incoming=
     progress?.(alternate,true)
    })
    device.on('telnyx.error',failure)
+   device.on('telnyx.socket.close',failure)
    device.on('telnyx.notification',event=>{if(current())notification?.(event)})
    device.on('telnyx.ready',()=>{
     if(!current()||registered)return
@@ -108,4 +109,151 @@ export function registerPhone({open,ready,failed,progress,notification,incoming=
  }
  start(false)
  return close
+}
+
+// The phone stays signed in. Media and invite matching belong to a single job.
+export function phoneLine({lease,login,connect,active,update}){
+ const device=crypto.randomUUID()
+ let owner=false,closed=false,client,opening,cancel,renewing=false,registeredAt=0
+ let phase='Connecting',quality,fault,heartbeat,backoff=0,reconnect,deadline
+ function disconnect(){
+  clearTimeout(reconnect)
+  registeredAt=0
+  client?.()
+  client=null
+  cancel?.()
+  cancel=null
+  opening=null
+ }
+ function state(value){
+  phase=value
+  if(!closed)update({owner,phase})
+ }
+ function lost(label){
+  owner=false
+  disconnect()
+  state(label)
+  const job=active()
+  if(job&&!job.dialing)job.end('Phone session expired. Check the active tab.',true)
+ }
+ function recover(){
+  if(!owner||closed||active())return
+  clearTimeout(reconnect)
+  reconnect=setTimeout(()=>start().catch(()=>{}),Math.min(30000,2000*2**backoff++))
+ }
+ function start(token,incoming=false){
+  clearTimeout(reconnect)
+  if(!owner||closed)return Promise.reject(Error('Phone unavailable'))
+  if(registeredAt)return Promise.resolve(true)
+  if(opening)return opening
+  state(backoff?'Reconnecting':'Connecting')
+  let resolve,reject
+  const pending=new Promise((yes,no)=>{resolve=yes;reject=no})
+  opening=pending
+  cancel=()=>reject(Error('Phone session closed'))
+  async function open(){
+   try{
+    const auth=token?{token}:await login(device)
+    if(opening!==pending)return
+    if(auth.pending){
+     opening=cancel=null
+     state('Test phone')
+     resolve(false)
+     return
+    }
+    client=registerPhone({
+     incoming,
+     open:async alternate=>connect(alternate?(await login(device)).token:auth.token,alternate),
+     notification:event=>active()?.notify?.(event),
+     ready(){
+      opening=cancel=null
+      registeredAt=Date.now()
+      backoff=0
+      state('Ready')
+      resolve(true)
+      pulse()
+     },
+     failed:failure
+    })
+   }catch{if(opening===pending)failure()}
+  }
+  function failure(reason){
+   reject(Error(reason==='network'?'Cannot reach Telnyx. Check your network.':'Telnyx sign-in failed. Test the phone again.'))
+   disconnect()
+   fault='Registration'
+   state('Reconnecting')
+   const job=active()
+   if(job?.requested)job.end('Phone disconnected. Check history before retrying.',true)
+   recover()
+  }
+  open()
+  return pending
+ }
+ async function pulse(){
+  if(closed||renewing)return
+  renewing=true
+  const issue=fault
+  try{
+   const result=await lease(device,!owner?'Connecting':active()?.dialing?'On call':phase==='Test phone'||issue?'Check phone':phase,quality,issue)
+   if(closed){if(result)lease(device,'release').catch(()=>{});return}
+   if(!result){lost('Active elsewhere');return}
+   clearTimeout(deadline)
+   deadline=setTimeout(()=>{if(!active()?.dialing)lost('Reconnecting')},50000)
+   if(issue===fault)fault=null
+   if(!owner){
+    owner=true
+    start().catch(()=>{})
+   }else if(!active()&&registeredAt&&Date.now()-registeredAt>6*3600000){
+    disconnect()
+    start().catch(()=>{})
+   }
+  }catch{if(!closed&&!owner)state('Reconnecting')}
+  finally{renewing=false}
+ }
+ function close(){
+  closed=true
+  clearInterval(heartbeat)
+  clearTimeout(deadline)
+  disconnect()
+  if(owner)lease(device,'release').catch(()=>{})
+  owner=false
+ }
+ heartbeat=setInterval(pulse,15000)
+ pulse()
+ return {device,close,pulse,start,reset:disconnect,warm:()=>!!registeredAt,
+  usable:()=>owner&&!closed,report(issue,sample){
+   if(issue)fault=issue
+   if(sample)quality=sample
+   pulse()
+  },idle(){
+   if(!registeredAt&&!opening&&phase!=='Test phone')recover()
+   pulse()
+  }}
+}
+
+export async function mediaQuality(peer){
+ if(!peer?.getStats)return
+ const stats=await peer.getStats()
+ let sample
+ stats.forEach(s=>{
+  if(s.type!=='inbound-rtp'||s.kind!=='audio'||!s.packetsReceived)return
+  const lost=Math.max(0,s.packetsLost||0)
+  sample=s.jitter>0.04||lost/(lost+s.packetsReceived)>.03?'Poor':'Good'
+ })
+ return sample
+}
+
+// Queue menu input in order. A timeout is ambiguous, so drop queued tones on failure.
+export function toneQueue(send,current,failed){
+ let pending=Promise.resolve(),generation=0
+ return digit=>{
+  if(!/^[0-9*#]$/.test(digit)||!current())return
+  const sequence=generation
+  pending=pending.then(async()=>{
+   if(sequence!==generation||!current())return
+   try{await send(digit,crypto.randomUUID())}
+   catch{generation++;if(current())failed()}
+  })
+  return pending
+ }
 }

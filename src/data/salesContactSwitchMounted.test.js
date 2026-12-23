@@ -39,8 +39,9 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     functions:{async invoke(name,{body}){
       if(name==='sales-voice'){
         assert.equal(body.company,'org')
+        if(body.op==='register')return {data:{pending:true}}
         if(body.op==='health')return {data:{device:'ready'}}
-        if(body.op==='token'){
+        if(['token','prepare'].includes(body.op)){
           checked.push(body.target)
           if(checked.length===1)return {error:Error('Restricted')}
           if(checked.length===2)return new Promise(resolve=>{finishCheck=resolve})
@@ -54,6 +55,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       return {data:body.action==='status'?{connected:true,address:'rep@ankasphere.com',delivery:true,can_sync:true}:[]}
     }},
     async rpc(name, args) {
+      if(name==='sales_phone_session')return {data:true}
       if(name==='sales_personal_signature')return {data:''}
       if(name==='sales_relationship_promises')return {data:1}
       if(name==='sales_pipeline_desk')return {data:[]}
@@ -323,8 +325,9 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.doesNotMatch(env.container.textContent,/Listed phone|Opening line|Pre-call audit/)
   assert.equal(find(node=>node.tagName==='BUTTON'&&node.textContent==='Call'),undefined)
   assert.equal(messages.length,3)
+  await click('Ready')
   await click('Test phone')
-  assert.match(env.container.textContent,/Open a callable contact/)
+  assert.match(env.container.textContent,/this browser registered/)
   assert.equal(checked.length,3)
   assert.equal(dialer(),undefined)
 
@@ -365,6 +368,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   await click('Close')
   const before=messages.length
   registered=false
+  await act(async()=>window.dispatchEvent(new Event('offline')))
+  await act(async()=>window.dispatchEvent(new Event('online')))
   await click('Call')
   assert.match(env.container.textContent,/Telnyx sign-in failed/)
   assert.match(env.container.textContent,/Customer was not dialed/)

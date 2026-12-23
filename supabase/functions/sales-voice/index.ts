@@ -77,7 +77,7 @@ Deno.serve(rejectOAuthClients(async req=>{
   const [id,leg]=atob(x.client_state).split(':')
   if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
   if(event==='call.cost'&&(x.status==='error'||!/^\d+(\.\d+)?$/.test(String(x.total_cost))))return reply({})
-  const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id})
+  const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id,sip:x.sip_hangup_cause})
   if(v?.stopped&&['call.initiated','call.answered'].includes(event))await stop(x.call_control_id).catch(()=>{})
   if(v&&event==='call.hangup')await stop(leg==='agent'?v.customer_leg:v.agent_leg).catch(()=>{})
   return reply({})
@@ -139,7 +139,8 @@ Deno.serve(rejectOAuthClients(async req=>{
   const v=await service(op,{id,agent})
   if(!v)return unavailable()
   if(op==='stop')await Promise.allSettled([stop(v.customer_leg),stop(v.agent_leg)])
-  return reply({ended:!!v.stopped,answered:!!v.answered,answeredAt:v.answered,recording:v.recording})
+  return reply({ended:!!v.stopped,answered:!!v.answered,answeredAt:v.answered,recording:v.recording,
+   retryable:op==='status'&&!!v.stopped&&v.browser_sip===480&&!v.retry_of&&!v.customer_leg&&!v.dialed&&!v.answered})
  }
  async function endpoint(identity_id?:string,username?:string){
   const {data,error}=await admin.rpc('sales_voice_endpoint',{company,who:agent,identity_id,username})
@@ -154,7 +155,35 @@ Deno.serve(rejectOAuthClients(async req=>{
   const [health,application]=await Promise.all([deviceHealth(api,await endpoint()),api('call_control_applications/'+app)])
   return reply({device:application?.active===true?health.device:'inactive'})
  }
- const receiving=['in_token','in_reserve','in_stop','in_status','voicemail'].includes(op)
+ // Existing clients can finish active calls during rollout. New registrations
+ // are fenced by the agent's renewable lease, including warm calls.
+ if(['register','prepare','in_prepare','tone','in_tone'].includes(op)||data.device!==undefined&&['token','in_token','reserve','in_reserve','dial'].includes(op)){
+  if(!configured||!uuid.test(company)||!uuid.test(data.device))return unavailable()
+  const {data:owner}=await client.rpc('sales_phone_session',{company,device_id:data.device,phase:'verify'})
+  if(owner!==true)return unavailable()
+ }
+ if(op==='register'){
+  const device=await endpoint()
+  if(!device.credential||!device.username)return reply({pending:true})
+  return reply({token:await api('telephony_credentials/'+encodeURIComponent(device.credential)+'/token',{})})
+ }
+ if(op==='tone'||op==='in_tone'){
+  if(typeof data.digit!=='string'||!/^[0-9*#]$/.test(data.digit)||!uuid.test(data.command))return unavailable()
+  let control
+  if(op==='in_tone'){
+   if(company!==salesOrg||!uuid.test(claim))return unavailable()
+   const c=await incoming('status',{id,agent,claim})
+   if(c?.connected&&!c.ended)control=c.control
+  }else{
+   const v=await service('status',{id,agent})
+   if(v?.org===company&&v.answered&&!v.stopped&&!v.finished)control=v.customer_leg
+  }
+  if(!control)return unavailable()
+  // Only the far leg receives the digit. Never include it in CRM events.
+  await api('calls/'+encodeURIComponent(control)+'/actions/send_dtmf',{digits:data.digit,command_id:data.command})
+  return reply({sent:true})
+ }
+ const receiving=['in_token','in_prepare','in_reserve','in_stop','in_status','voicemail'].includes(op)
  const ctx={id,agent,claim}
  let destination
  if(receiving){
@@ -173,15 +202,16 @@ Deno.serve(rejectOAuthClients(async req=>{
    const c=await incoming('status',ctx)
    return reply({ended:!c,answered:!!c?.connected,answeredAt:c?.connected})
   }
-  if(op==='in_token'&&!await incoming('claim',ctx))return unavailable()
+  if((op==='in_token'||op==='in_prepare')&&!await incoming('claim',ctx))return unavailable()
  }else{
- if(!['token','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
+ if(!['token','prepare','reserve','dial'].includes(op)||!uuid.test(target)||!uuid.test(company))return unavailable()
  const {data:route}=await client.rpc('sales_voice_route',{company,target})
  destination=route?.destination
- if(!destination||!configured)return unavailable()
+ if(!destination||!configured||data.expected&&data.expected!==destination)return unavailable()
  const phone=parsePhoneNumberFromString(destination)
  if(phone?.country!=='US'||phone.number!==destination||!['FIXED_LINE_OR_MOBILE','FIXED_LINE','MOBILE','TOLL_FREE','VOIP'].includes(phone.getType()||''))return unavailable()
  }
+ if(op==='prepare'||op==='in_prepare')return reply({destination})
  let device=await endpoint()
  if((op==='token'||op==='in_token')&&!device.credential){
   let connection=env('TELNYX_CONNECTION_ID')
@@ -208,7 +238,7 @@ Deno.serve(rejectOAuthClients(async req=>{
  if(op==='token'||op==='in_token'){
   return reply({token:await api('telephony_credentials/'+encodeURIComponent(device.credential)+'/token',{}),destination})
  }
- const v=await service(op,{id,agent,target,company,destination})
+ const v=await service(op,{id,agent,target,company,destination,device:data.device,retry_of:data.retryOf})
  if(!v||v.stopped)return unavailable()
  const customer=op==='dial',leg=customer?'customer':'agent'
  try{

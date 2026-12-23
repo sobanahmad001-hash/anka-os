@@ -99,3 +99,43 @@ begin
  perform set_config('test.level','reader',true);
  begin perform sales_quick_dial(o,num);raise exception 'reader allowed';exception when insufficient_privilege then null;end;
 end $test$;
+
+alter table sales_private.incoming_calls add started timestamptz default now(),add expires timestamptz;
+\ir ../../supabase/migrations/20261224130000_sales_phone_sessions.sql
+do $phones$
+declare
+ o uuid=gen_random_uuid(); rep uuid=gen_random_uuid(); d uuid=gen_random_uuid(); rival uuid=gen_random_uuid();
+ a uuid=gen_random_uuid(); c uuid=gen_random_uuid(); ctx jsonb; second jsonb;
+begin
+ perform set_config('test.level','rep',true);perform set_config('test.actor',rep::text,true);
+ insert into organizations values(o);
+ insert into sales_private.voice_route(org,agent,enabled) values(o,rep,true);
+ insert into sales_records(id,organization_id,owner_id,kind,name) values(c,o,rep,'contact','Phone test');
+ assert not has_table_privilege('authenticated','sales_private.phone_sessions','select');
+ assert not has_function_privilege('authenticated','public.sales_voice_service(text,jsonb)','execute');
+ assert sales_phone_team(o) is null;
+ assert sales_phone_session(o,d,'Ready');
+ assert not sales_phone_session(o,rival,'Ready');
+ assert not sales_phone_session(o,rival,'release');
+ assert sales_phone_session(o,d,'verify');
+ ctx=jsonb_build_object('id',a,'company',o,'device',d,'agent',rep,'target',c,'destination','+12025550121');
+ assert sales_voice_service('reserve',ctx||jsonb_build_object('device',rival)) is null;
+ assert sales_voice_service('reserve',ctx) is not null;
+ second=ctx||jsonb_build_object('id',gen_random_uuid(),'retry_of',a);
+ assert sales_voice_service('reserve',second) is null;
+ perform sales_voice_service('event',ctx||jsonb_build_object('control','agent','leg','agent','event','call.hangup','sip','480','time',now()));
+ assert sales_voice_service('reserve',second||'{"destination":"+12025550122"}') is null;
+ assert sales_voice_service('reserve',second)->>'retry_of'=a::text;
+ perform sales_voice_service('event',second||jsonb_build_object('control','agent2','leg','agent','event','created','time',now()));
+ assert sales_voice_service('dial',second)->>'dialed' is not null;
+ assert sales_voice_service('dial',second) is null;
+ perform sales_voice_service('event',second||jsonb_build_object('control','agent2','leg','agent','event','call.hangup','sip','480','time',now()));
+ assert sales_voice_service('reserve',ctx||jsonb_build_object('id',gen_random_uuid(),'retry_of',second->>'id')) is null;
+ begin perform sales_voice_service('reserve',second||jsonb_build_object('id',gen_random_uuid()));raise exception 'duplicate';exception when unique_violation then null;end;
+ assert sales_phone_session(o,d,'release');
+ assert sales_phone_session(o,rival,'Ready');
+ perform set_config('test.level','manager',true);
+ assert sales_phone_team(o)->0->>'calls'='1';
+ assert sales_phone_team(o)->0->>'browser_code'='480';
+ assert sales_phone_team(o)->0->>'usd' is null;
+end $phones$;
