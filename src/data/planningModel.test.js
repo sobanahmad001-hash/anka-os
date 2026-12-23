@@ -103,7 +103,8 @@ test('P5 stays inactive in Project Workspace without cross-type drag or browser 
   const deliverySource = readFileSync(new URL('./deliveryRepository.js', import.meta.url), 'utf8')
 
   assert.doesNotMatch(workspaceSource, /\['planning', 'Schedule & Planning'\]/)
-  assert.match(workspaceSource, /<ProjectPlanningPanel[\s\S]*organizationId=\{activeOrganizationId\}[\s\S]*membership=\{activeMembership\}/)
+  assert.doesNotMatch(workspaceSource, /<ProjectPlanningPanel/)
+  assert.match(workspaceSource, /projectWorkTab\(searchParams.get\('tab'\)/)
   assert.match(planningSource, /Project Tasks are not draggable/)
   assert.match(planningSource, /WORK_ITEM_STATUSES\.map\(status/)
   assert.match(planningSource, /title="Timeline"/)

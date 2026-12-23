@@ -40,7 +40,9 @@ function TrackingSettings({project}){
  return <section aria-label="Scheduled website tracking" className="workspace-card p-3 space-y-2"><h4>Scheduled website tracking</h4>
  {error&&<p role="alert">{error}</p>}<fieldset disabled={busy}>
  <button type="button" onClick={()=>load().catch(e=>setError(e.message))}>Load tracking settings</button>
- {status&&<><p>Daily search tracking: {status.enabled?'Enabled':'Paused or not configured'} · {status.state||status.job?.state||'No completed refresh'}</p>
+ {status&&<>{status.state==='reconnect_required'||status.job?.state==='denied'
+  ? <p role="alert">Search reporting needs review. Recent results may be missing. Check the verified property and its engagement mapping in Integrations before reconnecting.</p>
+  : <p>Daily search tracking: {status.enabled?'Enabled':'Paused or not configured'} · {status.state||status.job?.state||'No completed refresh'}</p>}
  <p>Last success: {status.lastSuccess||'Not yet recorded'} · Data through: {status.dataThrough||'Unknown'}</p>
  {!!status.choices?.length&&<><label>Mapped engagement <select value={choice} onChange={e=>setChoice(e.target.value)}>{status.choices.map((c,i)=><option key={c.engagement+c.department} value={i}>{c.department} · {c.engagement}</option>)}</select></label>
  <button type="button" onClick={()=>action({action:'configure',enabled:true,...status.choices[Number(choice)]})}>Enable or reconnect daily search tracking</button></>}

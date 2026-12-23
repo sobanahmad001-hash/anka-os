@@ -78,6 +78,13 @@ export default function SalesOnlyWorkspace(){
  const org=orgs.includes(choice)?choice:orgs[0]
  return <>{orgs.length>1&&<select aria-label="Sales organization" value={org} onChange={e=>choose(e.target.value)}>{orgs.map(o=><option key={o}>{o}</option>)}</select>}<SalesDesk key={user.id+org} org={org}/></>
 }
+function PastDeals({org,revision,select}){
+ const [legacyOpen,setOpen]=useState(false)
+ return <details className="sales-desk-card" onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary>All legacy deals and delivery</summary>
+  {legacyOpen&&<DealList org={org} revision={revision} select={select}/>}
+ </details>
+}
 export function SalesDesk({org,staffRole}){
  const {user}=useAuth()
  const [state,update]=useState({list:'today'}),[importing,setImporting]=useState(false)
@@ -105,10 +112,10 @@ export function SalesDesk({org,staffRole}){
   supabase.rpc('sales_pipeline_desk',{org}).then(({data,error})=>{
    if(live)scope(error?null:data||[])
   }).catch(()=>{if(live)scope(null)})
-  function check(){refresh(n=>n+1)}
+  function check(){if(!document.hidden)refresh(n=>n+1)}
   window.addEventListener('focus',check)
   return ()=>{live=false;window.removeEventListener('focus',check)}
- },[org,role,revision,view])
+ },[org,role,revision])
  useEffect(()=>{
   if(view!=='leads'||role!=='rep')return
   let live=true
@@ -194,7 +201,7 @@ export function SalesDesk({org,staffRole}){
  {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
- {manager&&view==='deals'&&<><details className="sales-desk-card"><summary>All legacy deals and delivery</summary><DealList org={org} revision={revision} select={selectDeal}/></details>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
+ {manager&&view==='deals'&&<><PastDeals org={org} revision={revision} select={selectDeal}/>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
 
  {(view==='today'||view==='calendar')&&<WorkBoard workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':'Contact directory'}</h2>

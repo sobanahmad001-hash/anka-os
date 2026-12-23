@@ -35,11 +35,14 @@ async function catalogFor(document){
 }
 
 export async function indexBrandSources(data,{file,revision,brand},readFile){
- const catalog=await catalogFor(data.document)
+ return withBaseline(await catalogFor(data.document),data.version,{file,revision,brand},readFile)
+}
+
+async function withBaseline(catalog,version,{file,revision,brand},readFile){
  // A legacy approval has no fingerprints. Only the exact approved revision
  // can supply them, even if the first scan is months after the approval.
  if(!brand?.version||brand.frame_hashes||brand.file_key!==file||brand.source_revision!==revision||
-    brand.file_version===data.version||!brand.frames?.length)return catalog
+    brand.file_version===version||!brand.frames?.length)return catalog
  try{
   const old=await readFile({geometry:'paths',version:brand.file_version,ids:brand.frames.join(',')})
   if(old.version===brand.file_version){
@@ -55,7 +58,7 @@ export async function indexBrandSources(data,{file,revision,brand},readFile){
 // Large website files can exceed the edge worker budget before any frame is
 // indexed. Bootstrap top-level pages and sections without parsing vector paths.
 // A partial tree must never supply approval fingerprints or replace a prior scan.
-export async function readDesignIndex(job,readFile){
+async function readSingleIndex(job,readFile){
  if(job.brand?.version||(job.generation&&job.indexDepth!==3)){
   const data=await readFile({geometry:'paths'})
   return {version:data.version,catalog:await indexBrandSources(data,job,readFile)}
@@ -74,4 +77,79 @@ export async function readDesignIndex(job,readFile){
  const full=await indexBrandSources(detailed,job,readFile)
  if(ids.some(id=>!full.brand_hashes[id]))throw Error('Incomplete brand sources')
  return {version,catalog:{...full,index_depth:3,frames:[...catalog.frames.filter(f=>f.kind==='website'),...full.frames.filter(f=>f.kind==='brand')]}}
+}
+
+// Bound decompressed bytes, including chunked responses. A content-length
+// header may describe only the compressed payload.
+class LargeDesign extends Error {}
+export async function readDesignResponse(response,limit=8*1024*1024){
+ const reader=response.body.getReader()
+ const decoder=new TextDecoder('utf-8',{fatal:true})
+ let bytes=0,text=''
+ try{
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   bytes+=value.byteLength
+   if(bytes>limit){
+    await reader.cancel().catch(()=>{})
+    throw new LargeDesign('Design exceeds single read limit')
+   }
+   text+=decoder.decode(value,{stream:true})
+  }
+  return JSON.parse(text+decoder.decode())
+ }finally{reader.releaseLock()}
+}
+
+// Figma can include dependencies outside the requested IDs. Visit only the
+// requested complete subtrees, in file order, at one immutable version.
+async function readInParts(job,readFile){
+ const {version,document}=await readFile({depth:'2'})
+ const catalog={frames:[],notes:[],colors:[],fonts:[],brand_hashes:Object.create(null)}
+ const seen=new Set()
+ let remaining=20
+ async function part(page,ids){
+  if(--remaining<0)throw Error('Design scan request limit reached')
+  let data
+  try{data=await readFile({geometry:'paths',version,ids:ids.join(',')})}
+  catch(error){
+   if(!(error instanceof LargeDesign)||ids.length===1)throw error
+   const mid=Math.floor(ids.length/2)
+   await part(page,ids.slice(0,mid))
+   await part(page,ids.slice(mid))
+   return
+  }
+  if(data.version!==version)throw Error('Design changed during indexing')
+  const canvas=data.document.children.find(node=>node.id===page.id)
+  const roots=new Map(canvas?.children?.map(node=>[node.id,node]))
+  const children=ids.map(id=>roots.get(id))
+  if(children.some(node=>!node))throw Error('Incomplete design sources')
+  const result=await catalogFor({children:[{name:page.name,children}]})
+  for(const frame of result.frames){
+   if(seen.has(frame.id))throw Error('Duplicate Figma frame')
+   seen.add(frame.id)
+   catalog.frames.push(frame)
+  }
+  Object.assign(catalog.brand_hashes,result.brand_hashes)
+  for(const [field,max] of [['notes',100],['colors',32],['fonts',24]]){
+   catalog[field]=[...new Set([...catalog[field],...result[field]])].slice(0,max)
+  }
+ }
+ if(!version||!document.children?.length)throw Error('Incomplete design overview')
+ for(const page of document.children){
+  if(!page.id||!Array.isArray(page.children))throw Error('Incomplete design page')
+  const ids=page.children.map(node=>node.id)
+  if(ids.some(id=>!id))throw Error('Incomplete design identifiers')
+  for(let i=0;i<ids.length;i+=12)await part(page,ids.slice(i,i+12))
+ }
+ if(!catalog.frames.length)throw Error('Incomplete design catalog')
+ return {version,catalog:await withBaseline(catalog,version,job,readFile)}
+}
+
+export async function readDesignIndex(job,readFile){
+ try{return await readSingleIndex(job,readFile)}
+ catch(error){
+  if(!(error instanceof LargeDesign))throw error
+  return readInParts(job,readFile)
+ }
 }

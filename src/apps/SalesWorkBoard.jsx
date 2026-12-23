@@ -201,6 +201,7 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  useEffect(()=>{
   if(board&&!manager&&!tasksOnly&&!calendar)return warmQueue(board,actor,active,now)
  },[board,manager,tasksOnly,actor,active,now])
+ const savingNow=useRef(false)
  const advanceFrom=useRef(null)
  const [advancing,setAdvancing]=useState(false)
  const pending=useRef(cache.pending||null)
@@ -250,16 +251,17 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
    tick(Date.now())
   }
   read()
-  const timer=setInterval(()=>{if(!document.hidden)read()},60000)
+  const timer=setInterval(()=>{if(!document.hidden&&!savingNow.current)read()},60000)
   return ()=>{live=false;controller.abort();clearInterval(timer);clearTimeout(backoff)}
  },[org,actor,revision,retryRead,scoped])
  async function run(target,p,advance){
-  if(busy||advanceFrom.current)return false
+  if(savingNow.current||busy||advanceFrom.current)return false
+  savingNow.current=true
   setBusy(true);cache.error='';setError('');setSaved('')
   try{
    const key=receiptKey(actor,target,p)
    const slot='sales:retry:'+actor+':'+target
-   const hash=typeof window.sessionStorage==='undefined'?'':Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).join('-')
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))).join('-')
    let prior
    try{prior=JSON.parse(window.sessionStorage.getItem(slot))}catch{prior=null}
    if(pending.current?.key!==key)pending.current={key,id:prior?.hash===hash?prior.id:crypto.randomUUID()}
@@ -270,13 +272,14 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
    }
    try{window.sessionStorage.setItem(slot,JSON.stringify({hash,id:pending.current.id}))}catch{/* in-memory retry remains available */}
    const {error}=await supabase.rpc('sales_work_action',{target,request_id:pending.current.id,p})
+   if(error?.code==='57014')throw Error('Save timed out. Your draft is here. Retry unchanged to reuse the same save request.')
    if(error)throw error
    try{window.sessionStorage.removeItem(slot)}catch{/* storage unavailable */}
    cache.pending=null;pending.current=null;setSaved(p.op==='book'?'Meeting requested · awaiting closer acceptance.':p.op==='log'&&p.due?'Activity and follow-up saved.':'Saved');advanceFrom.current=advance&&onOpen?{id:target,selection}:null
    setAdvancing(!!advanceFrom.current)
    onChange()
    return true
-  }catch(e){cache.error=e.message;setError(e.message);return false}finally{setBusy(false)}
+  }catch(e){cache.error=e.message;setError(e.message);return false}finally{savingNow.current=false;setBusy(false)}
  }
  const retryButton=(readError||error)&&<button type="button" onClick={()=>{if(!readError)setError('');setReadError('');retry(n=>n+1)}}>Refresh queue</button>
  if(!board)return <p role="status">{readError||error||'Loading Sales work…'} {retryButton}</p>
