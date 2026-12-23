@@ -103,7 +103,7 @@ export default function CallBrief({row,dial,email,revision,count,actor}){
  <b>{s.business} · {s.campaign}</b></div>)}</section>}
  <div className="sf-tabs">{['Activity','Notes','Tasks','Research'].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>setTab(x)}>{x}</button>)}</div>
  <div hidden={tab!=='Tasks'}>{row.tasks.length?row.tasks.map(t=><div key={t.id} className="cb-past">{t.title} · {stamp(t.due_at)}</div>):'No open tasks'}</div>
- <div hidden={tab!=='Notes'} className="cb-notes">{d.brief||d.notes||'No contact notes'}{d.brief&&d.notes&&<p>{d.notes}</p>}{events.filter(x=>x.kind==='Note').map((e,i)=><Past key={i} item={e}/>)}</div>
+ <div hidden={tab!=='Notes'} className="cb-notes">{d.brief||d.notes||(events.some(x=>x.kind==='Note')?'':'No contact notes')}{d.brief&&d.notes&&<p>{d.notes}</p>}{events.filter(x=>x.kind==='Note').map((e,i)=><Past key={i} item={e}/>)}</div>
  <div hidden={tab!=='Research'}>
  <div className="cb-meta"><span>{b.industry||'Contact'}</span><span>{count} more in queue</span></div>
   {last&&<section className="cb-past"><div><b>Last call · {last.outcome||'Logged'}</b><time>{stamp(last.at)}</time></div>
