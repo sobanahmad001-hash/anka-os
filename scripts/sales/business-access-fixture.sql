@@ -162,6 +162,7 @@ reset role;
 \ir customer-relationships.sql
 \ir pipeline-desk.sql
 \ir campaign-workspace.sql
+\ir queue-lookup.sql
 \ir inbound-access.sql
 \ir inbox-reads.sql
 rollback;
