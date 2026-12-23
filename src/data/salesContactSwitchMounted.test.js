@@ -33,6 +33,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   const calls = []
   let finishFirstSave, finishCheck, role='rep', routeError=false
   let registered=true,queueTimeout=false
+  const boardReads=[]
   const checked = [], messages = []
   const mailCalls=[]
   const client = {
@@ -67,8 +68,9 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
       if (name === 'sales_invited_role') return { data: role }
       if (name === 'sales_work_orgs') return {data:['org']}
       if (name === 'sales_call_context') return {data:{history:[{summary:args.target+' previous call'}],completed:[]}}
-      if (name==='sales_focus_board'&&queueTimeout)return {error:{code:'57014',message:'canceling statement due to statement timeout'}}
-      if (name === 'sales_work_board'||name==='sales_focus_board') return {data:{rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
+      if (name==='sales_daily_board'||name==='sales_focus_board')boardReads.push(name)
+      if ((name==='sales_daily_board'||name==='sales_focus_board')&&queueTimeout)return {error:{code:'57014',message:'canceling statement due to statement timeout'}}
+      if (name === 'sales_work_board'||name==='sales_focus_board'||name==='sales_daily_board') return {data:{...(name==='sales_daily_board'?{history_deferred:true}:{calls:[{total:4}]}),rows:contacts.map(c=>({...c,tasks:[],meetings:[],owner_id:'agent'}))}}
       assert.equal(name, 'sales_work_action')
       calls.push(args)
       if (calls.length === 1) return new Promise(resolve => { finishFirstSave = resolve })
@@ -346,6 +348,16 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.doesNotMatch(env.container.textContent,/Queue is taking longer|Refresh queue/)
   assert.equal(calls.length,5)
   assert.match(env.container.textContent,/Manager Workshop/)
+  assert.equal(boardReads.at(-1),'sales_daily_board')
+  const history=()=>find(node=>node.tagName==='DETAILS'&&node.textContent.startsWith('Past CallHippo activity'))
+  assert.ok(history())
+  assert.doesNotMatch(history().textContent,/unlinked events/)
+  await act(async()=>props(history()).onToggle({currentTarget:{open:true}}))
+  assert.equal(boardReads.at(-1),'sales_focus_board')
+  assert.match(history().textContent,/4 unlinked events/)
+  await act(async()=>props(history()).onToggle({currentTarget:{open:false}}))
+  assert.equal(boardReads.at(-1),'sales_daily_board')
+  assert.doesNotMatch(history().textContent,/unlinked events/)
   const teamRow=find(node=>node.tagName==='BUTTON'&&node.textContent.includes('Alpha'))
   await act(async()=>props(teamRow).onClick())
   const beforeManagerMail=mailCalls.length

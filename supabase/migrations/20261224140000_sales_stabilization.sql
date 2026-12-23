@@ -240,4 +240,29 @@ begin
    execute replace(definition,r.needle,r.replacement);
  end loop;
 end $guard$;
+-- Only the new manager read opts out of historical receipt aggregates.
+-- Function-local configuration is restored automatically on return, even
+-- after an error. Existing board callers retain the full response.
+do $history$
+declare definition text=pg_get_functiondef('public.sales_work_board(uuid,uuid)'::regprocedure);
+        field text; marker text;
+begin
+ foreach field in array array['calls','exceptions'] loop
+   marker:=quote_literal(field)||',case when manager then';
+   if array_length(string_to_array(definition,marker),1) is distinct from 2 then
+     raise exception 'Review board history field %',field;
+   end if;
+   definition:=replace(definition,marker,quote_literal(field)||
+    $q$,case when manager and current_setting('anka.defer_receipt_history',true) is distinct from 'on' then$q$);
+ end loop;
+ execute definition;
+end $history$;
+
+create function public.sales_daily_board(org uuid,focus boolean) returns jsonb
+language sql stable security invoker set search_path='' set anka.defer_receipt_history='on' as $$
+ select (case when $2 then public.sales_focus_board($1) else public.sales_work_board($1) end)
+        || '{"history_deferred":true}'::jsonb
+$$;
+revoke all on function public.sales_daily_board(uuid,boolean) from public,anon,authenticated,anka_sales_only,service_role;
+grant execute on function public.sales_daily_board(uuid,boolean) to authenticated,anka_sales_only;
 notify pgrst,'reload schema';

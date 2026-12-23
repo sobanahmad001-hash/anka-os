@@ -189,6 +189,8 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
 }
 export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,onLeads,calendarOnly=false,onCalendar}){
  const [calendar,viewCalendar]=useState(()=>calendarOnly||(!contact&&!tasksOnly&&new URLSearchParams(globalThis.location?.search).has('calendar')))
+ const [historyOpen,setHistoryOpen]=useState(false)
+ const deferHistory=!!manager&&!historyOpen
  const [reviewLimit,showReviews]=useState(10)
  const [reviewing,showPool]=useState(false)
  const local=useRef({})
@@ -214,8 +216,11 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
    reading=true
    let result
    try{
-    const query=scoped?supabase.rpc('sales_focus_board',{org}):supabase.rpc('sales_work_board',{org})
-    result=await (query.abortSignal?query.abortSignal(controller.signal):query)
+    const fetchBoard=query=>query.abortSignal?query.abortSignal(controller.signal):query
+    const fullBoard=()=>fetchBoard(scoped?supabase.rpc('sales_focus_board',{org}):supabase.rpc('sales_work_board',{org}))
+    result=await (deferHistory?fetchBoard(supabase.rpc('sales_daily_board',{org,focus:scoped})):fullBoard())
+    // Keep older databases and a schema-cache reload compatible during rollout.
+    if(live&&deferHistory&&result.error?.code==='PGRST202')result=await fullBoard()
    }catch{result={error:{message:'Network unavailable'}}}
    reading=false
    const {data,error}=result
@@ -253,7 +258,7 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
   read()
   const timer=setInterval(()=>{if(!document.hidden&&!savingNow.current)read()},60000)
   return ()=>{live=false;controller.abort();clearInterval(timer);clearTimeout(backoff)}
- },[org,actor,revision,retryRead,scoped])
+ },[org,actor,revision,retryRead,scoped,deferHistory])
  async function run(target,p,advance){
   if(savingNow.current||busy||advanceFrom.current)return false
   savingNow.current=true
@@ -341,7 +346,9 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  <small>Connected requires a completed outbound call with recorded duration. Wins include opportunities linked to discovery.</small></details>
  <details><summary>Deal follow-up · {board.deals?.length||0}</summary>
  {board.deals?.map(d=><p key={d.id}>{d.name} · {d.milestone||d.stage} · {d.state==='won'?d.accepted?'Delivery accepted':d.handed?'Awaiting delivery acceptance':d.review_requested?'Delivery approval requested':'Review Workshop handoff':d.state==='open'?d.due?(Date.parse(d.due)<now?'Overdue · ':'')+display(d.due):'Missing next action':'Closed'} {onDeal&&<button onClick={()=>onDeal(d.id)}>Open deal</button>}</p>)}</details>
- <details><summary>Past CallHippo activity · {board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events</summary>
+ <details open={historyOpen} onToggle={event=>setHistoryOpen(event.currentTarget.open)}>
+ <summary>Past CallHippo activity{historyOpen&&!board.history_deferred&&` · ${board.calls?.reduce((a,b)=>a+b.total,0)||0} unlinked events`}</summary>
+ {historyOpen&&board.history_deferred&&<p role="status">{readError?'Refresh queue to retry history.':'Loading call history…'}</p>}
  {board.calls?.map(c=><p key={c.outcome}>{(c.outcome||'Unknown').replaceAll('_',' ')} · {c.total} · {c.aged} older than 1h · Latest {display(c.latest)}</p>)}
  {board.exceptions?.map(c=><details key={c.call_sid}><summary>{display(c.received_at)} · {c.direction} {c.status} · {c.outcome} · {c.evidence?'Reviewed':'Open'}</summary>
  <p>Provider ID · {c.call_sid}</p><p>{c.evidence||'Unassigned'} · {c.bound?'Attempt linked':'No verified attempt binding'}</p>
