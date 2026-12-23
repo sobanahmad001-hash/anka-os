@@ -2,6 +2,63 @@ import {emailDetails} from '../data/salesDay.js'
 import {useEffect,useRef,useState} from 'react'
 import {mailbox,sendMessage} from '../data/salesMailboxClient.js'
 
+import {supabase} from '../lib/supabase'
+import {signedBody} from '../data/salesConversations.js'
+
+export function useSignature(org,actor){
+ const [state,set]=useState(null),[attempt,retry]=useState(0)
+ const key=org+'|'+actor
+ useEffect(()=>{
+  let live=true
+  set(null)
+  async function load(){
+   try{
+    const {data,error}=await supabase.rpc('sales_personal_signature',{org})
+    if(error||typeof data!=='string')throw Error()
+    if(live)set({key,value:data})
+   }catch{if(live)set({key,error:true})}
+  }
+  load()
+  return ()=>{live=false}
+ },[org,key,attempt])
+ return {ready:state?.key===key&&typeof state.value==='string',value:state?.key===key?state.value:'',error:state?.key===key&&state.error,
+  retry:()=>retry(n=>n+1),save:async content=>{
+   const {data,error}=await supabase.rpc('sales_personal_signature',{org,content})
+   if(error||typeof data!=='string')throw Error('Unable to save signature. Try again.')
+   set({key,value:data})
+  }}
+}
+
+export function SignatureSettings({signature}){
+ const [draft,edit]=useState(null),[saving,wait]=useState(false),[message,notify]=useState('')
+ async function save(e){
+  e.preventDefault()
+  if(saving)return
+  wait(true);notify('')
+  try{await signature.save(draft.trim());edit(null);notify(draft.trim()?'Signature saved.':'Signature removed.')}
+  catch{notify('Could not save. Your changes are still here.')}
+  finally{wait(false)}
+ }
+ return <form className="composer" onSubmit={save}>
+  <label>My email signature
+   <textarea rows={5} maxLength={1500} placeholder={'Your name\nTitle · Company\nPhone · Website'} value={draft??signature.value??''}
+    disabled={!signature.ready||saving} onChange={e=>{edit(e.target.value);notify('')}}/>
+  </label>
+  <small>Plain text for your new emails and replies. Clear and save to remove it.</small>
+  {!signature.ready&&<SignaturePreview signature={signature} body=""/>}
+  <footer><button className="primary" disabled={saving||!signature.ready||draft===null}>{saving?'Saving…':'Save signature'}</button></footer>
+  {message&&<p role="status">{message}</p>}
+ </form>
+}
+
+export function SignaturePreview({signature,body}){
+ if(signature.error)return <p role="alert">Signature unavailable. <button type="button" onClick={signature.retry}>Retry</button></p>
+ if(!signature.ready)return <small>Loading signature…</small>
+ const full=signedBody(body,signature.value)
+ return <>{signature.value&&(!body.trim()||full!==body)&&<div aria-label="Email signature" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:'8px 0',borderTop:'1px solid #d5dfec'}}>{signature.value}</div>}
+ {full.length>32000&&<p role="alert">Shorten the message by {full.length-32000} characters to fit your signature.</p>}</>
+}
+
 export function MyMailbox({org,openContacts,onStatus}) {
   const [status,setStatus]=useState(null),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false)
   const [message,setMessage]=useState('')
@@ -45,6 +102,8 @@ export function ContactMailbox({org,contact,actor,onActivity,draftCache}) {
   useEffect(()=>{
     if(draftCache)draftCache.mail={key:peerKey,subject,body,reply}
   },[draftCache,peerKey,subject,body,reply])
+  const signature=useSignature(org,actor)
+  const outgoing=signedBody(body,signature.value)
   const canSend=valid&&!restricted&&status?.delivery&&!status?.reconnect
   function load(){return mailbox('list',{org,contact:contact.id})}
   useEffect(()=>{
@@ -63,9 +122,9 @@ export function ContactMailbox({org,contact,actor,onActivity,draftCache}) {
   }
   async function send(event){
     event.preventDefault()
-    if(!canSend||!subject.trim()||!body.trim())return
+    if(!signature.ready||outgoing.length>32000||!canSend||!subject.trim()||!body.trim())return
     await run(async()=>{
-      const fields={contact:contact.id,expected:peer,subject:subject.trim(),body,parent:reply?.id||null}
+      const fields={contact:contact.id,expected:peer,subject:subject.trim(),body:outgoing,parent:reply?.id||null}
       const result=await sendMessage(org,actor,fields)
       if(result.state==='accepted'){
         if(draftCache?.mail?.key===peerKey&&draftCache.mail.body===body&&draftCache.mail.subject===subject)delete draftCache.mail
@@ -112,7 +171,8 @@ export function ContactMailbox({org,contact,actor,onActivity,draftCache}) {
         <label>Subject<input disabled={busy} required maxLength={240} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
         <label>Message<textarea rows={6} disabled={busy} required maxLength={32000} value={body} onChange={e=>setBody(e.target.value)}/></label>
         {reply && <button type="button" disabled={busy} onClick={()=>{setReply(null);setSubject('')}}>Cancel reply</button>}
-        <button type="submit" disabled={busy||!subject.trim()||!body.trim()}>{reply?'Send reply':'Send email'}</button></form>}
+        <SignaturePreview signature={signature} body={body}/>
+        <button type="submit" disabled={busy||!signature.ready||outgoing.length>32000||!subject.trim()||!body.trim()}>{reply?'Send reply':'Send email'}</button></form>}
       {!status.delivery&&<p>Individual email delivery is inactive.</p>}</>}
     <p role="status">{message}</p></section>
 }

@@ -19,6 +19,7 @@ const link=(url,label)=>/^https?:\/\//i.test(url||'')?<a href={url} rel="norefer
 
 export function ProspectEvidence({person, evidence, intel}){
  return <div className="prospect-evidence">
+ {person.notes&&<p style={{whiteSpace:'pre-wrap'}}>{person.notes}</p>}
  {person.brief&&<p>{person.brief}</p>}
  <dl>{Object.entries({name:'Contact',company:'Company',city:'City',address:'Address',category:'Category',license:'License',license_status:'License status',licensee:'License holder',permit:'Permit',permit_date:'Permit date',owner:'Confirmed owner',main_phone:'Main phone',direct_phone:'Direct phone',public_email:intel?.report?.verification?.status==='invalid'?'Invalid public email':'Public email',verified_email:'Verified email',other_emails:'Other public emails',research:'Research notes',hold_reason:'Review reason'}).map(([key,label])=>person[key]?<div key={key}><dt>{label}</dt><dd>{person[key]}</dd></div>:null)}</dl>
  {!person.owner&&!intel?.report?.owner?.name&&<p>Owner unconfirmed. A license or verified email does not establish ownership.</p>}
@@ -121,7 +122,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
    const {data,error}=await supabase.rpc('sales_prospect_action',preview)
    if(error)throw error
    const skipped=Object.entries(data.skipped).map(([reason,n])=>reason.replaceAll('_',' ')+': '+n).join(' · ')
-   setNotice(data.changed+' updated. '+(skipped?'Skipped or held · '+skipped:''))
+   setNotice(data.changed+' updated. '+(data.noted?data.noted+' notes added to existing contacts. ':'')+(skipped?'Skipped or held · '+skipped:''))
    if(preview.action==='import'&&data.changed){filter({});setCoverage('');setBatch(data.request);setState('all');setQuery('')}
    if(['import','enrich'].includes(preview.action))setSheets([])
    if(preview.action==='approve'){setState('ready');setNotice(data.changed+' approved. Preview the split or set agent counts below to assign.')}

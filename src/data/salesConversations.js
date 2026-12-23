@@ -57,3 +57,10 @@ export function pickContacts(cards,actor,manager,folder,query,drafts){
 }
 export const appendOnce=(events,item)=>events.some(e=>e.id===item.id)?events:[item,...events]
 export const replySubject=s=>(/^re:/i.test(s)?s:'Re: '+s).replace(/[\r\n]/g,' ').slice(0,240)
+
+// Keep stored drafts unsigned. The reviewed text is also the transport retry key.
+export function signedBody(body,signature){
+ const sig=signature?.trim(),end=body.trimEnd()
+ if(!sig||!end||end===sig||end.endsWith('\n'+sig))return body
+ return end+'\n\n'+sig
+}
