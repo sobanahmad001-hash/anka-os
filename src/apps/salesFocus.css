@@ -150,9 +150,8 @@ main:has(> .sf-shell)>header>strong:first-child{display:none}
  .sf-shell .sf-grid .sf-heading .cb-phone button{font-size:13px;min-height:42px}
  .sf-grid .sf-heading .cb-contact-buttons{width:100%;justify-content:flex-start}
  .sf-grid .sf-heading .cb-contact-buttons .ch-choices{display:contents}
- .sf-grid .sf-heading .cb-contact-buttons .ch-choices .ch-control{order:5}
  .sf-shell .sf-grid .sf-heading .cb-phone button:is(.sf-note,.cb-email,.ch-choices button:first-child){flex:1 0 29%}
- .sf-shell .sf-grid .sf-heading .cb-phone button:is(.sf-book,.ch-control){flex:auto;background:none;color:#485b7b;border:0;min-height:34px;padding:2px}
+ .sf-shell .sf-grid .sf-heading .cb-phone button.sf-book{flex:auto;background:none;color:#485b7b;border:0;min-height:34px;padding:2px}
  .sf-shell .sf-grid .sf-breadcrumb button{flex-shrink:0}
  .sf-shell .sf-grid .sf-breadcrumb button:first-child{flex-shrink:1}
 }

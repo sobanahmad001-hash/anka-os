@@ -130,8 +130,7 @@
 @media(max-width:820px){
  .conversationDesk .person .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
  .conversationDesk .person .ch-choices{display:contents}
- .conversationDesk .person .ch-control,.conversationDesk .person .ch-choices>span{grid-column:1/-1;grid-row:2}
- .conversationDesk .person .ch-choices>span{grid-row:3}
+ .conversationDesk .person .ch-choices>span{grid-column:1/-1;grid-row:2}
 }
 .sf-shell .sales-agent-desk:has(>.conversationDesk){width:100%;max-width:none;min-height:0;height:100%;grid-template-rows:minmax(0,1fr);padding:0;gap:0}
 .sf-shell .sales-agent-desk:has(>.conversationDesk):has(>[role=alert]){grid-template-rows:auto;min-height:100%;height:auto}

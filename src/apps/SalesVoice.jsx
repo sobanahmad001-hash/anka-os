@@ -152,7 +152,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    await client.connect()
   }catch{end(incoming?'Call unavailable or already answered. Check microphone access.':'Check microphone access, US phone number and Telnyx setup.')}
  }
- return <Phone.Provider value={{request,busy,ready:access==='ready',access,retry,open:()=>open(true)}}>
+ return <Phone.Provider value={{request,busy,ready:access==='ready',access,retry}}>
  {children}
  <SalesIncoming org={org} ready={access==='ready'&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
  <audio autoPlay ref={audio}/>

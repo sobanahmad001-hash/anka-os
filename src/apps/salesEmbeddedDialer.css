@@ -7,19 +7,13 @@
   border-radius:18px; overflow:hidden; box-shadow:0 16px 54px #0004;
   text-align:left; font-size:14px; line-height:1.4;
 }
-.ch-panel button.ch-control,.ch-choices button.ch-control,.sw-call .cb-phone .ch-choices button.ch-control {
-  border:1px solid color-mix(in srgb,currentColor 24%,transparent);
-  padding:7px 10px; border-radius:9px; font-weight:550; font-size:13px;
-  color:inherit; background:transparent; cursor:pointer; min-height:36px; margin:0;
-}
-.ch-panel button:hover,.ch-choices .ch-control:hover { background:#7989ab30 }
+.ch-panel button:hover { background:#7989ab30 }
 .ch-panel button:focus-visible,.ch-choices button:focus-visible { outline:3px solid #9381f6; outline-offset:2px }
 .ch-choices { display:flex; align-items:center; flex-wrap:wrap; gap:7px }
 .ch-choices [role=alert] { flex-basis:100%; font-size:13px }
 @media(max-width:560px){
   .ch-panel { inset:auto 6px 6px; width:auto; max-height:calc(100dvh - 12px) }
 }
-.sw-call .cb-phone .ch-choices button.ch-control { min-width:0 }
 .ch-panel.sales-desk-card { background:var(--anka-surface,#20232a); z-index:1500; box-sizing:border-box; padding:16px; gap:10px; overflow:auto }
 .ch-panel.sales-desk-card p { margin:0; overflow-wrap:anywhere }
 .ch-panel.sales-desk-card button { color:inherit; border:1px solid #8888; border-radius:8px; padding:9px 12px; cursor:pointer }
