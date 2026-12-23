@@ -230,3 +230,9 @@ enabled = true
 # Cron authenticates using a single-use, expiring database ticket.
 verify_jwt = false
 entrypoint = "./functions/sales-lead-refill/index.ts"
+
+[functions.sales-call-review]
+enabled = true
+# Single-use ticket issued after a consented call ends.
+verify_jwt = false
+entrypoint = "./functions/sales-call-review/index.ts"

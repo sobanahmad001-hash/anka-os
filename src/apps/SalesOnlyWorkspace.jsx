@@ -1,3 +1,4 @@
+import {TeamReviews} from './SalesCallReview.jsx'
 import {navigation,leadRows} from '../data/salesDesk.js'
 import PipelineDesk from './SalesPipelineDesk.jsx'
 import Inbound from './Inbound.jsx'
@@ -181,11 +182,12 @@ export function SalesDesk({org,staffRole}){
  </>}
  {view==='communications'&&<SalesConversationDesk key={org+user.id+role} org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&view==='activity'&&<>
- <div className="sales-report-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
+ <div className="sales-report-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='reviews'} onClick={()=>report('reviews')}>Call reviews</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
+ {reportView==='reviews'?<TeamReviews org={org} revision={revision}/>:<>
  <Inbound org={org} revision={revision} mode="reports"/>
- <SalesManagerDashboard view={reportView} managerId={user.id} org={org} revision={revision}/></>}
+ <SalesManagerDashboard view={reportView} managerId={user.id} org={org} revision={revision}/></>}</>}
 
- {(view==='deals'||manager&&view==='activity')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
+ {(view==='deals'||manager&&view==='activity'&&reportView!=='reviews')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
  {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}

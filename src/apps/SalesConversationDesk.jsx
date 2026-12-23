@@ -1,3 +1,4 @@
+import {useReviews,CallReview} from './SalesCallReview.jsx'
 import {CallExtras,InquiryEntry,ReplyEntry,rpc,useInbox} from './SalesInboxSources.jsx'
 import {inboxRows,filterInbox,combine,threadEvents,folders} from '../data/salesInbox.js'
 import {sources,stages} from '../data/inbound.mjs'
@@ -37,8 +38,9 @@ function glyph(e){
 }
 function Blank({children}){return <div className="empty"><Icon name="inbox" size={26}/>{children}</div>}
 
-export function LastConversation({events,tasks,onComplete}){
+export function LastConversation({events,tasks,onComplete,reviews}){
  const last=recap(events),promise=nextPromise(tasks)
+ const ai=reviews?.get(last?.id)
  return <section className="recap" aria-label="Last call">
   <header><strong><Icon name="phone" size={15}/>Last call</strong>
    {last&&<><small>{date(last.at)}{last.seconds>0&&' · '+duration(last.seconds)}</small>
@@ -46,7 +48,8 @@ export function LastConversation({events,tasks,onComplete}){
   </header>
   {last?<><p>{last.text}</p>
     {last.previous&&<p><b>Previous conversation · {date(last.previous.at)}</b><br/>{last.previous.text}</p>}
-    <small>{last.source}</small></>:<p>No calls logged yet.</p>}
+    <small>{last.source}</small>
+    {ai?.result&&<p><b>AI summary{(ai.partial||ai.result.partial)&&' · Partial'}</b><br/>{ai.result.summary.text}</p>}</>:<p>No calls logged yet.</p>}
   {promise&&<footer><Icon name="calendar" size={19}/>
    <div><b>Next promise</b><span>{promise.title}</span></div>
    <time>{date(promise.due??promise.due_at)}</time>
@@ -54,7 +57,7 @@ export function LastConversation({events,tasks,onComplete}){
   </footer>}
  </section>
 }
-function Touch({e,people,reply,open,allowed,contact,org,run,busy}){
+function Touch({e,people,reply,open,allowed,contact,org,run,busy,review,manager,updated}){
  const [expanded,toggle]=useState(open)
  const call=e.kind==='Call',email=e.kind==='Email',note=!email&&!call
  const title=call?(['in','incoming','inbound'].includes(e.direction)?'Incoming call':'Outgoing call'):email?(e.direction==='in'?'Email received':'Email sent'):e.kind==='Note'?'Note added':e.kind
@@ -71,6 +74,7 @@ function Touch({e,people,reply,open,allowed,contact,org,run,busy}){
     {expanded&&<>{call?<> {summary.text!==label(e)&&<p>{summary.text}</p>}<small>{summary.source}</small></>:<p>{e.body}</p>}
      {email&&allowed&&e.peer===contact.email&&<button className="reply" onClick={()=>reply(e)}><Icon name="reply" size={15}/>Reply</button>}</>}
    </>}
+   {call&&review&&<CallReview key={e.id} org={org} row={review} manager={manager} onChange={updated}/>}
    {call&&<CallExtras {...{e,org,run,busy}}/>}
   </div>
  </article>
@@ -152,6 +156,9 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
  const detail=useRef(null)
  const loaded=!!selectedId&&thread?.id===selectedId
  const current=loaded?{...selected,...thread,events:combine([...selected.events,...thread.events])}:selected
+ const reviewData=useReviews(org,current?.events||[],version+'-'+revision+'-'+(data?.ids?.length||0))
+ const reviews=new Map(reviewData.rows?.map(r=>[r.id,r])||[])
+ function updated(){reviewData.retry();refresh(n=>n+1)}
  const unreadCount=scope.filter(c=>c.unseen.length).length
  const filterCase=['Website inquiries','Inquiries'].includes(folder)
  const audience=manager?'Team inbox':'My inbox'
@@ -378,8 +385,9 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
      {panel==='email'&&canEmail&&<Composer card={current} mailbox={mailbox} draft={draft} setDraft={remember}
       close={()=>{setPanel('');notify(draft===emptyDraft?'No changes.':'Draft saved for this tab.')}} submit={send} discard={()=>{remember(null);setPanel('')}}/>}
 
-     {threadError?<p role="alert">{threadError} <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>:loaded?<LastConversation events={current.events} tasks={current.tasks} onComplete={!busy?openRecord:null}/>:<p>Opening conversation…</p>}
+     {threadError?<p role="alert">{threadError} <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>:loaded?<LastConversation reviews={reviews} events={current.events} tasks={current.tasks} onComplete={!busy?openRecord:null}/>:<p>Opening conversation…</p>}
      </>}
+     {reviewData.failed&&<p role="alert">Call reviews unavailable. <button onClick={reviewData.retry}>Retry reviews</button></p>}
      <div className="timelineTitle"><h3>Timeline</h3>{current.linked&&<button disabled={busy||!loaded} onClick={()=>launch(panel==='note'?'':'note')}><Icon name="note" size={15}/>Add note</button>}</div>
      {panel==='note'&&<form className="composer" onSubmit={saveNote}>
       <textarea aria-label="Contact note" rows={3} value={note} placeholder="Add a note to this contact" maxLength={3000} onChange={e=>write(e.target.value)}/>
@@ -389,7 +397,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
       {(!current.linked||loaded)&&<div className="timeline">{feed.map((e,i)=>e.inquiry?
       <InquiryEntry key={'case:'+e.id} row={e.inquiry} team={team} manager={manager&&data.manage} org={org} busy={busy} run={run} onOpen={openRecord} expanded={filter==='Inquiry'||i===0}/>:
       e.reply?<ReplyEntry key={'reply:'+e.id} row={e.reply} {...{org,manager,busy,run,mark}}/>:
-      <Touch key={e.id+filter+folder} {...{org,run,busy}} e={e} people={people} contact={current} reply={reply} allowed={!busy&&canEmail} open={i===0||e.id===current.top?.id}/>)}
+      <Touch review={reviews.get(e.id)} manager={manager} updated={updated} key={e.id+filter+folder} {...{org,run,busy}} e={e} people={people} contact={current} reply={reply} allowed={!busy&&canEmail} open={i===0||e.id===current.top?.id}/>)}
       {!feed.length&&<Blank>No activity in this view.</Blank>}
      {current.more&&<button disabled={busy} onClick={()=>extend(n=>n+1)}>Load older activity</button>}
      </div>}

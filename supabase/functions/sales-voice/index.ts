@@ -47,7 +47,7 @@ Deno.serve(rejectOAuthClients(async req=>{
   return data
  }
  async function transcript(op:string,p:object){
-  const {data,error}=await admin.rpc('sales_transcription_service',{op,p})
+  const {data,error}=await admin.rpc('sales_call_capture',{op,p})
   if(error)throw Error('Transcript unavailable')
   return data
  }
@@ -61,6 +61,13 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(!app||!await verified(req,raw))return unavailable()
   const {id:event_id,event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
   if(String(x.connection_id)!==app)return reply({})
+  // Signed events are linked by the unique caller leg saved at consent, including inbound calls without client_state.
+  if(event==='call.transcription'){
+   const segment=finalSegment(x.transcription_data)
+   if(uuid.test(event_id)&&segment&&time&&x.call_control_id)
+    await transcript('line',{control:x.call_control_id,event_id,time,...segment})
+   return reply({})
+  }
   if(!x.client_state||/^(pickup|voicemail):/.test(atob(x.client_state))){
    const task=receiver.event(event,x)
    if(event==='call.initiated')EdgeRuntime.waitUntil(task.catch(()=>console.warn('Incoming call could not start')))
@@ -69,13 +76,6 @@ Deno.serve(rejectOAuthClients(async req=>{
   }
   const [id,leg]=atob(x.client_state).split(':')
   if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
-  if(event==='call.transcription'){
-   const segment=finalSegment(x.transcription_data)
-   if(leg==='customer'&&uuid.test(event_id)&&segment&&time&&x.call_control_id){
-    await transcript('line',{id,control:x.call_control_id,event_id,time,...segment})
-   }
-   return reply({})
-  }
   if(event==='call.cost'&&(x.status==='error'||!/^\d+(\.\d+)?$/.test(String(x.total_cost))))return reply({})
   const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id})
   if(v?.stopped&&['call.initiated','call.answered'].includes(event))await stop(x.call_control_id).catch(()=>{})
@@ -96,15 +96,16 @@ Deno.serve(rejectOAuthClients(async req=>{
  const {op,company,target,id,consent,claim}=data
  const agent=user.id
  if(!uuid.test(id))return unavailable()
- if(op==='transcribe'||op==='end_transcription'){
-  if(!uuid.test(company)||!uuid.test(target))return unavailable()
-  const start=op==='transcribe'
+ const inboundText=op==='in_transcribe'||op==='in_end_transcription'
+ if(inboundText||op==='transcribe'||op==='end_transcription'){
+  if(!uuid.test(company)||(inboundText?company!==salesOrg||!uuid.test(claim):!uuid.test(target)))return unavailable()
+  const start=op==='transcribe'||op==='in_transcribe'
   if(start){
    if(consent!==true)return unavailable()
-   const {data:route}=await client.rpc('sales_voice_route',{company,target})
-   if(!route?.destination)return unavailable()
+   const {data:route}=await client.rpc('sales_voice_route',inboundText?{company}:{company,target})
+   if(route?.provider!=='Telnyx'||(!inboundText&&!route.destination))return unavailable()
   }
-  const ctx={agent,id,company,target,consent:consent===true}
+  const ctx={agent,id,company,target,claim,incoming:inboundText,consent:consent===true,review:data.review===true}
   const state=await transcript(start?'start':'stop',ctx)
   if(!state?.control)return unavailable()
   const path='calls/'+encodeURIComponent(state.control)+'/actions/transcription_'
@@ -112,6 +113,7 @@ Deno.serve(rejectOAuthClients(async req=>{
    await api(path+'stop',{command_id:id})
    return reply({transcribing:false})
   }
+  if(state.confirmed)return reply({transcribing:true})
   await api(path+'start',transcriptionCommand(state.command))
   if(!await transcript('confirmed',{...ctx,command:state.command})){
    await api(path+'stop',{command_id:id}).catch(()=>{})
@@ -200,8 +202,7 @@ Deno.serve(rejectOAuthClients(async req=>{
    connection_id:app,from:env('TELNYX_FROM'),to:customer?v.destination:'sip:'+device.username+'@sip.telnyx.com',
    timeout_secs:customer?35:20,client_state:btoa(id+':'+leg),command_id:customer?crypto.randomUUID():id,
    webhook_url:url+'/functions/v1/sales-voice',
-   ...(customer?{link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:{}),
-   ...(customer&&v.recording?{record:'record-from-answer',record_channels:'dual',record_format:'mp3'}:{})
+   ...(customer?{link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:{})
   })
   const current=await service('event',{id,leg,control:call.call_control_id,event:'created',time:new Date().toISOString()})
   if(!current||current.stopped){await stop(call.call_control_id);return unavailable()}

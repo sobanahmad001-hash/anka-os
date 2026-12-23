@@ -94,3 +94,13 @@ Replaces the three stacked communications panels for both Sales roles. Conversat
 Read status is per organization, signed-in user and event. Opening a thread marks visible inbound activity. Campaign messages require an explicit read. Reading never resolves, unsubscribes, assigns or closes a task. A draft remains scoped to the mailbox and browser tab. The existing provider history limit applies to voicemail. New messages appear on refresh or the next visible one-minute check.
 
 Release against 601730b after permission fixtures and CI. Apply sales_inbox_reads before shipping the frontend. Verify an agent and a manager on phone and desktop with synthetic website inquiries, voicemail, transcripts, private email and a failed load. Verify the owner filter and assignment controls are manager-only. For recovery restore the previous web build and retain the additive read markers.
+
+## Consented Telnyx text and call reviews • 23 December 2026
+
+Both directions share one prompt after answer. The operator only starts speech capture after everyone agrees to saving text and AI review. Declining leaves the call usable. Live recording stays disabled in both the provider request and database policy. The existing unattended voicemail greeting and mailbox remain separate. Only final signed events for the consented caller leg are stored, with event deduplication. Track labels stay neutral pending a connected two-party check. Unmatched calls remain manager-only. No backfill.
+
+Inbox shows the latest summary above the timeline and evidence, suggested follow-up and transcript on the call. Managers can filter the latest 50 consented calls in Reports → Call reviews. Coaching is removed server-side for agents. A rep must have handled the call and still own the contact. Only the handler who owns the contact can explicitly confirm a dated task. Review does not close promises, assign contacts, make calls or send messages.
+
+After hangup and a 20-second grace period the minute scheduler issues short-lived tickets. One reservation per call uses the existing provider and shared research limits. No automatic resend after an uncertain charge. Long or interrupted transcripts get partial labels. For missing evidence, budget exhaustion or disabled AI, review the transcript manually. An older client can consent to text only.
+
+Release from b949807 after fixtures and browser checks. Apply the migration, verify the review worker and signed voice handler, then release the web client. For rollback restore the preceding web and voice releases and pause the sales-call-review job. Preserve private text and cost records. Never enable call recording as a fallback.

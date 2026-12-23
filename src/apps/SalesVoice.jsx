@@ -34,8 +34,7 @@ export function VoiceOwner({org}){
  }
  return <details><summary>Owner · Telnyx {info.enabled?'active':'inactive'} · ${Number(info.usd).toFixed(4)} confirmed · Recording {info.recording?'on':'off'}</summary>
  <p>This month (UTC) · {info.calls} customer attempts · {info.pending} awaiting full cost. Includes browser and customer legs reported by Telnyx. The $5 bundle, taxes and separate fees are excluded.</p>
- <p>Recording starts on answer for future Telnyx calls when enabled. Confirm disclosure and consent arrangements before enabling.</p>
- <button disabled={busy} onClick={()=>change(!info.recording)}>{info.recording?'Disable':'Enable'} recording</button>
+ <p>Live call recording is off. Transcription requires permission on each call.</p>
  <button disabled={busy} onClick={()=>change(null)}>Refresh charges</button> {error}
  {info.recent?.map(c=><p key={c.started}>{new Date(c.started).toLocaleString()} · Browser ${c.agent_cost??'pending'} · Customer {c.dialed?c.customer_cost??'pending':'—'}</p>)}
  </details>
@@ -49,7 +48,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
  async function transcription(start){
   const job=active.current
   if(!job||job.pending||!job.connected)return
-  if(start&&!window.confirm('Has everyone agreed to live transcription and saving the text in Sales? Start only after consent.'))return
+  if(start&&speech!=='ready')return
   job.pending=true
   setSpeech(start?'starting':'stopping')
   try{
@@ -64,7 +63,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   if(access!=='ready'||active.current||signal.aborted)return
   const job={id:incoming?.id||crypto.randomUUID(),target,company:org,claim:incoming?crypto.randomUUID():undefined}
   // Keep SDK objects, timers and dialer state out of JSON requests.
-  const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,claim:job.claim})
+  const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,review:consent,claim:job.claim})
   const current=()=>active.current===job
   function end(message='Call ended'){
    if(!current())return
@@ -109,7 +108,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
       if(!current())return
       if(state.ended)end()
       else if(state.answered){
-       if(!incoming&&!job.connected&&!state.recording)setSpeech('ready')
+       if(!job.connected&&!state.recording)setSpeech('ready')
        job.connected=true
        show('Connected '+job.number+(state.recording?' · Recording':' · Audio recording off'))
       }
@@ -159,8 +158,13 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
  {visible&&<aside className="sales-desk-card ch-panel" aria-label="Telnyx dialer">
  <strong>Telnyx</strong><p role="status">{access==='checking'?'Checking Sales access…':access==='unavailable'?'Calling unavailable. Check your Sales access.':status||'Use Call on a US contact.'}</p>
  {busy&&speech&&<div className="sales-transcription">
-  {speech==='ready'&&<button type="button" onClick={()=>transcription(true)}>Start transcript after consent</button>}
-  {speech==='on'&&<p role="status">Transcribing both sides</p>}
+  {speech==='ready'&&<>
+   <p>Ask everyone first. “May we save a written transcript and use AI to summarize and review this call? No audio is saved.”</p>
+   <button type="button" onClick={()=>transcription(true)}>Everyone agreed · Start transcript</button>
+   <button type="button" onClick={()=>setSpeech('skipped')}>Continue without transcript</button>
+  </>}
+  {speech==='skipped'&&<small>Transcription off</small>}
+  {speech==='on'&&<p role="status">Transcribing both sides · Audio recording off</p>}
   {speech==='off'&&<p role="status">Transcription stopped</p>}
   {speech==='uncertain'&&<p role="alert">Start unconfirmed. Stop transcription or end the call.</p>}
   {speech==='stopFailed'&&<p role="alert">Stop unconfirmed. End the call if consent was withdrawn.</p>}
