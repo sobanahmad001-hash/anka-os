@@ -41,6 +41,24 @@ export async function setup(mode,{app,from,url,api,ready}){
  return {...report,ready:report.application&&report.active&&!report.forwarding&&report.v2&&report.destination&&report.assigned}
 }
 
+// The SDK can receive different leg/session IDs on the SIP side of a bridge.
+// Pair only the browser INVITE. Never forward this value to a customer.
+export function browserInvite(state,pair){
+ return {custom_headers:[{name:'X-Anka-Pair',value:pair}],client_state:btoa(state+':'+pair)}
+}
+
+export async function deviceHealth(api,device){
+ if(!device?.credential)return {device:'pending'}
+ const credential=await api('telephony_credentials/'+encodeURIComponent(device.credential))
+ if(!credential?.sip_username||credential.sip_username!==device.username||credential.expired||credential.revoked)return {device:'invalid'}
+ const id=credential.resource_id?.match(/^connection:([0-9]+)$/)?.[1]
+ if(!id)return {device:'unknown'}
+ const route=await api('credential_connections/'+id)
+ const sip=route?.sip_uri_calling_preference
+ return {device:route?.active!==true?'inactive':!sip||sip==='disabled'?'routing':'ready',
+  sip:['unrestricted','internal','disabled'].includes(sip)?sip:'other'}
+}
+
 export function inbound({api,store,app,from,url,wait=delay}){
  const command=(ctl,name,fields={})=>api('calls/'+encodeURIComponent(ctl)+'/actions/'+name,{command_id:crypto.randomUUID(),...fields})
  const hang=async ctl=>{if(ctl)await command(ctl,'hangup').catch(()=>{})}
@@ -117,13 +135,14 @@ export function inbound({api,store,app,from,url,wait=delay}){
   if(!c||!username||!/^[a-z0-9_.-]+$/i.test(username))return
   try{
    await command(c.control,'playback_stop').catch(()=>{})
+   const pair=crypto.randomUUID()
    const call=await api('calls',{connection_id:app,from,to:'sip:'+username+'@sip.telnyx.com',
     link_to:c.control,bridge_on_answer:true,prevent_double_bridge:true,timeout_secs:10,
-    command_id:ctx.claim,client_state:btoa('pickup:'+ctx.id+':'+ctx.claim),webhook_url:url+'/functions/v1/sales-voice'})
+    command_id:ctx.claim,...browserInvite('pickup:'+ctx.id+':'+ctx.claim,pair),webhook_url:url+'/functions/v1/sales-voice'})
    if(!await store('attached',{...ctx,control:call.call_control_id})){
     await hang(call.call_control_id);return
    }
-   return {session:call.call_session_id}
+   return {session:call.call_session_id,leg:call.call_leg_id,pair}
   }catch{await cancel(ctx)}
  }
  async function cancel(ctx){

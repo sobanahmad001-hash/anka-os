@@ -25,6 +25,16 @@ export function useDialBusy(){
   return !!useContext(Phone)?.busy
 }
 
+export function PhoneHealth(){
+  const desk=useContext(Phone)
+  if(!desk)return null
+  return <button type="button" className="sales-phone-health" data-state={desk.label}
+    title="Test phone access and microphone without calling anyone"
+    disabled={desk.busy||desk.access==='checking'||desk.label==='Offline'} onClick={desk.check}>
+    {desk.label}
+  </button>
+}
+
 export function CheckedDial({id,compact=false}) {
   const desk = useContext(Phone)
   const current = useRef(null)
@@ -40,7 +50,7 @@ export function CheckedDial({id,compact=false}) {
   return <span className="ch-choices">
     <button type="button" disabled={!desk?.ready || desk.busy} onClick={dial}>
       {compact && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>}
-      {desk?.busy?'Call in progress…':'Call'}
+      {desk?.busy?desk.phase:'Call'}
     </button>
     {desk?.access==='unavailable'&&<span role="alert">Telnyx unavailable. <button type="button" onClick={desk.retry}>Retry</button></span>}
   </span>

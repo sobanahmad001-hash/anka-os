@@ -41,9 +41,12 @@ test('pickup only connects the claimed browser endpoint, never a PSTN destinatio
  const ctx={claim,id}
  await router.reserve(ctx,'user@another.host')
  assert.equal(commands.length,0)
- assert.equal((await router.reserve(ctx,'gencred01')).session,'browser')
+ const result=await router.reserve(ctx,'gencred01')
+ assert.equal(result.session,'browser')
+ assert.match(result.pair,/^[a-f0-9-]{36}$/)
  const dial=commands.find(c=>c.path==='calls')
  assert.equal(dial.to,'sip:gencred01@sip.telnyx.com')
+ assert.deepEqual(dial.custom_headers,[{name:'X-Anka-Pair',value:result.pair}])
  assert.equal(dial.link_to,'caller')
  assert(dial.prevent_double_bridge)
  assert.equal(dial.record,undefined)
@@ -65,4 +68,18 @@ test('setup is read-only unless authorized, scoped, and does not replace another
  n.call_forwarding_enabled=false
  assert((await setup('activate',opts)).ready)
  assert.deepEqual(writes,[['phone_numbers/123',{connection_id:app}]])
+})
+
+test('health reads only the matched device and never returns its identity',async()=>{
+ const {deviceHealth,browserInvite}=await import('../../supabase/functions/sales-voice/inbound.js')
+ const api=async(path,write)=>{
+  assert.equal(write,undefined)
+  if(path==='telephony_credentials/private')return {sip_username:'mine',resource_id:'connection:123'}
+  assert.equal(path,'credential_connections/123')
+  return {active:true,sip_uri_calling_preference:'internal'}
+ }
+ assert.deepEqual(await deviceHealth(api,{}),{device:'pending'})
+ assert.deepEqual(await deviceHealth(api,{credential:'private',username:'wrong'}),{device:'invalid'})
+ assert.deepEqual(await deviceHealth(api,{credential:'private',username:'mine'}),{device:'ready',sip:'internal'})
+ assert.equal(atob(browserInvite(id+':agent',claim).client_state),id+':agent:'+claim)
 })

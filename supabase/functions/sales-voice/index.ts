@@ -1,4 +1,4 @@
-import { inbound, setup, salesOrg } from './inbound.js'
+import { inbound, setup, salesOrg, browserInvite, deviceHealth } from './inbound.js'
 declare const EdgeRuntime:{waitUntil:(job:Promise<unknown>)=>void}
 import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
@@ -86,7 +86,13 @@ Deno.serve(rejectOAuthClients(async req=>{
  if(data.op==='setup_inbound'&&uuid.test(data.ticket)){
   const {data:mode}=await admin.rpc('sales_incoming_ticket',{token:data.ticket})
   if(!['inspect','activate'].includes(mode))return unavailable()
-  return reply(await setup(mode,{api,app,url,from:env('TELNYX_FROM'),ready:configured}))
+  const report=await setup(mode,{api,app,url,from:env('TELNYX_FROM'),ready:configured})
+  if(mode==='inspect'&&uuid.test(data.agent)){
+   const {data:device}=await admin.rpc('sales_voice_endpoint',{company:salesOrg,who:data.agent})
+   if(!device)return unavailable()
+   return reply({...report,...await deviceHealth(api,device)})
+  }
+  return reply(report)
  }
  const Authorization=req.headers.get('Authorization')||''
  if(!Authorization.startsWith('Bearer '))return unavailable()
@@ -133,12 +139,20 @@ Deno.serve(rejectOAuthClients(async req=>{
   const v=await service(op,{id,agent})
   if(!v)return unavailable()
   if(op==='stop')await Promise.allSettled([stop(v.customer_leg),stop(v.agent_leg)])
-  return reply({ended:!!v.stopped,answered:!!v.answered,recording:v.recording})
+  return reply({ended:!!v.stopped,answered:!!v.answered,answeredAt:v.answered,recording:v.recording})
  }
  async function endpoint(identity_id?:string,username?:string){
   const {data,error}=await admin.rpc('sales_voice_endpoint',{company,who:agent,identity_id,username})
   if(error||!data)throw Error('Voice access unavailable')
   return data
+ }
+ // A diagnostic never issues a login token, provisions credentials or reserves a call.
+ if(op==='health'){
+  if(!configured||!uuid.test(company))return unavailable()
+  const {data:route}=await client.rpc('sales_voice_route',{company})
+  if(route?.provider!=='Telnyx')return unavailable()
+  const [health,application]=await Promise.all([deviceHealth(api,await endpoint()),api('call_control_applications/'+app)])
+  return reply({device:application?.active===true?health.device:'inactive'})
  }
  const receiving=['in_token','in_reserve','in_stop','in_status','voicemail'].includes(op)
  const ctx={id,agent,claim}
@@ -157,7 +171,7 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(op==='in_stop'){await receiver.cancel(ctx);return reply({ended:true})}
   if(op==='in_status'){
    const c=await incoming('status',ctx)
-   return reply({ended:!c,answered:!!c?.connected})
+   return reply({ended:!c,answered:!!c?.connected,answeredAt:c?.connected})
   }
   if(op==='in_token'&&!await incoming('claim',ctx))return unavailable()
  }else{
@@ -198,15 +212,16 @@ Deno.serve(rejectOAuthClients(async req=>{
  if(!v||v.stopped)return unavailable()
  const customer=op==='dial',leg=customer?'customer':'agent'
  try{
+  const pair=crypto.randomUUID()
   const call=await api('calls',{
    connection_id:app,from:env('TELNYX_FROM'),to:customer?v.destination:'sip:'+device.username+'@sip.telnyx.com',
-   timeout_secs:customer?35:20,client_state:btoa(id+':'+leg),command_id:customer?crypto.randomUUID():id,
+   timeout_secs:customer?35:20,command_id:customer?crypto.randomUUID():id,
    webhook_url:url+'/functions/v1/sales-voice',
-   ...(customer?{link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:{})
+   ...(customer?{client_state:btoa(id+':'+leg),link_to:v.agent_leg,bridge_intent:true,bridge_on_answer:true,prevent_double_bridge:true}:browserInvite(id+':agent',pair))
   })
   const current=await service('event',{id,leg,control:call.call_control_id,event:'created',time:new Date().toISOString()})
   if(!current||current.stopped){await stop(call.call_control_id);return unavailable()}
-  return reply({session:call.call_session_id,recording:current.recording})
+  return reply({session:call.call_session_id,recording:current.recording,...(customer?{}:{leg:call.call_leg_id,pair})})
  }catch{
   await service('failed',{id})
   await stop(v.agent_leg).catch(()=>{})
