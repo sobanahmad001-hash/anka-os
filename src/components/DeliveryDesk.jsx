@@ -16,7 +16,7 @@ import './deliveryDesk.css'
 const button='workspace-button'
 const stamp=t=>t?new Date(t).toLocaleString():'Never'
 const link=(file,id,version)=>'https://www.figma.com/design/'+file+'?node-id='+id.replace(':','-')+'&version-id='+encodeURIComponent(version)
-function Brand({source,brand,save}){
+function Brand({source,brand,save,projectId}){
  const {catalog,file_key,file_version}=source
  const options=catalog.frames.filter(f=>f.kind==='brand'&&!f.nested&&/^\d+:\d+$/.test(f.id))
  const sameFile=brand?.file_key===file_key&&brand?.source_revision===source.revision
@@ -28,7 +28,7 @@ function Brand({source,brand,save}){
   const fields=new FormData(event.currentTarget)
   save('brand',{guide:fields.get('guide'),frames:fields.getAll('frame'),previous:brand?.version||0})
  }
- return <details className="sd-section">
+ return <details id={projectId?'brand-'+projectId:undefined} className="sd-section">
   <summary>Brand guidelines · {changed?'Review required':brand?'Approved v'+brand.version:'Awaiting approval'}</summary>
   {changed&&(!sameFile?<p>The connected Figma source changed. Check the brand frames again.</p>
    :differences.length?<ul>{differences.map(id=><li key={id}>
@@ -79,11 +79,17 @@ function Page({focused,choice,page,match,source,save,project,open,owner}){
  return <details className="sd-section" ref={ref} id={'delivery-'+page.id}>
   <summary>{page.title} · {step}</summary>
   {pin&&<p className={stale?'tw-note':''}>Desktop {pin.desktop} · Mobile {pin.mobile} · {stale?'Selection needs review':suggested?'Confirm suggested pair':'Saved selection'}</p>}
+  <p><strong>Next · {step}</strong> · {page.path} · Brief v{page.revision}</p>
+  {(!pin||stale||suggested)&&<p className="tw-note">Check both desktop and mobile frames against the latest approved copy. Resolve changed selections before handoff.</p>}
   <p>Plan approval covers scope. Publication needs separate authorization for the reviewed draft.</p>
   {d&&<div className="sd-progress" aria-label="Current page progress">{[
-    ['Brief',!!page.brief&&page.mode!=='undecided'],['Work approved',d.approved],['WordPress draft linked',d.current],
+    ['Brief',!!page.brief&&page.mode!=='undecided'],['Desktop + mobile pinned',!!pin&&!stale&&!suggested],['Work approved',d.approved],['WordPress draft linked',d.current],
     ['SEO',d.seoMatches],['Design QA',d.qa&&d.accepted],['Release authorized',d.authorized],['Live verified',step==='Verified live']
    ].map(([label,ready])=><span key={label} data-ready={!!ready}>{ready?'✓ ':'○ '}{label}</span>)}</div>}
+  <details><summary>Verify this WordPress revision</summary>
+   <p>Compare the approved copy and both Figma frames at six widths. Check links, forms, SEO title and description, canonical URL and indexing. Record acceptance against this draft. Verify the live page separately after authorized release.</p>
+   {d?.package&&<p>Package · {String(d.package).slice(0,12)}</p>}
+  </details>
   {d?.built&&<p>Latest conversion · {stamp(d.built)}{release==='succeeded'&&Date.parse(d.built)>Date.parse(page.release.at)?' · The earlier publication covers a previous version.':''}</p>}
   {d?.site&&<p>Shared layout · {d.site.family} · {d.site.current?'Current':'Rebind before review'}</p>}
   <p>{page.path} · {page.targets.map(t=>t.query).join(', ')||page.mode} · Last SEO audit {stamp(page.audit)}</p>
@@ -147,7 +153,7 @@ export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,r
  const matches=source?matchPages(data.pages,source.catalog.frames,source.pins):[]
  function save(action,input){run(action,{generation:source?.generation,version:source?.file_version,revision:source?.revision,...input})}
  if(brandOnly)return source?<div className="sd-desk">
-  <fieldset disabled={busy}><Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/></fieldset>
+  <fieldset disabled={busy}><Brand projectId={id} key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/></fieldset>
   <Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  </div>:null
@@ -172,7 +178,7 @@ export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,r
     <button className={button} onClick={()=>run('tracking',{binding:data.binding,revision:data.revision,enabled:!data.sync?.enabled})}>{data.sync?.enabled?'Pause daily import':'Start daily import'}</button></div>}
    <div className="sd-line"><span>Figma · {source?'Last scan '+stamp(source.checked):data.file?'Scan required':'No file'}</span>
     {data.file&&<button className={button} onClick={()=>run('scan')}>Scan Figma now</button>}</div>
-   {source&&<Brand key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/>}
+   {source&&<Brand projectId={id} key={source.file_version+':'+data.brand?.version} source={source} brand={data.brand} save={save}/>}
    {source&&<Artwork key={id} project={id} manage revision={data.brand?.version+':'+source.generation}/>}
    <h3>Page handoffs</h3>
    {!data.pages.length&&<p>Create the sitemap in Website to match designs.</p>}

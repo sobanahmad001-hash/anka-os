@@ -87,6 +87,7 @@ function SavedCopies({project,kind,id,record}){
   if(!result)return <p role="status">Loading saved versions…</p>
   if(!Array.isArray(result.data?.copies))return <p role="status">Copy history is unavailable. Reopen this section to retry.</p>
   const older=result.data.copies.filter(v=>v.number<record.number && typeof v.copy==='string')
+  older.sort((a,b)=>b.number-a.number)
   const previous=older.find(v=>v.id===choice)||older[0]
   if(!previous)return <p>No earlier copies available.</p>
   return <>
@@ -128,7 +129,9 @@ function Proposal({proposal,form,kind,range,apply,close,saveAlternative}) {
 
 const primary=button+' be-primary'
 function BriefForm({project,kind,id,record,onSaved,embedded}) {
-  const saved={copy:record.copy||'',instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:true,...record.detail}
+  const {suggestion,consume,registerEditor,row,knowledge}=useWorkTools()
+  const email=row?.card?.email_activity||row?.card?.channel==='email'
+  const saved={copy:record.copy||'',instructions:'',keywords:'',seo_title:'',seo_description:'',cta:'',needs_design:!email,...record.detail}
   const scope=['brief',project,kind,id].join('/')
   const draft=useWorkingDraft(scope+'/form',saved,record.version||'new',Boolean(record.editable))
   const design=record.design
@@ -136,7 +139,7 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
   const variants=useWorkingDraft(scope+'/alternatives',[],'local')
   const {value:form,setValue:change}=draft
   const {value:reason,setValue:setReason}=feedback
-  const {suggestion,consume,registerEditor,row}=useWorkTools()
+
   const [variant,setVariant]=useState(null)
   const [designer,setDesigner]=useState(record.designer||(record.designers?.length===1?record.designers[0].id:''))
   const [range,selectRange]=useState(null)
@@ -204,6 +207,10 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
 
     try{
       const writing=['save','submit'].includes(action)
+      if(knowledge?.version && ['submit','approve_copy','review'].includes(action)){
+        const latest=await rpc('sphere_card_context',{p_project:project,p_kind:kind,p_source:id})
+        if(latest?.knowledge?.version!==knowledge.version||latest.stale)throw Error('Project brief changed. Keep your draft and refresh the brief before review.')
+      }
       const input=writing ? form : {
         design_version:designNeeded ? design?.id || null : null,
         ...(action.startsWith('changes_') && {reason:reason.trim()}),
@@ -237,6 +244,8 @@ function BriefForm({project,kind,id,record,onSaved,embedded}) {
       <span role="status">{status}</span>
     </div>
     <fieldset className="be-body" disabled={busy}>
+      {email&&<p className="be-callout">{form.needs_design?'This separate design task blocks campaign release. Review the design requirement before submission.':'Write or paste the message here. Choose the newsletter layout after copy approval.'}</p>}
+      {review&&reviewMode&&<p>Review {version} · {row?.due?'Due '+row.due:'Deadline unset'} · {design?.copy&&design.copy!==record.version?'Earlier design needs checking':designNeeded?'Design handoff required':'Copy only'}</p>}
       {draft.remote&&<PrivateDraft draft={draft}/>}
       {feedback.remote&&<PrivateDraft draft={feedback}/>}
       {(dirty||draft.conflict)&&<div>

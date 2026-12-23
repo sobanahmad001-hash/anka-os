@@ -110,6 +110,7 @@ export function schedule(s,d){
  const pages=d.tracks.includes('website'),social=d.tracks.includes('organic')
  return [[1,'Manager',0],[2,'Executive + manager',2],[3,'Designer + manager',5],
  ...(pages?[[4,'Executive + manager',7],[5,'Designer + manager',9],[6,'Manager',13],[7,'Authorized publisher',15]]:[]),
+ ...(d.tracks.includes('email')?[['Newsletter preview and review','Marketing executive',7]]:[]),
  ...(social?[['Calendar and performance','Marketing executive',7]]:[])].map(([key,who,days])=>({key,who,due:plusDays(d.start,days),label:steps[key]||key}))
 }
 export function createTemplates(plan,source,service,paths,start,writer){
@@ -142,4 +143,14 @@ export function createTemplates(plan,source,service,paths,start,writer){
   push('task','Visual identity','Design the selected identity, variants, responsive usage and approved exports.',5,{depends_on:plan.items.length})
  }else push('task','Brand and market research','Review audience, competitors, offer, evidence and exclusions.',2,{needs_design:false})
  return items.filter(i=>!plan.items.some(prev=>prev.title===i.title&&i.type!=='page')&&!source.plans?.some(p=>p.items?.some(prev=>prev.title===i.title&&i.type!=='page')))
+}
+
+export function assignmentBlock(card,tracks,activating) {
+ if(card.writer||card.revision||card.version)return 'Already in progress'
+ if(card.dependency&&!(activating&&card.dependency==='M1 · Approve the execution plan'))return card.dependency
+ if(card.kind==='page')return tracks.includes('website')?'':'Website scope required'
+ if(card.type==='brand')return ''
+ if(card.type!=='activity')return 'Use the original assignment'
+ const track=card.track||(card.channel==='email'?'email':'organic')
+ return tracks.includes(track)?'':track==='email'?'Email campaign distribution required':'Social calendar required'
 }

@@ -24,7 +24,7 @@ import {defaultConversation,linkedWork,updateLink,queueState} from '../data/team
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {decisionGroups,buildQueue, managerDesignRows, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
+import {portableBrief,decisionGroups,buildQueue, managerDesignRows, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
 import {AddActivity, Brief, ProjectWorkMembers} from '../components/ProjectRoleWork.jsx'
 import {MarketingManagerProjects} from '../components/MarketingManagerProjects.jsx'
 import AssignedDesignCard from '../components/AssignedDesignCard.jsx'
@@ -164,27 +164,34 @@ function Workshop({project,actor,proposal,consume,assignment}) {
   </>
 }
 
-function ExternalBrief({row,blocked}){
+function ExternalBrief({row,blocked,knowledge}){
   const [message,setMessage]=useState('')
-  const [excerpt,edit]=useState('')
-  const [checked,confirm]=useState(false)
+  const [draft,setDraft]=useState(null)
+  const excerpt=draft?.version===knowledge?.version?draft?.text||'':''
+  const edit=text=>setDraft({text,version:knowledge?.version})
+  const [confirmed,confirm]=useState(null)
   // Never export discussion, raw context, files, contact details or internal links.
-  const text=['Prepare a draft for human review. Do not publish or send.',
-    'Assignment: '+row.card.title, row.target&&'Target date: '+row.target,
-    versionLabel(row.card),excerpt.trim()].filter(Boolean).join('\n')
+  const approved=knowledge?.version&&knowledge.summary
+  const text=portableBrief(row,[versionLabel(row.card),knowledge?.version&&'Plan v'+knowledge.version].filter(Boolean).join(' · '),excerpt)
+  const checked=confirmed===text
   async function copy(){
     if(!checked||blocked)return
     try{await navigator.clipboard.writeText(text);setMessage('Brief copied. No information was sent.')}
     catch{setMessage('Clipboard unavailable. Select the preview and copy it manually.')}
   }
   return <details className="workspace-card mt-3 p-4">
-    <summary>Copy AI brief</summary>
+    <summary>Copy brief</summary>
     {blocked?<p>Resolve the dependency or refresh the assignment before exporting.</p>:<>
       <p>Use an approved account. Add only material cleared for sharing. Client details and conversations are excluded by default.</p>
+      {approved&&<button type="button" className={button} onClick={()=>{
+        edit(approved.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|\+?\d[\d ().-]{7,}\d/gi,'[removed]'))
+        confirm(false);setMessage('')
+      }}>Use approved team summary</button>}
+      <p>Remove names and private details. Paste finished work into the editor on this assignment.</p>
       <label>Approved instructions<textarea className="w-full border rounded p-2" rows={4} value={excerpt}
         onChange={e=>{edit(e.target.value);confirm(false);setMessage('')}}/></label>
       <pre className="whitespace-pre-wrap my-3">{text}</pre>
-      <label><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> I checked the title and text for permission to share.</label>
+      <label><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked?text:null)}/> I checked the title and text for permission to share.</label>
       <div><button className={button} type="button" disabled={!checked} onClick={copy}>Copy reviewed text</button></div>
       <p role="status">{message}</p>
     </>}
@@ -277,7 +284,7 @@ function WorkDetail({onDecision,inspectPage,workshops=true,row,actor,route,desig
     }}
   }
   const [notice,hint]=useState('')
-  const tools={workshops,action,confirmation,studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
+  const tools={workshops,knowledge:context?.knowledge,action,confirmation,studioScope:[actor,projectId,row.card.id||'general'].join('/'),visualBrief,reference:context?reference:null,desk,suggestion,consume:()=>setSuggestion(null),registerEditor,nextReview,
     readEditor:()=>editor.current?.(),suggest,row,mode,designRequest,overview,refresh,openWork,release}
 
   const {project,card,design,status,owner,kind,sourceId,calendar}=row
@@ -336,7 +343,7 @@ function WorkDetail({onDecision,inspectPage,workshops=true,row,actor,route,desig
     <p>{project.project_name} · Project Work</p>
     <h1 className="workspace-title">{card.title}</h1>
     <p>{status} · {row.due?'Due '+date(row.due):'No deadline'}</p>
-    <p>Your project manager updates this assignment in Project Work. Any review or publishing steps appear separately when assigned.</p>
+    <p>Manager-owned status · Your project manager updates this assignment in Project Work. Any review or publishing steps appear separately when assigned.</p>
   </section>
   if(row.legacy)return <section>
     <button className={button} onClick={back}>← Back to reconciliation</button>
@@ -371,7 +378,7 @@ function WorkDetail({onDecision,inspectPage,workshops=true,row,actor,route,desig
         {(suggestionPair||context?.stale)&&<p role="alert">Confirm the current Figma selection before using this brief.</p>}
         {mode==='manager'&&row.dependency&&/^M[0-7]/.test(row.dependency.title)&&<button className={button} onClick={()=>onDecision(projectId,row.dependency.title[1])}>Open prerequisite →</button>}
         {mode==='manager'&&kind==='page'&&<button className={button} onClick={()=>inspectPage(projectId,sourceId)}>Page, staging and QA →</button>}
-        <ExternalBrief key={JSON.stringify([snapshot,card.title,row.target])} row={row} blocked={!!(!context||contextError||suggestionPair||row.dependency||row.blocked||context?.stale||initial!==snapshot)}/>
+        <ExternalBrief knowledge={context?.knowledge} key={JSON.stringify([sourceId,projectId,card.title,row.due,card.calendar_date])} row={row} blocked={!!(!context||contextError||suggestionPair||row.dependency||row.blocked||context?.stale||initial!==snapshot)}/>
         <details className="workspace-card p-4 mt-3"><summary>Project brief and design references</summary>
         {contextError?<p role="alert">Project context unavailable.</p>:<p className="whitespace-pre-wrap">{reference}</p>}
         {context?.stale?<p role="alert">Brand selection needs review.</p>:frames&&Object.entries(frames).map(([device,url])=>
@@ -793,12 +800,12 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
            <button className={button} onClick={()=>{if(workshops){navigate('Work chat');search('Writer needed')}else{search('');narrow('assignment')}}}>Assign writers · {rows.filter(r=>r.assignment&&!r.legacy&&!r.inventory).length}</button>
            <button className={button} onClick={()=>navigate('Operations')}>Website delivery & connections</button>
           </div>}
+          {view===openLabel[mode]&&!query&&(!filter||manager&&['blocked','at-risk','attention','waiting'].includes(filter))&&<TeamOverview onDecision={onDecision} rows={rows} projects={scoped} mode={mode} select={select} chooseProject={changeProject} filter={(id,projectId)=>{if(projectId)choose(projectId);narrow(id)}}/>}
           {view===openLabel[mode]&&<div className="tw-metrics">
             {metrics.map(([id,label])=><button key={id} className="workspace-metric" aria-pressed={filter===id} onClick={()=>narrow(filter===id?'':id)}>
               <strong>{visibleQueue(rows,view,'',id).length}</strong>{label}
             </button>)}
           </div>}
-          {view===openLabel[mode]&&!filter&&!query&&<TeamOverview onDecision={onDecision} rows={rows} projects={scoped} mode={mode} select={select} chooseProject={changeProject} filter={(id,projectId)=>{if(projectId)choose(projectId);narrow(id)}}/>}
           {view==='Calendar'&&manager&&project&&<button className={button} onClick={()=>onDecision(scope,'recurring')}>Manage recurring work</button>}
           {view==='Calendar'&&(project?.lanes.includes('marketing')
             ? <AddActivity key={project.project_id} project={project.project_id} onSaved={add}/>
@@ -809,7 +816,7 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
             {view===openLabel[mode]&&<button className={button} aria-pressed={filter==='all'} onClick={()=>narrow(filter?'':'all')}>{filter?'Clear filter':'All work'}</button>}
           </div>
            {['Calendar','Assets','Results'].includes(view)?<TeamViews rows={inbox} view={view} select={select} mode={mode} actor={actor} calendar={calendar} setCalendar={setCalendar}/>:
-            <Queue rows={inbox} select={select} view={view} filtered={Boolean(query||filter)} reset={()=>{search('');narrow('')}} empty={!rows.length} grouped={view===openLabel[mode]&&!filter}/>}
+            <Queue rows={inbox} select={select} view={view} filtered={Boolean(query||filter)} reset={()=>{search('');narrow('')}} empty={!rows.length} grouped={view===openLabel[mode]&&!query&&(!filter||['blocked','at-risk','attention','waiting'].includes(filter))}/>}
         </>}
       </>}
     </div>

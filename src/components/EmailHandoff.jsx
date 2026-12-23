@@ -5,11 +5,23 @@ import {supabase} from '../lib/supabase'
 
 const recent=value=>Boolean(value&&Date.now()-Date.parse(value)<300000)
 const button='workspace-button'
+function sendWindow(time,zone){
+ if(!time)return null
+ // PKT has no daylight-saving changes. Other zones are validated on the server.
+ if(zone!=='Asia/Karachi')return 'Check the Chicago weekday before scheduling in this time zone.'
+ const at=new Date(time+'+05:00')
+ if(!Number.isFinite(at.getTime()))return null
+ const fmt=timeZone=>at.toLocaleString('en-US',{timeZone,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+ const chicago=fmt('America/Chicago')
+ return {text:fmt('Asia/Karachi')+' PKT · '+chicago+' Chicago',weekend:/^(Sat|Sun)/.test(chicago)}
+}
 
 export default function EmailHandoff({row,refresh}){
  const {project:{project_id:p_project},kind:p_kind,sourceId:p_source}=row
  const [data,set]=useState(null),[busy,lock]=useState(false),[error,fail]=useState('')
  const [notice,notify]=useState(''),[segment,pick]=useState('')
+ const [when,changeTime]=useState(''),[zone,changeZone]=useState('Asia/Karachi')
+ const windowCheck=sendWindow(when,zone)
  const pending=useRef(false)
  const c=data?.campaign,l=data?.link
  const list=data?.segments.find(s=>s.name===(segment||l?.segment||''))
@@ -59,6 +71,14 @@ export default function EmailHandoff({row,refresh}){
   {error&&<p role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   {data&&<>
+   <div className="sd-progress" aria-label="Campaign checks">{[
+    ['Service',data.service],['Approved copy',data.version],['Project sender',data.sender&&data.allowed],
+    ['Eligible list',list?.size>0&&list.size<=500],['Saved copy and layout match',current],
+    ['Delivery online',recent(html?data.html_worker:data.worker)],['Sales reply sync',recent(data.inbox)]
+   ].map(([label,ok])=><span key={label} data-ready={!!ok}>{ok?'✓ ':'○ '}{label} </span>)}</div>
+   <details><summary>Before authorizing a send</summary>
+    <p>Check subject, preview text, phone and desktop rendering, links, footer and unsubscribe. Verify opt-in and suppression. Rehearse with one authorized internal subscriber and check the delivery report and Sales reply before a wider release.</p>
+   </details>
    <p>{data.sender||'Connect a dedicated campaign mailbox.'} · Replies go to Sales → Inbox → Campaign replies.</p>
    <p>Delivery {recent(html?data.html_worker:data.worker)?'online':'offline'} · Reply sync {recent(data.inbox)?'online':'offline'}</p>
    {!data.service&&<p>Planning only. Activate the Marketing service for this project before approving a release.</p>}
@@ -112,10 +132,11 @@ export default function EmailHandoff({row,refresh}){
      </details>}
     {current&&c.state==='draft'&&<button className={button} type="button" disabled={busy||!data.service} onClick={()=>act('approve')}>Approve this revision</button>}
     {current&&c.state==='approved'&&<form className="pf-form" onSubmit={submit('schedule')}>
-      <label>Release time<input name="local_time" type="datetime-local" required/></label>
-      <label>Time zone<input name="zone" defaultValue="Asia/Karachi" required/></label>
+      <label>Release time<input name="local_time" type="datetime-local" value={when} onChange={e=>changeTime(e.target.value)} required/></label>
+      <label>Time zone<input name="zone" value={zone} onChange={e=>changeZone(e.target.value)} required/></label>
+      {windowCheck&&<p role="status">{windowCheck.text||windowCheck}{windowCheck.weekend?' · Choose a Chicago weekday.':''}</p>}
       {!ready&&<p>Check Marketing access, delivery and reply sync before scheduling.</p>}
-      <button className={button} disabled={busy||!ready}>Schedule approved campaign</button>
+      <button className={button} disabled={busy||!ready||!!windowCheck?.weekend}>Schedule approved campaign</button>
     </form>}
     {['approved','scheduled','preparing'].includes(c?.state)&&<button disabled={busy} type="button" className={button} onClick={()=>act('cancel')}>Cancel release</button>}
     {c?.state==='accepted'&&!l.outcomes&&<form className="pf-form" onSubmit={submit('verify')}>

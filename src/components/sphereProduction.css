@@ -21,3 +21,20 @@
 .sp-work button{justify-self:start}
 .sp-work a{text-decoration:underline}
 @media(max-width:660px){.sp-work .sp-question{grid-template-columns:minmax(0,1fr)}.sp-work .sp-line>*{max-width:100%}}
+.sp-work .sp-confirm {
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:var(--workspace-card, Canvas);
+  color:CanvasText;
+  border:1px solid #739b9877;
+  padding:.55rem;
+  border-radius:.7rem;
+  display:flex;
+  flex-wrap:wrap;
+  gap:.45rem;
+  align-items:center;
+  justify-content:space-between;
+}
+.sp-work .sp-confirm p {margin:0;font-size:.83rem}
+.sp-work [hidden]{display:none!important}

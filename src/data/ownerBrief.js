@@ -28,7 +28,7 @@ export function decisionBrief({work,decisions,contacts,plans=[]},now){
  }
  for(const {p,milestone,items} of groups.values()){
   rows.push({scope:'Sphere',tag:'M'+milestone,level:1,at:null,target:{type:'project',id:p.project},
-   title:p.name+' · '+(steps[milestone]||'Discovery'),note:'Sphere manager · Review once for '+items.size+' affected '+(items.size===1?'item':'items')+'. Recheck each item before release.'})
+   title:p.name+' · '+(steps[milestone]||'Discovery'),note:'Sphere manager · '+(milestone==='3'&&p.brand==='changed'?'Compare changed frames. ':milestone==='1'&&!p.services?.length?'Check active services. ':'')+'Review once for '+items.size+' affected '+(items.size===1?'item':'items')+'. Recheck each item before release.'})
  }
  const sales=new Map(contacts.map(r=>[r.id,r]))
  for(const row of decisions){

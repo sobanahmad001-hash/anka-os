@@ -63,6 +63,8 @@ function StrategyInbox({org}){
 }
 function Home({s,go,name,issues,storage,org}){
  const lead=s.brief.rows[0]
+ const waiting=s.work.filter(w=>!w.done&&w.r.dependency)
+ const available=s.work.filter(w=>!w.done&&!w.r.dependency&&!w.held)
  return <div className="ow-home">
  <div className="ow-sun" aria-hidden="true"><svg viewBox="-24 -24 48 48">{Array.from({length:12},(_,i)=><path key={i} d="M0 7V20" transform={'rotate('+30*i+')'}/>)}</svg></div>
  <h1>Good {new Date().getHours()<12?'morning':new Date().getHours()<18?'afternoon':'evening'}{name?', '+name:''}.</h1>
@@ -71,13 +73,14 @@ function Home({s,go,name,issues,storage,org}){
  <div><small>{lead?lead.scope+'   /   '+lead.tag:issues.length?'Partial briefing':'All Anka'}</small>
  <h3>{lead?<button onClick={()=>go(lead.target)}>{lead.title}</button>:'Your daily briefing'}</h3><p>{lead?.note||'Review the available records across Sales and Sphere.'}</p></div>
  <button className="ow-action" onClick={()=>go({type:'Decisions'})}>Brief me　→</button></div>
+ <p>Sphere · {available.filter(w=>w.overdue).length} overdue · {available.filter(w=>w.review).length} to review · {waiting.length} waiting on prerequisites</p>
  <ReviewPoint key={storage+s.brief.checked} brief={s.brief} storage={storage} partial={!!issues.length}/>
  <StrategyInbox key={org+s.brief.checked} org={org}/>
  <button className="ow-row" onClick={()=>go({type:'Company'})}><span><small>Company overview</small><b>Handoffs, People and Diversify</b></span><span>Open →</span></button>
  {s.brief.rows.length>1&&<><h3>Next decisions</h3><Rows items={s.brief.rows.slice(1,3)} go={go}/></>}
  <p>{s.brief.independent} Sphere items have no current blocker for preparation. Release requires separate review.</p>
  <div className="ow-quick">
- {[[s.work.filter(w=>w.review),'Awaiting review'],[s.work.filter(w=>!w.done&&!w.r.writer),'No writer'],[s.work.filter(w=>w.overdue),'Overdue'],[s.work.filter(w=>w.held),'On hold']].map(([items,label])=>
+ {[[available.filter(w=>w.review),'Awaiting review'],[available.filter(w=>!w.r.writer),'No writer'],[available.filter(w=>w.overdue),'Overdue'],[s.work.filter(w=>w.held),'On hold']].map(([items,label])=>
  <details key={label}><summary>{label} · {items.length}</summary>
  {items.length===0?'No matches in loaded work':items.map(item=><button key={JSON.stringify(item.target)} onClick={()=>go(item.target)}>{item.p.name} · {item.r.title}</button>)}</details>)}
  </div>
