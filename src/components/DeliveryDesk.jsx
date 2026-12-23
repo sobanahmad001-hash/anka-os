@@ -1,4 +1,5 @@
 import {deliverySource} from '../data/deliverySource.js'
+import {BuildQueue} from './PrivateBuild.jsx'
 import DraftReview from './DraftReview.jsx'
 import SiteLibrary from './SiteLibrary.jsx'
 import {nextStep} from '../data/draftReview.js'
@@ -161,6 +162,7 @@ export default function DeliveryDesk({id,name,actor,focusPage,owner=false,open,r
   <div className="sd-line"><h2>Website delivery</h2><button className={button} disabled={busy||locked} onClick={()=>run()}>Refresh status</button></div>
   {error&&<p role="alert">{error}</p>}{(busy||notice)&&<p role="status">{busy?'Checking project…':notice}</p>}
   {data&&<fieldset disabled={busy}>
+   {id==='90d76f02-69a6-47e2-b77e-7bac5adf6f2c'&&<BuildQueue project={id} pages={data.pages}/>}
    <div className="sd-counts">
     <div><strong>{source?matches.filter(m=>!m.issues.length&&(!source.pins[m.id]||source.pins[m.id].version===source.file_version)).length+' / '+matches.length:'—'}</strong>Frame pairs</div>
     <div><strong>{data.pages.filter(p=>p.mode==='undecided').length}</strong>Need search plan</div>
