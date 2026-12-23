@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from '../_shared/oauthBoundary.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.112.4'
 import {conservativePipelineCeiling,measuredPipelineTokenCost,selectFreshPipelineRate} from '../_shared/n6PipelineCost.ts'
 import {salesRequestBody} from '../sales-research/providerRequest.js'
@@ -8,7 +9,7 @@ const reply=(status:number)=>new Response(null,{status})
 function pricing(model:string){
  return selectFreshPipelineRate(env('N6_OPENAI_MODEL_PRICING_JSON'),model,new Date(),'openai',env('N6_OPENAI_APPROVED_MODELS_PRICING_JSON'))
 }
-Deno.serve(async req=>{
+Deno.serve(rejectOAuthClients(async req=>{
  // Pricing readiness only. No database reads or AI request.
  if(req.method==='GET'){
   try{pricing('gpt-6.1-sol');return reply(204)}catch{return reply(503)}
@@ -16,7 +17,7 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return reply(405)
  try{
   const {ticket}=await req.json()
-  if(typeof ticket!=='string'||!/^[0-9a-f-]{36}$/i.test(ticket))return reply(403)
+  if(typeof ticket!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ticket))return reply(403)
   const db=createClient(env('SUPABASE_URL')!,env('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}})
   async function work(op:string,p:object={}){
    const {data,error}=await db.rpc('sales_call_review_worker',{op,p:{...p,ticket}})
@@ -58,4 +59,4 @@ Deno.serve(async req=>{
    return reply(503)
   }
  }catch{return reply(503)}
-})
+}))
