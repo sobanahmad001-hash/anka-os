@@ -31,7 +31,9 @@ export default function NewsletterLayout({data,title,busy,save,children}){
     return ()=>observer.disconnect()
   },[html,locked])
   // Older deployments and previously released campaigns keep their exact controls.
-  if(!data.project_name||locked)return children
+  if(!data.project_name||(locked&&initial==='plain'))return children
+  const ready=data.html_supported&&html&&initial==='html'&&data.version&&data.copy&&!error&&
+    saved.version===data.version&&fields.every(([key])=>design[key]===saved.design[key])
   const update=()=>save('layout',{format,layout_revision:saved?.revision||0,...(html?{design}:{})})
   const previewCopy=data.version&&data.copy?data.copy:sample
   const stale=initial==='html'&&saved.version!==(data.version||null)
@@ -39,19 +41,19 @@ export default function NewsletterLayout({data,title,busy,save,children}){
     <div className="newsletter-layout">
       <div className="newsletter-tools" role="group" aria-label="Email format">
         {['plain','html'].map(value=><button type="button" className="workspace-button" key={value}
-          aria-pressed={value===format} disabled={busy} onClick={()=>select(value)}>
+          aria-pressed={value===format} disabled={busy||!!locked} onClick={()=>select(value)}>
           {value==='html'?'Branded HTML':'Plain text'}
         </button>)}
         {saved&&<small>Saved format · {initial==='html'?'HTML preview':'Plain text'} · v{saved.revision}</small>}
       </div>
       {html&&<>
-        <p><strong>Preview only.</strong> Save a layout without a mailbox. HTML delivery is disabled.</p>
-        {data.campaign&&<p>The existing plain-text campaign stays on this card. Saving HTML blocks its approval and scheduling.</p>}
+        <p>{ready?'Campaign approval covers this layout and the approved copy.':'Preview only. Save the layout against the latest approved copy to prepare a release.'}</p>
+        {data.campaign&&!locked&&<p>After a change, save a new campaign draft for review.</p>}
         {stale&&<p role="alert">The approved copy changed. Review this preview and save a new layout revision.</p>}
         <div className="newsletter-fields">
           {fields.map(([key,label,max])=><label key={key}>{label}
             <input value={design[key]} type={key==='color'?'color':key==='url'?'url':'text'} maxLength={max}
-              disabled={busy} onChange={e=>change({...design,[key]:e.target.value})}/>
+              disabled={busy||!!locked} onChange={e=>change({...design,[key]:e.target.value})}/>
           </label>)}
         </div>
         <div className="newsletter-tools" role="group" aria-label="Preview size">
@@ -67,7 +69,7 @@ export default function NewsletterLayout({data,title,busy,save,children}){
         </div>
         {!data.version&&<p>Approve copy on the work card to replace this sample. Sample text is never saved.</p>}
         {error&&<p role="alert">{error}</p>}
-        <button type="button" className="workspace-button workspace-button-primary" disabled={busy||Boolean(error)}
+        <button type="button" className="workspace-button workspace-button-primary" disabled={busy||!!locked||Boolean(error)}
           onClick={update}>Save newsletter layout</button>
       </>}
       {!html&&initial==='html'&&<>
@@ -75,6 +77,6 @@ export default function NewsletterLayout({data,title,busy,save,children}){
         <button type="button" className="workspace-button" disabled={busy} onClick={update}>Restore plain text</button>
       </>}
     </div>
-    {!html&&initial==='plain'&&children}
+    {(locked||ready||(!html&&initial==='plain'))&&children}
   </>
 }

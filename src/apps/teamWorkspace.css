@@ -197,3 +197,8 @@
  .team-workspace[data-core] .tw-nav.tw-core {display:flex;flex-flow:row nowrap;overflow-x:auto;gap:.3rem;padding:.5rem .8rem;border-bottom:1px solid var(--anka-line)}
  .team-workspace[data-core] .tw-nav.tw-core button {padding:.55rem .8rem;flex:none;white-space:nowrap}
 }
+.tw-decision{display:grid;width:100%;gap:.28rem;text-align:left;padding:1rem;overflow-wrap:anywhere;margin-block:.45rem;cursor:pointer}
+.tw-decision:hover,.tw-decision:focus-visible{outline:2px solid #368d80}
+.tw-decision small{opacity:.8}
+.team-workspace[data-core] summary{cursor:pointer;padding-block:.4rem}
+@media(max-width:700px){.team-workspace[data-core] .tw-nav.tw-core{display:flex;flex-wrap:wrap;gap:.25rem}.team-workspace[data-core] .tw-nav.tw-core button{min-height:42px;padding:.5rem;flex:0 0 auto}}

@@ -25,6 +25,17 @@ class Contract(unittest.TestCase):
     def setUp(self):
         self.api=FixtureReach()
         self.job=dict(sender=self.api.sender,title='Fixture',revision=2,subject='Fixture',body='Hello <team>',addresses=['one@fixture.invalid'])
+    def test_html_template(self):
+        design=dict(brand='A & B',headline='<News>',preheader='New',button='Explore',url='https://example.test/?a=1&b=2',color='#112233')
+        self.job.update(newsletter=design,layout_revision=1,body='Hello <team>\n\n- One\n- Two')
+        self.api.prepare(self.job)
+        body=self.api.calls[1][2]['template_content']
+        for expected in ('&lt;News&gt;', 'A &amp; B', 'Hello &lt;team&gt;', '<li ', 'href="https://example.test/?a=1&amp;b=2"'):
+            self.assertIn(expected,body)
+        self.api.calls.clear()
+        design['url']='javascript:alert(1)'
+        with self.assertRaises(ValueError):self.api.prepare(self.job)
+        self.assertEqual(self.api.calls,[])
     def test_exact_template_and_segment(self):
         remote,members=self.api.prepare(self.job)
         self.assertEqual(members,self.job['addresses'])

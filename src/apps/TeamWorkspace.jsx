@@ -24,7 +24,7 @@ import {defaultConversation,linkedWork,updateLink,queueState} from '../data/team
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {buildQueue, managerDesignRows, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
+import {decisionGroups,buildQueue, managerDesignRows, projectsFor, roles, views, visibleQueue, workspaces} from '../data/teamQueue.js'
 import {AddActivity, Brief, ProjectWorkMembers} from '../components/ProjectRoleWork.jsx'
 import {MarketingManagerProjects} from '../components/MarketingManagerProjects.jsx'
 import AssignedDesignCard from '../components/AssignedDesignCard.jsx'
@@ -191,7 +191,7 @@ function ExternalBrief({row,blocked}){
   </details>
 }
 
-function WorkDetail({workshops=true,row,actor,route,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
+function WorkDetail({onDecision,inspectPage,workshops=true,row,actor,route,designRequest,reportEvidence,clearDesign,back,refresh,mode,nextReview,overview,desk=false,assignments,openWork,release}) {
   const [context,setContext]=useState(null)
   const [contextError,failContext]=useState(false)
   const [contextRevision,recheck]=useState(0)
@@ -367,6 +367,10 @@ function WorkDetail({workshops=true,row,actor,route,designRequest,reportEvidence
         <div className="ws-tabs">{['Work','Brief',...(design&&!row.dependency?['Media']:[])].map(tab=>
          <button key={tab} aria-pressed={canvas===tab} onClick={()=>display(tab)}>{tab==='Work'?(design?'Figma & submission':mode==='manager'?'Review & edit':'Editor'):tab}</button>)}</div></>}
       {!workshops&&<>
+        {card.design_number&&card.copy_number&&card.matches_copy===false&&<p role="alert" className="tw-note">Design v{card.design_number} needs a check against copy v{card.copy_number}. Keep the prior approval in history.</p>}
+        {(suggestionPair||context?.stale)&&<p role="alert">Confirm the current Figma selection before using this brief.</p>}
+        {mode==='manager'&&row.dependency&&/^M[0-7]/.test(row.dependency.title)&&<button className={button} onClick={()=>onDecision(projectId,row.dependency.title[1])}>Open prerequisite →</button>}
+        {mode==='manager'&&kind==='page'&&<button className={button} onClick={()=>inspectPage(projectId,sourceId)}>Page, staging and QA →</button>}
         <ExternalBrief key={JSON.stringify([snapshot,card.title,row.target])} row={row} blocked={!!(!context||contextError||suggestionPair||row.dependency||row.blocked||context?.stale||initial!==snapshot)}/>
         <details className="workspace-card p-4 mt-3"><summary>Project brief and design references</summary>
         {contextError?<p role="alert">Project context unavailable.</p>:<p className="whitespace-pre-wrap">{reference}</p>}
@@ -390,8 +394,8 @@ function WorkDetail({workshops=true,row,actor,route,designRequest,reportEvidence
       {card.changes&&<p className="tw-note workspace-action-warning">{card.changes}</p>}
       {initial!==snapshot&&<p role="status" className="tw-note workspace-action-warning">This work has changed. Reopen to compare your working draft with the latest version. <button className={button} onClick={reopen}>Reopen & compare</button></p>}
       <div hidden={desk&&canvas==='Brief'}>
-      {!desk&&mode==='manager'&&['discovery','plan'].includes(project.intake)&&<SphereProduction key={projectId} id={projectId} team refresh={refresh}/>}
-      {project.lanes.includes('manager')&&project.intake!=='discovery'&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
+      {workshops&&!desk&&mode==='manager'&&['discovery','plan'].includes(project.intake)&&<SphereProduction key={projectId} id={projectId} team refresh={refresh}/>}
+      {mode==='manager'&&project.lanes.includes('manager')&&project.intake!=='discovery'&&!design&&<WorkPlan key={'plan:'+card.revision} row={row} onSaved={refresh}/>}
       {card.brief&&!design&&<p className="tw-note whitespace-pre-wrap">{card.brief}</p>}
       {row.dependency?<p role="status" className="tw-note">Waiting for {row.dependency.title} · {row.dependency.owner||'Manager'}</p>:
        row.inventory?<><p className="tw-note">Assign this item to start production.</p>{mode==='manager'&&card.fingerprint&&<Disposition key={card.review?.id||'new'} row={row} refresh={refresh}/>}
@@ -403,8 +407,9 @@ function WorkDetail({workshops=true,row,actor,route,designRequest,reportEvidence
           <Workshop key={[actor,projectId,card.kind,card.id].join('/')} assignment={{card,brief:visualBrief,page,brand:context?.stale?null:brand,stale:context?.stale,changed:initial!==snapshot}} project={project} actor={actor} proposal={suggestion} consume={tools.consume}/>
         </details>}</>:<Brief embedded project={project.project_id} kind={kind} id={sourceId} onSaved={onSaved}/>}
         {mode==='manager'&&card.email_activity&&!design&&<EmailHandoff key={[card.id,card.revision,card.execution_state].join('/')} row={row} refresh={refresh}/>}
-        {calendar&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
-        {!design&&(kind==='page'||(calendar&&card.public_activity!==false&&card.item_type!=='task'))&&
+        {card.email_activity&&mode==='studio'&&<p className="tw-note">Submit the email copy here. Your manager reviews the layout, subscriber list and schedule on this assignment.</p>}
+        {calendar&&!card.email_activity&&card.public_activity!==false&&card.item_type!=='task'&&project.lanes.includes('marketing')&&<TeamMarketingDelivery key={[card.revision,card.approved,card.copy_number,card.design_number].join('/')} onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
+        {!design&&(kind==='page'||(calendar&&!card.email_activity&&card.public_activity!==false&&card.item_type!=='task'))&&
           <SphereDeliveryEvidence key={[card.revision,card.approved,card.execution_state,card.copy_number,card.design_number].join('/')}
             onChanged={refresh} projectId={project.project_id} kind={kind} sourceId={sourceId}/>}
       </div>}
@@ -432,7 +437,13 @@ function Queue({rows,select,view,filtered,reset,empty,grouped}) {
     }
     return [...groups].map(([label,items])=><section className="tw-group" key={label}>
       <h2>{label} <small>{items.length}</small></h2>
-      <Queue rows={items} select={select} view={view}/>
+      {items.every(r=>r.dependency)?<>
+        {decisionGroups([],items).map(g=><details className="workspace-card p-4" key={g.key}>
+          <summary>{g.project.project_name} · {g.title} · {g.items.length} items</summary>
+          <Queue rows={g.items} select={select} view={view}/>
+        </details>)}
+        {items.filter(r=>!/^M[0-7]\b/.test(r.dependency.title)).map(r=><Queue key={r.key} rows={[r]} select={select} view={view}/>)}
+      </>:<Queue rows={items} select={select} view={view}/>}
     </section>)
   }
 
@@ -529,6 +540,7 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
     openDesk(target.key)
     requestDesign({...request,key:target.key})
   }
+  const [milestone,focusStep]=useState('')
   const [focusPage,pointTo]=useState('')
   const [collapsed,collapse]=useState(false)
   const [saved]=useState(()=>queueState(actor,mode,screen))
@@ -587,7 +599,8 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
   function inspectPage(id,page){
     choose(id);navigate('Operations');pointTo(page)
   }
-  function navigate(v){showShelf(null);pointTo('');pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
+  function onDecision(id,step){choose(id);navigate('Operations');focusStep(step)}
+  function navigate(v){focusStep('');showShelf(null);pointTo('');pinProject('');browse(false);setMore(false);if(v==='Today')resetHome(n=>n+1);launch('');scroll.current=0;show(v);pick('');search('');narrow('');updateLink(mode,v,'')}
   function today(id,action=''){
     navigate('Today');choose(id);launch(action)
   }
@@ -677,7 +690,8 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
   const current=(view==='Work chat'?active:row)
   const selectedProject=project?.project_id||current?.project.project_id||fallback?.project_id||''
   const isWorkshop=workshops&&(view==='Today'||view==='Work chat')
-  const sections=[standardHome,'Projects','Strategy','Calendar','Assets',...(manager?['Review','Operations','Team','Results','Design queue','Inventory','Reconcile']:[])]
+  const primary=[standardHome,'Projects','Calendar',...(manager?['Review']:[]),'Assets']
+  const sections=[...primary,...(more?['Strategy',...(manager?['Operations','Team','Results','Design queue','Inventory','Reconcile']:[])]:[])]
   const labels={[standardHome]:'My Work',Review:'Reviews',Operations:'Website & planning',Results:'Performance'}
   return <div className={'tw-body'+(isWorkshop?' ws-shell':'')+(collapsed?' ws-compact':'')}>
     {workshops&&<>
@@ -704,6 +718,8 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
       {sections.map(name=><button key={name} aria-current={view===name?'page':undefined} onClick={()=>{navigate(name);closeMenu()}}>
         {labels[name]||name}{name==='Review'&&<span>{rows.filter(r=>r.review).length}</span>}
       </button>)}
+      <button aria-label="Notifications" title="Unread assignment threads" onClick={()=>{navigate(standardHome);narrow('messages');closeMenu()}}>🔔 <span>{rows.filter(r=>r.unread&&!r.inventory&&!r.legacy).length}</span></button>
+      <button aria-expanded={more} onClick={()=>setMore(!more)}>{more?'Less':'More'}</button>
     </nav>}
     <div className="tw-main">
       {!workshops&&view==='Operations'&&project&&<p className="workspace-card p-4">Use the website library for approved layouts. For a new layout, attach the design pair and page brief in Work. Check the staging preview and QA before authorizing release.</p>}
@@ -737,7 +753,7 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
          </section>
         </div>
         {manager&&(project||active)&&<WorkChatDelivery key={(project||active.project).project_id} project={project||active.project} actor={actor} rows={rows} select={select}/>}
-      </Desk>:row?<WorkDetail workshops={workshops} route={route} key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
+      </Desk>:row?<WorkDetail onDecision={onDecision} inspectPage={inspectPage} workshops={workshops} route={route} key={key} row={row} mode={mode} overview={overview} nextReview={manager&&next?()=>select(next.key):undefined} actor={actor} back={()=>select('')} refresh={refresh}/>:<>
         <div className="tw-line">
           <h1 className="workspace-title">{!workshops&&labels[view]||titles[view]||view}</h1>
           {!directoryView&&projectPicker}
@@ -761,7 +777,7 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
                 {manager&&<button className={button} onClick={()=>{choose(p.project_id);navigate('Operations')}}>Project operations</button>}
               </>}
           </section>)}</div>}
-        {manager&&operations&&project&&<SphereProduction key={'production'+scope} id={scope} team refresh={refresh}
+        {manager&&operations&&project&&<SphereProduction key={'production'+scope+milestone} focus={milestone} queueRows={rows} expanded={!!milestone&&milestone!=='recurring'} id={scope} team refresh={refresh}
           openWork={c=>openWork(scope,c)}/>}
         {manager&&operations&&project&&<DeliveryDesk key={scope} id={scope} focusPage={focusPage} name={project.project_name} actor={actor}
           open={id=>{
@@ -769,10 +785,10 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
             if(!item)return false
             show('Work chat');pick(item.key);search('');narrow('');updateLink(mode,'Work chat',item.key)
           }}/>}
-        {manager&&(operations||view==='Results')&&<Operations key={scope+view} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
+        {manager&&(operations||view==='Results')&&<Operations initialTool={milestone==='recurring'?'Recurring work':undefined} key={scope+view+milestone} results={view==='Results'} project={project} projects={assigned} chooseProject={changeProject} refresh={refresh}/>}
         {manager&&view==='Design queue'&&<DesignOverview projects={scoped} rows={rows} open={openDesk}
           plan={id=>workshops?today(id,'plan'):(choose(id),navigate('Operations'))} operations={id=>{choose(id);navigate('Operations')}}/>}
-        {!special&&!operations&&view!=='Design queue'&&<>
+        {!special&&!operations&&view!=='Results'&&view!=='Design queue'&&<>
           {manager&&view===openLabel[mode]&&<div className="tw-line">
            <button className={button} onClick={()=>{if(workshops){navigate('Work chat');search('Writer needed')}else{search('');narrow('assignment')}}}>Assign writers · {rows.filter(r=>r.assignment&&!r.legacy&&!r.inventory).length}</button>
            <button className={button} onClick={()=>navigate('Operations')}>Website delivery & connections</button>
@@ -782,7 +798,8 @@ function Workspace({workshops,projects,mode,actor,refresh,mobileMenu,closeMenu})
               <strong>{visibleQueue(rows,view,'',id).length}</strong>{label}
             </button>)}
           </div>}
-          {view===openLabel[mode]&&!filter&&!query&&<TeamOverview rows={rows} projects={scoped} mode={mode} select={select} chooseProject={changeProject} filter={(id,projectId)=>{if(projectId)choose(projectId);narrow(id)}}/>}
+          {view===openLabel[mode]&&!filter&&!query&&<TeamOverview onDecision={onDecision} rows={rows} projects={scoped} mode={mode} select={select} chooseProject={changeProject} filter={(id,projectId)=>{if(projectId)choose(projectId);narrow(id)}}/>}
+          {view==='Calendar'&&manager&&project&&<button className={button} onClick={()=>onDecision(scope,'recurring')}>Manage recurring work</button>}
           {view==='Calendar'&&(project?.lanes.includes('marketing')
             ? <AddActivity key={project.project_id} project={project.project_id} onSaved={add}/>
             : !project&&assigned.some(p=>p.lanes.includes('marketing'))&&<p className="workspace-description">Select a project to add a calendar entry.</p>)}

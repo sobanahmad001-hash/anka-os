@@ -18,6 +18,7 @@ function workLink(project,work) {
 function Health({data,busy,send}) {
   return <section>
     <h3>Reporting sources</h3>
+    <p>{data.sources.filter(s=>s.state==='healthy'&&s.read&&Date.parse(s.fresh_until)>Date.now()).length} of {data.sources.length} sources current. Missing or stale results are unconfirmed. A blank report does not imply zero activity.</p>
     {!data.sources.length&&<p>No reporting binding. The organization administrator needs to connect a resource and verify its first read.</p>}
     {data.sources.map(item=><article key={item.id}>
       <div className="or-line"><strong>{human(item.kind)} · {item.resource}</strong>
