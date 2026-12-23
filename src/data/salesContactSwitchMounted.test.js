@@ -162,6 +162,8 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['./SalesCalendar.jsx'] = loadComponent('../apps/SalesCalendar.jsx', resolve)
   modules['./SalesCustomerRelationships.jsx']=loadComponent('../apps/SalesCustomerRelationships.jsx',resolve)
   modules['../data/salesFocus.js']=focusLogic
+  modules['../data/salesInactive.js']=loadComponent('./salesInactive.js',resolve)
+  modules['./SalesInactive.jsx']=loadComponent('../apps/SalesInactive.jsx',resolve)
   modules['./SalesFocus.jsx']=loadComponent('../apps/SalesFocus.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default

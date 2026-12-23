@@ -1,5 +1,5 @@
-export function queueItems(rows, now=Date.now(),actor,manager=true){
- return rows.map(r=>{
+export function queueItems(rows, now=Date.now(),actor,manager=true,includeInactive=false){
+ return rows.filter(r=>includeInactive||!r.inactive).map(r=>{
   const waiting=manager?[]:r.tasks.filter(t=>t.assignee!==actor)
   const open=r.tasks.filter(t=>manager||t.assignee===actor).sort((a,b)=>Number(b.category==='promise'&&Date.parse(b.due_at)<=now)-Number(a.category==='promise'&&Date.parse(a.due_at)<=now)||Date.parse(a.due_at)-Date.parse(b.due_at))
   const task=open[0], due=Date.parse(task?.due_at)

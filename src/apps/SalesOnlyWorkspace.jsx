@@ -1,3 +1,4 @@
+import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
 import {TeamReviews} from './SalesCallReview.jsx'
 import {navigation,leadRows} from '../data/salesDesk.js'
 import PipelineDesk from './SalesPipelineDesk.jsx'
@@ -177,6 +178,8 @@ export function SalesDesk({org,staffRole}){
  {businesses===null&&<p role="alert">Business access unavailable. <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
  {view==='leads'&&role==='rep'&&<>
   <section className="sales-desk-card sw"><h2>Assigned leads</h2><p>First contact only. Return to My Day for promises and replies.</p>
+   {leads?.length>0&&<MoveContacts rows={leads} org={org} onChange={()=>refresh(n=>n+1)}/>}
+   <InactiveContacts {...{org,manager,revision}} onChange={()=>refresh(n=>n+1)}/>
    {leads===null?'Loading leads…':leads===false?<button onClick={()=>refresh(n=>n+1)}>Reload leads</button>:leads.length?leads.map(r=><button className="sw-line" key={r.id} onClick={()=>openContact(r)}>{r.name} · {r.details.company_name||r.details.industry||'Review contact'}</button>):'No new leads assigned.'}</section>
   {!staffRole&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  </>}
@@ -190,7 +193,7 @@ export function SalesDesk({org,staffRole}){
  {(view==='deals'||manager&&view==='activity'&&reportView!=='reviews')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
  {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
+ {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><details className="sales-desk-card"><summary>All legacy deals and delivery</summary><DealList org={org} revision={revision} select={selectDeal}/></details>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
 
  {(view==='today'||view==='calendar')&&<WorkBoard workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
