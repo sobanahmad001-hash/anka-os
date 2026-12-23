@@ -102,3 +102,28 @@ test('HTML layout previews with no mailbox and saves a version without consent o
  assert.equal(view.button('Save draft for review'),undefined)
  assert.deepEqual(calls,[undefined,'layout','read'])
 })
+
+test('HTML review binds the layout and keeps scheduling offline without the HTML worker',async t=>{
+ const calls=[]
+ const data={project_name:'Demo',html_supported:true,service:true,version:'v1',copy:'Approved',allowed:true,segments:[],
+  worker:new Date().toISOString(),inbox:new Date().toISOString(),
+  layout:{format:'html',revision:4,version:'v1',design:preview.newsletterDefaults('Demo','News')},
+  link:{version_id:'v1',revision:7,layout_revision:3},
+  campaign:{id:'c',state:'draft',body:'Approved',count:2,revision:7,sender:'team@example.test'}}
+ const view=await mount(t,'../components/EmailHandoff.jsx',async(name,args)=>{
+  assert.equal(name,'sphere_email')
+  calls.push(args.p_action)
+  if(args.p_action==='approve'){
+   assert.equal(args.p_input.layout_revision,4)
+   assert.equal(args.p_input.format,'html')
+   data.campaign.state='approved'
+  }
+  return {data:structuredClone(data)}
+ },{row:{project:{project_id:'project'},kind:'project_task',sourceId:'work'}})
+ assert.equal(view.button('Approve this revision'),undefined)
+ data.link.layout_revision=4
+ await view.click('Refresh campaign')
+ await view.click('Approve this revision')
+ assert.ok(view.button('Schedule approved campaign').hasAttribute('disabled'))
+ assert.deepEqual(calls,[undefined,'read','approve'])
+})

@@ -139,7 +139,7 @@ function WorkPlan({row,onSaved}) {
     }catch(error){setError(error.message)}finally{lock.current=false;setBusy(false)}
   }
   return <details className="workspace-card p-4 mt-4">
-    <summary data-workshop-action="Assign">Assignment & deadline · {card.shared_manager?'Shared managers':card.owner_name||'Automatic'}</summary>
+    <summary data-workshop-action="Assign">Assignment & deadline · {card.assignee?card.owner_name||project.writers.find(w=>w.id===card.assignee)?.name||'Assigned writer':card.shared_manager?'Shared managers':'Automatic'}</summary>
     <form onSubmit={save}>
       <fieldset className="tw-plan" disabled={busy}>
         <label>Writer<select name="writer" defaultValue={card.assignee||''}>
@@ -425,7 +425,7 @@ function WorkDetail({onDecision,inspectPage,workshops=true,row,actor,route,desig
 
 function Queue({rows,select,view,filtered,reset,empty,grouped}) {
   if(!rows.length)return <section className="workspace-card p-6">
-    <h2>{filtered?'No matching work':empty?'No assignments yet':view==='Review'?'Review inbox clear':'All caught up'}</h2>
+    <h2>{filtered?'No matching work':empty?'No assignments yet':view==='Review'?'Reviews complete':'All caught up'}</h2>
     {filtered?<button className={button} onClick={reset}>Clear filters</button>:
       <p className="workspace-description">{empty?'Assigned work will appear here once the project manager adds it.':'New assignments and changes will appear here automatically.'}</p>}
   </section>

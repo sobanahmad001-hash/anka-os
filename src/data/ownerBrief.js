@@ -1,6 +1,6 @@
 // Build a view over the original records. Keep contact details, private notes
 // and staff identities out of the summary, including the chat reference.
-import {steps} from './sphereProduction.js'
+import {steps,discoverySaved} from './sphereProduction.js'
 
 export function decisionBrief({work,decisions,contacts,plans=[]},now){
  const rows=[],groups=new Map(),covered=new Set(),seen=new Set()
@@ -21,7 +21,7 @@ export function decisionBrief({work,decisions,contacts,plans=[]},now){
  }
  for(const p of plans){
   if(!p.decisions?.[1]&&!p.cards.length&&Object.hasOwn(p,'draft')){
-   const saved=!!p.draft?.answers
+   const saved=discoverySaved(p)
    rows.push({scope:'Sphere',tag:saved?'M1':'M0',level:1,at:null,target:{type:'project',id:p.project},
      title:p.name+' · '+(saved?'Review plan':'Discovery'),note:'Sphere manager · Check discovery and service scope before assigning work.'})
   }
