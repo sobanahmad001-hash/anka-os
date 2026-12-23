@@ -1,12 +1,12 @@
 import VoicePhone from './SalesVoice.jsx'
-import {createContext, useContext, useLayoutEffect, useRef, useState} from 'react'
+import {QuickButton,Phone} from './SalesQuickDial.jsx'
+import {useContext, useLayoutEffect, useRef, useState} from 'react'
 import {supabase} from '../lib/supabase'
 import './salesEmbeddedDialer.css'
 
-const Phone = createContext(null)
 
 // Keep the CRM mounted even if the route check fails. Only Telnyx can dial.
-export default function SalesPhone({children,org,onChange}) {
+export default function SalesPhone({children,org,onChange,onOpen,manager}) {
   const [access,setAccess] = useState('checking')
   const [attempt,retry] = useState(0)
   useLayoutEffect(()=>{
@@ -17,7 +17,7 @@ export default function SalesPhone({children,org,onChange}) {
     return ()=>{live=false}
   },[org,attempt])
   if(!org)return children
-  return <VoicePhone Phone={Phone} org={org} onChange={onChange} access={access}
+  return <VoicePhone Phone={Phone} onOpen={onOpen} manager={manager} org={org} onChange={onChange} access={access}
     retry={()=>{setAccess('checking');retry(n=>n+1)}}>{children}</VoicePhone>
 }
 
@@ -28,11 +28,11 @@ export function useDialBusy(){
 export function PhoneHealth(){
   const desk=useContext(Phone)
   if(!desk)return null
-  return <button type="button" className="sales-phone-health" data-state={desk.label}
-    title="Test phone access and microphone without calling anyone"
+  return <div className="sales-phone-tools"><QuickButton/><button type="button" className="sales-phone-health" data-state={desk.label}
+    aria-label={desk.label} title="Test phone access and microphone without calling anyone"
     disabled={desk.busy||desk.access==='checking'||desk.label==='Offline'} onClick={desk.check}>
-    {desk.label}
-  </button>
+    <span>{desk.label}</span>
+  </button></div>
 }
 
 export function CheckedDial({id,compact=false}) {

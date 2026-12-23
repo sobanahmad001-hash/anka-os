@@ -34,13 +34,14 @@ button.sales-phone-health[data-state]:is([data-state="Connected"],[data-state="P
 }
 .sales-phone-health:disabled{cursor:default}
 @container desk (max-width:950px){
-  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{position:absolute;right:118px;top:10px;font-size:12px;padding:7px}
+  .sales-workspace.sf-shell .sales-sidebar .sales-phone-tools{position:absolute;right:118px;top:8px}
+  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{font-size:12px;padding:7px}
 }
 @container desk (max-width:510px){
   .sf-shell .sf-brand span{display:none}
   .sales-workspace.sf-shell>button.sales-menu-trigger{left:48px;font-size:13px}
   .sales-workspace.sf-shell>button.sales-assistant-launch{padding:7px 9px;right:7px;font-size:13px}
-  .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{right:96px}
+  .sales-workspace.sf-shell .sales-sidebar .sales-phone-tools{right:96px}
 }
 @container desk (max-width:355px){
   .sales-workspace.sf-shell .sales-sidebar button.sales-phone-health{font-size:11px;padding:5px;border:0}

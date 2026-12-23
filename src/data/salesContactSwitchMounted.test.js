@@ -158,6 +158,9 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     }
   }}
   modules['../data/salesPhone.js']=phone
+  modules['../data/salesQuickDial.js']=loadComponent('./salesQuickDial.js',resolve)
+  modules['./SalesConversationIcons.jsx']=loadComponent('../apps/SalesConversationIcons.jsx',resolve)
+  modules['./SalesQuickDial.jsx']=loadComponent('../apps/SalesQuickDial.jsx',resolve)
   modules['./SalesVoice.jsx']=loadComponent('../apps/SalesVoice.jsx',resolve)
   modules['./SalesEmbeddedDialer.jsx'] = loadComponent('../apps/SalesEmbeddedDialer.jsx', resolve)
   modules['./SalesMailbox.jsx'] = loadComponent('../apps/SalesMailbox.jsx', resolve)

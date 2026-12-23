@@ -5,6 +5,7 @@ import {sources,stages} from '../data/inbound.mjs'
 import Inbound from './Inbound.jsx'
 import {supabase} from '../lib/supabase'
 import {MyMailbox,SignatureSettings,SignaturePreview,useSignature} from './SalesMailbox.jsx'
+import {QuickResult} from './SalesQuickDial.jsx'
 import {CheckedDial,useDialBusy} from './SalesEmbeddedDialer.jsx'
 import {mailbox as mailboxRequest,sendMessage} from '../data/salesMailboxClient.js'
 import {useState,useRef,useEffect} from 'react'
@@ -337,7 +338,8 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
   {(failure||warning)&&<p role="alert">{failure||warning} <button disabled={busy} onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
   <div className="workspace">
    <aside className="rail">
-    <label className="search"><Icon name="search"/><input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} disabled={busy} onChange={e=>{search(e.target.value);reset()}}/></label>
+    <label className="search"><Icon name="search"/><input type="search" aria-label="Search conversations" placeholder="Search contacts or dial a number" value={query} disabled={busy} onChange={e=>{search(e.target.value);reset()}}/></label>
+    <QuickResult query={query} disabled={busy} revision={revision}/>
     <div className="inboxFilters">
      {manager&&<select disabled={busy} aria-label="Filter by agent" value={owner} onChange={e=>{byOwner(e.target.value);reset()}}>
       <option value="">All owners</option><option value="unassigned">Unassigned</option>

@@ -1,4 +1,5 @@
 import {matchesInvite,elapsed,micFailure,monitorAudio,registerPhone} from '../data/salesPhone.js'
+import {QuickPanel} from './SalesQuickDial.jsx'
 import SalesIncoming from './SalesIncoming.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -54,11 +55,12 @@ function CallTimer({since}){
  return <time aria-label="Call duration">{elapsed(since,time)}</time>
 }
 
-export default function VoicePhone({Phone,org,children,onChange,access,retry}){
+export default function VoicePhone({Phone,org,children,onChange,access,retry,onOpen,manager}){
  const active=useRef(null),audio=useRef(null),targets=useRef(new Map())
  const [online,setOnline]=useState(navigator.onLine!==false),[health,setHealth]=useState(''),[warning,warn]=useState('')
  const [status,show]=useState({}),[busy,lock]=useState(false),[muted,mute]=useState(false)
  const [visible,open]=useState(false)
+ const [quick,panel]=useState(null)
  const [speech,setSpeech]=useState('')
  async function transcription(start){
   const job=active.current
@@ -93,8 +95,9 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   const timer=setTimeout(()=>setHealth(''),120000)
   return ()=>clearTimeout(timer)
  },[health])
- async function request(target,signal,incoming,test=false){
+ async function request(target,signal,incoming,test=false,selection=null){
   if(access!=='ready'||active.current||signal.aborted||!online)return
+  panel(null)
   const job={id:incoming?.id||crypto.randomUUID(),claim:incoming?crypto.randomUUID():undefined,invites:new Set()}
   const run=job.run=(op,consent=false)=>voice({id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,review:consent,claim:job.claim})
   const current=()=>active.current===job
@@ -114,7 +117,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    if(failed&&!job.dialing&&!incoming&&!test)message+=' Customer was not dialed.'
    if(job.dialing&&!incoming&&!failed)message=(message?message+' · ':'')+'Log the outcome.'
    show({title:failed?'Connection failed':test?'Phone check':job.dialing?'Call ended':'Call cancelled',
-    detail:message||'Call ended',failed,test,retry:failed&&!test&&!incoming&&!job.dialing&&target?{target,signal}:null})
+    detail:message||'Call ended',failed,test,selection,attempt:job.dialing?job.id:null,retry:!selection&&failed&&!test&&!incoming&&!job.dialing&&target?{target,signal}:null})
    if(failed)setHealth('Check phone')
    lock(false);mute(false);setSpeech('');warn('')
    if(job.dialing||incoming)onChange?.()
@@ -131,7 +134,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   active.current=job
   signal.addEventListener('abort',abort)
   setHealth('');lock(true);open(true)
-  stage(test?'Testing phone':incoming?'Checking incoming call':'Checking contact',test?'Checking Telnyx access. No call will be placed.':'Checking Sales access…',18000,'Phone service timed out.')
+  stage(test?'Testing phone':incoming?'Checking incoming call':selection?'Checking number':'Checking contact',test?'Checking Telnyx access. No call will be placed.':'Checking Sales access…',18000,'Phone service timed out.')
   async function answer(){
    if(!current()||job.call||!job.reservation)return
    const call=[...job.invites].find(c=>matchesInvite(c,job.reservation))
@@ -175,8 +178,18 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
    }catch{fail(unknown)}
   }
   try{
+   if(selection){
+    const {data,error}=await supabase.rpc('sales_quick_dial',{company:org,phone:selection.number,prepare_call:true})
+    if(!current())return
+    if(error||data?.number!==selection.number||data.contact!==selection.contact||!(data.contact||data.ticket)){
+     fail('Number or access changed. Check the number again.')
+     return
+    }
+    target=data.contact||data.ticket
+   }
    const [{TelnyxRTC},info]=await Promise.all([import('@telnyx/webrtc'),run(test?'health':'token')])
    if(!current())return
+   if(selection&&info.destination!==selection.number)return fail('Number changed. Check the number again.')
    if(test&&!['ready','pending'].includes(info.device))return fail('Telnyx device unavailable. Ask your manager to check the voice connection.')
    stage('Checking microphone','Allow microphone access in this browser.',30000,'Microphone permission timed out.')
    let stream
@@ -257,7 +270,9 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   const target=ids.size===1?[...ids][0]:null
   return request(target,new AbortController().signal,null,true)
  }
- return <Phone.Provider value={{request,busy,ready,access,retry,label,phase:status.title,check,targets}}>
+ return <Phone.Provider value={{request,busy,ready,access,retry,label,phase:status.title,check,targets,org,onOpen,manager,onChange,
+   quick,panel:next=>{open(false);panel(next)},dial:selection=>request(null,new AbortController().signal,null,false,selection)}}>
+ {quick&&!busy&&<QuickPanel/>}
  {children}
  <SalesIncoming org={org} ready={ready&&!busy} answer={offer=>request(null,new AbortController().signal,offer)}/>
  <audio autoPlay playsInline ref={audio}/>
@@ -289,6 +304,10 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry}){
   mute(!muted)
  }}>{muted?'Unmute':'Mute'}</button>}
  <button type="button" className="ch-end" onClick={()=>active.current?.end(status.test?'Test cancelled.':undefined)}>{status.test?'Cancel test':'End call'}</button></>:<>
+ {status.selection&&<button type="button" onClick={()=>{
+   open(false)
+   panel({number:status.selection.number,attempt:status.attempt&&!status.selection.contact?status.attempt:null})
+  }}>{status.attempt?(status.selection.contact?'Contact details':'Log outcome'):'Check number'}</button>}
  {status.retry&&!status.retry.signal.aborted&&ready&&<button type="button" onClick={()=>request(status.retry.target,status.retry.signal)}>Retry call</button>}
  <button type="button" onClick={()=>open(false)}>Close</button></>}
  </div>

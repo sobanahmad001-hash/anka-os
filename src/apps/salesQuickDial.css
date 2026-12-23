@@ -1,0 +1,50 @@
+.sales-phone-tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.sales-phone-tools button.qd-launch,.sf-shell .sales-sidebar .sales-phone-tools button.qd-launch{
+ display:inline-flex;justify-content:center;align-items:center;padding:0;margin:0;
+ width:40px;height:40px;color:#2157e7;background:#eef4ff;border:1px solid #c9d9ff;
+ border-radius:10px;cursor:pointer
+}
+.sales-phone-tools button.qd-launch:hover{background:#dce8ff}
+.sales-phone-tools button.qd-launch:disabled{opacity:.55;cursor:default}
+@container desk (max-width:570px){
+ .sf-shell .sf-brand span{display:none}
+ .sales-workspace.sf-shell>button.sales-menu-trigger{left:48px;font-size:13px}
+}
+@container desk (max-width:355px){
+ .sales-workspace.sf-shell .sales-sidebar .sales-phone-tools button.sales-phone-health{width:36px;height:40px;padding:0;gap:0}
+ .sales-phone-tools .sales-phone-health span{display:none}
+}
+@container desk (max-width:340px){
+ .sales-workspace.sf-shell .sales-sidebar .sales-phone-tools{right:86px;gap:3px}
+ .sales-workspace.sf-shell>button.sales-assistant-launch{padding:7px 5px;font-size:12px}
+}
+.qd-modal,.qd-card{box-sizing:border-box;color:#142039;background:white;border:1px solid #d3e0fb;
+ border-radius:16px;font:15px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere;color-scheme:light}
+dialog.qd-modal{width:min(440px,calc(100vw - 24px));max-height:86dvh;overflow:auto;overscroll-behavior:contain;
+ position:fixed;padding:18px;margin:auto;inset:0;box-shadow:0 18px 70px #0c245538}
+dialog.qd-modal[open],.qd-modal form,.qd-modal label,.qd-card{display:flex;flex-direction:column;gap:10px}
+.qd-modal::backdrop{background:#0c1d3955}
+.qd-modal *,.qd-card *{box-sizing:border-box}
+.qd-modal header,.qd-modal strong,.qd-card strong{display:flex;align-items:center;gap:8px;color:#2157e7}
+.qd-modal header{justify-content:space-between}
+.qd-modal header strong{font-size:19px}
+.qd-modal :is(input,textarea,select){width:100%;font:inherit;font-size:16px;padding:10px;
+ color:#142039;background:#fff;border:1px solid #bfcde4;border-radius:9px}
+.qd-modal small,.conversationDesk .qd-card small{display:block;color:#55657e;font-size:14px}
+.qd-modal :focus-visible,.qd-card :focus-visible{outline:2px solid #2157e7;outline-offset:1px}
+.qd-card{padding:16px 14px 8px;gap:6px;flex:none;box-shadow:0 4px 15px #1d48910d}
+.conversationDesk .rail .qd-card{margin:12px 15px 0}
+.qd-card b{font-size:18px}
+.qd-modal .qd-card>strong{display:none}
+.qd-modal button,.conversationDesk .rail .qd-card button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px;
+ border-radius:9px;border:0;background:white;color:#2157e7;min-height:42px;
+ font:600 15px/1.35 Inter,system-ui,sans-serif;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.qd-modal button.qd-primary,.conversationDesk .rail .qd-card button.qd-primary{
+ color:white;background:#2157e7;margin-top:6px}
+.qd-modal button:hover,.qd-card button:hover{filter:brightness(.94)}
+.qd-modal button:disabled,.qd-card button:disabled{opacity:.55;cursor:default}
+.qd-recent details{border-top:1px solid #dce3ee;padding:10px 0}
+.qd-recent summary{cursor:pointer;font-weight:600}
+.qd-recent summary small{font-weight:400;padding:3px 0 6px}
+.qd-recent p{white-space:pre-wrap}
