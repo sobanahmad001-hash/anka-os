@@ -38,6 +38,13 @@ export function PhoneHealth(){
 export function CheckedDial({id,compact=false}) {
   const desk = useContext(Phone)
   const current = useRef(null)
+  const targets=desk?.targets
+  useLayoutEffect(()=>{
+    if(!targets||!id)return
+    const key={}
+    targets.current.set(key,id)
+    return ()=>{targets.current.delete(key)}
+  },[targets,id])
   useLayoutEffect(()=>()=>{
     current.current?.abort()
     current.current = null

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {matchesInvite,elapsed,micFailure,monitorAudio} from './salesPhone.js'
+import {matchesInvite,elapsed,micFailure,monitorAudio,registerPhone} from './salesPhone.js'
 import {browserInvite} from '../../supabase/functions/sales-voice/inbound.js'
 
 test('only an outstanding inbound invitation for the reserved device may be answered',()=>{
@@ -47,4 +47,62 @@ test('signaling alone never dials, media readiness starts once and cleanup ignor
  peer.dispatchEvent(new Event('iceconnectionstatechange'))
  clean()
  assert.deepEqual(events,['dial','dial','failed'])
+})
+
+test('ready is authoritative and a stalled secondary query cannot delay the call',async()=>{
+ const calls=[]
+ const client=fakeClient()
+ client.getIsRegistered=()=>new Promise(()=>{})
+ const close=registerPhone({open:async()=>client,ready:()=>calls.push('ready'),failed:()=>calls.push('failed')})
+ await Promise.resolve()
+ client.emit('ready')
+ client.emit('ready')
+ assert.deepEqual(calls,['ready'])
+ close()
+ assert.equal(client.closed,true)
+})
+function fakeClient(){
+ const handlers={}
+ return {
+  on(event,handler){handlers[event]=handler},
+  emit(event){handlers['telnyx.'+event]?.()},
+  connect(){},disconnect(){this.closed=true}
+ }
+}
+test('one fallback before reserve ignores old socket events, then fails closed after ready',async()=>{
+ const clients=[fakeClient(),fakeClient()],routes=[],calls=[]
+ const close=registerPhone({
+  open:async alternate=>{routes.push(alternate);return clients[+alternate]},
+  ready:()=>calls.push('ready'),failed:reason=>calls.push(reason)
+ })
+ await Promise.resolve()
+ clients[0].emit('error')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(clients[0].closed,true)
+ clients[0].emit('ready')
+ clients[0].emit('error')
+ assert.deepEqual(calls,[])
+ clients[1].emit('ready')
+ clients[1].emit('error')
+ assert.deepEqual(routes,[false,true])
+ assert.deepEqual(calls,['ready','disconnected'])
+ close()
+})
+test('hanging registration is bounded and cancel prevents delayed connection',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const calls=[]
+ const close=registerPhone({open:async()=>fakeClient(),ready:()=>calls.push('ready'),failed:r=>calls.push(r),timeout:5})
+ await Promise.resolve()
+ t.mock.timers.tick(5)
+ await Promise.resolve()
+ t.mock.timers.tick(5)
+ assert.deepEqual(calls,['network'])
+ close()
+ const late=fakeClient()
+ const cancel=registerPhone({open:async()=>late,ready:()=>calls.push('ready'),failed:r=>calls.push(r)})
+ cancel()
+ await Promise.resolve()
+ late.emit('ready')
+ assert.deepEqual(calls,['network'])
+ assert.equal(late.closed,true)
 })
