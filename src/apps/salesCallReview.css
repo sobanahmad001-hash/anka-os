@@ -1,0 +1,15 @@
+.aiCallReview,.teamCallReview{overflow-wrap:anywhere;min-width:0}
+.aiCallReview{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:14px;border:1px solid #d7e2f6;background:#f7faff;border-radius:12px;margin-top:12px;color:#192e52;text-align:left}
+.aiCallReview>b,.aiCallReview summary{color:#174fc4}
+.aiCallReview summary,.teamCallReview summary{cursor:pointer;font-weight:600;padding:7px 0}
+.aiCallReview .callCoach summary{color:#6141a4}
+.aiCallReview .reviewLines{max-height:350px;overflow:auto}
+.aiCallReview small{color:#475d7e;line-height:1.5}
+.aiCallReview form,.aiCallReview label{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.aiCallReview form input,.teamCallReview select{box-sizing:border-box;padding:8px;min-height:42px;min-width:0;max-width:100%;width:100%;border:1px solid #c6d3ec;border-radius:8px;background:white;color:#17223e}
+.teamCallReview select{width:min(240px,100%);margin:10px 0}
+.teamCallReview>details{border-top:1px solid #dce3ee;padding:8px 0}
+.sales-transcription{display:flex;flex-direction:column;gap:8px;line-height:1.5}
+.sales-transcription button{min-height:44px}
+.sales-transcription p+button{background:#1c50dc!important;color:white!important}
+.sales-report-tabs{flex-wrap:wrap}

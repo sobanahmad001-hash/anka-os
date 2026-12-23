@@ -191,3 +191,4 @@ select public.fixture_assert(not has_function_privilege('anon','public.sales_cal
 \ir telnyx-access.sql
 rollback;
 \ir operations-fixture.sql
+\ir call-reviews.sql
