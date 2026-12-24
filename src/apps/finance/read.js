@@ -56,19 +56,12 @@ async function ocr() {
     import('tesseract.js-core/tesseract-core-lstm.wasm.js?url'),
     import('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'),
   ])
-  const response = await fetch(eng)
-  if (!response.ok) throw Error('Could not load English recognition.')
-  const worker = await createWorker(
-    [{ code: 'eng', data: new Uint8Array(await response.arrayBuffer()) }],
-    1,
-    {
-      workerPath,
-      corePath,
-      cacheMethod: 'none',
-      workerBlobURL: false,
-      errorHandler: () => {},
-    },
-  )
+  // Tesseract resolves a literal eng.traineddata.gz relative to this first-party URL.
+  const langPath = new URL('.', new URL(eng, window.location.origin)).href
+  const worker = await createWorker('eng', 1, {
+    workerPath, corePath, langPath, cacheMethod: 'none', workerBlobURL: false,
+    errorHandler: () => {},
+  })
   await worker.setParameters({ tessedit_pageseg_mode: '6' })
   return worker
 }
@@ -114,7 +107,7 @@ async function pages(bytes, range, rotate, progress) {
             .join(' '),
         )
         .join('\n')
-      if (text.length < 45 || rotate) {
+      if ((text.length < 45 && !/intentionally left blank/i.test(text)) || rotate) {
         progress('Reading scan on page ' + n + ' of ' + end)
         worker ??= await ocr()
         const rotation = (page.rotate + rotate) % 360
