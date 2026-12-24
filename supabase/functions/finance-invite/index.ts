@@ -1,3 +1,4 @@
+import {rejectOAuthClients} from "../_shared/oauthBoundary.ts"
 // A reservation is authorized by the live owner session, never by request metadata.
 const headers = {
   'cache-control': 'no-store',
@@ -82,4 +83,4 @@ export async function invite(
   }
 }
 if (import.meta.main)
-  Deno.serve((req) => invite(req, (k) => Deno.env.get(k), fetch))
+  Deno.serve(rejectOAuthClients((req) => invite(req, (k) => Deno.env.get(k), fetch)))
