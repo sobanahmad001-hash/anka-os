@@ -62,6 +62,7 @@ export default function Sidebar({ collapsed = false, compact = false }) {
         )}
       </div>
 
+       {activeMembership?.role === 'system_owner' && <Link className="mx-4 mt-3 rounded-lg border shell-line p-3 text-sm font-semibold shell-ink" to="/finance">Anka Finance</Link>}
       <nav aria-label="Workspace navigation" className="flex-1 p-3">
         <div className="space-y-1">
           {visibleItems.map((item) => {
