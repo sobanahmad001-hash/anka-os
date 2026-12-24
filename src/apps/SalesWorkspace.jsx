@@ -80,7 +80,9 @@ export default function SalesWorkspace() {
     })
     return () => { active=false }
   },[org])
+  const readRecords=access!==null&&(advanced||!['admin','manager','rep'].includes(access))
   useEffect(() => {
+    if(!readRecords)return
     let active=true
     setLoading(true)
     const query=buildQuery()
@@ -88,7 +90,7 @@ export default function SalesWorkspace() {
       if(active){setRows(data||[]);setLoading(false);if(error)setError(error.message)}
     })
     return ()=>{active=false}
-  },[org,kind,archive,page,search,revision,mine,filterKey,filterValue,order,user.id])
+  },[readRecords,org,kind,archive,page,search,revision,mine,filterKey,filterValue,order,user.id])
   function buildQuery(){
     let query=supabase.from('sales_records').select('*').eq('organization_id',org).eq('kind',kind).eq('archived',archive)
     if(search.trim()) query=query.ilike('name','%'+search.trim()+'%')

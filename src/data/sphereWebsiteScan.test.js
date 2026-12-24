@@ -26,3 +26,28 @@ test('preserve existing scans and approval history with full resolution',async()
   assert.deepEqual(calls,[{geometry:'paths'}])
  }
 })
+
+import {readDesignResponse} from '../../supabase/functions/_shared/sphereBrandSources.js'
+test('large designs preserve source order, brand hashes and exact approval baseline',async()=>{
+ const roots=[{id:'1:1',name:'Brand guidelines',type:'FRAME',children:[{type:'TEXT',characters:'Studio — test'}]},
+  {id:'1:2',name:'Homepage Desktop',type:'FRAME'}]
+ const file=(children,version='7')=>({version,document:{children:[{id:'1:0',name:'Website',children}]}})
+ const job={file:'file',revision:2,brand:{version:1,file_key:'file',source_revision:2,file_version:'6',frames:['1:1']}}
+ const big=()=>readDesignResponse(new Response('{"oversized":true}'),4)
+ const expected=await readDesignIndex(job,p=>file(roots,p.version))
+ const read=async p=>{
+  if(p.depth==='2')return file(roots.map(({id})=>({id})))
+  if(!p.ids||p.ids.includes(','))return big()
+  assert.ok(['6','7'].includes(p.version))
+  return file([...roots].reverse(),p.version)
+ }
+ assert.deepEqual(await readDesignIndex(job,read),expected)
+ await assert.rejects(readDesignIndex(job,p=>p.ids==='1:2'?file([]):read(p)),/Incomplete/)
+ await assert.rejects(readDesignIndex(job,p=>p.ids==='1:2'?file(roots,'8'):read(p)),/changed/)
+ await assert.rejects(readDesignIndex(job,p=>p.ids==='1:2'?big():read(p)),/exceeds/)
+ assert.deepEqual(await readDesignResponse(new Response(JSON.stringify(roots))),roots)
+ await assert.rejects(readDesignResponse(new Response('{"bad":')),SyntaxError)
+ let count=0
+ await assert.rejects(readDesignIndex(job,()=>{count++;throw Error('access denied')}),/access denied/)
+ assert.equal(count,1)
+})

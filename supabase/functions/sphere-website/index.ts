@@ -6,7 +6,7 @@ import {projectAccessToken,figmaProjectFetch,projectFigmaFileKey} from '../_shar
 import {googleAccessToken} from '../_shared/googleOAuthTokens.ts'
 import {fetchBatch} from '../project-search-console/provider.ts'
 import {matchPages} from '../_shared/sphereDesignIndex.js'
-import {readDesignIndex} from '../_shared/sphereBrandSources.js'
+import {readDesignIndex,readDesignResponse} from '../_shared/sphereBrandSources.js'
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Cache-Control':'no-store'}
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers})
@@ -33,7 +33,7 @@ async function scan(admin:any,job:any,override?:string){
  async function readFile(params:Record<string,string>){
   const response=await get('https://api.figma.com/v1/files/'+target+'?'+new URLSearchParams(params),{headers:{'X-Figma-Token':key?env(key)!:'project-oauth'},redirect:'error',signal:AbortSignal.timeout(45000)})
   if(!response.ok)throw Error()
-  const data=await response.json()
+  const data=await readDesignResponse(response)
   if(data.document?.type!=='DOCUMENT'||!data.version||typeof data.name!=='string')throw Error()
   return data
  }
@@ -46,18 +46,24 @@ async function scan(admin:any,job:any,override?:string){
 async function sync(admin:any){
  const job=await rpc(admin,'sphere_delivery_job')
  if(!job)return 'idle'
- let state='check access'
+ let state='check access',stage='credential'
  try{
   if(job.phase!=='done'){
    const token=await googleAccessToken(admin,job.connection,'google_search_console')
    for(let i=0;i<6&&job.phase!=='done';i++){
+    stage='fetch'
     const rows=await fetchBatch(job.site,token,job.start_date,job.end_date,job.phase,job.cursor_offset)
+    stage='commit'
     const phase=await rpc(admin,'commit_gsc_batch',{p_org:job.org,p_project:job.project_id,p_run:job.id,p_phase:job.phase,p_offset:job.cursor_offset,p_rows:rows})
     job.cursor_offset=phase===job.phase?job.cursor_offset+rows.length:0
     job.phase=phase
    }
   }
   state=job.phase==='done'?'done':'continue'
+ }catch(error){
+  const reconnect=stage==='credential'&&error instanceof Error&&error.message==='Google token refresh failed (invalid_grant)'
+  console.warn(reconnect?'search_reconnect_required':'search_failed_'+stage)
+  throw error
  }finally{await rpc(admin,'sphere_delivery_job',{job_id:job.lease,result_state:state})}
  return state
 }
@@ -70,8 +76,12 @@ async function handle(req:Request){
   if(body.action==='tick'){
    const key=req.headers.get('x-anka-website-worker')||''
    if(key.length<32||key.length>128||await rpc(admin,'website_tracking_machine_key',{p_key:key})!==true)return reply({error:'Worker required'},403)
-   const jobs=await Promise.allSettled([sync(admin),rpc(admin,'sphere_index_job').then(job=>job?scan(admin,job):null)])
-   return reply({search:jobs[0].status,index:jobs[1].status},jobs.every(j=>j.status==='fulfilled')?200:502)
+   // Finish the Search lease before allocating a design tree. Failed
+   // Google authorization must still allow independent Figma work.
+   const [search]=await Promise.allSettled([sync(admin)])
+   const [index]=await Promise.allSettled([rpc(admin,'sphere_index_job').then(job=>job?scan(admin,job):null)])
+   if(index.status==='rejected')console.warn('design_index_failed')
+   return reply({search:search.status,index:index.status},search.status==='fulfilled'&&index.status==='fulfilled'?200:502)
   }
   const auth=req.headers.get('Authorization')||''
   if(!auth.startsWith('Bearer '))return reply({error:'Sign in required'},401)
