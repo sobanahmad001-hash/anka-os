@@ -7,6 +7,7 @@ const labels={hrm:'HRM',diversify:'Diversify'}
 const time=v=>v?new Date(v).toLocaleString():'No update'
 const button='workspace-button text-sm'
 export default function AnkaPeople({org,openTeam}){
+ const [summary,report]=useState(null)
  const [data,setData]=useState(),[busy,setBusy]=useState(false),[error,fail]=useState('')
  const [rev,refresh]=useState(0),[token,show]=useState(),[view,choose]=useState('Team'),[query,search]=useState('')
  useEffect(()=>{
@@ -16,6 +17,10 @@ export default function AnkaPeople({org,openTeam}){
     const r=await supabase.rpc('anka_people',{p_org:org}).abortSignal(abort.signal)
     if(r.error||!r.data)throw Error()
     if(!abort.signal.aborted){setData(r.data);fail('')}
+    try{
+     const stats=await supabase.rpc('people_access_summary').abortSignal(abort.signal)
+     if(!abort.signal.aborted)report(stats.error?null:stats.data)
+    }catch{if(!abort.signal.aborted)report(null)}
    }catch{if(!abort.signal.aborted){setData(null);fail('People unavailable. Check your owner access or retry.')}}
   }
   load()
@@ -64,6 +69,13 @@ export default function AnkaPeople({org,openTeam}){
     {Object.entries(labels).map(([key,name])=><div className="workspace-card p-4" key={key}><strong>{name} · {fresh(data.connectors[key],data.at)?'Connected':key in data.connectors?'Check connection':'Setup needed'}</strong>
      <p className="text-sm">{time(data.connectors[key])}</p></div>)}
    </div>
+   <section className="workspace-card p-4 space-y-2">
+    <h3 className="font-semibold">Sales onboarding</h3>
+    {summary?<><p>{summary.agents} agents · {summary.paired} paired · {summary.fresh} synced · {summary.accepted} HRM handoffs accepted</p>
+    <p>{summary.unconfirmed} awaiting sign-in · {summary.setup} setup requests pending · {summary.paused} paused</p>
+    {summary.enabled?<a className="underline" href={hrUrl+'/admin/employees/add'} target="_blank" rel="noreferrer">Add a Sales agent in HRM ↗</a>:<p>New Sales enrollment is off.</p>}</>:<p>Access summary unavailable.</p>}
+    <p className="text-sm">For existing agents, verify the HRM record before pairing. For transfers or promotions, review business permissions in Sales. Review open contacts and meetings before closing an exit.</p>
+   </section>
    <details className="workspace-card p-4 text-sm"><summary className="cursor-pointer font-semibold">How to connect accounts and verify departures</summary>
     <ol className="mt-3 list-decimal space-y-2 pl-5">
      <li>Verify the person and intended access in Team. Match IDs individually, including Sales-only accounts. Leave uncertain matches unlinked.</li>

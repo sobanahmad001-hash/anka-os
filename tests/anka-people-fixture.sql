@@ -24,4 +24,20 @@ create schema auth;create schema private;create schema sales_private;
  create function private.delivery_writers(uuid,uuid) returns table(id uuid) language sql as $$select id from private.writers$$;
 \ir ../supabase/migrations/20261220215723_anka_people_links.sql
 \ir anka-people.sql
+alter table auth.users add column email_confirmed_at timestamptz, add column last_sign_in_at timestamptz;
+ alter table sales_private.invitations add column email text,add column invitation_nonce uuid default gen_random_uuid(), add column expires_at timestamptz default now()+interval '24 hours',add column invited_by uuid;
+ create table sales_private.business_grants(member uuid,org uuid,rights text[]);
+ create table auth.sessions(id uuid,user_id uuid,not_after timestamptz);
+
+ select set_config('test.actor','',true);
+ select set_config('request.headers','{}',true);
+\ir ../supabase/migrations/20261224150100_people_sales_review.sql
+do $$begin perform public.people_sales_review();raise exception 'missing auth accepted';exception when insufficient_privilege then null;end$$;
+ select set_config('request.headers',jsonb_build_object('x-anka-people',repeat('a',64))::text,true);
+ update auth.users set email_confirmed_at=now(),last_sign_in_at=now(),raw_app_meta_data='{"workspace_scope":"sales"}' where email='staff@example.invalid';
+ update sales_private.invitations set email='staff@example.invalid';
+ do $$begin assert jsonb_array_length(public.people_sales_review()->'candidates')=1;end$$;
+create or replace function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('test.sid',true),''))$$;
+\ir ../supabase/migrations/20261224150200_people_sales_access.sql
+\ir people-sales-access.sql
 rollback;
