@@ -21,7 +21,7 @@ export default function Login() {
     try {
       await signIn(email, password);
       const target = new URLSearchParams(location.search).get('returnTo');
-      navigate((target===bridgePath || target?.startsWith('/oauth/consent?')) ? target : '/', { replace: true });
+      navigate((target==='/finance' || target===bridgePath || target?.startsWith('/oauth/consent?')) ? target : '/', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -32,7 +32,7 @@ export default function Login() {
   return (
     <main className="anka-sign-in">
       <section className="workspace-card" aria-labelledby="sign-in-title">
-        <p className="workspace-eyebrow">Anka Sphere</p>
+        <p className="workspace-eyebrow">{new URLSearchParams(location.search).get('returnTo') === '/finance' ? 'Anka Finance' : 'Anka Sphere'}</p>
         <h1 className="workspace-title" id="sign-in-title">Sign in</h1>
         {error && <p role="alert">{error}</p>}
         <form onSubmit={handleSubmit} aria-busy={loading}>

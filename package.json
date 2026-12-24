@@ -18,16 +18,19 @@
     "@higgsfield/client": "0.2.6",
     "@supabase/supabase-js": "^2.99.1",
     "@telnyx/webrtc": "2.29.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "@xmldom/xmldom": "0.9.12",
     "fflate": "0.8.3",
     "gifenc": "^1.0.3",
     "http-parser-js": "0.5.10",
+    "pdfjs-dist": "6.5.438",
     "pngjs": "7.0.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.6.1",
-    "remark-gfm": "4.0.1"
+    "remark-gfm": "4.0.1",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

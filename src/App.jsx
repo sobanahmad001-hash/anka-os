@@ -10,6 +10,7 @@ import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import { featureFlags } from './config/featureFlags'
 
+const Finance = lazy(() => import('./apps/finance/Finance.jsx'))
 const SalesOnlyWorkspace = lazy(() => import('./apps/SalesOnlyWorkspace'))
 const TeamWorkspace = lazy(() => import('./apps/TeamWorkspace.jsx'))
 const SalesWorkspace = lazy(() => import('./apps/SalesWorkspace'))
@@ -58,6 +59,12 @@ function ProtectedRoute({ children }) {
     return <div className="flex items-center justify-center h-screen">Loading...</div>
   }
   
+  if (user?.app_metadata?.workspace_scope === 'finance') {
+    return pathname === '/finance' ? <Finance key={user.id} /> : <Navigate to="/finance" replace />
+  }
+  if (pathname === '/finance') {
+    return user ? <Finance key={user.id} /> : <Navigate to="/login?returnTo=/finance" replace />
+  }
   if (user?.app_metadata?.workspace_scope === 'design') {
     if (pathname !== '/sphere/design') return <Navigate to="/sphere/design" replace />
     return <TeamWorkspace key={user.id} switcher={<ManagerWorkspaceSwitch user={user}/>}/>
@@ -75,6 +82,7 @@ export default function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
     <Routes>
+      <Route path="/finance" element={<ProtectedRoute />} />
       <Route path="/inquiry" element={<Inquiry />} />
       <Route path="/login" element={<Login />} />
       <Route path="/oauth/consent" element={<HybridConsent />} />
