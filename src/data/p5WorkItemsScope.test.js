@@ -51,11 +51,14 @@ test('active P5 mutation consumers reload typed stale writes while retaining int
   for (const intent of ['automation acknowledgement', 'work-item edits', 'deletion', 'dependency addition', 'dependency removal']) assert.match(panel, new RegExp(intent))
   assert.match(panel, /recoverStaleWrite[\s\S]*await loadItems\(\{ preserveEditor: true \}\)/)
   assert.match(panel, /row_version: refreshed\.row_version/)
-  for (const source of [department, myWork]) {
-    assert.match(source, /status === 409/)
-    assert.match(source, /Intended[\s\S]*Project Task status/)
-    assert.match(source, /await (refreshWorkspace|loadWorkspace)\(\)/)
-  }
+  // Department assignments now link to the canonical record. My Work
+  // retains the status mutation and must still recover from conflicts.
+  assert.match(department, /workRecordPath\(kind,item.id\)/)
+  assert.doesNotMatch(department, /delivery\.(transitionTask|createTask)\(/)
+  assert.match(myWork, /delivery\.transitionTask\(/)
+  assert.match(myWork, /status === 409/)
+  assert.match(myWork, /Intended[\s\S]*Project Task status/)
+  assert.match(myWork, /await (refreshWorkspace|loadWorkspace)\(\)/)
 })
 
 test('the concrete repository scopes both roots and skips absent selection', () => {

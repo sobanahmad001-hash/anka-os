@@ -1,6 +1,6 @@
 import ChannelReview from '../components/ChannelReview.jsx'
 import SphereJourney from '../components/SphereJourney.jsx'
-import { legacyWorkEnabled, projectWorkTab } from '../config/sphereWork.js'
+import { projectWorkTab } from '../config/sphereWork.js'
 import ProjectOverview from '../components/ProjectOverview.jsx'
 import {MarketingManagerAccess} from '../components/MarketingManagerProjects.jsx'
 import {ProjectWorkMembers} from '../components/ProjectRoleWork.jsx'
@@ -25,7 +25,6 @@ import {readDirectChatDraft} from '../data/directChatDraft.js'
 import {attachmentConversationHint} from '../data/projectAttachmentReading.js'
 import ProjectStagePlanPanel from '../components/ProjectStagePlanPanel.jsx'
 import {useAuth} from '../context/AuthContext.jsx'
-import _WorkBatchEntry from '../components/WorkBatchEntry.jsx'
 import _ProjectOutputLibrary from '../components/ProjectOutputLibrary.jsx'
 import ProjectDeliveryContextPanel from '../components/ProjectDeliveryContextPanel.jsx'
 import ProjectOverviewSummary from '../components/ProjectOverviewSummary.jsx'
@@ -38,7 +37,6 @@ import { useOrganization } from '../context/OrganizationContext.jsx'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { projectEngagementWorkspace } from '../data/projectEngagementWorkspace'
 import RetainerPlanningPanel from '../components/RetainerPlanningPanel'
-import ProjectPlanningPanel from '../components/ProjectPlanningPanel.jsx'
 import ProjectDraftActivation from './ProjectDraftActivation.jsx'
 import ProjectLifecyclePanel from './ProjectLifecyclePanel.jsx'
 import ProjectManagerAssignment from './ProjectManagerAssignment.jsx'
@@ -51,7 +49,7 @@ import ProjectDeliverySetup from '../components/ProjectDeliverySetup.jsx'
 import { projectWorkCard } from '../data/projectWorkCard.js'
 import _ProjectReviewEvidencePanel from './ProjectReviewEvidencePanel.jsx'
 import { architectureReviewLink } from '../data/projectArchitectureEditor.js'
-import { appendWorkshopNavigation, parseWorkshopNavigation } from '../data/workshopNavigation.js'
+import { parseWorkshopNavigation } from '../data/workshopNavigation.js'
 
 const TABS = [
   ['strategy','Strategy'], ['project-chat', 'Workshop'], ['discussion', 'Private AI history'], ['work', 'Plan & Work'], ['outputs', 'Assets'], ['overview', 'Settings'],
@@ -295,7 +293,7 @@ export default function ProjectEngagementWorkspace() {
             setSearchParams(next);return true
           }}/>
           {tab === 'dashboard' && <details className="project-advanced"><summary>Recorded project statistics</summary><section aria-label="Workspace summary" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          <Metric title="Open assignments" value={summary.openProjectTasks + summary.openEngagementWorkItems} note="Project assignments" />
+          <Metric title="Open assignments" value={summary.openProjectTasks + summary.openEngagementWorkItems} note={`Project Tasks ${summary.openProjectTasks} · Engagement Work Items ${summary.openEngagementWorkItems}`} />
           <Metric title="Active engagement services" value={workspace.activeServices.length} note={workspace.deliveryShape.label} />
           <Metric title="Journey" value={`${summary.completedJourneyStages}/${summary.totalJourneyStages}`} note="Completed stages" />
           <Metric title="Milestones" value={summary.openMilestones} note="Open checkpoints" />
@@ -303,7 +301,6 @@ export default function ProjectEngagementWorkspace() {
           <Metric title={includeJourney ? "Manual estimate" : "Progress"} value={summary.progress === null ? 'Not set' : `${summary.progress}%`} note={`Due ${date(project.due_date)}`} />
         </section></details>}
           </>}
-          {legacyWorkEnabled && tab === 'work' && execution && <><details className="mt-5"><summary>All project work</summary><fieldset disabled={isNavigationBusy}><WorkViews onOpenPlan={()=>selectTab('services')} onChanged={load} onBusy={reportNavigationBusy} signal={requestSignal} workspace={workspace} navigate={navigate} searchParams={searchParams} setSearchParams={setSearchParams}/></fieldset></details></>}
           {tab === 'discussion' && <div className="studio-chat-layout">
             <div className="studio-conversation">
             <div className={projectChatMode === 'team' ? 'workspace-card p-4' : ''}>
@@ -326,9 +323,6 @@ export default function ProjectEngagementWorkspace() {
             </section>
             </div>
           </div>}
-          {legacyWorkEnabled && tab === 'project-tasks' && <ProjectTasks workspace={workspace} rows={workspace.projectTasks} workshopLinks={workspace.workshopLinks} navigate={navigate} />}
-          {legacyWorkEnabled && tab === 'engagement-work' && <EngagementWork workspace={workspace} rows={workspace.engagementWorkItems} hasEngagement={identity.hasEngagement} workshopLinks={workspace.workshopLinks} navigate={navigate} />}
-          {legacyWorkEnabled && tab === 'planning' && <ProjectPlanningPanel workspace={workspace} organizationId={activeOrganizationId} membership={activeMembership} onRefresh={load} />}
           {tab === 'retainer-planning' && showRetainerPlanning && <RetainerPlanningPanel project={project} engagement={workspace.engagement} services={workspace.services} />}
           {tab === 'outputs' && <AssetLibrary key={navigationOwner} workspace={workspace} exactSelection={exactOutput} busy={isNavigationBusy} stale={Boolean(error)} selectTab={selectTab}/>}
           {tab === 'reviews' && <><section className="workspace-card p-4"><h2 className="font-semibold">Delivery & exact-version reviews</h2><p>Review recorded versions and release evidence. A prepared output or completed work item does not establish publication.</p><div className="mt-3 flex flex-wrap gap-2"><button className="workspace-button" onClick={()=>selectTab('outputs')}>Open outputs</button><button className="workspace-button" onClick={()=>selectTab('journey')}>Recorded pipeline</button></div></section><_ProjectReviewEvidencePanel key={workspace.project?.id} deliverables={workspace.deliverables} busy={isNavigationBusy} stale={Boolean(error)} /><details className="studio-delivery-tools"><summary>Work, Workshop results & recovery paths</summary><ProjectDeliveryContextPanel workspace={workspace} compact busy={isNavigationBusy} stale={Boolean(error)} onRefresh={load} onOpen={selectTab}/></details></>}
@@ -407,91 +401,6 @@ function Journey({ workspace, navigate, execution }) {
   if (!workspace.identity.hasEngagement) return <Empty title="No engagement extension" note="This project has no service journey. No engagement data has been fabricated." />
   const pipelineName = workspace.pipelineVersion?.name || workspace.pipelineTemplate?.slug
   return <div className="space-y-5"><Panel title="Delivery and pipeline preview" description="Read-only presentation of the already-instantiated service journey; this does not change active services."><div className="grid gap-3 md:grid-cols-3"><Record title={workspace.deliveryShape.label} note={workspace.deliveryShape.note} /><Record title={pipelineName || 'Direct or unrecorded composition'} note={workspace.pipelineOrigin ? `Template version ${workspace.pipelineVersion?.version_number || 'unknown'} · ${workspace.pipelineOrigin.was_customized ? 'Customized before creation' : 'Original selection'}` : 'No immutable pipeline-template origin is recorded.'} /><Record title={`${workspace.activeServices.length} active service${workspace.activeServices.length === 1 ? '' : 's'}`} note={`${workspace.summary.completedJourneyStages} of ${workspace.summary.totalJourneyStages} stages completed`} /></div></Panel><div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]"><Panel title="Instantiated journey"><RecordList rows={workspace.journey} empty="No journey stages were instantiated." render={(stage, index) => <div key={stage.id} className="rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] p-4"><div className="flex items-start gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--anka-violet-soft)] text-xs font-semibold text-[var(--anka-violet)]">{index + 1}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{stage.name}</p><Status value={stage.status} /></div><p className="mt-1 text-xs text-[var(--anka-muted)]">{label(stage.accountable_department_id)} · {label(stage.stage_kind)}</p>{stage.blockers.length > 0 && <p className="mt-2 text-xs text-[var(--anka-warning)]">Depends on: {stage.blockers.join(', ')}</p>}</div></div></div>} /></Panel><div className="space-y-5"><Panel title="Activated services"><RecordList rows={workspace.services} empty="No services activated." render={(item) => <Record key={item.id} title={item.service_catalog?.name || 'Service'} note={`${label(item.service_catalog?.department_id)} · ${item.owner.name}`} status={item.status} />} /></Panel><Panel title="Prerequisites"><RecordList rows={workspace.prerequisites} empty="No additional prerequisites recorded." render={(item) => <Record key={item.id} title={label(item.prerequisite_key)} note={`${label(item.satisfaction_method)} · ${item.description || 'No note'}`} status={item.status} />} /></Panel>{execution && workspace.workshopLinks.length > 0 && <Panel title="Department Workshops"><div className="flex flex-wrap gap-2">{workspace.workshopLinks.map((item) => <button type="button" key={item.department} onClick={() => navigate(item.path)} className="rounded-xl border border-[var(--anka-violet)] bg-[var(--anka-violet-soft)] px-3 py-2 text-sm font-medium text-[var(--anka-violet)] hover:bg-[var(--anka-violet-soft)] focus-visible:ring-2 focus-visible:ring-[var(--anka-focus)]">Open {label(item.department)} Workshop</button>)}</div></Panel>}</div></div></div>
-}
-
-function recordWorkshopPath(link, item, kind, originTab, origin) {
-  if (!link) return null
-  const context = parseWorkshopNavigation(new URL(link.path, 'https://anka.invalid').searchParams)
-  return appendWorkshopNavigation(new URL(link.path, 'https://anka.invalid').pathname, {
-    ...context, origin: origin || context.origin, originTab, workRecord: { kind, id: item.id },
-    workshopTab: kind === 'project_task' ? 'tasks' : 'engagement-work',
-  })
-}
-
-function ProjectTasks({ rows, workshopLinks, navigate, originTab = 'project-tasks', origin, workspace }) {
-  return <Panel title="Project Tasks" description="Canonical project-level planning and execution tasks. These are not Engagement Work Items."><RecordList rows={rows} empty="No Project Tasks recorded." render={(item) => <WorkRecord key={item.id} item={item} kind="project_task" context={item.workstreamName} workspace={workspace} workshopPath={recordWorkshopPath(workshopLinks.find(link => link.department === item.department_id), item, 'project_task', originTab, origin)} navigate={navigate} />} /></Panel>
-}
-
-function EngagementWork({ rows, hasEngagement, workshopLinks, navigate, originTab = 'engagement-work', origin, workspace }) {
-  if (!hasEngagement) return <Empty title="No engagement extension" note="Engagement Work Items do not apply to this project. Project Tasks remain available separately." />
-  return <Panel title="Engagement Work Items" description="Delivery work attached to the engagement extension. These are not Project Tasks."><RecordList rows={rows} empty="No Engagement Work Items recorded." render={(item) => <WorkRecord key={item.id} item={item} kind="engagement_work_item" context={label(item.department_id)} workspace={workspace} automation={Boolean(item.automation_flagged_at)} workshopPath={recordWorkshopPath(workshopLinks.find(link => link.department === item.department_id), item, 'engagement_work_item', originTab, origin)} navigate={navigate} />} /></Panel>
-}
-
-const WORK_VIEWS = ['pipeline', 'list', 'board', 'calendar']
-const MONTH_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-function WorkViews({ onOpenPlan, onChanged, onBusy, signal, workspace, navigate, searchParams, setSearchParams }) {
-  const view = WORK_VIEWS.includes(searchParams.get('workView')) ? searchParams.get('workView') : 'pipeline'
-  const suppliedMonth = searchParams.get('workMonth')
-  const monthKey = /^\d{4}-(0[1-9]|1[0-2])$/.test(suppliedMonth || '')
-    ? suppliedMonth : new Date().toISOString().slice(0, 7)
-  const [year, monthNumber] = monthKey.split('-').map(Number)
-  const allRecords = [
-    ...workspace.projectTasks.map(item => ({ kind: 'project_task', item, context: item.workstreamName })),
-    ...workspace.engagementWorkItems.map(item => ({ kind: 'engagement_work_item', item, context: label(item.department_id) })),
-  ]
-  const kindFilter = ['project_task', 'engagement_work_item'].includes(searchParams.get('workKind')) ? searchParams.get('workKind') : 'all'
-  const requestedStatus = searchParams.get('workStatus') || 'all'
-  const query = (searchParams.get('workQuery') || '').trim().toLowerCase()
-  const availableStatuses = [...new Set(allRecords.map(({ item }) => item.status || 'unknown'))].sort()
-  const statusFilter = availableStatuses.includes(requestedStatus) ? requestedStatus : 'all'
-  const returnParams = new URLSearchParams({ tab: 'work' })
-  for (const key of ['workView', 'workKind', 'workStatus', 'workQuery', 'workMonth']) {
-    if (searchParams.has(key)) returnParams.set(key, searchParams.get(key))
-  }
-  const origin = `/sphere/workspace/projects/${encodeURIComponent(workspace.project.id)}?${returnParams}`
-  const records = allRecords.filter(({ kind, item, context }) =>
-    (kindFilter === 'all' || kind === kindFilter)
-    && (statusFilter === 'all' || (item.status || 'unknown') === statusFilter)
-    && (!query || [item.title, item.description, context, item.owner.name].some(value => String(value || '').toLowerCase().includes(query))))
-  const setWorkParam = (key, value) => {
-    const next = new URLSearchParams(searchParams)
-    next.set(key, value)
-    setSearchParams(next, { replace: true })
-  }
-  const card = ({ kind, item, context }) => <WorkRecord key={`${kind}-${item.id}`} item={item} kind={kind}
-    context={context} automation={kind === 'engagement_work_item' && Boolean(item.automation_flagged_at)}
-    workshopPath={recordWorkshopPath(workspace.workshopLinks.find(link => link.department === item.department_id), item, kind, 'work', origin)}
-    navigate={navigate} workspace={workspace} showKind />
-  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1))
-  const monthEnd = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const calendarDays = Array.from({ length: Math.ceil((monthStart.getUTCDay() + monthEnd) / 7) * 7 }, (_, index) => {
-    const day = index - monthStart.getUTCDay() + 1
-    return day >= 1 && day <= monthEnd ? `${monthKey}-${String(day).padStart(2, '0')}` : null
-  })
-  const shiftMonth = offset => {
-    const next = new Date(Date.UTC(year, monthNumber - 1 + offset, 1)).toISOString().slice(0, 7)
-    setWorkParam('workMonth', next)
-  }
-  const statuses = [...new Set(records.map(({ item }) => item.status || 'unknown'))].sort()
-  return <div className="space-y-5"><_WorkBatchEntry onOpenPlan={onOpenPlan} onChanged={onChanged} onBusy={onBusy} key={workspace.project.id+workspace.engagement?.id} workspace={workspace} signal={signal}/>
-    <div className="flex flex-wrap items-center justify-between gap-3 workspace-card p-4">
-      <div><h2 className="font-semibold">Project work</h2><p className="mt-1 text-xs text-[var(--anka-muted)]">Showing {records.length} of {allRecords.length} records. Statuses keep their source meaning; calendar dates are task due dates.</p></div>
-      <div role="group" aria-label="Work view" className="flex gap-1 rounded-xl border border-[var(--anka-line)] p-1">
-        {WORK_VIEWS.map(option => <button type="button" key={option} aria-pressed={view === option} onClick={() => setWorkParam('workView', option)} className={`rounded-lg px-3 py-1.5 text-sm ${view === option ? 'bg-[var(--anka-violet-soft)] text-[var(--anka-violet)]' : 'text-[var(--anka-muted)] hover:text-[var(--anka-ink)]'}`}>{label(option)}</button>)}
-      </div>
-    </div>
-    <div className="grid gap-3 workspace-card p-4 md:grid-cols-[minmax(0,1fr)_220px_220px]">
-      <label className="text-xs font-medium text-[var(--anka-muted)]">Search work<input type="search" maxLength={120} value={searchParams.get('workQuery') || ''} onChange={event => setWorkParam('workQuery', event.target.value)} placeholder="Title, owner, or description" className="mt-1 w-full rounded-lg border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] px-3 py-2 text-sm text-[var(--anka-ink)]" /></label>
-      <label className="text-xs font-medium text-[var(--anka-muted)]">Record type<select value={kindFilter} onChange={event => setWorkParam('workKind', event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] px-3 py-2 text-sm text-[var(--anka-ink)]"><option value="all">All work</option><option value="project_task">Project Tasks</option><option value="engagement_work_item">Engagement Work Items</option></select></label>
-      <label className="text-xs font-medium text-[var(--anka-muted)]">Recorded status<select value={statusFilter} onChange={event => setWorkParam('workStatus', event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--anka-line)] bg-[var(--anka-surface-raised)] px-3 py-2 text-sm text-[var(--anka-ink)]"><option value="all">All statuses</option>{availableStatuses.map(status => <option key={status} value={status}>{label(status)}</option>)}</select></label>
-    </div>
-    {view === 'pipeline' && <section aria-label="Recorded work pipeline" className="studio-work-pipeline"><p className="text-sm text-[var(--anka-muted)]">The same filtered work records, grouped by their recorded stage. Independent work remains available; status and dependency checks stay on each original work card.</p>{(workspace.journey||[]).filter(stage=>stage.organization_id===workspace.project.organization_id&&stage.engagement_id===workspace.engagement?.id).map(stage=>{const linked=records.filter(({item})=>item.linked_engagement_stage_instance_id===stage.id);return <section className="workspace-card p-4" key={stage.id}><h3 className="font-semibold">{stage.name}</h3><p className="text-sm text-[var(--anka-muted)]">{label(stage.status)} · {linked.length} matching work records</p><div className="grid gap-3 mt-3 lg:grid-cols-2">{linked.map(card)}</div></section>})}<section className="workspace-card p-4"><h3 className="font-semibold">Work without an accessible stage</h3><p className="text-sm text-[var(--anka-muted)]">These records retain their original scope and dependencies.</p><div className="grid gap-3 mt-3 lg:grid-cols-2">{records.filter(({item})=>!(workspace.journey||[]).some(stage=>stage.organization_id===workspace.project.organization_id&&stage.engagement_id===workspace.engagement?.id&&stage.id===item.linked_engagement_stage_instance_id)).map(card)}</div></section></section>}
-    {view === 'list' && <><ProjectTasks workspace={workspace} rows={records.filter(({ kind }) => kind === 'project_task').map(({ item }) => item)} workshopLinks={workspace.workshopLinks} navigate={navigate} originTab="work" origin={origin} /><EngagementWork workspace={workspace} rows={records.filter(({ kind }) => kind === 'engagement_work_item').map(({ item }) => item)} hasEngagement={workspace.identity.hasEngagement} workshopLinks={workspace.workshopLinks} navigate={navigate} originTab="work" origin={origin} /></>}
-    {view === 'board' && (records.length
-      ? <div className="flex gap-4 overflow-x-auto pb-3">{statuses.map(status => <section key={status} className="w-72 shrink-0 workspace-card p-3"><h3 className="mb-3 text-sm font-semibold">{label(status)} <span className="text-[var(--anka-muted)]">({records.filter(({ item }) => (item.status || 'unknown') === status).length})</span></h3><div className="space-y-3">{records.filter(({ item }) => (item.status || 'unknown') === status).map(card)}</div></section>)}</div>
-      : <Empty title="No project work" note="No Project Tasks or Engagement Work Items have been recorded." />)}
-    {view === 'calendar' && <div className="space-y-4"><div className="flex items-center justify-between"><h3 className="font-semibold">{monthStart.toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h3><div className="flex gap-2"><button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)} className="rounded-lg border border-[var(--anka-line)] px-3 py-1.5">←</button><button type="button" aria-label="Next month" onClick={() => shiftMonth(1)} className="rounded-lg border border-[var(--anka-line)] px-3 py-1.5">→</button></div></div><div className="overflow-x-auto"><div className="grid min-w-[840px] grid-cols-7 gap-2">{MONTH_DAYS.map(day => <div key={day} className="px-2 text-xs font-semibold text-[var(--anka-muted)]">{day}</div>)}{calendarDays.map((day, index) => <div key={day || `blank-${index}`} aria-label={day || undefined} className="min-h-32 rounded-xl border border-[var(--anka-line)] bg-[var(--anka-surface)] p-2"><p className="mb-2 text-xs text-[var(--anka-muted)]">{day?.slice(-2) || ''}</p>{day && records.filter(({ item }) => item.due_date?.slice(0, 10) === day).map(({ kind, item }) => <div key={`${kind}-${item.id}`} className="mb-1 rounded-lg border border-[var(--anka-violet)] bg-[var(--anka-violet-soft)] p-2 text-xs"><p className="font-medium">{item.title}</p><p className="text-[var(--anka-muted)]">{kind === 'project_task' ? 'Project Task' : 'Engagement Work Item'} · {label(item.status)}</p></div>)}</div>)}</div></div>{records.some(({ item }) => !item.due_date) && <Panel title="No due date" description="These records remain visible until a due date is set."><div className="grid gap-3 md:grid-cols-2">{records.filter(({ item }) => !item.due_date).map(card)}</div></Panel>}</div>}
-  </div>
 }
 
 export function WorkRecord({ item, kind, context, automation = false, workshopPath, navigate, showKind = false, workspace }) {
