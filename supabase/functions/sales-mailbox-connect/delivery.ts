@@ -2,7 +2,7 @@ import {authenticate,imapOK,MailCheckError,quoted,withTLS,type Dial,type Lines} 
 import PostalMime,{addressParser} from 'npm:postal-mime@4.2.1'
 
 export type Envelope={
-  sender:string;recipient:string;password:string;version:string;connected_at:string
+  sender:string;sales_name?:string;recipient:string;password:string;version:string;connected_at:string
   message_id:string;subject:string;reply_to?:string;validity?:number;last_uid:number
 }
 export type Receipt={state:'accepted'|'unknown'|'rejected';reconnect?:boolean}
@@ -16,9 +16,13 @@ function base64(bytes:Uint8Array){
 function message(info:Envelope,body:string){
   if(!wire.test(info.message_id)||(info.reply_to&&!wire.test(info.reply_to)))throw Error('Invalid thread')
   const encode=(s:string)=>base64(new TextEncoder().encode(s))
-  const subject=Array.from(info.subject).join('').match(/.{1,10}/gs)?.map(s=>'=?UTF-8?B?'+encode(s)+'?=').join('\r\n ')
+  const words=(s:string)=>s.match(/.{1,10}/gsu)?.map(chunk=>'=?UTF-8?B?'+encode(chunk)+'?=').join('\r\n ')
+  const subject=words(info.subject)
+  const name=info.sales_name??''
+  if(typeof name!=='string'||Array.from(name).length>80||/[\x00-\x1f\x7f<>@]/.test(name))throw Error('Invalid Sales name')
+  const from=name?words(name)+' <'+info.sender+'>':info.sender
   const content=encode(body.replace(/\r\n?|\n/g,'\r\n')).match(/.{1,76}/g)?.join('\r\n')
-  return ['From: '+info.sender,'To: '+info.recipient,'Date: '+new Date().toUTCString().replace('GMT','+0000'),
+  return ['From: '+from,'To: '+info.recipient,'Date: '+new Date().toUTCString().replace('GMT','+0000'),
     'Message-ID: '+info.message_id,...(info.reply_to?['In-Reply-To: '+info.reply_to,'References: '+info.reply_to]:[]),
     'Subject: '+subject,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64','',content,'.'].join('\r\n')

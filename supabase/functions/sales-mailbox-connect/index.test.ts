@@ -172,6 +172,7 @@ Deno.test('one SMTP envelope, threaded reply, encoded body and ambiguous final r
   assert(result.state==='accepted')
   assert(fixture.writes.filter(l=>l.startsWith('RCPT TO:')).join('')==='RCPT TO:<'+peer+'>\r\n')
   const data=fixture.writes.at(-1)||''
+  assert(data.startsWith('From: '+address+'\r\n'))
   assert(data.includes('In-Reply-To: <original@example.org>')&&data.includes(btoa('one\r\n.\r\ntwo')))
   assert((await submit(envelope,'mail',socket(script).dial)).state==='unknown')
   assert((await submit(envelope,'mail',socket(script+'550 fail\r\n').dial)).state==='rejected')
@@ -203,6 +204,7 @@ Deno.test('agent sends only to the current saved recipient, once, and credential
   const body={contact,request,expected:peer,subject:'Hi',body:'Message'}
   const status=await (await handle(post('status'))).json()
   assert(status.delivery&&status.can_sync)
+  assert((await handle(post('send',{...body,sales_name:'Other'}))).status===400)
   assert((await handle(post('send',{...body,to:'other@example.org'}))).status===400)
   assert((await handle(post('send',{...body,subject:'Hi\r\nBcc: other@example.org'}))).status===400)
   assert((await handle(post('send',{...body,expected:'other@example.org'}))).status===409)
@@ -231,4 +233,18 @@ Deno.test('organization-scoped OS accounts must pass the same server-side author
   assert(!(await handle(post('status',{org:identity},{role:'authenticated',client_id:'external'}))).ok)
   assert(!(await handle(post('status',{org:'invalid'},{role:'authenticated'}))).ok)
   assert(!(await handle(post('status',{org:identity,actor:identity},{role:'authenticated'}))).ok)
+})
+
+Deno.test('only a saved display name can label the verified sender, never a second address or header',async()=>{
+  const script='220 Ready\r\n250 AUTH PLAIN\r\n235 Accepted\r\n250 OK\r\n250 OK\r\n354 Continue\r\n250 queued\r\n'
+  const fixture=socket(script)
+  const display='Léa Chan'
+  const info={...envelope,sales_name:display}
+  assert((await submit(info,'Test',fixture.dial)).state==='accepted')
+  const name=btoa(String.fromCharCode(...new TextEncoder().encode(display)))
+  assert(fixture.writes.at(-1)?.startsWith('From: =?UTF-8?B?'+name+'?= <'+address+'>\r\n'))
+  assert(fixture.writes.includes('MAIL FROM:<'+address+'>\r\n'))
+  const reject=socket(script)
+  const unsafe={...info,sales_name:'A\r\nBcc: x@example.org'}
+  assert((await submit(unsafe,'Test',reject.dial)).state==='rejected'&&!reject.writes.length)
 })

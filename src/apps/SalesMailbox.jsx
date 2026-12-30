@@ -5,49 +5,92 @@ import {mailbox,sendMessage} from '../data/salesMailboxClient.js'
 import {supabase} from '../lib/supabase'
 import {signedBody} from '../data/salesConversations.js'
 
+function signatureText(profile){
+ if(!profile)return ''
+ const lines=profile.include?[profile.name.trim(),profile.designation.trim()]:[]
+ return [...lines,profile.signature.trim()].filter(Boolean).join('\n')
+}
+
+async function personalProfile(org,profile){
+ const {data,error}=await supabase.rpc('sales_personal_profile',profile?{org,profile}:{org})
+ if(error||typeof data?.name!=='string'||typeof data.designation!=='string'||
+    typeof data.signature!=='string'||typeof data.include!=='boolean')throw Error('Profile unavailable')
+ return data
+}
+
 export function useSignature(org,actor){
  const [state,set]=useState(null),[attempt,retry]=useState(0)
  const key=org+'|'+actor
+ const current=useRef(null)
  useEffect(()=>{
-  let live=true
+  const request={}
+  current.current=request
   set(null)
-  async function load(){
-   try{
-    const {data,error}=await supabase.rpc('sales_personal_signature',{org})
-    if(error||typeof data!=='string')throw Error()
-    if(live)set({key,value:data})
-   }catch{if(live)set({key,error:true})}
-  }
-  load()
-  return ()=>{live=false}
+  personalProfile(org).then(profile=>{
+   if(current.current===request)set({key,profile})
+  }).catch(()=>{if(current.current===request)set({key,error:true})})
+  return ()=>{current.current=null}
  },[org,key,attempt])
- return {ready:state?.key===key&&typeof state.value==='string',value:state?.key===key?state.value:'',error:state?.key===key&&state.error,
-  retry:()=>retry(n=>n+1),save:async content=>{
-   const {data,error}=await supabase.rpc('sales_personal_signature',{org,content})
-   if(error||typeof data!=='string')throw Error('Unable to save signature. Try again.')
-   set({key,value:data})
+ const profile=state?.key===key?state.profile:null
+ return {key,profile,ready:!!profile,value:signatureText(profile),error:state?.key===key&&state.error,
+  retry:()=>retry(n=>n+1),save:async input=>{
+   const request=current.current
+   const saved=await personalProfile(org,input)
+   if(current.current===request)set({key,profile:saved})
   }}
+}
+
+export function SalesProfile({org,actor}){
+ const signature=useSignature(org,actor)
+ return <section className="sales-desk-card"><SignatureSettings key={signature.key} signature={signature}/></section>
 }
 
 export function SignatureSettings({signature}){
  const [draft,edit]=useState(null),[saving,wait]=useState(false),[message,notify]=useState('')
+ if(!signature.ready)return <SignaturePreview signature={signature} body=""/>
+ const values=draft??signature.profile
+ const preview=signatureText(values)
+ const empty=values.include&&!values.name.trim()&&!values.designation.trim()
+ const badName=/[<>@]/.test(values.name)
+ const invalid=empty||badName
+ function update(patch){
+  edit({...values,...patch})
+  notify('')
+ }
  async function save(e){
   e.preventDefault()
-  if(saving)return
+  if(saving||!draft||invalid)return
   wait(true);notify('')
-  try{await signature.save(draft.trim());edit(null);notify(draft.trim()?'Signature saved.':'Signature removed.')}
-  catch{notify('Could not save. Your changes are still here.')}
+  try{
+   await signature.save({...draft,name:draft.name.trim(),designation:draft.designation.trim(),signature:draft.signature.trim()})
+   edit(null);notify('Profile saved.')
+  }catch{notify('Could not save. Your changes are still here.')}
   finally{wait(false)}
  }
- return <form className="composer" onSubmit={save}>
-  <label>My email signature
-   <textarea rows={5} maxLength={1500} placeholder={'Your name\nTitle · Company\nPhone · Website'} value={draft??signature.value??''}
-    disabled={!signature.ready||saving} onChange={e=>{edit(e.target.value);notify('')}}/>
+ return <form className="sales-profile" onSubmit={save}>
+  <div><h3>Sales identity</h3>
+   <small>Your Sales name appears in the From line of individual emails. Leave it blank to show only your email address. Your login and access stay the same.</small></div>
+  <div className="sales-profile-fields">
+   <label>Sales name<input name="name" autoComplete="off" maxLength={80} placeholder="Name clients will see"
+    value={values.name} disabled={saving} onChange={e=>update({name:e.target.value})}/></label>
+   <label>Designation<input name="designation" autoComplete="off" maxLength={100} placeholder="e.g. Account Manager"
+    value={values.designation} disabled={saving} onChange={e=>update({designation:e.target.value})}/></label>
+  </div>
+  <h3>Email signature</h3>
+  <label className="sales-profile-toggle"><input type="checkbox" name="include" checked={values.include}
+   disabled={saving} onChange={e=>update({include:e.target.checked})}/>Include my Sales name and designation</label>
+  {badName&&<small role="alert">Enter a name without an email address or angle brackets.</small>}
+  {empty&&<small role="alert">Enter a name or designation, or turn this option off.</small>}
+  <label>Custom signature text
+   <textarea name="signature" rows={4} maxLength={1500} placeholder={'Company\nPhone · Website'} value={values.signature}
+    disabled={saving} onChange={e=>update({signature:e.target.value})}/>
   </label>
-  <small>Plain text for your new emails and replies. Clear and save to remove it.</small>
-  {!signature.ready&&<SignaturePreview signature={signature} body=""/>}
-  <footer><button className="primary" disabled={saving||!signature.ready||draft===null}>{saving?'Saving…':'Save signature'}</button></footer>
-  {message&&<p role="status">{message}</p>}
+  <div className="sales-profile-preview">
+   <small>Signature preview · New emails and replies</small>
+   {preview?<SignaturePreview signature={{ready:true,value:preview}} body=""/>:<p>No signature</p>}
+  </div>
+  <footer><button className="primary" disabled={saving||!draft||invalid}>{saving?'Saving…':'Save profile'}</button>
+   {message&&<p role="status">{message}</p>}</footer>
  </form>
 }
 
@@ -156,7 +199,7 @@ export function ContactMailbox({org,contact,actor,onActivity,draftCache}) {
     <h3>Individual email</h3>
     {!status&&!message&&<p role="status">Opening mailbox…</p>}
     {status&&!status.connected&&<p>Connect your mailbox in Inbox → My email.</p>}
-    {status?.connected&&<><p>From {status.address}</p>
+    {status?.connected&&<><p>From {signature.profile?.name} {status.address}</p>
       <p>To <b>{peer||'No contact email'}</b></p>
       {status.reconnect&&<p>Reconnect your mailbox in Inbox → My email.</p>}
       {!valid&&<p>Add a valid email to this contact before sending.</p>}

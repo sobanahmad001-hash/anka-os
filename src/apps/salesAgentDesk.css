@@ -72,3 +72,16 @@ main:has(> select[aria-label="Sales organization"]){grid-template-rows:auto auto
  .sales-workspace+.ch-panel.ch-mini{bottom:8px}
  .sales-workspace .sales-menu-trigger{min-height:52px}
 }
+
+.sales-profile{display:grid;gap:14px;max-width:760px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.sales-profile h3{font-weight:650;font-size:18px}
+.sales-profile-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px}
+.sales-profile label{font-size:14px;font-weight:600}
+.sales-profile label :is(input:not([type=checkbox]),textarea){display:block;box-sizing:border-box;width:100%;min-width:0;margin-top:5px;padding:10px 12px;font-size:16px;font-weight:400;border-radius:9px;border:1px solid var(--line,var(--desk-line));resize:vertical}
+.sales-profile .sales-profile-toggle,.sales-profile footer{display:flex;gap:10px;align-items:center}
+.sales-profile footer{flex-wrap:wrap}
+.sales-profile .sales-profile-toggle input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#2157e7}
+.sales-profile-preview{padding:12px 16px;border:1px solid var(--line,var(--desk-line));border-radius:10px}
+.sales-profile-preview small{display:block;margin-bottom:8px}
+.sales-profile button.primary{background:#2157e7;color:white;border-radius:9px;padding:11px 18px;font-weight:600}
+.sales-profile button.primary:disabled{opacity:.55}
