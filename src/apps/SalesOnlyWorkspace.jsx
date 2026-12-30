@@ -1,3 +1,4 @@
+import SalesTeamMeetings from './SalesTeamMeetings.jsx'
 import {Contribution} from './SalesSupply.jsx'
 import {SalesProfile} from './SalesMailbox.jsx'
 import SalesManagerOps from './SalesManagerOps.jsx'
@@ -199,6 +200,7 @@ export function SalesDesk({org,staffRole}){
  <SalesNavigation manager={manager} items={items} current={current} onChange={navigate}/>
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&view!=='communications'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
+ <SalesTeamMeetings key={org+user.id+(view==='calendar'?'calendar':'day')} org={org} actor={user.id} view={view} openCalendar={()=>navigate('calendar')}/>
  {businesses===null&&<p role="alert">Business access unavailable. <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
  {view==='projects'&&<SalesProjects key={org+user.id+role} org={org} actor={user.id} onBusiness={()=>refresh(n=>n+1)} open={filter=>{
    if(filter){navigate('today');update(filter)}

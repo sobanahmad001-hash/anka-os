@@ -1,3 +1,4 @@
+import './team.test.ts'
 import {
   assertEquals,
   assertMatch,

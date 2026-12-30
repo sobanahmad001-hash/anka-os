@@ -579,7 +579,7 @@ async function oauthCallback(request: Request) {
 function calendarDb(url:string,identity?:Record<string,string>){
  const db=adminClient(url)
  return async(operation:string,params:Record<string,unknown>={})=>{
-  const {data,error}=await db.rpc('sales_calendar_bridge',{operation,payload:{...params,...identity}})
+  const {data,error}=await db.rpc(operation.startsWith('team')?'sales_team_provider':'sales_calendar_bridge',{operation,payload:{...params,...identity}})
   if(error)throw new Error(error.code==='P0001'?error.message:'Calendar request changed or unavailable. Check settings and refresh.')
   return data
  }

@@ -1,3 +1,4 @@
+import { teamCalendar } from "./team.ts";
 import {
   decryptSecret,
   encryptSecret,
@@ -202,8 +203,12 @@ export async function calendar(b: Body, c: Config, db: Bridge) {
     };
   }
   const status = await db("status");
+  const team = ["teamCreate", "teamRetry", "teamCancel"].includes(op);
+  if (team && !status.enabled && !(op === "teamCancel" && status.mine)) {
+    throw Error("Calendar sending is paused. Ask the organizer to review.");
+  }
   const delegated = Array.isArray(status.delegated) && status.delegated.length > 0 &&
-    (op === "invite" || op === "sync");
+    (op === "invite" || op === "sync" || team);
   if (!status.mine && op !== "slots" && !delegated) {
     throw Error("Only the connected closer can manage this event.");
   }
@@ -224,6 +229,7 @@ export async function calendar(b: Body, c: Config, db: Bridge) {
     ),
   });
   const google = api(access.access_token);
+  if (team) return teamCalendar(b, google, cfg.availability, db);
   if (op === "settings") {
     const settings = prefs(b);
     await checkMeet(google);
