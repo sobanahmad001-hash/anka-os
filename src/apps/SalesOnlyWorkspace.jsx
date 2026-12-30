@@ -1,3 +1,4 @@
+import {useSalesInstall} from './salesInstall.jsx'
 import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
 import {TeamReviews} from './SalesCallReview.jsx'
 import {navigation,leadRows} from '../data/salesDesk.js'
@@ -52,18 +53,21 @@ const icons={
 }
 function SalesNavigation({items,current,onChange,manager}){
  const drawer=useRef(null)
+ const install=useSalesInstall(drawer)
  const links=<nav aria-label="Sales workspace">
   <small>{manager?'Manager Workshop':'Agent Workshop'}</small>
   {items.map(([key,label])=><button key={key} aria-current={current===key?'page':undefined}
    onClick={()=>{drawer.current?.close();onChange(key)}}>
    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[key]}/></svg>{key==='contacts'?'Companies & People':label}
   </button>)}
+  {install.button}
  </nav>
  return <>
   <aside className="sales-sidebar"><div className="sf-brand"><svg viewBox="0 0 36 34" width="30" height="30" aria-hidden="true"><path fill="#235aea" d="M0 32 16 1h4l16 31-12-3-6-13-8 14Z"/><path fill="#75a4ff" d="m10 30 8-14 4 8Z"/></svg><span>Anka Sales</span></div>{links}<PhoneHealth/></aside>
   <button className="sales-menu-trigger" aria-haspopup="dialog" onClick={()=>drawer.current.showModal()}>
    <svg aria-hidden="true" width="20" height="20" stroke="currentColor" strokeWidth="2"><path d="M1 4h18M1 10h18M1 16h18"/></svg> Menu
   </button>
+  {install.instructions}
   <dialog className="sales-drawer" ref={drawer} aria-label="Sales navigation" onClick={e=>{if(e.clientX>e.currentTarget.getBoundingClientRect().right)drawer.current.close()}}>
    <button onClick={()=>drawer.current.close()}>← Close menu</button>{links}
   </dialog>

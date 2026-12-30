@@ -74,6 +74,7 @@ function ProtectedRoute({ children }) {
     return <main><header className="flex items-center justify-between p-4"><strong>Anka Sales</strong><MyHR><SalesPeopleEntry origin={hrUrl}/></MyHR><ManagerWorkspaceSwitch user={user}/><button onClick={signOut}>Sign out</button></header><SalesOnlyWorkspace /></main>
   }
 
+  if (!user && pathname === '/sphere/sales') return <Navigate to="/login?returnTo=/sphere/sales" replace />
   const pluginLogin=window.parent!==window && window.location.pathname+window.location.search===bridgePath
   return user ? children : <Navigate to={pluginLogin?'/login?returnTo='+encodeURIComponent(bridgePath):'/login'} replace />
 }
