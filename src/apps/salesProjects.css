@@ -1,0 +1,29 @@
+.sp-directory{--sp-line:var(--desk-line,#94a3b861);overflow-wrap:anywhere;min-width:0}
+.sp-directory .sp-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.8rem 0}
+.sp-directory :is(fieldset,label,select,input,textarea,button,article){min-width:0;max-width:100%;box-sizing:border-box}
+.sp-directory :is(fieldset,article){border:1px solid var(--sp-line);border-radius:14px;padding:1rem;margin:0}
+.sp-directory .sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}
+.sp-directory :is(button,input:not([type=checkbox]),select,textarea){border:1px solid var(--sp-line);padding:.65rem;border-radius:9px;min-height:44px;font:inherit;color:inherit;background:var(--desk-bg,transparent)}
+.sp-directory :is(input:not([type=checkbox]),select,textarea){width:100%;display:block;margin-top:.32rem}
+.sp-directory .sp-agent{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:0}
+.sp-directory .sp-agent input[type=checkbox]{display:inline-block;width:18px;height:18px;flex:none}
+.sp-directory button.sp-primary{background:#116859;color:white;font-weight:600}
+.sp-directory button:hover{border-color:#159982}
+.sp-directory p{white-space:pre-wrap;margin:.6rem 0}
+.sp-directory summary{padding:.8rem 0;cursor:pointer}
+.sp-directory h2{font-size:1.22rem;margin-top:.5rem}
+.sp-directory h3{margin-top:.85rem}
+.sp-directory :is(small,legend){font-size:.9rem}
+.sp-directory button{white-space:normal;cursor:pointer}
+.sp-directory [role=alert]{border-left:3px solid #e6963f;padding:.7rem}
+@media(max-width:560px){.sp-directory .sp-actions>*{flex:1 1 100%}.sp-directory :is(fieldset,article){padding:.72rem}}
+.sp-directory,.sp-directory *{box-sizing:border-box}
+.sales-workspace .sp-directory{color:var(--anka-ink,#f5f4fa);line-height:1.45}
+.sp-directory article{background:color-mix(in srgb,var(--desk-accent,#975edd) 5%,var(--desk-bg,#24252b))}
+.sp-directory article small{color:var(--anka-muted,#cfccd8)}
+.sp-directory .sp-actions button{font-weight:600}
+.sp-directory article .sp-actions button{border-color:var(--desk-accent,#975edd)}
+.sp-directory details{margin:.7rem 0;border-top:1px solid var(--sp-line)}
+.sp-directory article h2{margin-bottom:.4rem;letter-spacing:-.02em}
+.sp-directory article h3{margin-bottom:0;font-size:.95rem}
+.sp-directory article section p{margin:.3rem 0 1rem}

@@ -1,3 +1,4 @@
+import {Contribution} from './SalesSupply.jsx'
 import {SalesProfile} from './SalesMailbox.jsx'
 import SalesManagerOps from './SalesManagerOps.jsx'
 import {useSalesInstall} from './salesInstall.jsx'
@@ -12,6 +13,7 @@ import {SalesAudio} from './SalesVoice.jsx'
 import SalesPhone,{PhoneHealth} from './SalesEmbeddedDialer.jsx'
 import Deal,{DealList} from './SalesDelivery.jsx'
 import WorkBoard from './SalesWorkBoard.jsx'
+import SalesProjects from './SalesProjects.jsx'
 import SalesContactDirectory,{ContactUpload} from './SalesContactDirectory.jsx'
 import {AcquisitionTeam,AcquisitionDay} from './SalesAcquisition.jsx'
 import SalesTeam from './SalesTeam.jsx'
@@ -41,6 +43,7 @@ function CompanyResearch({details}){
 }
 const pageSize=30
 const icons={
+ projects:'M3 6h7l2 2h9v12H3Z M7 12h10 M7 16h6',
  profile:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
  pipeline:'M3 4h18v16H3Z M9 4v16 M15 4v16 M5 8h2 M11 11h2 M17 14h2',
  leads:'M4 4H20L14 12V19L10 21V12Z',
@@ -178,6 +181,7 @@ export function SalesDesk({org,staffRole}){
  const manager=role==='manager'
  const items=navigation(manager,businesses||[])
  items.splice(2,0,['pipeline','Pipeline'])
+ items.push(['projects',manager?'Projects & Clients':'My Projects'])
  const current=view==='record'?'today':view==='emailCampaigns'?'team':view
  const title=view==='record'?'Contact workspace':items.find(([key])=>key===current)?.[1]||'Deals'
  function navigate(key){setImporting(false);if(key==='today')update({list:'today'});setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
@@ -196,7 +200,11 @@ export function SalesDesk({org,staffRole}){
  <div className="sales-scroll" ref={pane} tabIndex={0} role="region" aria-label="Sales content">
  <div className="sales-agent-desk">{view!=='record'&&view!=='today'&&view!=='communications'&&<div className="sales-desk-title"><div><small>{manager?'Manager Workshop':'Agent Workshop'}</small><h1>{title}</h1></div><span>{new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</span></div>}{error&&<p role="alert">{error}</p>}
  {businesses===null&&<p role="alert">Business access unavailable. <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
+ {view==='projects'&&<SalesProjects key={org+user.id+role} org={org} actor={user.id} onBusiness={()=>refresh(n=>n+1)} open={filter=>{
+   if(filter){navigate('today');update(filter)}
+ }}/>}
  {view==='leads'&&role==='rep'&&<>
+  {org==='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'&&<Contribution org={org}/>}
   <section className="sales-desk-card sw"><h2>Assigned leads</h2><p>First contact only. Return to My Day for promises and replies.</p>
    {leads?.length>0&&<MoveContacts rows={leads} org={org} onChange={()=>refresh(n=>n+1)}/>}
    <InactiveContacts {...{org,manager,revision}} onChange={()=>refresh(n=>n+1)}/>
@@ -214,7 +222,7 @@ export function SalesDesk({org,staffRole}){
  {(view==='deals'||manager&&view==='activity'&&!['manager','reviews'].includes(reportView))&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
  {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
- {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
+ {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} open={openContact} navigate={navigate} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><PastDeals org={org} revision={revision} select={selectDeal}/>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
 
  {(view==='today'||view==='calendar'||view==='pipeline')&&<WorkBoard lifecycleOnly={view==='pipeline'} workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
