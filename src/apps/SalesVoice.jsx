@@ -42,6 +42,19 @@ export function VoiceOwner({org}){
  </details>
 }
 
+// A request can finish without a transcript. Only Call reviews can report a generated summary.
+function reviewOutcome(state){
+ switch(state){
+  case 'ready':return 'AI summary not started · No consent confirmed.'
+  case 'skipped':return 'AI summary skipped for this call.'
+  case 'on':return 'AI summary requested · Check the call history after processing.'
+  case 'off':return 'Transcription stopped · Any summary may be partial.'
+  case 'starting':case 'stopping':case 'uncertain':case 'stopFailed':
+   return 'AI summary unconfirmed · Check the call history.'
+  default:return ''
+ }
+}
+
 function jobLabel(phase){
  return ['Dialing customer','Waiting for answer','Joining caller'].includes(phase)?'Phone active':'Connecting…'
 }
@@ -190,18 +203,24 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
    }
   }catch{deviceWarning('Could not switch audio. Check browser permissions and device settings.')}
  }
- async function transcription(start){
+ async function transcription(action){
   const job=active.current
-  if(!job||job.pending||!job.connected)return
-  if(start&&speech!=='ready')return
-  job.pending=true
-  setSpeech(start?'starting':'stopping')
+  // Never let an old button, duplicate tap or late acknowledgment affect another call.
+  if(!job?.connected||job.ended||job.id!==status.callId||job.speech!==speech)return
+  const start=action==='agree'
+  if(action==='skip'){
+   if(speech==='ready')job.setSpeech('skipped')
+   return
+  }
+  if(start?speech!=='ready':action!=='stop'||!['on','uncertain','stopFailed'].includes(speech))return
+  job.setSpeech(start?'starting':'stopping')
   try{
    const result=await job.run(start?'transcribe':'end_transcription',start)
-   if(active.current===job)setSpeech(result.transcribing?'on':'off')
+   if(result.transcribing!==start)throw Error('Unconfirmed transcription state')
+   job.setSpeech(start?'on':'off')
   }catch{
-   if(active.current===job)setSpeech(start?'uncertain':'stopFailed')
-  }finally{job.pending=false}
+   job.setSpeech(start?'uncertain':'stopFailed')
+  }
  }
  useEffect(()=>{
   function offline(){
@@ -231,6 +250,11 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
   const job={id:incoming?.id||crypto.randomUUID(),claim:incoming?crypto.randomUUID():undefined,invites:new Set()}
   const run=job.run=(op,consent=false,extra={})=>voice({...extra,device:session.device,expected:incoming?undefined:job.number,retryOf:previous?.id,id:job.id,company:org,target,op:incoming?'in_'+op:op,consent,review:consent,claim:job.claim})
   const current=()=>active.current===job
+  job.setSpeech=value=>{
+   if(!current())return
+   job.speech=value
+   setSpeech(value)
+  }
   job.tone=toneQueue((digit,command)=>run('tone',false,{digit,command}),()=>current()&&job.connected&&!job.ended,()=>toneWarning(true))
   const stop=()=>run('stop').catch(()=>{})
   const unpaired=()=>job.call?'Browser audio did not connect.':job.invites.size?'Could not verify this phone invitation.':'Browser did not receive a phone invitation.'
@@ -253,7 +277,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
    release(job.stream)
    if(failed&&!job.dialing&&!incoming&&!test)message+=' Customer was not dialed.'
    if(job.dialing&&!incoming&&!failed)message=(message?message+' · ':'')+'Log the outcome.'
-   show({title:failed?'Connection failed':test?'Phone check':job.dialing?'Call ended':'Call cancelled',
+   show({review:reviewOutcome(job.speech),title:failed?'Connection failed':test?'Phone check':job.dialing?'Call ended':'Call cancelled',
     contact:job.dialing?(incoming?incoming.contact:selection?selection.contact:target):null,detail:message||'Call ended',failed,test,selection,attempt:job.dialing?job.id:null,retry:!selection&&failed&&!test&&!incoming&&!job.dialing&&target?{target,signal}:null})
    if(failed)setHealth('Check phone')
    lock(false);mute(false);setSpeech('');warn('')
@@ -265,7 +289,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
    if(!current())return
    clearTimeout(job.timeout)
    if(timeout)job.timeout=setTimeout(()=>fail(typeof reason==='function'?reason():reason),timeout)
-   show({title,detail,test,since})
+   show({title,detail,test,since,callId:job.id})
   }
   job.end=end
   active.current=job
@@ -310,7 +334,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
      else end()
     }else if(state.answered&&job.dialing&&!job.connected){
      job.connected=true
-     if(!state.recording)setSpeech('ready')
+     if(!state.recording)job.setSpeech('ready')
      stage('Connected',job.number+(state.recording?' · Recording':' · Audio recording off'),0,null,Date.parse(state.answeredAt)||Date.now())
     }
    }catch{if(current())warn('Live status unavailable · checking again…')}
@@ -425,6 +449,26 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
  {status.since&&<CallTimer since={status.since}/>}</div>
  <p>{status.detail}</p>
  {warning&&<p role="alert">{warning}</p>}
+ {status.review&&<p className="ch-review-outcome" role="status">{status.review}</p>}
+ {busy&&speech&&<section className="sales-transcription" aria-label="AI call summary" data-phase={speech}>
+  {speech==='ready'&&<>
+   <strong role="status">AI summary · Awaiting consent</strong>
+   <p>Ask everyone first. “May we save a written transcript and use AI to summarize and review this call? No audio is saved.”</p>
+   <div className="ch-review-choices">
+    <button type="button" onClick={()=>transcription('agree')}>Everyone agreed</button>
+    <button type="button" onClick={()=>transcription('skip')}>Skip summary</button>
+   </div>
+  </>}
+  {speech==='skipped'&&<p role="status">AI summary skipped · Transcription off</p>}
+  {speech==='on'&&<><strong role="status">AI summary · Transcribing both sides</strong>
+   <p>Summary runs automatically after the call.</p></>}
+  {speech==='off'&&<p role="status">Transcription stopped</p>}
+  {speech==='uncertain'&&<p role="alert">Start unconfirmed. Stop transcription or end the call.</p>}
+  {speech==='stopFailed'&&<p role="alert">Stop unconfirmed. End the call if consent was withdrawn.</p>}
+  {speech==='starting'&&<p role="status">Starting transcription for AI summary…</p>}
+  {speech==='stopping'&&<p role="status">Stopping transcription…</p>}
+  {['on','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription('stop')}>Stop transcription</button>}
+ </section>}
  {quality&&busy&&<small>Audio · {quality}</small>}
  {toneError&&<p role="alert">Tone unconfirmed. Listen to the menu before trying again.</p>}
  {deviceError&&<p role="alert">{deviceError}</p>}
@@ -440,20 +484,6 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
    </label>)}
  </details>}
  {!busy&&manager&&<PhoneTeam org={org}/>}
- {busy&&speech&&(!keypad||!['ready','skipped','off'].includes(speech))&&<div className="sales-transcription">
-  {speech==='ready'&&<>
-   <p>Ask everyone first. “May we save a written transcript and use AI to summarize and review this call? No audio is saved.”</p>
-   <button type="button" onClick={()=>transcription(true)}>Everyone agreed · Start transcript</button>
-   <button type="button" onClick={()=>setSpeech('skipped')}>Continue without transcript</button>
-  </>}
-  {speech==='skipped'&&<small>Transcription off</small>}
-  {speech==='on'&&<p role="status">Transcribing both sides · Audio recording off</p>}
-  {speech==='off'&&<p role="status">Transcription stopped</p>}
-  {speech==='uncertain'&&<p role="alert">Start unconfirmed. Stop transcription or end the call.</p>}
-  {speech==='stopFailed'&&<p role="alert">Stop unconfirmed. End the call if consent was withdrawn.</p>}
-  {['starting','stopping'].includes(speech)&&<p role="status">Updating transcription…</p>}
-  {['on','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription(false)}>Stop transcription</button>}
- </div>}
  <div className="ch-actions">
  {busy?<>{!status.test&&<button type="button" disabled={!['Connected','Dialing customer','Waiting for answer','Joining caller'].includes(status.title)} onClick={()=>{
   const call=active.current?.call
