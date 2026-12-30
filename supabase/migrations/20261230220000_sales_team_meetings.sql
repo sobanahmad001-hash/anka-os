@@ -137,6 +137,7 @@ declare
  sid uuid=(input->>'series')::uuid; at_time timestamptz=(input->>'occurrence')::timestamptz;
  s sales_private.team_series; assigned_to uuid; marks jsonb=input->'attendance'; rev int; roster jsonb;
 begin
+ if cmd='role' then return to_jsonb(lvl);end if;
  select * into c from sales_private.organizer where org=company;
  if cmd in ('list','day') then
   if cmd='list' and chair then
@@ -200,8 +201,7 @@ end $$;
 revoke all on function sales_private.team_workspace(uuid,text,jsonb) from public,anon,service_role;
 grant execute on function sales_private.team_workspace(uuid,text,jsonb) to authenticated,anka_sales_only;
 create function public.sales_team_workspace(company uuid,cmd text,input jsonb default '{}') returns jsonb
-language sql security invoker set search_path='' as $$
- select sales_private.team_workspace(company,cmd,input)
-$$;
+language sql security invoker set search_path=''
+return sales_private.team_workspace(company,cmd,input);
 revoke all on function public.sales_team_workspace(uuid,text,jsonb) from public,anon,service_role;
 grant execute on function public.sales_team_workspace(uuid,text,jsonb) to authenticated,anka_sales_only;

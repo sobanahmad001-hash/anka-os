@@ -589,7 +589,8 @@ async function schedule(request:Request,b:Record<string,unknown>){
  const client=createClient(c.supabaseUrl,namedKey('SUPABASE_PUBLISHABLE_KEYS','SUPABASE_ANON_KEY'),{global:{headers:{Authorization:request.headers.get('Authorization')!}}})
  const {data:{user}}=await client.auth.getUser()
  if(!user||b.org!==ORGANIZATION_ID)return json({error:'Sign in to Sales.'},403)
- const role=await client.rpc('sales_role',{org:ORGANIZATION_ID})
+ // Use the same active Sales membership guard as the agenda, including Sales-only sessions.
+ const role=await client.rpc('sales_team_workspace',{company:ORGANIZATION_ID,cmd:'role',input:{}})
  if(role.error||!['admin','manager','rep'].includes(role.data))return json({error:'Sales access required.'},403)
  try{
   const data=await calendar(b,c,calendarDb(c.supabaseUrl,{org:ORGANIZATION_ID,actor:user.id}))
