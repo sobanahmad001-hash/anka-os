@@ -622,3 +622,109 @@ test('My Profile keeps custom text, previews edits, retries and only saves for t
   assert.equal(props(node('signature')).value,'')
   assert.equal(props(node('name')).value,'')
 })
+
+test('every connected call prompts for AI review, only explicit consent starts it and the next call resets',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  const media=Object.getOwnPropertyDescriptor(navigator,'mediaDevices')
+  const bus=new EventTarget()
+  Object.assign(env.window,{addEventListener:bus.addEventListener.bind(bus),removeEventListener:bus.removeEventListener.bind(bus)})
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[]})}})
+  const root=createRoot(env.container)
+  t.mock.timers.enable({apis:['setInterval']})
+  t.after(async()=>{
+    await act(async()=>root.unmount())
+    if(media)Object.defineProperty(navigator,'mediaDevices',media)
+    else delete navigator.mediaDevices
+    Object.assign(globalThis,previous)
+  })
+  let desk,answer,active,answered=false,uncertain=false
+  const requests=[]
+  const client={
+    rpc:async()=>({data:{number:'+12025550101',ticket:'quick'}}),
+    functions:{async invoke(name,{body}){
+      assert.equal(name,'sales-voice')
+      requests.push(body)
+      const op=body.op.replace(/^in_/,'')
+      if(op==='status')return {data:{answered,recording:false}}
+      if(op==='transcribe')return uncertain?{error:Error()}:{data:{transcribing:true}}
+      if(op==='end_transcription')return {data:{transcribing:false}}
+      if(op==='reserve')return {data:{session:'fixture'}}
+      return {data:{destination:'+12025550101'}}
+    }}
+  }
+  const Phone=React.createContext(null)
+  function Controls(){desk=React.useContext(Phone);return null}
+  function Incoming(props){answer=props.answer;return null}
+  const modules={
+    react:React,'../lib/supabase':{supabase:client},'./SalesIncoming.jsx':{__esModule:true,default:Incoming},
+    '../data/salesPhone.js':{...phone,phoneLine:cfg=>{
+      active=cfg.active
+      cfg.update({owner:true,phase:'Ready'})
+      return {usable:()=>true,warm:()=>true,start:async()=>true,pulse(){},idle(){},close(){},report(){}}
+    }}
+  }
+  const Voice=loadComponent('../apps/SalesVoice.jsx',name=>modules[name]||{}).default
+  const mount=manager=>act(async()=>root.render(React.createElement(Voice,{Phone,org:'org',access:'ready',manager},React.createElement(Controls))))
+  const button=label=>descendants(env.container).find(n=>n.tagName==='BUTTON'&&n.textContent===label)
+  const click=label=>act(async()=>props(button(label)).onClick())
+  const starts=()=>requests.filter(r=>r.op==='transcribe'||r.op==='in_transcribe')
+  async function connect(start){
+    answered=false
+    await act(start)
+    const job=active()
+    const call={direction:'inbound',state:'ringing',telnyxIDs:{telnyxSessionId:'fixture'},options:{},
+      peer:{instance:Object.assign(new EventTarget(),{connectionState:'connected'})},
+      answer(){this.state='active';job.notify({type:'callUpdate',call:this})}}
+    await act(async()=>job.notify({type:'callUpdate',call}))
+    await act(async()=>t.mock.timers.tick(1500))
+    assert.doesNotMatch(env.container.textContent,/Everyone agreed/)
+    answered=true
+    await act(async()=>t.mock.timers.tick(1500))
+    assert.match(env.container.textContent,/AI summary · Awaiting consent/)
+    assert.match(env.container.textContent,/Audio recording off/)
+  }
+  await mount(false)
+  const outgoing=()=>desk.request('contact',new AbortController().signal)
+  await connect(outgoing)
+  await click('Keypad')
+  assert.ok(button('Everyone agreed'))
+  assert.equal(starts().length,0)
+  const confirm=props(button('Everyone agreed')).onClick
+  await act(async()=>Promise.all([confirm(),confirm()]))
+  assert.deepEqual(starts().map(r=>[r.op,r.target,r.consent,r.review]),[['transcribe','contact',true,true]])
+  assert.match(env.container.textContent,/AI summary · Transcribing/)
+  await click('End call')
+  assert.match(env.container.textContent,/AI summary requested/)
+  await mount(true)
+  await connect(()=>answer({id:'incoming',name:'Example'}))
+  await act(async()=>confirm())
+  assert.equal(starts().length,1)
+  await click('Everyone agreed')
+  assert.equal(starts()[1].op,'in_transcribe')
+  assert.equal(starts()[1].id,'incoming')
+  assert.ok(starts()[1].claim&&starts()[1].consent&&starts()[1].review)
+  await click('Stop transcription')
+  assert.equal(requests.at(-1).op,'in_end_transcription')
+  await click('End call')
+  assert.match(env.container.textContent,/Transcription stopped/)
+  await connect(()=>desk.dial({number:'+12025550101'}))
+  await click('Skip summary')
+  await act(async()=>t.mock.timers.tick(3000))
+  assert.equal(starts().length,2)
+  assert.equal(button('Everyone agreed'),undefined)
+  await click('End call')
+  assert.match(env.container.textContent,/AI summary skipped/)
+  await connect(outgoing)
+  await click('End call')
+  assert.match(env.container.textContent,/AI summary not started/)
+  assert.equal(starts().length,2)
+  uncertain=true
+  await connect(outgoing)
+  await click('Everyone agreed')
+  assert.match(env.container.textContent,/Start unconfirmed/)
+  await click('Stop transcription')
+  assert.equal(requests.at(-1).op,'end_transcription')
+  await click('End call')
+})

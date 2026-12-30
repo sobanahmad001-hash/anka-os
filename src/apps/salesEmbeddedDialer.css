@@ -63,7 +63,18 @@ button.sales-phone-health[data-state]:is([data-state="Connected"],[data-state="P
 .ch-panel.sales-desk-card button:hover{background:#edf3ff}
 .ch-panel.sales-desk-card button.ch-end{background:#bd2034;color:white;border-color:#bd2034}
 .ch-actions button{flex:1}
-.ch-panel .sales-transcription{display:grid;gap:6px;overflow:auto;min-height:0}
+.ch-panel .sales-transcription,.ch-panel .ch-review-outcome{
+  flex:none;margin:0;padding:10px 12px;background:#f1f5fc;border-radius:10px;color:#263e62;
+}
+.ch-panel .sales-transcription{display:grid;gap:8px;font-size:13px}
+.ch-panel .sales-transcription strong{font-size:14px}
+.ch-panel .sales-transcription[data-phase=ready]{background:#ecf2ff;color:#153b83}
+.ch-panel .sales-transcription[data-phase=on]{background:#e8f8f0;color:#075941}
+.ch-panel .ch-review-choices{display:flex;flex-wrap:wrap;gap:6px}
+.ch-panel.sales-desk-card .ch-review-choices button{flex:1 0 auto;padding:9px 7px;min-height:44px}
+.ch-panel.sales-desk-card .ch-review-choices button:first-child{background:#1c50dc;color:white;border-color:#1c50dc}
+.ch-panel.sales-desk-card .ch-review-choices button:first-child:hover{background:#163fae}
+.ch-panel.sales-desk-card .ch-review-choices button:focus-visible{outline-color:#14223c}
 .ch-panel .ch-actions{flex:none}
 @media(max-width:560px){.ch-panel.sales-desk-card{bottom:max(6px,env(safe-area-inset-bottom));padding:12px}}
 
