@@ -132,8 +132,9 @@ function Directory({initial,plans,org,actor,data,board,reload,open,onBusiness}){
    return <article key={p.id}>
     <small>{p.businessName} · {p.clientName||'Internal sales'} · {statuses[p.status]}</small>
     <h2>{p.name}</h2>
-    {canEdit&&<p>{data.manager?'You':team.find(m=>m.id===p.manager)?.label||'Check manager'} · {p.agents.length} assigned agents</p>}
-    {canEdit&&p.strategies?.map(id=>{
+    {canEdit&&p.readOnly&&<p><strong>View only</strong> · {p.agentCount} assigned {p.agentCount===1?'agent':'agents'}</p>}
+    {canEdit&&!p.readOnly&&<p>{data.manager?'You':team.find(m=>m.id===p.manager)?.label||'Check manager'} · {p.agents.length} assigned agents</p>}
+    {canEdit&&!p.readOnly&&p.strategies?.map(id=>{
      const plan=plans?.find(x=>x.id===id&&x.pipeline===p.business)
      return <p key={id}>{plan?plan.spec.title+' · '+plan.status+' · USD '+plan.budget+' budget':'Linked strategy unavailable'}</p>
     })}
@@ -141,7 +142,7 @@ function Directory({initial,plans,org,actor,data,board,reload,open,onBusiness}){
     <div className="sp-actions">{p.campaigns.map(name=>open&&p.status==='ready'?
      <button key={name} onClick={()=>open(campaignView(p,name))}>{name} →</button>:<span key={name}>{name}</span>)}</div>
     <Guide project={p}/>
-    {canEdit&&<button onClick={()=>start({...p,kind:'project'},p.business)}>Edit project &amp; team</button>}
+    {canEdit&&!p.readOnly&&<button onClick={()=>start({...p,kind:'project'},p.business)}>Edit project &amp; team</button>}
    </article>
   })}</div>
  </>

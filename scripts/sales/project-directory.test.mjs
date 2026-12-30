@@ -3,7 +3,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-const [company,business,second,owner,manager,agent,stranger]=Array.from({length:7},(_,i)=>'10000000-0000-4000-8000-00000000000'+i)
+const [company,business,second,owner,manager,agent,stranger,viewer]=Array.from({length:8},(_,i)=>'10000000-0000-4000-8000-00000000000'+i)
 export async function fixture(){
  const db=new PGlite()
  await db.exec(`
@@ -17,9 +17,9 @@ export async function fixture(){
  create function auth.jwt() returns jsonb language sql as $$ select '{"role":"anka_sales_only"}'::jsonb $$;
  create function sales_private.business_admin(uuid) returns boolean language sql as $$select auth.uid()='${owner}'$$;
  create function sales_private.business_role(uuid,uuid) returns text language sql as $$
- select case $2 when '${manager}' then 'manager' when '${owner}' then 'admin' else 'rep' end $$;
+ select case $2 when '${manager}' then 'manager' when '${viewer}' then 'manager' when '${owner}' then 'admin' else 'rep' end $$;
  create function sales_private.business_rights(uuid,uuid,uuid) returns text[] language sql as $$
- select case when $3='${manager}' and $2='${business}' then array['manage'] else '{}' end $$;
+ select case when $3 in ('${manager}','${viewer}') and $2='${business}' then array['manage'] else '{}' end $$;
  create function public.sales_supply(uuid) returns jsonb language sql as $$
  select '{"campaigns":[{"id":"${business}","pipeline":"${business}"},{"id":"${second}","pipeline":"${second}"}]}'::jsonb $$;
  create function public.sales_business_team(uuid) returns jsonb language sql as $$
@@ -29,6 +29,7 @@ export async function fixture(){
  or 'manage'=any(sales_private.business_rights($1,p.id,auth.uid()))) $$;
  `)
  await db.exec(readFileSync(new URL('../../supabase/migrations/20261230214500_sales_project_directory.sql',import.meta.url),'utf8'))
+ await db.exec(readFileSync(new URL('../../supabase/migrations/20261230223000_sales_project_viewers.sql',import.meta.url),'utf8'))
  await db.exec('set role anka_sales_only')
  return {db,as:actor=>db.query("select set_config('test.actor',$1,false)",[actor]),
   directory:async()=> (await db.query('select public.sales_project_directory($1) as data',[company])).rows[0].data,
@@ -77,4 +78,48 @@ test('scoped project directory and transactional changes',async t=>{
  assert.deepEqual((await directory()).projects,[])
  await db.exec('reset role')
  assert.equal((await db.query('select count(*)::int as n from sales_private.project_changes')).rows[0].n,4)
+})
+
+test('sharing is explicit, read only and scoped to active managers and ready projects',async t=>{
+ const {db,as,directory,save}=await fixture()
+ t.after(()=>db.close())
+ await as(manager)
+ const project={kind:'project',name:'Dispatch',agents:[agent],manager,status:'ready',
+  guide:{service:'HVAC'},campaigns:['West'],strategies:[business]}
+ const id=await save(project)
+ await save({...project,name:'Private',campaigns:[],strategies:[]})
+ await as(viewer)
+ assert.equal((await directory()).businesses.length,1)
+ assert.deepEqual((await directory()).projects,[])
+ const share=`insert into sales_private.project_viewers(company,business,project,manager,viewer)
+  values('${company}','${business}','${id}','${manager}','${viewer}')`
+ await assert.rejects(db.query(share),{code:'42501'})
+ await db.exec('reset role')
+ await assert.rejects(db.query(share.replace(business,second)),{code:'23503'})
+ await db.query(share)
+ await db.exec('set role anka_sales_only')
+ const {projects}=await directory()
+ assert.equal(projects.length,1)
+ assert.equal(projects[0].id,id)
+ assert.equal(projects[0].readOnly,true)
+ assert.equal(projects[0].agentCount,1)
+ assert.deepEqual(projects[0].agents,[])
+ assert.deepEqual(projects[0].campaigns,['West'])
+ assert.equal(projects[0].guide.service,'HVAC')
+ assert.ok(!projects[0].strategies&&!projects[0].manager)
+ await assert.rejects(save({...project,id,revision:1}),{code:'42501'})
+ await assert.rejects(save({...project,id,manager:viewer,revision:1}),{code:'42501'})
+ await as(manager)
+ assert.equal((await directory()).projects.length,2)
+ await save({...project,id,revision:1,status:'paused'})
+ await as(viewer)
+ assert.deepEqual((await directory()).projects,[])
+ await as(manager)
+ await save({...project,id,revision:2})
+ await as(viewer)
+ assert.equal((await directory()).projects.length,1)
+ await db.exec(`reset role; create or replace function sales_private.business_rights(uuid,uuid,uuid)
+  returns text[] language sql as $$select case when $3='${manager}' then array['manage'] else '{}' end $$;
+  set role anka_sales_only`)
+ assert.deepEqual((await directory()).projects,[])
 })
