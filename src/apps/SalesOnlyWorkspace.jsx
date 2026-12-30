@@ -1,3 +1,4 @@
+import SalesManagerOps from './SalesManagerOps.jsx'
 import {useSalesInstall} from './salesInstall.jsx'
 import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
 import {TeamReviews} from './SalesCallReview.jsx'
@@ -109,7 +110,7 @@ export function SalesDesk({org,staffRole}){
   return ()=>{live=false}
  },[org,role,view,revision])
  const [leads,setLeads]=useState(null)
- const [reportView,report]=useState('activity')
+ const [reportView,report]=useState('manager')
  useEffect(()=>{
   let live=true
   if(!['rep','manager'].includes(role))return
@@ -176,7 +177,11 @@ export function SalesDesk({org,staffRole}){
  const current=view==='record'?'today':view==='emailCampaigns'?'team':view
  const title=view==='record'?'Contact workspace':items.find(([key])=>key===current)?.[1]||'Deals'
  function navigate(key){setImporting(false);if(key==='today')update({list:'today'});setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
- const workspace={state,update,importing,setImporting,back:()=>setView('today'),extras:selected&&view==='record'&&loadedFor===selected.id&&<> <ContactHistory key={'history:'+selected.id} org={org} target={selected.id} revision={revision} manager={manager}/>
+ function managerPage(page){
+  if(['activity','reviews'].includes(page)){report(page==='reviews'?'reviews':'manager');navigate('activity')}
+  else navigate(page)
+ }
+ const workspace={brief:manager&&view==='today'&&<SalesManagerOps org={org} revision={revision} compact go={managerPage}/>,state,update,importing,setImporting,back:()=>setView('today'),extras:selected&&view==='record'&&loadedFor===selected.id&&<> <ContactHistory key={'history:'+selected.id} org={org} target={selected.id} revision={revision} manager={manager}/>
  <details className="sales-desk-card"><summary>Contact details, sources and activity</summary>
  <h2>{selected.name}</h2><p>{[selected.details.email,selected.details.phone].filter(Boolean).join(' · ')}</p>
  {selected.details.prospect_sources?<ProspectEvidence person={selected.details} evidence={selected.details.prospect_sources}/>:<CompanyResearch details={selected.details}/>}
@@ -196,12 +201,12 @@ export function SalesDesk({org,staffRole}){
  </>}
  {view==='communications'&&<SalesConversationDesk key={org+user.id+role} org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&view==='activity'&&<>
- <div className="sales-report-tabs"><button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='reviews'} onClick={()=>report('reviews')}>Call reviews</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
- {reportView==='reviews'?<TeamReviews org={org} revision={revision}/>:<>
+ <div className="sales-report-tabs"><button aria-pressed={reportView==='manager'} onClick={()=>report('manager')}>Manager</button> <button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='reviews'} onClick={()=>report('reviews')}>Call reviews</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>
+ {reportView==='manager'?<SalesManagerOps org={org} revision={revision} go={managerPage} open={openContact}/>:reportView==='reviews'?<TeamReviews org={org} revision={revision}/>:<>
  <Inbound org={org} revision={revision} mode="reports"/>
  <SalesManagerDashboard view={reportView} managerId={user.id} org={org} revision={revision}/></>}</>}
 
- {(view==='deals'||manager&&view==='activity'&&reportView!=='reviews')&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
+ {(view==='deals'||manager&&view==='activity'&&!['manager','reviews'].includes(reportView))&&<PipelineDesk key={org+view} org={org} actor={user.id} manager={manager} businesses={businesses} onOpen={openContact} onChange={()=>refresh(n=>n+1)} reports={view==='activity'}/>}
  {manager&&view==='team'&&<><Inbound org={org} revision={revision} mode="settings"/><AcquisitionTeam org={org}/></>}
  {manager&&view==='team'&&<SalesTeam org={org} onChange={()=>refresh(n=>n+1)}/>}
  {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}

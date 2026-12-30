@@ -303,7 +303,7 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  const attention=manager?exceptions(rows,now):[]
  const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
  if(calendar)return <section className="sales-desk-card sw">{notices}<Calendar {...{org,actor,manager,rows,meetings,onOpen,onChange,now}} back={()=>onCalendar?onCalendar(false):viewCalendar(false)}/></section>
- const overview=<section className="sales-desk-card sw">{!scoped&&notices}
+ const overview=<section className="sales-desk-card sw">{!scoped&&notices}{manager&&workspace?.brief}
  {!scoped&&<CustomerRelationships day key={org+actor} {...{org,manager,revision}}/>}
  {!tasksOnly&&<WorkshopDay {...{rows,ready,manager,meetings,board,onOpen,now,actor}} openCalendar={()=>onCalendar?onCalendar(true):viewCalendar(true)}/>}
  {manager&&!tasksOnly&&<details className="spd" open={attention.length>0}><summary>Review inbox · {attention.length}</summary>
@@ -402,10 +402,10 @@ function TeamOverview({board,now,onLeads}){
  const format=n=>(n/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})
  const r=board.intelligence,stock=board.stock||{}
  return <section className="so-overview" aria-label="Sales overview">
- <div className="so-head"><div><small>Sales overview · all time</small><h2>Team performance</h2></div>
+ <div className="so-head"><div><small>Active contacts · all time</small><h2>Team performance</h2></div>
  {board.review_access&&<button type="button" className="so-primary" onClick={onLeads}>Lead operations · {stock.review||0} to review →</button>}</div>
  <div className="so-metrics">{[
- ['Outbound calls',t.calls,t.connected+' provider-confirmed connections'],
+ ['Contact call logs',t.calls,t.connected+' provider-confirmed connections'],
  ['Interested',t.interested,'Unique contacts'],
  ['Meetings booked',t.booked,t.held+' held · '+t.pending+' pending acceptance'],
  ['Win rate',t.winRate,t.won+' won / '+t.decided+' decided']

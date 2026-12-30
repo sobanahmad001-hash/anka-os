@@ -1,10 +1,13 @@
+import {withDeadline} from '../data/salesManagerOps.js'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import './salesIncoming.css'
 
 const stamp=value=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
-async function desk(company,action,target){
- const {data,error}=await supabase.rpc('sales_inbound_desk',{company,action,target})
+async function desk(company,action,target,signal){
+ const req=supabase.rpc('sales_inbound_desk',{company,action,target})
+ const {data,error}=await (signal&&req.abortSignal?req.abortSignal(signal):req)
+ if(error?.code==='42501'||error?.code==='PGRST301')throw Error('Check Sales access or sign in again')
  if(error||!data)throw Error('Incoming calls unavailable')
  return data
 }
@@ -32,20 +35,22 @@ export default function SalesIncoming({org,ready,answer}){
  useEffect(()=>{
   if(!ready){set(null);return}
   let live=true,pending=false
+  set(null);fail(false)
   async function poll(){
-   if(!live||pending||!navigator.onLine)return
+   if(!live||pending)return
+   if(navigator.onLine===false){fail('Offline');return}
    pending=true
    try{
-    const {offer}=await desk(org,'poll')
+    const {offer}=await withDeadline(signal=>desk(org,'poll',undefined,signal))
     if(live){set(offer?.id!==ignored.current&&Date.parse(offer?.until)>Date.now()?offer:null);fail(false)}
-   }catch{if(live){set(null);fail(true)}}
+   }catch(e){if(live)fail(e.message==='timeout'?'Slow connection':e.message?.startsWith('Check Sales')?e.message:'Incoming calls unavailable')}
    finally{pending=false}
   }
   poll()
   const timer=setInterval(poll,3500)
-  window.addEventListener('focus',poll)
+  for(const event of ['focus','online','offline'])window.addEventListener(event,poll)
   document.addEventListener('visibilitychange',poll)
-  return ()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',poll);window.removeEventListener('focus',poll)}
+  return ()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',poll);for(const event of ['focus','online','offline'])window.removeEventListener(event,poll)}
  },[org,ready])
  const id=ready&&offer?.id
  useEffect(()=>{
@@ -61,7 +66,7 @@ export default function SalesIncoming({org,ready,answer}){
   return ()=>clearTimeout(timer)
  },[offer])
  if(!ready)return null
- if(failed)return <small className="si-offline" role="status">Incoming calls unavailable · retrying</small>
+ if(failed&&!offer)return <small className="si-offline" role="status">{failed===true?'Incoming calls unavailable':failed} · retrying</small>
  if(!offer)return null
  return <aside className="si-ring" role="alert" aria-label="Incoming call">
   <small>Incoming call · Telnyx</small>
