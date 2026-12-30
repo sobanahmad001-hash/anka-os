@@ -202,11 +202,16 @@ export async function calendar(b: Body, c: Config, db: Bridge) {
     };
   }
   const status = await db("status");
-  if (!status.mine && op !== "slots") {
+  const delegated = Array.isArray(status.delegated) && status.delegated.length > 0 &&
+    (op === "invite" || op === "sync");
+  if (!status.mine && op !== "slots" && !delegated) {
     throw Error("Only the connected closer can manage this event.");
   }
   if (op === "settings" && b.enabled === false) {
     return db("settings", { ...prefs(b), enabled: false });
+  }
+  if (!status.enabled && (op === "invite" || op === "move" || (!status.mine && delegated))) {
+    throw Error("Invitations are paused.");
   }
   const cfg = await db("config");
   const cred = cfg.credential;
@@ -243,8 +248,12 @@ export async function calendar(b: Body, c: Config, db: Bridge) {
     if (!cfg.enabled) throw Error("Calendar booking paused.");
     return { slots: await available(cfg, google, db), closer: cfg.actor };
   }
-  const key = { meeting: b.meeting, revision: b.revision };
+  const key = { meeting: b.meeting, revision: b.revision, intent: op };
   const m = await db("read", key);
+  if (!status.mine && (!delegated || !status.delegated.includes(m.business_pipeline) ||
+    m.closer !== status.closer || (op === "invite" && (m.state !== "pending" || m.change_start)))) {
+    throw Error("Meeting outside delegated business.");
+  }
   if (!["invite", "move", "cancel", "sync"].includes(op)) {
     throw Error("Unknown operation.");
   }

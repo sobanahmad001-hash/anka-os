@@ -7,14 +7,17 @@ function Permissions({org,scope,member,onSaved}){
  const [pending,save]=useState(false)
  const [error,fail]=useState('')
  const manager=member.role==='manager'
- const same=JSON.stringify([...rights].sort())===JSON.stringify([...member.rights].sort())
+ const [invites,allow]=useState(!!member.invitations)
+ const same=(!manager||invites===!!member.invitations)&&JSON.stringify([...rights].sort())===JSON.stringify([...member.rights].sort())
  async function submit(e){
   e.preventDefault()
   if(pending||same)return
   save(true)
   fail('')
   try{
-   const {data,error}=await supabase.rpc('sales_save_business_access',{
+   const {data,error}=manager?await supabase.rpc('sales_manager_permissions',{
+    company:org,business:scope.id,member_id:member.id,management:rights.includes('manage'),invitations:invites,expected:member.revision
+   }):await supabase.rpc('sales_save_business_access',{
     org,scope_id:scope.id,target:member.id,permissions:rights,expected:member.revision
    })
    if(error||!data)throw error||Error()
@@ -28,9 +31,12 @@ function Permissions({org,scope,member,onSaved}){
    <legend>{member.label} · {scope.name}</legend>
    {member.unlinked&&<small>HRM account not linked. Access depends on the active Sales account and explicit permissions.</small>}
    {!member.eligible&&<p role="status">Additional access is suspended. Check account and People status.</p>}
-   {manager?<label><input type="checkbox" checked={rights.includes('manage')}
+   {manager?<><label><input type="checkbox" checked={rights.includes('manage')}
     disabled={!member.eligible&&rights.length===0}
-    onChange={e=>change(e.target.checked?['manage']:[])}/> Manage agent permissions for this business</label>:<>
+    onChange={e=>{change(e.target.checked?['manage']:[]);if(!e.target.checked)allow(false)}}/> Manage this pipeline and agent permissions</label>
+    <label><input type="checkbox" checked={invites} disabled={!rights.includes('manage')||!member.eligible}
+     onChange={e=>allow(e.target.checked)}/> Approve and send Meet invitations for this business</label>
+    <small>Only during enabled organizer hours. The owner keeps calendar settings, rescheduling and cancellation.</small></>:<>
     <small>Agents can already book with a manager. Extra steps apply only to their own work. Selecting a step also selects its prerequisites.</small>
     <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
      <button type="button" aria-pressed={!rights.length} onClick={()=>change([])}>Appointment only</button>
