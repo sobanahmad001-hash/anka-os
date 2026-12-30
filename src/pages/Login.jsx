@@ -11,12 +11,14 @@ export default function Login() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setShowPassword(false);
     setLoading(true);
 
     try {
@@ -40,10 +42,19 @@ export default function Login() {
             <input id="sign-in-email" type="email" autoComplete="username" value={email}
               onChange={(event) => setEmail(event.target.value)} required />
           </label>
-          <label htmlFor="sign-in-password">Password
-            <input id="sign-in-password" type="password" autoComplete="current-password" value={password}
-              onChange={(event) => setPassword(event.target.value)} required minLength={6} />
-          </label>
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor="sign-in-password">Password</label>
+            <div className="flex min-w-0 gap-2">
+              <input id="sign-in-password" className="flex-1" type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                value={password} onChange={(event) => setPassword(event.target.value)} required minLength={6} />
+              <button type="button" className="workspace-button min-h-11 w-16 shrink-0"
+                aria-controls="sign-in-password" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                disabled={loading} onClick={() => setShowPassword(visible => !visible)}>
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </div>
           <button className="workspace-button workspace-button-primary" type="submit" disabled={loading}>
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
