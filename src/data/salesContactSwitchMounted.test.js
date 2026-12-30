@@ -48,6 +48,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
           if(checked.length===2)return new Promise(resolve=>{finishCheck=resolve})
           return {data:{token:'fake',destination:'+12025550102'}}
         }
+        if(body.op==='status'&&body.target==='Bravo')return {data:{answered:true,recording:false,transcription:'on'}}
         messages.push([body.op,body.target])
         return {data:{session:'fixture',pair:'one-time',recording:false}}
       }
@@ -185,13 +186,12 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
   modules['./salesInstall.jsx']=loadComponent('../apps/salesInstall.jsx',resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
-  t.mock.timers.enable({apis:['setTimeout']})
+  t.mock.timers.enable({apis:['setTimeout','setInterval']})
   queueTimeout=true
   await act(async () => root.render(React.createElement(Workspace)))
   assert.match(env.container.textContent,/Retrying automatically/)
   queueTimeout=false
   await act(async()=>t.mock.timers.tick(5100))
-  t.mock.timers.reset()
   assert.doesNotMatch(env.container.textContent,/Retrying automatically|Refresh queue/)
   assert.equal(calls.length,0)
   const find = predicate => descendants(env.container).find(predicate)
@@ -315,7 +315,11 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.deepEqual(checked,['Alpha','Alpha','Bravo'])
   assert.match(env.container.textContent,/Waiting for answer/)
   assert.deepEqual(messages,[['reserve','Bravo'],['dial','Bravo']])
+  await act(async()=>t.mock.timers.tick(1500))
+  assert.match(env.container.textContent,/Transcribing both sides/)
+  assert.doesNotMatch(env.container.textContent,/Everyone agreed/)
   await click('End call')
+  assert.match(env.container.textContent,/AI summary requested/)
   assert.deepEqual(messages.at(-1),['stop','Bravo'])
   assert.equal(calls[3].target, 'Alpha')
   assert.equal(calls[3].p.outcome, 'No answer')
@@ -340,10 +344,10 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   // A successful call wrap-up can advance to a reply with no usable phone.
   contacts.push({id:'Charlie',name:'Charlie',details:{email:'charlie@example.org'},
     blocker:'Check number',reply:'2026-12-18T11:00:00Z'})
-  await click('No answer')
+  await change('outcome','Connected')
   await act(async () => props(editor()).onSubmit({currentTarget:editor(),preventDefault(){},nativeEvent:{submitter:{value:'next'}}}))
   assert.equal(calls[4].target,'Bravo')
-  assert.equal(calls[4].p.outcome,'No answer')
+  assert.equal(calls[4].p.outcome,'Connected')
   assert.match(env.container.textContent,/Charlie previous call/)
   assert.equal(value('kind'),'Email')
   assert.match(env.container.textContent,/Email reply/)
@@ -623,7 +627,7 @@ test('My Profile keeps custom text, previews edits, retries and only saves for t
   assert.equal(props(node('name')).value,'')
 })
 
-test('every connected call prompts for AI review, only explicit consent starts it and the next call resets',async t=>{
+test('connected calls follow the server review mode, reset between calls and respect stops',async t=>{
   const env=mountedEnvironment()
   const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
   const media=Object.getOwnPropertyDescriptor(navigator,'mediaDevices')
@@ -639,7 +643,7 @@ test('every connected call prompts for AI review, only explicit consent starts i
     else delete navigator.mediaDevices
     Object.assign(globalThis,previous)
   })
-  let desk,answer,active,answered=false,uncertain=false
+  let desk,answer,active,answered=false,uncertain=false,transcription
   const requests=[]
   const client={
     rpc:async()=>({data:{number:'+12025550101',ticket:'quick'}}),
@@ -647,7 +651,7 @@ test('every connected call prompts for AI review, only explicit consent starts i
       assert.equal(name,'sales-voice')
       requests.push(body)
       const op=body.op.replace(/^in_/,'')
-      if(op==='status')return {data:{answered,recording:false}}
+      if(op==='status')return {data:{answered,recording:false,transcription}}
       if(op==='transcribe')return uncertain?{error:Error()}:{data:{transcribing:true}}
       if(op==='end_transcription')return {data:{transcribing:false}}
       if(op==='reserve')return {data:{session:'fixture'}}
@@ -682,7 +686,8 @@ test('every connected call prompts for AI review, only explicit consent starts i
     assert.doesNotMatch(env.container.textContent,/Everyone agreed/)
     answered=true
     await act(async()=>t.mock.timers.tick(1500))
-    assert.match(env.container.textContent,/AI summary · Awaiting consent/)
+    if(transcription)assert.doesNotMatch(env.container.textContent,/Everyone agreed|Skip summary|Awaiting consent/)
+    else assert.match(env.container.textContent,/AI summary · Awaiting consent/)
     assert.match(env.container.textContent,/Audio recording off/)
   }
   await mount(false)
@@ -727,4 +732,29 @@ test('every connected call prompts for AI review, only explicit consent starts i
   await click('Stop transcription')
   assert.equal(requests.at(-1).op,'end_transcription')
   await click('End call')
+  const before=requests.length
+  for(const start of [outgoing,()=>answer({id:'incoming',name:'Example'}),()=>desk.dial({number:'+12025550101'})]){
+    transcription='starting'
+    await connect(start)
+    assert.ok(button('Stop transcription'))
+    transcription='on'
+    await act(async()=>t.mock.timers.tick(1500))
+    assert.match(env.container.textContent,/Transcribing both sides/)
+    await click('End call')
+    assert.match(env.container.textContent,/AI summary requested/)
+  }
+  transcription='starting'
+  await connect(outgoing)
+  await click('Stop transcription')
+  transcription='on'
+  await act(async()=>t.mock.timers.tick(1500))
+  assert.match(env.container.textContent,/Transcription stopped/)
+  await click('End call')
+  transcription='uncertain'
+  await connect(outgoing)
+  assert.match(env.container.textContent,/Start unconfirmed/)
+  await click('End call')
+  assert.match(env.container.textContent,/AI summary unconfirmed/)
+  assert.equal(requests.slice(before).some(r=>r.consent||r.review||r.op.endsWith('transcribe')),false)
+
 })

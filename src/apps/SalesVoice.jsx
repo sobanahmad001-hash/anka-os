@@ -49,7 +49,8 @@ function reviewOutcome(state){
   case 'skipped':return 'AI summary skipped for this call.'
   case 'on':return 'AI summary requested · Check the call history after processing.'
   case 'off':return 'Transcription stopped · Any summary may be partial.'
-  case 'starting':case 'stopping':case 'uncertain':case 'stopFailed':
+  case 'unavailable':return 'Automatic transcription unavailable for this call.'
+  case 'autoStarting':case 'starting':case 'stopping':case 'uncertain':case 'stopFailed':
    return 'AI summary unconfirmed · Check the call history.'
   default:return ''
  }
@@ -212,7 +213,7 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
    if(speech==='ready')job.setSpeech('skipped')
    return
   }
-  if(start?speech!=='ready':action!=='stop'||!['on','uncertain','stopFailed'].includes(speech))return
+  if(start?speech!=='ready':action!=='stop'||!['on','autoStarting','uncertain','stopFailed'].includes(speech))return
   job.setSpeech(start?'starting':'stopping')
   try{
    const result=await job.run(start?'transcribe':'end_transcription',start)
@@ -332,10 +333,20 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
      }
      if(!job.dialing)fail(incoming?'Incoming call no longer available.':unpaired())
      else end()
-    }else if(state.answered&&job.dialing&&!job.connected){
-     job.connected=true
-     if(!state.recording)job.setSpeech('ready')
-     stage('Connected',job.number+(state.recording?' · Recording':' · Audio recording off'),0,null,Date.parse(state.answeredAt)||Date.now())
+    }else if(state.answered&&job.dialing){
+     if(!job.connected){
+      job.connected=true
+      stage('Connected',job.number+(state.recording?' · Recording':' · Audio recording off'),0,null,Date.parse(state.answeredAt)||Date.now())
+     }
+     // Older servers and routes without automatic review retain the manual flow.
+     // A stale poll must never overwrite an explicit stop, skip or failed stop.
+     if(!state.recording&&(!job.speech||job.automatic&&!['stopping','off','stopFailed'].includes(job.speech))){
+      const phase=state.transcription||'manual'
+      job.automatic=phase!=='manual'
+      if(!job.automatic)job.setSpeech('ready')
+      else if(phase==='starting')job.setSpeech('autoStarting')
+      else job.setSpeech(['on','off','unavailable'].includes(phase)?phase:'uncertain')
+     }
     }
    }catch{if(current())warn('Live status unavailable · checking again…')}
    finally{job.checking=false}
@@ -465,9 +476,10 @@ export default function VoicePhone({Phone,org,children,onChange,access,retry,onO
   {speech==='off'&&<p role="status">Transcription stopped</p>}
   {speech==='uncertain'&&<p role="alert">Start unconfirmed. Stop transcription or end the call.</p>}
   {speech==='stopFailed'&&<p role="alert">Stop unconfirmed. End the call if consent was withdrawn.</p>}
-  {speech==='starting'&&<p role="status">Starting transcription for AI summary…</p>}
+  {speech==='unavailable'&&<p role="alert">Automatic transcription unavailable for this call.</p>}
+  {['starting','autoStarting'].includes(speech)&&<p role="status">Starting transcription for AI summary…</p>}
   {speech==='stopping'&&<p role="status">Stopping transcription…</p>}
-  {['on','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription('stop')}>Stop transcription</button>}
+  {['on','autoStarting','uncertain','stopFailed'].includes(speech)&&<button type="button" onClick={()=>transcription('stop')}>Stop transcription</button>}
  </section>}
  {quality&&busy&&<small>Audio · {quality}</small>}
  {toneError&&<p role="alert">Tone unconfirmed. Listen to the menu before trying again.</p>}

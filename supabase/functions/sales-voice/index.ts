@@ -2,7 +2,7 @@ import { inbound, setup, salesOrg, browserInvite, deviceHealth } from './inbound
 declare const EdgeRuntime:{waitUntil:(job:Promise<unknown>)=>void}
 import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19/max'
 import { createClient } from 'npm:@supabase/supabase-js@2.112.4'
-import { finalSegment, transcriptionCommand } from './transcription.js'
+import { automaticReview, finalSegment, transcriptionCommand } from './transcription.js'
 import { rejectOAuthClients } from '../_shared/oauthBoundary.ts'
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Cache-Control':'no-store'}
@@ -56,12 +56,20 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(error)throw Error('Inbound state unavailable')
   return data
  }
+ async function claimReview(p:object){
+  const {data,error}=await admin.rpc('sales_automatic_review',{p})
+  if(error)throw Error('Review state unavailable')
+  return data
+ }
+ const capture=(call:unknown,inbound:boolean,poll=false)=>automaticReview(call,inbound,{
+  claim:claimReview,api,transcript,defer:poll?(job:Promise<unknown>)=>EdgeRuntime.waitUntil(job):undefined
+ })
  const receiver=inbound({api,app,url,from:env('TELNYX_FROM'),store:incoming})
  if(req.headers.has('telnyx-signature-ed25519')){
   if(!app||!await verified(req,raw))return unavailable()
   const {id:event_id,event_type:event,occurred_at:time,payload:x}=JSON.parse(raw).data
   if(String(x.connection_id)!==app)return reply({})
-  // Signed events are linked by the unique caller leg saved at consent, including inbound calls without client_state.
+  // Signed events are linked by the unique caller leg saved at capture, including inbound calls without client_state.
   if(event==='call.transcription'){
    const segment=finalSegment(x.transcription_data)
    if(uuid.test(event_id)&&segment&&time&&x.call_control_id)
@@ -71,13 +79,17 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(!x.client_state||/^(pickup|voicemail):/.test(atob(x.client_state))){
    const task=receiver.event(event,x)
    if(event==='call.initiated')EdgeRuntime.waitUntil(task.catch(()=>console.warn('Incoming call could not start')))
-   else await task
+   else {
+    const connected=await task
+    if(connected)EdgeRuntime.waitUntil(capture(connected,true))
+   }
    return reply({})
   }
   const [id,leg]=atob(x.client_state).split(':')
   if(!uuid.test(id)||!['agent','customer'].includes(leg))return reply({})
   if(event==='call.cost'&&(x.status==='error'||!/^\d+(\.\d+)?$/.test(String(x.total_cost))))return reply({})
   const v=await service('event',{id,leg,event,time,control:x.call_control_id,usd:x.total_cost,media:x.recording_id,sip:x.sip_hangup_cause})
+  if(leg==='customer'&&event==='call.answered'&&v)EdgeRuntime.waitUntil(capture(v,false))
   if(v?.stopped&&['call.initiated','call.answered'].includes(event))await stop(x.call_control_id).catch(()=>{})
   if(v&&event==='call.hangup')await stop(leg==='agent'?v.customer_leg:v.agent_leg).catch(()=>{})
   return reply({})
@@ -139,7 +151,8 @@ Deno.serve(rejectOAuthClients(async req=>{
   const v=await service(op,{id,agent})
   if(!v)return unavailable()
   if(op==='stop')await Promise.allSettled([stop(v.customer_leg),stop(v.agent_leg)])
-  return reply({ended:!!v.stopped,answered:!!v.answered,answeredAt:v.answered,recording:v.recording,
+  const transcription=op==='status'?await capture(v,false,true):undefined
+  return reply({transcription,ended:!!v.stopped,answered:!!v.answered,answeredAt:v.answered,recording:v.recording,
    retryable:op==='status'&&!!v.stopped&&v.browser_sip===480&&!v.retry_of&&!v.customer_leg&&!v.dialed&&!v.answered})
  }
  async function endpoint(identity_id?:string,username?:string){
@@ -200,7 +213,7 @@ Deno.serve(rejectOAuthClients(async req=>{
   if(op==='in_stop'){await receiver.cancel(ctx);return reply({ended:true})}
   if(op==='in_status'){
    const c=await incoming('status',ctx)
-   return reply({ended:!c,answered:!!c?.connected,answeredAt:c?.connected})
+   return reply({transcription:await capture(c,true,true),ended:!c,answered:!!c?.connected,answeredAt:c?.connected})
   }
   if((op==='in_token'||op==='in_prepare')&&!await incoming('claim',ctx))return unavailable()
  }else{

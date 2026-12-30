@@ -125,6 +125,7 @@ export function inbound({api,store,app,from,url,wait=delay}){
   else if(type==='call.bridged'||(type==='call.answered'&&tag==='pickup')){
    const c=await store('connected',ctx)
    if(!c&&tag==='pickup')await hang(control)
+   return c
   }else if(type==='call.hangup'){
    const c=await store('hangup',ctx)
    if(c)await hang(c.control===control?c.device:c.control)

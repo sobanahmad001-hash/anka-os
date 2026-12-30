@@ -103,4 +103,5 @@ begin
  assert sales_call_reviews(org,array[a],true)='[]'::jsonb;
 end $test$;
 \ir quick-dial.sql
+\ir automatic-reviews.sql
 rollback;

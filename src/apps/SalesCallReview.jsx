@@ -120,11 +120,11 @@ export function TeamReviews({org,revision}){
  const handlers=[...new Set((rows||[]).map(r=>r.handler).filter(Boolean))]
  return <section className="sales-desk-card teamCallReview">
   <h2>Call reviews</h2>
-  <p>Latest 50 consented calls · Manager coaching stays private.</p>
+  <p>Latest 50 call reviews · Manager coaching stays private.</p>
   <select aria-label="Call handler" value={agent} onChange={e=>choose(e.target.value)}>
    <option value="">All handlers</option>{handlers.map(a=><option key={a}>{a}</option>)}
   </select> <button onClick={retry}>Refresh</button>
-  {failed?<p role="alert">Could not load reviews.</p>:!rows?<p>Loading…</p>:!rows.length?<p>No consented calls yet.</p>:
+  {failed?<p role="alert">Could not load reviews.</p>:!rows?<p>Loading…</p>:!rows.length?<p>No call reviews yet.</p>:
    rows.filter(row=>!agent||row.handler===agent).map(row=><details key={row.id}>
     <summary>{row.contact||'Unmatched caller'} · {row.handler||'Team'} · {row.incoming?'Incoming':'Outgoing'} · {new Date(row.at).toLocaleString()}</summary>
     <CallReview org={org} row={row} manager/>

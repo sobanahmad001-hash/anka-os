@@ -101,7 +101,7 @@ export default function SalesManagerOps({org,revision,go,open,compact=false}){
    <button onClick={()=>go('team')}>Team & settings</button>
   </article></div>
   <div className="mo-head"><h2>Team & coaching</h2><button onClick={()=>go('reviews')}>Call reviews</button></div>
-  <small>Call and meeting counts follow the selected period. Targets, assignments and phone status are current. Coaching uses consented reviews.</small>
+  <small>Call and meeting counts follow the selected period. Targets, assignments and phone status are current. Coaching uses completed call reviews.</small>
   <div className="mo-grid">{team.map((a,i)=><article key={a.id}>
    <strong>{a.label}</strong><small>{a.tier||'Past contributor'} · {a.listening?'Listening for calls':a.phone==='Ready'?'Check inbound connection':a.phone}</small>
    <p>{a.dials} dials · {a.answers} answered ({rate(a.answers,a.dials)})<br/>{a.accepted} accepted meetings · {a.reviews} reviews</p>
