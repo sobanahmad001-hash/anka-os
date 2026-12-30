@@ -133,6 +133,9 @@ export default function Calendar({org,actor,manager,rows,meetings,onOpen,onChang
  return <section className="sc-work">
  <div className="sc-head"><div><small>{manager?'Manager':'Agent'} Workshop</small><h2>{manager?'Team calendar':'My calendar'}</h2></div><button onClick={back}>← My day</button></div>
  <Connection {...{org,status,set}}/>
+ {manager&&<section className="sales-desk-card"><strong>Meeting approvals · {pending.length} to check</strong>
+ {status&&!status.error&&!status.enabled&&<p>Google Meet invitations are {status.connected?'paused until the organizer verifies hosting and availability':'off until an organizer connects Calendar'}. Check each request before promising a link.</p>}
+ <div className="sc-actions">{pending.map(m=><button key={m.id} aria-pressed={target?.id===m.id} onClick={()=>{select(m.id);pick(dayKey(m.starts))}}>{m.state==='pending'?'Request':m.calendar_state==='declined'?'Declined':'Log outcome'} · {stamp(m.starts)}</button>)}</div></section>}
  {warning&&<p role="alert">{warning}</p>}
  <div className="sc-actions"><button onClick={()=>pick(day(-3))}>← 3 days</button><button onClick={()=>pick(dayKey(now))}>Today</button><input aria-label="Starting date" type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value)}}/><button onClick={()=>pick(day(3))}>3 days →</button>
  <label><input type="checkbox" checked={reminders} onChange={e=>toggle(e.target.checked)}/> {manager?'Team':'My'} reminders</label></div>

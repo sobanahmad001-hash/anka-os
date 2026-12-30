@@ -1,3 +1,4 @@
+import {reviewDelayed} from '../data/salesManagerOps.js'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import './salesCallReview.css'
@@ -28,7 +29,7 @@ export function useReviews(org,events,revision,team=false){
     }while(live&&calls.length)
     if(!live)return
     set({key,rows:result})
-    if(result.some(pending)&&attempts++<15)timer=setTimeout(load,12000)
+    if(result.some(r=>pending(r)&&!reviewDelayed(r))&&attempts++<15)timer=setTimeout(load,12000)
    }catch{if(live)set({key,failed:true})}
   }
   load()
@@ -106,7 +107,7 @@ export function CallReview({org,row,onChange,manager}){
    <small>Check the transcript before acting on AI suggestions.</small>
    {result.next&&onChange&&<FollowUp {...{row,org,onChange}}/>}
    {result.next&&!onChange&&<p>Suggested follow-up · {result.next.text}</p>}
-  </>:<small role="status">{progress[row.state]}</small>}
+  </>:<small role="status">{reviewDelayed(row)?'Review delayed for over an hour. Check the saved transcript and refresh before coaching.':progress[row.state]}</small>}
   <details onToggle={e=>read(e.currentTarget.open)}><summary>Read transcript</summary>
    {reading&&<Transcript org={org} id={row.id}/>}
   </details>
