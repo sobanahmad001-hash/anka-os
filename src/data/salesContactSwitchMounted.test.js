@@ -57,7 +57,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     }},
     async rpc(name, args) {
       if(name==='sales_phone_session')return {data:true}
-      if(name==='sales_personal_signature')return {data:''}
+      if(name==='sales_personal_profile')return {data:{name:'',designation:'',include:false,signature:''}}
       if(name==='sales_relationship_promises')return {data:1}
       if(name==='sales_pipeline_desk')return {data:[]}
       if (name === 'sales_voice_route') {
@@ -435,7 +435,7 @@ test('contact composer submits only on send and threads checked replies',async t
   })
   const sends=[],history=[]
   let refreshed=0
-  const client={async rpc(name){assert.equal(name,'sales_personal_signature');return {data:'Avery'}},functions:{async invoke(name,{body}){
+  const client={async rpc(name){assert.equal(name,'sales_personal_profile');return {data:{name:'Avery',designation:'Sales Advisor',include:true,signature:'Example Co.'}}},functions:{async invoke(name,{body}){
     assert.equal(name,'sales-mailbox-connect')
     if(body.action==='status')return {data:{address:'fixture@ankasphere.com',connected:true,delivery:true,can_sync:true}}
     if(body.action==='list')return {data:[...history]}
@@ -474,8 +474,8 @@ test('contact composer submits only on send and threads checked replies',async t
   assert.equal(sends.length,2)
   assert.equal(sends[1].subject,'Re: Details')
   assert.equal(sends[1].parent,'inbound')
-  assert.equal(sends[0].body,'Plain text\n\nAvery')
-  assert.equal(sends[1].body,'Reply text\n\nAvery')
+  assert.equal(sends[0].body,'Plain text\n\nAvery\nSales Advisor\nExample Co.')
+  assert.equal(sends[1].body,'Reply text\n\nAvery\nSales Advisor\nExample Co.')
   assert.equal(refreshed,3)
 })
 
@@ -577,4 +577,48 @@ test('inbox labels and channel requests agree for incoming and manual activity',
     await tick()
     assert.deepEqual(requests.at(-1),['sales_communications',channel])
   }
+})
+
+test('My Profile keeps custom text, previews edits, retries and only saves for the current user',async t=>{
+  const env=mountedEnvironment()
+  const previous=Object.fromEntries(['document','window','IS_REACT_ACT_ENVIRONMENT'].map(key=>[key,globalThis[key]]))
+  Object.assign(globalThis,{document:env.document,window:env.window,IS_REACT_ACT_ENVIRONMENT:true})
+  const root=createRoot(env.container)
+  t.after(async()=>{await act(async()=>root.unmount());Object.assign(globalThis,previous)})
+  let fail=true
+  const saved=[]
+  const client={async rpc(name,args){
+    assert.equal(name,'sales_personal_profile')
+    if(args.profile){
+      saved.push(args)
+      if(fail)return {error:Error()}
+      return {data:args.profile}
+    }
+    return {data:{name:'',designation:'',include:false,signature:args.org==='A'?'Example Co.':''}}
+  }}
+  const {SalesProfile}=loadComponent('../apps/SalesMailbox.jsx',name=>name==='react'?React:
+    name==='../lib/supabase'?{supabase:client}:name==='../data/salesConversations.js'?conversations:{})
+  const open=org=>act(async()=>root.render(React.createElement(SalesProfile,{org,actor:'rep'})))
+  const node=key=>descendants(env.container).find(n=>props(n).name===key)
+  const edit=(key,value)=>act(async()=>props(node(key)).onChange({target:{value,checked:value}}))
+  const save=()=>act(async()=>props(descendants(env.container).find(n=>n.tagName==='FORM')).onSubmit({preventDefault(){}}))
+  await open('A')
+  assert.equal(props(node('signature')).value,'Example Co.')
+  await edit('name',' Avery Lee ')
+  await edit('designation','Account Manager')
+  assert.equal(props(node('include')).checked,false)
+  await edit('include',true)
+  assert.ok(env.container.textContent.includes('Avery Lee\nAccount Manager\nExample Co.'))
+  await save()
+  assert.match(env.container.textContent,/Could not save/)
+  assert.equal(props(node('designation')).value,'Account Manager')
+  fail=false
+  await save()
+  assert.deepEqual(saved[1],{org:'A',profile:{name:'Avery Lee',designation:'Account Manager',include:true,signature:'Example Co.'}})
+  assert.match(env.container.textContent,/Profile saved/)
+  await edit('include',false)
+  assert.ok(!env.container.textContent.includes('Avery Lee\nAccount Manager'))
+  await open('B')
+  assert.equal(props(node('signature')).value,'')
+  assert.equal(props(node('name')).value,'')
 })

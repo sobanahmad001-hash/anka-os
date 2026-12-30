@@ -1,3 +1,4 @@
+import {SalesProfile} from './SalesMailbox.jsx'
 import SalesManagerOps from './SalesManagerOps.jsx'
 import {useSalesInstall} from './salesInstall.jsx'
 import {MoveContacts,InactiveContacts} from './SalesInactive.jsx'
@@ -40,6 +41,7 @@ function CompanyResearch({details}){
 }
 const pageSize=30
 const icons={
+ profile:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
  pipeline:'M3 4h18v16H3Z M9 4v16 M15 4v16 M5 8h2 M11 11h2 M17 14h2',
  leads:'M4 4H20L14 12V19L10 21V12Z',
  communications:'M3 4h18v13H9l-6 4z M4 5l8 6 8-6',
@@ -201,6 +203,7 @@ export function SalesDesk({org,staffRole}){
    {leads===null?'Loading leads…':leads===false?<button onClick={()=>refresh(n=>n+1)}>Reload leads</button>:leads.length?leads.map(r=><button className="sw-line" key={r.id} onClick={()=>openContact(r)}>{r.name} · {r.details.company_name||r.details.industry||'Review contact'}</button>):'No new leads assigned.'}</section>
   {!staffRole&&<AcquisitionDay key={user.id} org={org} actor={user.id} revision={revision} onClaim={()=>refresh(n=>n+1)}/>}
  </>}
+ {view==='profile'&&<SalesProfile org={org} actor={user.id}/>}
  {view==='communications'&&<SalesConversationDesk key={org+user.id+role} org={org} actor={user.id} revision={revision} manager={manager} onOpen={openContact}/>}
  {manager&&view==='activity'&&<>
  <div className="sales-report-tabs"><button aria-pressed={reportView==='manager'} onClick={()=>report('manager')}>Manager</button> <button aria-pressed={reportView==='activity'} onClick={()=>report('activity')}>Activity</button> <button aria-pressed={reportView==='reviews'} onClick={()=>report('reviews')}>Call reviews</button> <button aria-pressed={reportView==='recordings'} onClick={()=>report('recordings')}>Recordings</button></div>

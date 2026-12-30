@@ -4,11 +4,12 @@ import {navigation,exceptions,revenueByCurrency,leadRows,canWorkDeal} from './sa
 
 test('one agent menu follows business permissions, manager controls stay separate',()=>{
  const keys=(manager,businesses)=>navigation(manager,businesses).map(([id])=>id)
- const base=['today','communications','leads','contacts','calendar']
+ const base=['today','communications','leads','contacts','calendar','profile']
  assert.deepEqual(keys(false,[]),base)
  assert.deepEqual(keys(false,[{rights:['discovery']}]),base)
- assert.deepEqual(keys(false,[{rights:['discovery','pricing']}]),[...base.slice(0,4),'deals','calendar'])
+ assert.deepEqual(keys(false,[{rights:['discovery','pricing']}]),[...base.slice(0,4),'deals','calendar','profile'])
  assert.ok(keys(true,[]).includes('team'))
+ assert.ok(keys(true,[]).includes('profile'))
  assert.equal(canWorkDeal({rights:['discovery','pricing']},{owner:'other'},'rep'),false)
 })
 test('manager sees a single priority per task and only escalates after checking activity',()=>{

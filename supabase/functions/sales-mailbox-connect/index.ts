@@ -38,8 +38,10 @@ function production():Services {
     call:async (actor,op,payload,org=ORG)=>{
       const rpcHeaders:Record<string,string>={apikey:secret,'Content-Type':'application/json'}
       if(!secret.startsWith('sb_secret_'))rpcHeaders.Authorization='Bearer '+secret
-      const res=await fetch(base+'/rest/v1/rpc/sales_mail_transport',{method:'POST',headers:rpcHeaders,
-        body:JSON.stringify({org,actor,op,payload}),signal:AbortSignal.timeout(8000)})
+      const reserve=op==='reserve'
+      const rpc=reserve?'sales_profile_mail_reserve':'sales_mail_transport'
+      const res=await fetch(base+'/rest/v1/rpc/'+rpc,{method:'POST',headers:rpcHeaders,
+        body:JSON.stringify(reserve?{org,actor,payload}:{org,actor,op,payload}),signal:AbortSignal.timeout(8000)})
       if(!res.ok){
         const msg=(await res.json().catch(()=>({}))).message
         if(msg==='Sales agent access required'||msg==='Assigned contact required')throw new Failure(msg,403)

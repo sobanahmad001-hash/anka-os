@@ -111,7 +111,7 @@ function Composer({card,mailbox,signature,draft,setDraft,close,submit,discard}){
  return <form className="composer" onSubmit={send}>
   <header><b>{draft.parent?'Reply':'New email'}</b><button type="button" disabled={busy} aria-label="Close and save draft" onClick={close}><Icon name="x"/></button></header>
   {nextPromise(card.tasks)&&<small>Remember · {nextPromise(card.tasks).title}</small>}
-  <small>From {mailbox.email}</small><small>To {card.name} · {card.email}</small>
+  <small>From {signature.profile?.name} {mailbox.email}</small><small>To {card.name} · {card.email}</small>
   <input aria-label="Subject" placeholder="Subject" maxLength={240} value={draft.subject} disabled={busy} required onChange={e=>update({subject:e.target.value})}/>
   <textarea aria-label="Message" placeholder="Write a message…" rows={6} maxLength={32000} value={draft.body} disabled={busy} required onChange={e=>update({body:e.target.value})}/>
   <SignaturePreview signature={signature} body={draft.body}/>
@@ -148,7 +148,7 @@ export default function SalesConversationDesk({org,actor,manager,revision,onOpen
  const {cards=[],team=[]}=data||{}
  const drafts={[actor]:Object.fromEntries(cards.filter(c=>saved[c.id]?.peer===c.email&&saved[c.id]?.sender===status?.address).map(c=>[c.id,saved[c.id]]))}
  const connected=!!(status?.connected&&!status.reconnect&&status.delivery)
- const mailbox={email:status?.address||'My email',name:status?.address?.split('@')[0]||''}
+ const mailbox={email:status?.address||'My email',name:signature.profile?.name||status?.address?.split('@')[0]||''}
  const people=Object.fromEntries(team.map(t=>[t.uid,{name:t.label}]))
  people[actor]={name:'You'}
  const all=inboxRows({...data,actor,manager,read,drafts:drafts[actor]})

@@ -4,7 +4,7 @@ export function navigation(manager,businesses=[]){
  const deals=manager||businesses.some(b=>b.rights?.includes('pricing'))
  return [['today',manager?'Overview':'My Day'],['communications','Inbox'],[manager?'assign':'leads','Leads'],['contacts','Contacts'],
   ...(deals?[['deals','Deals']]:[]),['calendar','Calendar'],
-  ...(manager?[['activity','Reports'],['team','Team & settings']]:[])]
+  ...(manager?[['activity','Reports'],['team','Team & settings']]:[]),['profile','My Profile']]
 }
 
 export function canWorkDeal(business,deal,actor){
