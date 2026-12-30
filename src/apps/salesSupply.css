@@ -1,0 +1,18 @@
+.sales-workspace .ss-supply{min-width:0;overflow-wrap:anywhere;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-bottom:14px}
+.ss-supply .ss-head,.ss-supply .ss-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ss-supply .ss-head{justify-content:space-between}
+.ss-supply .ss-counts,.ss-supply fieldset,.ss-supply dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;min-width:0;padding:0;border:0}
+.ss-supply .ss-counts{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ss-supply .ss-counts div{border-radius:10px;background:color-mix(in srgb,#4285ea 10%,transparent);padding:10px;font-size:13px}
+.ss-supply .ss-counts b{display:block;font-size:22px}
+.ss-supply :is(article,form,details){min-width:0;margin:6px 0;display:block}
+.ss-supply article{border-top:1px solid #8796b459;padding-top:14px}
+.ss-supply :is(dt,label,summary){font-weight:600;display:block}
+.ss-supply label{min-width:0}
+.ss-supply summary{cursor:pointer;padding:10px 0;text-decoration:underline;text-underline-offset:4px}
+.ss-supply dd{margin:0}
+.sales-workspace .ss-supply :is(input,select){width:100%;max-width:100%;min-width:0;display:block;box-sizing:border-box;margin:5px 0;font-size:16px}
+.sales-workspace .ss-supply button{white-space:normal;max-width:100%;min-height:42px}
+.sales-workspace .ss-supply button[aria-pressed=true]{background:#2454bd;color:white;border-color:#2454bd}
+.ss-supply .ss-row{width:100%;text-align:left}
+@media(max-width:600px){.ss-supply .ss-counts,.ss-supply .ss-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
