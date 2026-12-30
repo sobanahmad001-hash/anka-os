@@ -239,6 +239,10 @@ begin
  $new$||anchor),'d=p.person;',$new$d=p.person;
  if action in ('approve','assign','reassign') and org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25' then
   note=note||jsonb_build_object('campaign',item->>'campaign','reason',item->>'reason');
+  if action='assign' then
+   d=d||jsonb_build_object('lead_campaign',item->>'campaign','acquisition_source',p.evidence->0->>'source',
+    'prospect_zone',coalesce(nullif(d->>'prospect_zone',''),(select a.timezone from sales_private.acquisition_policies a where a.org_id=org and a.agent_id=(item->>'agent')::uuid)));
+  end if;
  end if;$new$);
  execute replace(inactive,'if operation=''move'' and (',$new$
  if operation='restore' and org='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25' and not mgr
