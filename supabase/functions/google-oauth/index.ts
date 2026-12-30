@@ -579,7 +579,7 @@ async function oauthCallback(request: Request) {
 function calendarDb(url:string,identity?:Record<string,string>){
  const db=adminClient(url)
  return async(operation:string,params:Record<string,unknown>={})=>{
-  const {data,error}=await db.rpc('sales_calendar_bridge',{operation,payload:{...params,...identity}})
+  const {data,error}=await db.rpc(operation.startsWith('team')?'sales_team_provider':'sales_calendar_bridge',{operation,payload:{...params,...identity}})
   if(error)throw new Error(error.code==='P0001'?error.message:'Calendar request changed or unavailable. Check settings and refresh.')
   return data
  }
@@ -589,7 +589,8 @@ async function schedule(request:Request,b:Record<string,unknown>){
  const client=createClient(c.supabaseUrl,namedKey('SUPABASE_PUBLISHABLE_KEYS','SUPABASE_ANON_KEY'),{global:{headers:{Authorization:request.headers.get('Authorization')!}}})
  const {data:{user}}=await client.auth.getUser()
  if(!user||b.org!==ORGANIZATION_ID)return json({error:'Sign in to Sales.'},403)
- const role=await client.rpc('sales_role',{org:ORGANIZATION_ID})
+ // Use the same active Sales membership guard as the agenda, including Sales-only sessions.
+ const role=await client.rpc('sales_team_workspace',{company:ORGANIZATION_ID,cmd:'role',input:{}})
  if(role.error||!['admin','manager','rep'].includes(role.data))return json({error:'Sales access required.'},403)
  try{
   const data=await calendar(b,c,calendarDb(c.supabaseUrl,{org:ORGANIZATION_ID,actor:user.id}))
