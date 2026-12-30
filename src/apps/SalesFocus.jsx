@@ -4,6 +4,7 @@ import {useState,useEffect,useRef} from 'react'
 import {supabase} from '../lib/supabase'
 import {groupsFor,visibleRows,summaryByCampaign,smart,nextInList} from '../data/salesFocus.js'
 import {ContactUpload} from './SalesContactDirectory.jsx'
+import {CampaignGuide} from './SalesProjects.jsx'
 import './salesFocus.css'
 
 function Initials({name}){
@@ -141,6 +142,8 @@ export default function SalesFocus({workspace,org,actor,board,manager,now,contac
  </div>
  <div className="sf-right">
  {notices}
+ {business&&list.startsWith('campaign:')&&(!contact||index>=0)&&
+  <CampaignGuide key={JSON.stringify([org,actor,business,list])} org={org} business={business} campaign={list.slice(9)}/>}
  {list!=='today'&&list!=='promises'&&rows.some(r=>r.promise&&Date.parse(r.promise.due_at)<=now&&r.id!==selected?.id)&&<button className="sf-urgent" disabled={busy} onClick={()=>pick({list:'promises'})}>Check due promises →</button>}
  {contact&&<div className="sf-breadcrumb"><button disabled={busy} onClick={back}>‹ {heading}</button>
  <span>{index<0?'Outside list':(index+1)+' of '+filtered.length}</span>
