@@ -77,7 +77,7 @@ export default function Deal({id,admin=false,actor,revision,onChange}){
  {(admin||actor===t.assignee_id)&&<button disabled={busy}>Complete</button>}</form>)}
  {allowed&&r.stage==='open'&&<>
  <form onSubmit={e=>save(e,'next')}><label>My next action<input name="title" required/></label><label>Due<input type="datetime-local" name="due" required/></label><button disabled={busy}>Schedule</button></form>
- <form onSubmit={e=>save(e,'decision')}><label>Decision<select name="decision" defaultValue="" required><option value="">Select</option><option value="proposal">Proposal sent</option><option value="nurture">Nurture</option><option value="won">Won</option><option value="lost">Lost</option></select></label>
+ <form onSubmit={e=>save(e,'decision')}><label>Decision<select name="decision" defaultValue="" required><option value="">Select</option><option value="proposal">Proposal sent</option><option value="negotiation">Negotiating</option><option value="nurture">Nurture</option><option value="won">Won</option><option value="lost">Lost</option></select></label>
  <label>Evidence or loss reason<textarea required name="note"/></label><label>Next action if open<input type="datetime-local" name="due"/></label><button disabled={busy}>Record decision</button></form></>}
  {r.configured_receiver&&admin&&r.receipt&&!r.delivery&&!r.receivers?.some(m=>m.id===r.configured_receiver)&&<p role="alert">The business recipient is unavailable for this project. Check eligibility or update routing before submission.</p>}
  {r.delivery?<p>{r.delivery.accepted_at?'Delivery accepted · kickoff created':r.delivery.return_reason?'Returned · '+r.delivery.return_reason:'Awaiting delivery acceptance'} · {r.receivers?.find(a=>a.id===r.delivery.receiver)?.name} · {r.delivery.due}</p>:

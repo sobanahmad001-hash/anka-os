@@ -42,6 +42,7 @@ function CompanyResearch({details}){
 const pageSize=30
 const icons={
  profile:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
+ pipeline:'M3 4h18v16H3Z M9 4v16 M15 4v16 M5 8h2 M11 11h2 M17 14h2',
  leads:'M4 4H20L14 12V19L10 21V12Z',
  communications:'M3 4h18v13H9l-6 4z M4 5l8 6 8-6',
  calendar:"M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7",
@@ -176,6 +177,7 @@ export function SalesDesk({org,staffRole}){
  if(!['rep','manager'].includes(role))return <section className="sales-agent-desk"><p role="status">{error||(!role?'Opening Sales…':'Sales access is unavailable for this account.')}</p></section>
  const manager=role==='manager'
  const items=navigation(manager,businesses||[])
+ items.splice(2,0,['pipeline','Pipeline'])
  const current=view==='record'?'today':view==='emailCampaigns'?'team':view
  const title=view==='record'?'Contact workspace':items.find(([key])=>key===current)?.[1]||'Deals'
  function navigate(key){setImporting(false);if(key==='today')update({list:'today'});setDirectoryOwner('');setView(key);pane.current?.scrollTo(0,0)}
@@ -215,7 +217,7 @@ export function SalesDesk({org,staffRole}){
  {manager&&view==='assign'&&<><details className="sales-desk-card"><summary>Manage active and inactive contacts</summary><SalesContactDirectory {...{org,manager,revision}} businesses={campaignBusinesses} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/></details><SalesProspects org={org} onChange={()=>refresh(n=>n+1)}/><details className="sales-desk-card"><summary>Import named contacts</summary><section className="sales-desk-card scd"><p>Direct imports go to Contacts. Use the private pool for leads awaiting review.</p><ContactUpload businesses={campaignBusinesses} org={org} manager onChange={()=>refresh(n=>n+1)}/><button onClick={()=>{setDirectoryOwner('unassigned');setView('contacts')}}>Open unassigned contacts</button></section></details></>}
  {manager&&view==='deals'&&<><PastDeals org={org} revision={revision} select={selectDeal}/>{deal&&<Deal key={deal} id={deal} revision={revision} actor={user.id} onChange={()=>refresh(n=>n+1)}/>}</>}
 
- {(view==='today'||view==='calendar')&&<WorkBoard workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
+ {(view==='today'||view==='calendar'||view==='pipeline')&&<WorkBoard lifecycleOnly={view==='pipeline'} workspace={view==='today'?workspace:null} calendarOnly={view==='calendar'} onCalendar={show=>navigate(show?'calendar':'today')} onLeads={()=>navigate('assign')} key={view} org={org} actor={user.id} manager={manager} revision={revision} onDeal={id=>{selectDeal(id);navigate('deals')}} onChange={()=>refresh(n=>n+1)} onOpen={openContact}/>}
  {(view==='contacts')&&<section className="sales-desk-card"><h2>{role==='manager'?'Team contacts':'Contact directory'}</h2>
  {role==='rep'&&total===0&&<p>Add your first contact below. Contacts your manager assigns to you will also appear here.</p>}
  {['manager','rep'].includes(role)&&<details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">{total===0?'Add your first contact':'Add contact'}</summary><form onSubmit={e=>save(e,'contact')} className="grid gap-2">

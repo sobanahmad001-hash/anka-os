@@ -67,6 +67,10 @@ export function BookingTimes({org,update,zone,start}){
  {start&&<Pair time={start} zone={zone}/>}<small>Request a 15-minute hold. The closer reviews before sending.</small></div>
 }
 
+function delegated(status,m){
+ return !!m.business_pipeline&&status?.closer===m.closer&&status?.delegated?.includes(m.business_pipeline)
+}
+
 export function GoogleMeeting({org,m,row,actor,onChange}){
  const [status]=useStatus(org)
  const [busy,wait]=useState(false),[message,show]=useState(''),[move,choose]=useState(null)
@@ -80,25 +84,33 @@ export function GoogleMeeting({org,m,row,actor,onChange}){
  }
  const sending=m.calendar_state==='sending'
  const linked=!!m.calendar_state
- const allowed=closer&&status?.mine&&status.closer===m.closer
+ const host=closer&&status?.mine&&status.closer===m.closer
+ const delegate=!host&&delegated(status,m)
+ const allowed=host||delegate
+ const expired=m.hold_until&&Date.parse(m.hold_until)<=Date.now()
+ const past=Date.parse(m.starts)<=Date.now()
  return <aside className="sc-box">
  <Pair time={m.starts} zone={m.zone}/>
- {m.hold_until&&!sending&&m.state==='pending'&&<small>Provisional until {stamp(m.hold_until)} · No automatic invitation.</small>}
+ {m.hold_until&&!sending&&m.state==='pending'&&<small>{expired?'Hold released · Request saved. '+(past?'Choose another time on the contact.':'Availability will be checked again.'):('Provisional until '+stamp(m.hold_until)+' · No automatic invitation.')}</small>}
+ {delegate&&<small>On behalf of the organizer · {status.enabled?'Approve a 30-minute slot after checking the guest.':'Sending paused by owner'}</small>}
  {linked&&<p>Google Calendar · {meetingLabel(m)} · {m.guest_email}</p>}
- {!linked&&m.state==='pending'&&allowed&&status.enabled&&m.invite==='pending'&&
+ {!linked&&!past&&m.state==='pending'&&allowed&&status.enabled&&m.invite==='pending'&&
  (!emails.length||row.email_stop||row.declined?<p>Confirm a permitted email on the contact before inviting.</p>:
  <form onSubmit={e=>{e.preventDefault();run('invite',{guest:new FormData(e.currentTarget).get('guest')})}}>
  <label>Guest<select required name="guest">{emails.map(v=><option key={v}>{v}</option>)}</select></label>
  <p>From info@ankasphere.com · Discovery with Anka Sphere</p>
  <p>Review your business priorities and agree next steps.</p>
  <small>Includes a unique Meet link. Sales notes remain private.</small>
- <button disabled={busy}>Accept & send invite</button></form>)}
- {allowed&&linked&&<div className="sc-actions">
+ <button disabled={busy}>{delegate?'Approve & send invite':'Accept & send invite'}</button></form>)}
+ {host&&linked&&<div className="sc-actions">
  {sending?<button disabled={busy} onClick={()=>run(m.change_start?'move':'invite',{start:m.change_start})}>Retry same update</button>:<>
  <button disabled={busy} onClick={()=>run('sync')}>Check RSVP</button>
  {status.enabled&&<Slots org={org} zone={m.zone} pick={choose}/>}
  {move&&<><Pair time={move} zone={m.zone}/><button disabled={busy} onClick={()=>run('move',{start:move})}>Reschedule & notify guest</button></>}</>}
  <button disabled={busy} onClick={()=>{if(confirm('Cancel this Google event and notify the invited guest?'))run('cancel')}}>Cancel Google event</button></div>}
+ {delegate&&linked&&status.enabled&&<div className="sc-actions">
+  {!sending?<button disabled={busy} onClick={()=>run('sync')}>Check RSVP</button>:m.state==='pending'&&!m.change_start?<button disabled={busy} onClick={()=>run('invite',{guest:m.guest_email})}>Retry same invitation</button>:<small>Organizer update in progress</small>}
+ </div>}
  {linked&&!allowed&&<small>The connected closer manages updates.</small>}
  {message&&<p role="status">{message}</p>}
  {closer&&m.state==='accepted'&&<details><summary>Private discovery brief</summary><p>{m.problem} · {m.answer}</p><ol><li>Confirm the goal and decision maker.</li><li>Verify the issue together and agree scope, budget and timing.</li><li>Agree a next action, owner and date.</li></ol><p>{m.next_step}</p></details>}
@@ -119,8 +131,8 @@ export default function Calendar({org,actor,manager,rows,meetings,onOpen,onChang
  const [selected,select]=useState('')
  const target=active.find(m=>m.id===selected)||pending[0]||upcoming[0]||active.at(-1)
  useEffect(()=>{
-  if(!status?.mine||document.hidden||Date.now()-last.current<55000)return
-  const events=active.filter(m=>m.closer===actor&&m.calendar_state&&m.calendar_state!=='sending')
+  if(!(status?.mine||status?.enabled&&status?.delegated?.length)||document.hidden||Date.now()-last.current<55000)return
+  const events=active.filter(m=>(status.mine?m.closer===actor:delegated(status,m))&&m.calendar_state&&m.calendar_state!=='sending')
   if(!events.length)return
   last.current=Date.now()
   const start=Math.floor(Date.now()/60000)%events.length
@@ -129,13 +141,13 @@ export default function Calendar({org,actor,manager,rows,meetings,onOpen,onChang
    warn(results.some(v=>v.status==='rejected')?'Calendar sync incomplete. Open the meeting and check RSVP.':'')
    if(results.some(v=>v.status==='fulfilled'&&!v.value.unchanged))onChange()
   })
- },[now,status?.mine,actor,onChange,org,active])
+ },[now,status,actor,onChange,org,active])
  return <section className="sc-work">
  <div className="sc-head"><div><small>{manager?'Manager':'Agent'} Workshop</small><h2>{manager?'Team calendar':'My calendar'}</h2></div><button onClick={back}>← My day</button></div>
  <Connection {...{org,status,set}}/>
  {manager&&<section className="sales-desk-card"><strong>Meeting approvals · {pending.length} to check</strong>
  {status&&!status.error&&!status.enabled&&<p>Google Meet invitations are {status.connected?'paused until the organizer verifies hosting and availability':'off until an organizer connects Calendar'}. Check each request before promising a link.</p>}
- <div className="sc-actions">{pending.map(m=><button key={m.id} aria-pressed={target?.id===m.id} onClick={()=>{select(m.id);pick(dayKey(m.starts))}}>{m.state==='pending'?'Request':m.calendar_state==='declined'?'Declined':'Log outcome'} · {stamp(m.starts)}</button>)}</div></section>}
+ <div className="sc-actions">{pending.map(m=><button key={m.id} aria-pressed={target?.id===m.id} onClick={()=>{select(m.id);pick(dayKey(m.starts))}}>{m.row.name} · {m.state==='pending'?Date.parse(m.hold_until)<=now?'Recheck time':'Request':m.calendar_state==='declined'?'Declined':'Log outcome'} · {stamp(m.starts)}</button>)}</div></section>}
  {warning&&<p role="alert">{warning}</p>}
  <div className="sc-actions"><button onClick={()=>pick(day(-3))}>← 3 days</button><button onClick={()=>pick(dayKey(now))}>Today</button><input aria-label="Starting date" type="date" value={date} onChange={e=>{if(e.target.value)pick(e.target.value)}}/><button onClick={()=>pick(day(3))}>3 days →</button>
  <label><input type="checkbox" checked={reminders} onChange={e=>toggle(e.target.checked)}/> {manager?'Team':'My'} reminders</label></div>

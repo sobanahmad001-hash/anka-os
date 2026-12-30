@@ -1,3 +1,4 @@
+import SalesLifecycle from './SalesLifecycle.jsx'
 import SalesFocus from './SalesFocus.jsx'
 import {nextInList,groupsFor,sourceTotals} from '../data/salesFocus.js'
 import {exceptions} from '../data/salesDesk.js'
@@ -46,7 +47,7 @@ function BookingFields({m,board,row,bind,org,update,actor}){
  <label>Business problem<input {...field('problem',m?.problem||'')} required/></label>
  <label>Prospect's answer<input {...field('answer',m?.answer||'')} required/></label>
  <label>Proposed next step<input {...field('step',m?.next_step||'')} required/></label>
- <small>Saving requests closer acceptance. Pending holds expire in 15 minutes. No invitation is sent.</small>
+ <small>Saving requests approval. The time is held for up to 15 minutes. The request remains visible until resolved. No invitation is sent.</small>
  </>
 }
 function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onChange}){
@@ -187,7 +188,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  </section>})}
  </div>
 }
-export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,onLeads,calendarOnly=false,onCalendar}){
+export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,manager,contact,onOpen,onDeal,tasksOnly=false,onLeads,calendarOnly=false,lifecycleOnly=false,onCalendar}){
  const [calendar,viewCalendar]=useState(()=>calendarOnly||(!contact&&!tasksOnly&&new URLSearchParams(globalThis.location?.search).has('calendar')))
  const [historyOpen,setHistoryOpen]=useState(false)
  const deferHistory=!!manager&&!historyOpen
@@ -201,8 +202,8 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  const scoped=!!workspace, selection=workspace?.state
  const active=contact?.id
  useEffect(()=>{
-  if(board&&!manager&&!tasksOnly&&!calendar)return warmQueue(board,actor,active,now)
- },[board,manager,tasksOnly,actor,active,now])
+  if(board&&!lifecycleOnly&&!manager&&!tasksOnly&&!calendar)return warmQueue(board,actor,active,now)
+ },[board,manager,tasksOnly,actor,active,now,lifecycleOnly])
  const savingNow=useRef(false)
  const advanceFrom=useRef(null)
  const [advancing,setAdvancing]=useState(false)
@@ -302,6 +303,7 @@ export default function WorkBoard({workspace,drafts,org,actor,revision,onChange,
  const visible=(focus&&filter==='My priorities'?ready:rows).filter(r=>(filter==='My priorities'||filters[filter](r))&&matches(r,q))
  const attention=manager?exceptions(rows,now):[]
  const meetings=rows.flatMap(r=>r.meetings.map(m=>({...m,row:r}))).sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
+ if(lifecycleOnly)return <>{notices}<SalesLifecycle {...{board,rows,now,actor,manager,onOpen,onCalendar,onDeal}} refresh={()=>retry(n=>n+1)}/></>
  if(calendar)return <section className="sales-desk-card sw">{notices}<Calendar {...{org,actor,manager,rows,meetings,onOpen,onChange,now}} back={()=>onCalendar?onCalendar(false):viewCalendar(false)}/></section>
  const overview=<section className="sales-desk-card sw">{!scoped&&notices}{manager&&workspace?.brief}
  {!scoped&&<CustomerRelationships day key={org+actor} {...{org,manager,revision}}/>}
