@@ -32,6 +32,6 @@ export function meetingAccess(board,meeting,actor,manager){
   decision:pricing&&deal?.state==='open',
   proposal:pricing&&has('proposal'),negotiation:pricing&&has('negotiation'),
   close:pricing&&has('close'),
-  handoff:!manager&&deal?.state==='won'&&pricing&&has('close')&&has('handoff')&&!meeting.handoff_requested_at
+  handoff:deal?.state==='won'&&pricing&&(manager?business?.rights?.includes('manage'):has('close')&&has('handoff'))&&!meeting.handoff_requested_at
  }
 }

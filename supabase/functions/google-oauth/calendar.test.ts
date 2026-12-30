@@ -1,4 +1,4 @@
-import { deliver, slots } from "./calendar.ts";
+import { calendar, deliver, slots } from "./calendar.ts";
 function check(value: unknown) {
   if (!value) throw Error("Unexpected calendar behavior");
 }
@@ -48,4 +48,22 @@ Deno.test("Meet is created without guests, sends once and retries reuse the orig
   const event = await deliver(google, null, ...args);
   await deliver(google, event, ...args);
   check(writes.length === 2);
+});
+
+Deno.test("delegation never enables a paused sender, owner settings or arbitrary updates", async () => {
+  const cfg = {clientId:"",clientSecret:"",encryptionMaterial:"",redirectUri:"",appUrl:""};
+  for (const operation of ["invite","move","cancel","sync","settings","unexpected"]) {
+    let calls = 0;
+    let blocked = false;
+    try {
+      await calendar({operation,enabled:true},cfg,async op=>{
+        calls++;
+        check(op==="status");
+        return {mine:false,delegated:["pipeline"],enabled:false};
+      });
+    } catch(e) {
+      blocked = e instanceof Error && /paused|connected closer/.test(e.message);
+    }
+    check(calls===1 && blocked);
+  }
 });
