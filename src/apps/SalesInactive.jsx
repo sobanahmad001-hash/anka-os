@@ -80,6 +80,7 @@ export function InactiveContacts({org,manager,revision,onChange,count,expanded=f
   }).catch(()=>{if(live)fail('Could not load contacts.')})
   return ()=>{live=false}
  },[show,org,revision,retry,count])
+ const canRestore=manager||org!=='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
  const rows=(result?.rows||[]).filter(r=>[r.name,r.company,r.inactive.reason,r.inactive.owner,r.inactive.by].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
  return <div className="si-panel">
  <button type="button" aria-expanded={show} onClick={()=>toggle(!show)}>{show?'▾':'▸'} Inactive contacts {count!=null?'('+count+')':''}</button>
@@ -87,9 +88,9 @@ export function InactiveContacts({org,manager,revision,onChange,count,expanded=f
  {notice&&<p role="status">{notice}</p>}
  {error?<p role="alert">{error} <button type="button" onClick={()=>reload(n=>n+1)}>Retry</button></p>:!result?<p>Loading inactive contacts…</p>:<>
  <input type="search" aria-label="Search inactive contacts" placeholder="Search inactive contacts" value={q} onChange={e=>{search(e.target.value);more(20)}}/>
- {!!rows.length&&<button type="button" onClick={()=>open({rows})}>Select contacts to restore</button>}
+ {!canRestore&&<p>A manager reviews inactive contacts before restoring them.</p>}{canRestore&&!!rows.length&&<button type="button" onClick={()=>open({rows})}>Select contacts to restore</button>}
  {!rows.length&&<p>{q?'No matches.':'No inactive contacts.'}</p>}
- {rows.slice(0,limit).map(r=><div className="si-entry" key={r.id}><ContactInfo row={r}/><button type="button" onClick={()=>open({rows:[r],single:true})}>{manager?'Restore or reassign':'Restore'}</button></div>)}
+ {rows.slice(0,limit).map(r=><div className="si-entry" key={r.id}><ContactInfo row={r}/>{canRestore&&<button type="button" onClick={()=>open({rows:[r],single:true})}>{manager?'Restore or reassign' :'Restore'}</button>}</div>)}
  {rows.length>limit&&<button type="button" onClick={()=>more(limit+20)}>Show more</button>}</>}
  {selection&&<ChangeDialog org={org} {...selection} restore agents={manager?result?.agents:null} close={()=>open(null)} complete={n=>{open(null);notify(n===1?'Contact restored.':n+' contacts restored.');reload(x=>x+1);onChange()}}/>}
  </div>}</div>

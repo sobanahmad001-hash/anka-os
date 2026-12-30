@@ -50,6 +50,11 @@ function BookingFields({m,board,row,bind,org,update,actor}){
  <small>Saving requests approval. The time is held for up to 15 minutes. The request remains visible until resolved. No invitation is sent.</small>
  </>
 }
+function localTimeAtProspect(zone){
+ if(zone)try{return new Date().toLocaleString(undefined,{timeZone:zone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})+' at prospect'}catch{ /* Check a missing or unsupported time zone before calling. */ }
+ return 'Verify prospect time zone'
+}
+
 function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onChange}){
  const [mail,setMail]=useState('closed')
  const canEmail=manager||actor===row.owner_id
@@ -76,6 +81,8 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  const booked=op==='book', closed=['Not interested','Wrong number','Do not call'].includes(outcome)
  const task=row.tasks.find(t=>t.id===(chosen??implicitTask))
  const isCall=op==='log'&&(draft.kind||'Call')==='Call'
+ const campaignCall=isCall&&!!row.details.lead_campaign&&!!outcome&&!meeting&&!closed
+ const followUpRequired=campaignCall||['Interested','Nurture','Callback requested'].includes(outcome)
  const manual=op==='log'&&['LinkedIn','WhatsApp'].includes(draft.kind)
  const suggestion={'Gatekeeper':'Ask for the best time to reach the decision maker','Interested':'Arrange discovery and verify the decision maker','Callback requested':'Call back at the promised time','No answer':'Retry at a different local time','Left voicemail':'Check for a reply before calling','Nurture':'Revisit the agreed timing'}[outcome]
  const people=[...board.agents||[],...board.closers||[]]
@@ -88,6 +95,7 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
   })
  }
  return <div className="sw-editor">
+ {row.details.lead_campaign&&<p>{row.details.acquisition_source||'Campaign lead'} · {localTimeAtProspect(row.details.prospect_zone)} · {row.last_contact?'Last contact '+display(row.last_contact):'No prior contact logged'}</p>}
  {review&&<section className="sales-desk-card" aria-label="Review history">
   <h3>Review history before contact</h3>
   <p>{row.task.title} · Due {display(row.task.due_at)}</p>
@@ -135,9 +143,9 @@ function Editor({org,row,actor,board,manager,run,busy,cache,revision,count,onCha
  {outcome==='Wrong number'&&<small>This number will be excluded from the calling queue.</small>}
  <label className="sf-notes">{op==='reschedule'?'Reason':outcome==='Do not call'?'Do not call evidence':'Result or notes'}<textarea {...bind("note")} required={manual||op!=='log'||!outcome||outcome==='Do not call'}/></label>
  {meeting&&<BookingFields actor={actor} row={row} board={board} bind={bind} org={org} update={update}/>}
- {!closed&&!meeting&&<><details className="cb-follow" open={op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||!!draft.due||!!draft.next} onInvalidCapture={e=>e.currentTarget.open=true}><summary>Schedule follow-up {['Interested','Nurture','Callback requested'].includes(outcome)?'· required':''}</summary>{(op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)||draft.due||draft.next)?null:<small>To schedule a follow-up, add a due time.</small>}
+ {!closed&&!meeting&&<><details className="cb-follow" open={op==='reschedule'||followUpRequired||!!draft.due||!!draft.next} onInvalidCapture={e=>e.currentTarget.open=true}><summary>Schedule follow-up {followUpRequired?'· required':''}</summary>{(op==='reschedule'||followUpRequired||draft.due||draft.next)?null:<small>To schedule a follow-up, add a due time.</small>}
  {op!=='reschedule'&&<label>Next task<input {...bind("next")} placeholder="Optional with date" disabled={!!draft.provider&&isCall}/>{suggestion&&!draft.provider&&<button type="button" onClick={()=>bind("next").onChange({target:{value:suggestion}})}>Use suggestion · {suggestion}</button>}</label>}
- <label>Due · your time<input {...bind("due")} type="datetime-local" required={(!!draft.next&&!(isCall&&draft.provider))||op==='reschedule'||['Interested','Nurture','Callback requested'].includes(outcome)}/></label>
+ <label>Due · your time<input {...bind("due")} type="datetime-local" required={(!!draft.next&&!(isCall&&draft.provider))||op==='reschedule'||followUpRequired}/></label>
  {op!=='reschedule'&&<label>Prospect time zone<input {...bind("zone",row.details.prospect_zone||"")} placeholder="America/New_York"/></label>}</details></>}
  </>}
  <div className="cb-save"><button disabled={busy}>{booked||meeting?'Request acceptance':op==='reschedule'?'Reschedule':task?'Complete and save':manual||draft.kind==='Email'?'Log only':'Save activity'}</button>

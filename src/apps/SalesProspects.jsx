@@ -1,3 +1,4 @@
+import SalesSupply,{Contribution} from './SalesSupply.jsx'
 import {prepareBrief} from '../data/salesPrecall.js'
 import {teamSummary} from '../data/salesWork.js'
 import {callBrief,contactChannels} from '../data/salesCallBrief.js'
@@ -29,7 +30,12 @@ export function ProspectEvidence({person, evidence, intel}){
  </div>
 }
 
-export default function SalesProspects({org,onChange,ownerMode=false}){
+export default function SalesProspects({org,onChange,ownerMode=false,open,navigate}){
+ const managed=org==='8a6d2c5e-2c99-4ec7-a92f-6d1bd877eb25'
+ const [supply,setSupply]=useState(null),[campaign,chooseCampaign]=useState(''),[reason,explain]=useState('')
+ const liveCampaigns=supply?.campaigns.filter(c=>c.status==='live')||[]
+ const strategy=liveCampaigns.find(c=>c.id===campaign)
+
  const [plan,setPlan]=useState([]),[planError,setPlanError]=useState('')
  const [batches,setBatches]=useState([]),[batch,setBatch]=useState(''),[agents,setAgents]=useState([])
  const [rows,setRows]=useState([]),[ids,setIds]=useState([]),[counts,setCounts]=useState({}),[state,setState]=useState('review')
@@ -70,12 +76,13 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  const [coverage,setCoverage]=useState('')
  const [filters,filter]=useState({}),[work,setWork]=useState(null)
  useEffect(()=>{
+  if(managed)return
   let live=true
   supabase.rpc('sales_work_board',{org}).then(({data,error})=>{
    if(live)setWork(!error&&data?teamSummary(data):null)
   })
   return ()=>{live=false}
- },[org,version])
+ },[org,version,managed])
  const fields=[['sector','Industry','industry'],['city','Territory','city']]
  const filtered=rows.filter(r=>reviewMatch(r,contactChannels(r.person,r.intel?.report),filters)&&(!coverage||coverage===r.intel?.state||coverage==='ai'&&r.intel?.report?.pitch?.ai||coverage==='owner'&&!!(r.person.owner||r.intel?.report?.owner?.name)&&!r.intel?.report?.conflict)&&(state==='all'||r.state===state)&&JSON.stringify([r.person,r.intel?.report]).toLowerCase().includes(query.trim().toLowerCase()))
  const waiting=filtered.filter(r=>r.state==='review').map(r=>callBrief({details:r.person,intel:r.intel}))
@@ -84,6 +91,20 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  const estimate=hunterEstimate(selected)
  const who=id=>agents.find(a=>a.agent_id===id)?.agent_name||id
  function clear(){setPreview(null);setIds([]);setCounts({});setPage(0)}
+ async function reviewHold(event,r){
+  event.preventDefault()
+  const operation=r.state==='hold'?'release':'hold'
+  const note=new FormData(event.currentTarget).get('note').trim()
+  if(!note||busy)return
+  setBusy(true);setError('')
+  try{
+   const {error}=await supabase.rpc('sales_supply_change',{org,operation,payload:{...identity(r),note}})
+   if(error)throw error
+   clear();reload(v=>v+1);onChange()
+   setNotice(operation==='release'?'Returned to review. Approval is still required.':'Prospect placed on hold.')
+  }catch(e){setError(e.message||'Refresh and check the prospect before retrying.')}
+  finally{setBusy(false)}
+ }
  async function read(file){
   setSheets([]);setTab(0);setPreview(null);setError('')
   if(!file)return
@@ -93,7 +114,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
    setLabel(file.name.slice(0,120))
   }catch(e){setError(e.message)}
  }
- const suggested=suggestedSplit(plan,batch,filtered,state,ids)
+ const suggested=managed?[]:suggestedSplit(plan,batch,filtered,state,ids)
  function previewSplit(){
   if(!suggested.length||busy)return
   setError('');setNotice('');setCounts({})
@@ -110,6 +131,11 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
     if(action==='enrich')items=prepareEvidence(items,selected)
    }
    if(action==='assign'||action==='reassign')items=splitPlan(selected,agents,counts)
+   if(managed&&['approve','assign','reassign'].includes(action)){
+    if(!strategy)throw Error('Choose a live campaign for these leads.')
+    if(action!=='assign'&&!reason.trim())throw Error('Add a short review or transfer reason.')
+    items=items.map(x=>({...x,campaign,reason:reason.trim()}))
+   }
    if(!items.length)throw Error('Select prospects first.')
    setPreview({org,request_id:crypto.randomUUID(),action,items,label});requestAnimationFrame(()=>document.getElementById('sales-review-changes')?.scrollIntoView({block:'start'}))
   }catch(e){setError(e.message)}
@@ -126,15 +152,18 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
    if(preview.action==='import'&&data.changed){filter({});setCoverage('');setBatch(data.request);setState('all');setQuery('')}
    if(['import','enrich'].includes(preview.action))setSheets([])
    if(preview.action==='approve'){setState('ready');setNotice(data.changed+' approved. Preview the split or set agent counts below to assign.')}
-   clear();reload(v=>v+1);onChange();return true
+   clear();explain('');reload(v=>v+1);onChange();return true
   }catch(e){setError(e.message||'Could not confirm. Retry the same preview to avoid duplicates.');return false}
   finally{setBusy(false)}
  }
  return <div className="prospect-pool">
+ {managed&&<SalesSupply {...{org,plan,version,open,navigate,submit,busy}} onData={setSupply} refresh={()=>{clear();reload(v=>v+1)}} selectBatch={(id,s)=>{clear();filter({});setBatch(id);setState(s);setQuery('');setCoverage('');document.getElementById('sales-stock')?.scrollIntoView()}}/>}
+ {managed&&supply?.role==='manager'&&<Contribution org={org}/>}
+ <div id="sales-stock"/>
  <div className="so-head"><div><small>Private lead pool</small><h2>Review and assign</h2></div>
  <button onClick={()=>{clear();reload(v=>v+1)}} disabled={busy}>Refresh inventory</button></div>
  {planError&&<p role="alert">{planError}</p>}
- {plan.length>0&&<section className="sales-desk-card">
+ {!managed&&plan.length>0&&<section className="sales-desk-card">
  <h3>Today’s suggested split</h3>
  <p>Based on territory, industry and daily capacity. Approval keeps leads private. Only a confirmed assignment sends them to an agent.</p>
  <div className="prospect-fields">{plan.map(a=><div className="prospect-row" key={a.id}><strong>{a.label}</strong>
@@ -173,8 +202,11 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <button type="button" onClick={()=>{clear();filter({});setCoverage('');setQuery('')}}>Reset filters</button>
  <button disabled={!eligible.length} onClick={()=>{setPreview(null);setIds(eligible.map(r=>r.id))}}>Select all eligible results</button> <button onClick={clear}>Clear</button>
   {selected.length>0&&<section className="sales-desk-card so-selection"><h2>{selected.length} selected</h2>
+ {managed&&<div className="prospect-fields">
+ <label>Live campaign<select value={campaign} onChange={e=>{chooseCampaign(e.target.value);setPreview(null)}}><option value="">Choose a campaign</option>{liveCampaigns.map(c=><option key={c.id} value={c.id}>{c.spec.title} · {c.spec.city}</option>)}</select></label>
+ <label>Fit or transfer reason<input maxLength={500} value={reason} onChange={e=>{explain(e.target.value);setPreview(null)}}/></label></div>}
  {!ownerMode&&<button onClick={()=>review('research')}>Prepare briefs</button>}
- <button onClick={()=>review('approve')} disabled={!selected.every(r=>['review','hold'].includes(r.state)&&!r.restriction)}>Approve selected</button>
+ <button onClick={()=>review('approve')} disabled={!selected.every(r=>(managed?r.state==='review':['review','hold'].includes(r.state))&&!r.restriction)}>Approve selected</button>
  {!ownerMode&&<button disabled={selected.some(r=>r.owner)} onClick={()=>review('suppress')}>Suppress selected</button>}
  {selected.every(r=>['assigned','ready'].includes(r.state))&&<><h3>Split by agent</h3>
  {!agents.length&&<p>No active agents. Invite an agent in Team first.</p>}
@@ -184,6 +216,7 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  </section>}
   {preview&&<section className="sales-desk-card" id="sales-review-changes" role="region" aria-label="Review changes"><h2>Confirm {preview.action} · {preview.items.length}</h2>
  <p>{preview.action==='import'?'Rows will stay private until approved and assigned.':preview.action==='reassign'?'Open tasks assigned to the previous agent will move with the contact.':'Check this list before confirming.'}</p>
+ {managed&&strategy&&['assign','approve','reassign'].includes(preview.action)&&<p>{strategy.spec.title} · {reason}</p>}
  {preview.action==='approve'&&<p>No leads will be assigned yet.</p>}
  {preview.action==='assign'&&<p>{agents.map(a=>[a.agent_name,preview.items.filter(x=>x.agent===a.agent_id).length]).filter(([,n])=>n).map(([name,n])=>name+' · '+n).join(' / ')}. To change the split, cancel and enter agent counts above.</p>}
  <div className="prospect-preview">{preview.items.map((x,i)=><p key={i}>{i+1}. {x.company||x.name||(nameOf(selected.find(r=>r.id===x.id)||{person:{}})||x.id)} {x.agent&&' → '+who(x.agent)} {x.source_url&&link(x.source_url,x.source+' · '+x.source_date)}</p>)}</div>
@@ -194,9 +227,14 @@ export default function SalesProspects({org,onChange,ownerMode=false}){
  <label><input type="checkbox" disabled={r.archived||['duplicate','blocked'].includes(r.state)} checked={ids.includes(r.id)} onChange={e=>{setPreview(null);setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}}/> <strong>{nameOf(r)}</strong> · {r.archived?'Archived':labels[r.state]} {r.owner&&' · '+who(r.owner)}</label>
  <span className="so-status">{r.person.city} · {r.person.industry} · {r.restriction||r.intel?.state||"Not researched"}</span>
  <small>Google · {r.person.listing_rating? r.person.listing_rating+' ★':'Rating unavailable'} · {r.person.listing_reviews!=null&&r.person.listing_reviews!==''?r.person.listing_reviews+' reviews':r.person.place_id?'Place ID saved':'Check listing'}</small>
+ {managed&&supply&&<small>{supply.campaigns.find(c=>c.id===supply.stock.find(p=>p.id===r.id)?.campaign)?.spec.title}</small>}
  <ResearchPreview row={r}/>
+ {managed&&['hold','review'].includes(r.state)&&<details><summary>{r.state==='hold'?'Resolve hold':'Place on hold'}</summary>
+ <p>{r.person.hold_reason}</p><form onSubmit={e=>reviewHold(e,r)}>
+ <label>Review note<input name="note" maxLength={500} required/></label>
+ <button disabled={busy}>{r.state==='hold'?'Return to review':'Confirm hold'}</button></form></details>}
  <details><summary>Evidence and history</summary><small>Prospect ID · {r.id}</small><ProspectEvidence person={r.person} evidence={r.evidence} intel={r.intel}/>
- {(r.history||[]).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
+ {(r.history||[]).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {h.action} {h.note||h.reason} {h.action==='contribute'&&who(h.actor)} {h.from&&who(h.from)} {h.to&&' → '+who(h.to)}</p>)}</details>
  </div>)}
  {filtered.length>20&&<div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button> {page+1} / {Math.ceil(filtered.length/20)} <button disabled={(page+1)*20>=filtered.length} onClick={()=>setPage(page+1)}>Next</button></div>}
  </section>
