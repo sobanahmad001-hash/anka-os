@@ -22,7 +22,7 @@ const descendants = node => [node, ...node.childNodes.flatMap(descendants)]
 
 function loadComponent(file, resolve) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8')
-  const { code } = transformSync(source, { loader: 'jsx', supported: { 'dynamic-import': false }, format: 'cjs', jsxFactory: 'React.createElement' })
+  const { code } = transformSync(source, { loader: 'jsx', define: { 'import.meta.env.PROD': 'false' }, supported: { 'dynamic-import': false }, format: 'cjs', jsxFactory: 'React.createElement' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', 'React', code)(resolve, module, module.exports, React)
   return module.exports
@@ -84,6 +84,12 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
     },
   }
   const env = mountedEnvironment()
+  env.window.matchMedia=()=>({matches:false})
+  env.document.head=env.document.createElement('head')
+  env.document.head.append=node=>{
+    env.document.head.appendChild(node)
+    node.remove=()=>env.document.head.removeChild(node)
+  }
   const bus=new EventTarget()
   for(const method of ['addEventListener','removeEventListener','dispatchEvent'])env.window[method]=bus[method].bind(bus)
   const Element = env.window.HTMLElement.prototype
@@ -177,6 +183,7 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   modules['./SalesInactive.jsx']=loadComponent('../apps/SalesInactive.jsx',resolve)
   modules['./SalesFocus.jsx']=loadComponent('../apps/SalesFocus.jsx',resolve)
   modules['./SalesWorkBoard.jsx'] = loadComponent('../apps/SalesWorkBoard.jsx', resolve)
+  modules['./salesInstall.jsx']=loadComponent('../apps/salesInstall.jsx',resolve)
   const Workspace = loadComponent('../apps/SalesOnlyWorkspace.jsx', resolve).default
   t.mock.timers.enable({apis:['setTimeout']})
   queueTimeout=true
@@ -189,6 +196,22 @@ test('Telnyx respects contact switches, isolates wrap-up retries and recovers ma
   assert.equal(calls.length,0)
   const find = predicate => descendants(env.container).find(predicate)
   assert.match(env.container.textContent, /My day/)
+  const installButton=()=>find(node=>node.tagName==='BUTTON' && node.textContent==='Install app')
+  assert.ok(env.document.head.childNodes.some(node=>node.getAttribute('href')==='/sales.webmanifest'))
+  const drawer=find(node=>node.getAttribute?.('aria-label')==='Sales navigation')
+  drawer.close=()=>{drawer.open=false}
+  let prompts=0
+  const offer=Object.assign(new Event('beforeinstallprompt',{cancelable:true}),{
+    prompt:async()=>{prompts++},userChoice:Promise.resolve({outcome:'dismissed'})
+  })
+  bus.dispatchEvent(offer)
+  assert.equal(offer.defaultPrevented,true)
+  await act(async()=>props(installButton()).onClick())
+  assert.equal(prompts,1)
+  assert.ok(installButton())
+  await act(async()=>{bus.dispatchEvent(new Event('appinstalled'))})
+  assert.equal(installButton(),undefined)
+  assert.equal(calls.length,0)
   assert.match(env.container.textContent,/1 open promise/)
   assert.doesNotMatch(env.container.textContent, /Alpha previous call/)
   const start = find(node => node.tagName === 'BUTTON' && node.textContent.includes('Open contact'))
