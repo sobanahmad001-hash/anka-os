@@ -61,6 +61,7 @@ export default function SalesManagerDashboard({org,revision,managerId,view='toda
   const events=(active?[active]:agents||[]).flatMap(a=>a.events.map(e=>({...e,agent:a.name}))).sort((a,b)=>b.time.localeCompare(a.time))
   const calls=events.filter(e=>e.kind==='Call')
   return <section className="sales-manager-overview" aria-label="Sales performance">
+    <small>Linked contact activity in local time. Open Manager for all Telnyx calls including Quick Dial.</small>
     <header>{view==='today'?<h2>Team performance</h2>:<select aria-label="Filter by agent" value={active?.id||''} onChange={e=>select(e.target.value)}><option value="">Whole team</option>{agents?.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>}<div><select aria-label="Reporting period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select> <button onClick={()=>setReload(n=>n+1)}>Refresh</button></div></header>
     {error?<p role="alert">{error}</p>:!agents?<p role="status">Loading team performance…</p>:<>
       {view==='today'&&<><div className="sales-manager-metrics">{fields.map((label,i)=><div key={label}><span>{label}</span><strong>{agents.reduce((n,a)=>n+a.counts[i],0)}</strong><small>{['Known outbound direction only','Completed outbound with positive duration','Acceptance events credited to booking rep'][i]}</small></div>)}</div>
